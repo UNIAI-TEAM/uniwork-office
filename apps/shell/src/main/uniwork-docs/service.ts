@@ -3589,22 +3589,33 @@ export class UniworkDocsService {
     // d5-1: an account switch is already effective, so a refused park cannot
     // abort it; an explicit sign-out keeps the folder and aborts instead
     const switching = options?.switch === true
-    // A disk or a store that hangs holds up a sign-out, which can be called off.
-    // A switch has happened: at its deadline the next account gets its window, and
-    // what could not be parked stays in the folder of its owner (`lateKeys`).
+    // A disk or a store that hangs holds up a sign-out, which can be called off. A switch has
+    // happened: at its deadline the next account gets its window, and what is not put away
+    // by then stays in the folder of its owner (`lateKeys`).
     const limit =
       options?.limit ?? waitLimit(switching ? (this.deps.switchWaitMs ?? SWITCH_WAIT_MS) : null)
     const lateKeys = new Set<string>()
-    let storeHangs = false
-    /** undefined: the store took too long; from then on a switch asks it nothing more */
-    const ofStore = async <T>(ask: () => Promise<T>, parts: number): Promise<T | undefined> => {
-      if (storeHangs) return undefined
-      const answer = await limit.within(
-        ask().then((value) => ({ value })),
+    type Step = <T>(wait: Promise<T>) => Promise<T>
+    /**
+     * Does `work` within one of `parts` equal parts of the time left; true when it is done.
+     * Work that is late ends at the `step` it is in: it writes and deletes nothing more.
+     */
+    const stretch = async (
+      parts: number,
+      work: (step: Step) => Promise<void>,
+    ): Promise<boolean> => {
+      if (limit.over()) return false
+      let late = false
+      const step: Step = async (wait) => {
+        const value = await wait
+        return late ? new Promise<never>(() => {}) : value
+      }
+      const done = await limit.within(
+        work(step).then(() => true),
         parts,
       )
-      if (!answer) storeHangs = true
-      return answer?.value
+      late = done !== true
+      return !late
     }
     // UNI-1993: a source view belongs to the session, not to a stored document: it goes first
     await limit.within(this.dropSourceViews(), 8)
@@ -3629,58 +3640,73 @@ export class UniworkDocsService {
       this.stoppingQueueSessions.add(this.queueSession.id)
     }
     const dirs = scopeWorkingCopyDirs(this.store.root, target)
-    const savingPromises: Promise<unknown>[] = []
-    if (this.queuePass) savingPromises.push(this.queuePass.catch(() => undefined))
-    let hasInFlightRecord = false
-    const open = !keystoreLocked
-      ? ((await ofStore(() => this.openStoreOf(target), 2)) ?? ({ kind: 'no_session' } as const))
-      : ({ kind: 'keystore_locked' } as const)
-    const intents =
-      open.kind === 'ok' ? createIntentStore(open.records(INTENT_STORE_REGISTRATION.name)) : null
-
-    for (const dir of dirs) {
-      if (this.store.newerStoreIn(dir)) continue
-      const binding = await this.store.readDir(dir)
-      if (!binding) continue
-      const key = basename(dir)
-      const path = join(dir, binding.filename)
-      if (this.coordinator.isSaving(path)) {
-        savingPromises.push(this.coordinator.settled(path).catch(() => undefined))
-      }
-      if (intents) {
-        const stored = await ofStore(
-          () =>
-            intents.read(key, {
+    const bindings = new Map<string, Binding | null>()
+    /** reads them all at once: a folder that does not answer is missing, and holds up no other */
+    const readFolders = (step: Step): Promise<unknown> =>
+      step(
+        Promise.all(
+          dirs.map(async (dir) => {
+            if (this.store.newerStoreIn(dir)) return
+            // what an earlier switch is still putting there is the newest of the document
+            await step(this.keeping.get(dir) ?? Promise.resolve())
+            bindings.set(dir, await step(this.store.readDir(dir)))
+          }),
+        ),
+      )
+    const store = { open: null as SyncStoreOpen | null }
+    if (keystoreLocked) store.open = { kind: 'keystore_locked' }
+    let intents: IntentStore | null = null
+    const inFlight = async (step: Step, dir: string, binding: Binding) => {
+      const stored = intents
+        ? await step(
+            intents.read(basename(dir), {
               orgId: binding.orgId,
               workspaceId: binding.workspaceId,
               baseVersion: binding.baseVersion,
               length: 0,
             }),
-          2,
-        )
-        if (
-          stored &&
-          (stored.intent.state === 'validating' ||
-            stored.intent.state === 'uploading' ||
-            stored.intent.state === 'committing')
-        ) {
-          hasInFlightRecord = true
-        }
+          )
+        : null
+      const state = stored?.intent.state
+      return state === 'validating' || state === 'uploading' || state === 'committing'
+        ? stored
+        : null
+    }
+    await stretch(2, async (step) => {
+      const savingPromises: Promise<unknown>[] = []
+      if (this.queuePass) savingPromises.push(this.queuePass.catch(() => undefined))
+      let hasInFlightRecord = false
+      if (!store.open) store.open = await step(this.openStoreOf(target))
+      if (store.open.kind === 'ok') {
+        intents = createIntentStore(store.open.records(INTENT_STORE_REGISTRATION.name))
       }
-    }
+      await readFolders(step)
+      for (const [dir, binding] of bindings) {
+        if (!binding) continue
+        const path = join(dir, binding.filename)
+        if (this.coordinator.isSaving(path)) {
+          savingPromises.push(this.coordinator.settled(path).catch(() => undefined))
+        }
+        if (await inFlight(step, dir, binding)) hasInFlightRecord = true
+      }
 
-    if (savingPromises.length > 0 || hasInFlightRecord) {
-      onWaiting?.()
-      this.deps.pushSignOutProgress?.({ phase: 'waiting' })
-      const receipt = this.sleepMs(SIGN_OUT_RECEIPT_WAIT_MS)
-      await limit.within(
-        savingPromises.length > 0 ? Promise.race([Promise.all(savingPromises), receipt]) : receipt,
-        2,
-      )
-    }
-    if (this.pendingApplyRecords.size > 0) {
-      await ofStore(() => Promise.all(this.pendingApplyRecords.keys()), 2)
-    }
+      if (savingPromises.length > 0 || hasInFlightRecord) {
+        onWaiting?.()
+        this.deps.pushSignOutProgress?.({ phase: 'waiting' })
+        const receipt = this.sleepMs(SIGN_OUT_RECEIPT_WAIT_MS)
+        await step(
+          savingPromises.length > 0
+            ? Promise.race([Promise.all(savingPromises), receipt])
+            : receipt,
+        )
+      }
+      if (this.pendingApplyRecords.size > 0) {
+        await step(Promise.all(this.pendingApplyRecords.keys()))
+      }
+    })
+    const open = store.open ?? ({ kind: 'no_session' } as const)
+    /** the store did not say whether it opens: nothing is parked, and nothing counts as lost */
+    const storeHangs = store.open === null
 
     // Mark the queue session dead so any late HTTP response writes nothing.
     // Deliberately AFTER the bounded wait above (unlike teardownSaveQueue, which
@@ -3691,40 +3717,9 @@ export class UniworkDocsService {
     // reads `interrupted`.
     this.stopQueue()
 
-    // Transition any record still in validating | uploading | committing to reconciling
-    if (intents) {
-      const now = this.nowIso()
-      for (const dir of dirs) {
-        if (this.store.newerStoreIn(dir)) continue
-        const binding = await this.store.readDir(dir)
-        if (!binding) continue
-        const key = basename(dir)
-        const stored = await ofStore(
-          () =>
-            intents.read(key, {
-              orgId: binding.orgId,
-              workspaceId: binding.workspaceId,
-              baseVersion: binding.baseVersion,
-              length: 0,
-            }),
-          2,
-        )
-        if (
-          stored &&
-          (stored.intent.state === 'validating' ||
-            stored.intent.state === 'uploading' ||
-            stored.intent.state === 'committing')
-        ) {
-          const reconciled: IntentRecordV2 = {
-            ...stored.intent,
-            state: 'reconciling',
-            reconcileSince: stored.intent.reconcileSince ?? now,
-            updatedAt: now,
-          }
-          await ofStore(() => intents.put(key, reconciled, stored.payload), 2)
-        }
-      }
-    }
+    // again: an upload that was waited for may have moved the base of its document
+    bindings.clear()
+    await stretch(4, async (step) => void (await readFolders(step)))
 
     // Step 2: capture N+1 from open editors and park dirty / queued working copies
     const parkFailedDirs = new Set<string>()
@@ -3737,46 +3732,112 @@ export class UniworkDocsService {
      */
     const captureFailedKeys = new Set<string>()
     const lostKeys = new Set<string>()
-    let parked: ParkedStore | null = null
-    if (!keystoreLocked && (open.kind === 'ok' || storeHangs)) {
-      const store =
-        open.kind === 'ok' ? createParkedStore(open.records(PARKED_STORE_REGISTRATION.name)) : null
-      parked = store
-      // each open document has the same part of the time left, and one part is for the store
-      let openLeft = (this.deps.openPaths?.() ?? []).filter((p) =>
-        this.pathBelongsTo(target, p),
-      ).length
+    const parked: ParkedStore | null =
+      open.kind === 'ok' && !keystoreLocked
+        ? createParkedStore(open.records(PARKED_STORE_REGISTRATION.name))
+        : null
+    /** open documents with unsaved edits: the file before the capture, and whether that landed */
+    const captures = new Map<string, { path: string; before: string | null; landed: boolean }>()
+    const capture = async (step: Step, dir: string): Promise<void> => {
+      const path = this.documentPathIn(dir, bindings.get(dir))
+      if (!path || !this.deps.isPathOpen(path)) return
+      let edDirty = this.editorDirty.has(path) || this.editorDirty.has(pathKey(path))
+      if (!edDirty && this.deps.editorStateOf) {
+        edDirty = (await step(this.editorState(path))).dirty === true
+      }
+      if (!edDirty) return
+      const before = this.store.exists(path) ? sha256Hex(new Uint8Array(readFileSync(path))) : null
+      const taken = { path, before, landed: false }
+      captures.set(dir, taken)
+      const captured = new Promise<void>((resolveCapture) => {
+        let done = false
+        const finish = () => {
+          if (done) return
+          done = true
+          this.armedCaptures.delete(pathKey(path))
+          resolveCapture()
+        }
+        this.armCapture(path, () => {
+          taken.landed = true
+          finish()
+        })
+        const started = this.deps.requestModuleSave(path, finish, 'capture')
+        if (!started) {
+          finish()
+          return
+        }
+        const afterHash = this.store.exists(path)
+          ? sha256Hex(new Uint8Array(readFileSync(path)))
+          : null
+        if (afterHash !== before || !this.armedCaptures.has(pathKey(path))) {
+          taken.landed = true
+          finish()
+          return
+        }
+        void Promise.resolve().then(() => {
+          const nextHash = this.store.exists(path)
+            ? sha256Hex(new Uint8Array(readFileSync(path)))
+            : null
+          if (nextHash !== before || !this.armedCaptures.has(pathKey(path))) {
+            taken.landed = true
+            finish()
+          }
+        })
+        void this.sleepMs(5_000).then(finish)
+      })
+      await step(captured)
+    }
+    if (parked || (storeHangs && !keystoreLocked)) {
+      // All pages at once, and before anything is parked: what a page still holds is the only
+      // thing that is gone with its tab, so neither a dead page nor the store takes its time.
+      await stretch(2, async (step) => {
+        await step(Promise.all(dirs.map((dir) => capture(step, dir))))
+      })
+      for (const [dir, taken] of captures) {
+        const { path } = taken
+        this.armedCaptures.delete(pathKey(path))
+        const exists = this.store.exists(path)
+        if (!taken.landed && exists) {
+          taken.landed = sha256Hex(new Uint8Array(readFileSync(path))) !== taken.before
+        }
+        if (!taken.landed || !exists) captureFailedKeys.add(basename(dir))
+      }
+    }
+
+    /** the folders nobody needs any more: parked, clean, or with nothing that can be kept */
+    const putAway = new Set<string>()
+    const recoveryPaths: string[] = []
+    await stretch(1, async (step) => {
+      // Transition any record still in validating | uploading | committing to reconciling
+      const now = this.nowIso()
+      for (const [dir, binding] of bindings) {
+        const stored = binding && (await inFlight(step, dir, binding))
+        if (!stored) continue
+        const reconciled: IntentRecordV2 = {
+          ...stored.intent,
+          state: 'reconciling',
+          reconcileSince: stored.intent.reconcileSince ?? now,
+          updatedAt: now,
+        }
+        await step(intents!.put(basename(dir), reconciled, stored.payload))
+      }
+
       const parkBytes = async (
         key: string,
         binding: Binding,
         bytes: Uint8Array,
       ): Promise<boolean> => {
-        const dirty: Binding = {
-          ...binding,
-          state: 'dirty',
-          minStoreLevel: APP_STORE_LEVEL,
-          minAppVersion: this.buildVersion(),
-        }
         try {
-          const res = store
-            ? await ofStore(
-                () =>
-                  store.park({ documentKey: key, binding: dirty, bytes, parkedAt: this.nowIso() }),
-                openLeft + 1,
-              )
-            : undefined
-          if (res !== undefined) return res === 'ok'
-          // not refused, only late: nothing of it is lost while its folder stays. These
-          // bytes go into it: a tab that closes takes its recovery copy with it.
-          lateKeys.add(key)
-          void this.store
-            .keepUnsaved(
-              this.store.dirFor(target.deploymentId, target.accountId, key),
-              dirty,
-              bytes,
-            )
-            .catch(() => undefined)
-          return true
+          return (
+            (await step(
+              parked!.park({
+                documentKey: key,
+                binding: this.asUnsaved(binding),
+                bytes,
+                parkedAt: this.nowIso(),
+              }),
+            )) === 'ok'
+          )
         } catch {
           return false
         }
@@ -3806,72 +3867,10 @@ export class UniworkDocsService {
         }
         lostKeys.add(key)
       }
-      for (const dir of dirs) {
-        if (this.store.newerStoreIn(dir)) continue
-        const binding = await this.store.readDir(dir)
-        if (!binding) continue
+      const park = async (dir: string, binding: Binding): Promise<void> => {
         const key = basename(dir)
         const path = join(dir, binding.filename)
-        const isOpen = this.deps.isPathOpen(path)
-        let edDirty = this.editorDirty.has(path) || this.editorDirty.has(pathKey(path))
-        if (!edDirty && isOpen && this.deps.editorStateOf) {
-          const st = await limit.within(this.editorState(path), Math.max(1, openLeft))
-          if (st?.dirty === true) edDirty = true
-        }
-        const captureNeeded = isOpen && edDirty
-        let beforeHash: string | null = null
-        let captureLanded = false
-        if (captureNeeded) {
-          beforeHash = this.store.exists(path)
-            ? sha256Hex(new Uint8Array(readFileSync(path)))
-            : null
-          const captured = new Promise<void>((resolveCapture) => {
-            let done = false
-            const finish = () => {
-              if (done) return
-              done = true
-              this.armedCaptures.delete(pathKey(path))
-              resolveCapture()
-            }
-            this.armCapture(path, () => {
-              captureLanded = true
-              finish()
-            })
-            const started = this.deps.requestModuleSave(path, finish, 'capture')
-            if (!started) {
-              finish()
-              return
-            }
-            const afterHash = this.store.exists(path)
-              ? sha256Hex(new Uint8Array(readFileSync(path)))
-              : null
-            if (afterHash !== beforeHash || !this.armedCaptures.has(pathKey(path))) {
-              captureLanded = true
-              finish()
-              return
-            }
-            void Promise.resolve().then(() => {
-              const nextHash = this.store.exists(path)
-                ? sha256Hex(new Uint8Array(readFileSync(path)))
-                : null
-              if (nextHash !== beforeHash || !this.armedCaptures.has(pathKey(path))) {
-                captureLanded = true
-                finish()
-              }
-            })
-            void this.sleepMs(5_000).then(finish)
-          })
-          await limit.within(captured, Math.max(1, openLeft))
-          this.armedCaptures.delete(pathKey(path))
-          if (!captureLanded && this.store.exists(path)) {
-            const endHash = sha256Hex(new Uint8Array(readFileSync(path)))
-            if (endHash !== beforeHash) captureLanded = true
-          }
-          if (!captureLanded || !this.store.exists(path)) {
-            captureFailedKeys.add(key)
-          }
-        }
-        if (isOpen) openLeft = Math.max(0, openLeft - 1)
+        const taken = captures.get(dir)
         const diskExists = this.store.exists(path)
         let diskMtimeMs: number | null = null
         let diskBytes: Uint8Array | null = null
@@ -3885,7 +3884,7 @@ export class UniworkDocsService {
             // unreadable working copy
           }
         }
-        if (captureNeeded && !captureLanded) {
+        if (taken && !taken.landed) {
           // d1-1: capture did not land; park the newest bytes available (recovery copy if newer than disk, else disk if != baseChecksum)
           const recoveryBytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
           const candidateBytes =
@@ -3895,20 +3894,18 @@ export class UniworkDocsService {
               diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null,
             ])
           }
-          continue
+          return
         }
-        if (!diskBytes || diskHash === null) continue
+        if (!diskBytes || diskHash === null) return
         const { byteLength } = diskBytes
         const stored = intents
-          ? await ofStore(
-              () =>
-                intents.read(key, {
-                  orgId: binding.orgId,
-                  workspaceId: binding.workspaceId,
-                  baseVersion: binding.baseVersion,
-                  length: byteLength,
-                }),
-              openLeft + 1,
+          ? await step(
+              intents.read(key, {
+                orgId: binding.orgId,
+                workspaceId: binding.workspaceId,
+                baseVersion: binding.baseVersion,
+                length: byteLength,
+              }),
             )
           : null
         const hasActiveIntent = !!stored && !isTerminalQueueState(stored.intent.state)
@@ -3922,7 +3919,7 @@ export class UniworkDocsService {
               this.findNewestRecoveryBytes(path, diskMtimeMs),
             ])
           }
-        } else if (captureNeeded) {
+        } else if (taken) {
           // the disk still holds only the base bytes: the capture did not land
           captureFailedKeys.add(key)
           const recoveryBytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
@@ -3931,34 +3928,40 @@ export class UniworkDocsService {
           }
         }
       }
-    }
-
-    // d6-2: on a switch whose leaving account's own store could not open (its
-    // epoch moved, its key cannot be produced) nothing could be parked, yet the
-    // folders still go below: every dirty or keep-local copy is lost and is
-    // counted, so the notice tells it. A locked keychain of the live session is
-    // already counted by the plan as RAM-only content.
-    if (switching && !parked && !keystoreLocked && !storeHangs) {
-      for (const dir of dirs) {
-        if (this.store.newerStoreIn(dir)) continue
-        const binding = await this.store.readDir(dir)
-        if (!binding) continue
-        const path = join(dir, binding.filename)
-        let dirty =
-          KEEP_LOCAL_STATES.has(binding.state) ||
-          this.editorDirty.has(path) ||
-          this.editorDirty.has(pathKey(path))
-        if (!dirty && this.store.exists(path)) {
-          try {
-            dirty = sha256Hex(new Uint8Array(readFileSync(path))) !== binding.baseChecksum
-          } catch {
-            // an unreadable copy has no bytes to keep
+      for (const [dir, binding] of bindings) {
+        if (binding && parked) await park(dir, binding)
+        // d6-2: on a switch whose leaving account's own store could not open (its
+        // epoch moved, its key cannot be produced) nothing could be parked, yet the
+        // folders still go below: every dirty or keep-local copy is lost and is
+        // counted, so the notice tells it. A locked keychain of the live session is
+        // already counted by the plan as RAM-only content.
+        else if (binding && switching && !keystoreLocked && !storeHangs) {
+          const path = join(dir, binding.filename)
+          let dirty =
+            KEEP_LOCAL_STATES.has(binding.state) ||
+            this.editorDirty.has(path) ||
+            this.editorDirty.has(pathKey(path))
+          if (!dirty && this.store.exists(path)) {
+            try {
+              dirty = sha256Hex(new Uint8Array(readFileSync(path))) !== binding.baseChecksum
+            } catch {
+              // an unreadable copy has no bytes to keep
+            }
           }
+          if (!dirty && this.deps.isPathOpen(path) && this.deps.editorStateOf) {
+            dirty = (await step(this.editorState(path))).dirty === true
+          }
+          if (dirty) lostKeys.add(basename(dir))
         }
-        if (!dirty && this.deps.isPathOpen(path) && this.deps.editorStateOf) {
-          dirty = (await this.editorState(path)).dirty === true
-        }
-        if (dirty) lostKeys.add(basename(dir))
+        if (!storeHangs) putAway.add(dir)
+      }
+      recoveryPaths.push(...(await step(this.sweepRecoveryPaths(target, parked))))
+    })
+    if (switching) {
+      for (const dir of dirs) {
+        if (putAway.has(dir) || this.store.newerStoreIn(dir)) continue
+        if (this.keepInFolder(dir, bindings.get(dir), captures.has(dir)))
+          lateKeys.add(basename(dir))
       }
     }
 
@@ -3988,7 +3991,7 @@ export class UniworkDocsService {
         keptDirs.add(dir)
         continue
       }
-      const binding = await this.store.readDir(dir)
+      const binding = bindings.get(dir)
       const filename = binding?.filename ?? documentNameIn(dir)
       const fullPath = join(dir, filename)
       deletedPaths.add(fullPath)
@@ -4000,7 +4003,7 @@ export class UniworkDocsService {
     // be-8: recovery copies of a path whose folder is already gone have no
     // folder left to walk; the parked records and the owner's still-open paths
     // are the only names that can still find them
-    for (const path of (await ofStore(() => this.sweepRecoveryPaths(target, parked), 2)) ?? []) {
+    for (const path of recoveryPaths) {
       // a kept folder keeps its recovery copy: that may be the newest of it
       if (lateKeys.has(basename(dirname(path)))) continue
       deletedPaths.add(path)
@@ -4111,6 +4114,61 @@ export class UniworkDocsService {
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false
     const [dep, acc] = rel.split(sep)
     return dep === owner.deploymentId && acc === owner.accountId
+  }
+
+  /** folders a switch is still putting the newest bytes of their document into */
+  private readonly keeping = new Map<string, Promise<void>>()
+
+  /** the document of a folder; without a binding only an open page can name it */
+  private documentPathIn(dir: string, binding: Binding | null | undefined): string | undefined {
+    if (binding) return join(dir, binding.filename)
+    if (binding === null) return undefined
+    return this.deps.openPaths?.().find((open) => pathKey(dirname(open)) === pathKey(dir))
+  }
+
+  private asUnsaved(binding: Binding): Binding {
+    return {
+      ...binding,
+      state: 'dirty',
+      minStoreLevel: APP_STORE_LEVEL,
+      minAppVersion: this.buildVersion(),
+    }
+  }
+
+  /**
+   * For a folder a switch could not put away in time (`binding` undefined: it did not even
+   * answer; `edited`: its page had unsaved edits). False when it holds nothing unsaved. Otherwise it stays, marked as unsaved, and
+   * a recovery copy newer than its file becomes its file: the tab that closes next takes
+   * that copy with it. Nobody waits for these writes but the next lock of this owner.
+   */
+  private keepInFolder(dir: string, binding: Binding | null | undefined, edited: boolean): boolean {
+    if (binding === null) return false
+    const path = this.documentPathIn(dir, binding)
+    if (!path) return true
+    let disk: Uint8Array | null = null
+    let mtimeMs: number | null = null
+    try {
+      mtimeMs = statSync(path).mtimeMs
+      disk = new Uint8Array(readFileSync(path))
+    } catch {
+      // no file, or one that cannot be read
+    }
+    const newer = this.deps.isPathOpen(path) ? this.findNewestRecoveryBytes(path, mtimeMs) : null
+    if (binding && !newer) {
+      if (!disk) return this.store.exists(path)
+      if (sha256Hex(disk) === binding.baseChecksum && !KEEP_LOCAL_STATES.has(binding.state)) {
+        return false
+      }
+    }
+    if (!binding && !newer && !edited) return true
+    const kept = this.store
+      .keepUnsaved(dir, basename(path), newer, (found) => this.asUnsaved(found))
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.keeping.get(dir) === kept) this.keeping.delete(dir)
+      })
+    this.keeping.set(dir, kept)
+    return true
   }
 
   /**

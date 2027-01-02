@@ -8,12 +8,15 @@ export interface WaitLimit {
    * has some too.
    */
   within<T>(work: Promise<T>, parts?: number): Promise<T | undefined>
+  /** no time is left: what need not be done is not begun any more */
+  over(): boolean
 }
 
 /** One deadline, counted from now, for all that is waited for; null waits however long it takes. */
 export function waitLimit(ms: number | null): WaitLimit {
   const end = performance.now() + (ms ?? 0)
   return {
+    over: () => ms !== null && performance.now() >= end,
     async within(work, parts = 1) {
       if (ms === null) return work
       let timer: ReturnType<typeof setTimeout> | undefined

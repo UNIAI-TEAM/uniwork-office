@@ -1139,31 +1139,32 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
 
     it('a folder that does not answer holds up neither the switch nor the other documents', async () => {
       const DEAD = '01J8X4DOCADEAD0000000000'
-      const dead = seedWorkingCopy({ docId: DEAD, bytes: 'not sent', baseBytes: 's1' })
+      const dead = seedWorkingCopy({ docId: DEAD, state: 'saved' })
       const alive = seedWorkingCopy({ state: 'saved' })
       const ctx = setup({
         openPaths: [dead, alive],
         closeNow: true,
-        switchWaitMs: 800,
+        switchWaitMs: 2_000,
         requestModuleSave: (path) => {
           writeFileSync(path, 'typed last')
           return true
         },
       })
       ctx.service.noteEditorDirty(alive, true)
+      ctx.service.noteEditorDirty(dead, true)
       let answer!: () => void
       disk.held = new Promise((resolve) => (answer = resolve))
       disk.holds = (file) => file.startsWith('read') && file.includes(DEAD)
       const over = ctx.service.lockSession(ownerA, undefined, { switch: true })
-      expect(await settled(over, 2_000)).toBe('switched')
+      expect(await settled(over, 4_000)).toBe('switched')
       expect([...ctx.openSet]).toEqual([])
       expect(await parkedBytes(ctx)).toBe('typed last')
       expect(existsSync(docDir())).toBe(false)
       // the answer comes after the switch: nothing of that folder is deleted any more
       answer()
       await new Promise((resolve) => setTimeout(resolve, 100))
-      expect(readFileSync(dead, 'utf8')).toBe('not sent')
-      expect(existsSync(join(docDir(DEAD), BINDING_FILE))).toBe(true)
+      expect(readFileSync(dead, 'utf8')).toBe('typed last')
+      expect(readFileSync(join(docDir(DEAD), BINDING_FILE), 'utf8')).toContain('"dirty"')
     })
 
     it('a sign-out right after waits for a recovery copy that is still being put away', async () => {
@@ -1172,12 +1173,13 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       mkdirSync(dirname(recovery), { recursive: true })
       await new Promise((resolve) => setTimeout(resolve, 15))
       writeFileSync(recovery, 'typed, only in the recovery copy')
-      let storeHangs = true
+      let storeAnswers!: () => void
+      const store = new Promise<void>((resolve) => (storeAnswers = resolve))
       const ctx = setup({
         openPaths: [path],
         closeNow: true,
         switchWaitMs: 300,
-        storeWriting: () => (storeHangs ? never() : Promise.resolve()),
+        storeWriting: () => store,
         requestModuleSave: () => true,
         onClosed: () => rmSync(recovery, { force: true }),
       })
@@ -1187,7 +1189,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       disk.holds = (file) => file.startsWith('write') && file.includes('.Plan.docx.')
       await ctx.service.lockSession(ownerA, undefined, { switch: true })
       // its owner is back and leaves at once, while the disk still holds the write
-      storeHangs = false
+      storeAnswers()
       await ctx.service.restoreParked(ownerA)
       const out = ctx.service.lockSession(ownerA)
       await settled(out, 100)

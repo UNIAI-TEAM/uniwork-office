@@ -536,33 +536,37 @@ export class BindingStore {
   }
 
   /**
-   * For a folder that stays when its account left and the store took too long: `bytes`,
-   * the newest there are of the document, become its working copy, and `binding` says it
-   * is unsaved. Nobody waits for this. Each file is left alone when it was changed
-   * meanwhile, for then its owner is back.
+   * For a folder that stays when its account left: `bytes`, if any, become its working copy,
+   * and its binding becomes what `mark` makes of it. Each file is compared with what it is at
+   * this call and left alone when it was changed since, for then its owner is back.
    */
-  async keepUnsaved(dir: string, binding: Binding, bytes: Uint8Array): Promise<void> {
-    const put = (name: string, data: Uint8Array): (() => Promise<void>) => {
-      const file = join(dir, name)
-      const read = (): Buffer | null => {
-        try {
-          return readFileSync(file)
-        } catch {
-          return null
-        }
+  async keepUnsaved(
+    dir: string,
+    filename: string,
+    bytes: Uint8Array | null,
+    mark: (binding: Binding) => Binding,
+  ): Promise<void> {
+    const look = (file: string): Buffer | null => {
+      try {
+        return readFileSync(file)
+      } catch {
+        return null
       }
-      const before = read()
-      if (before?.equals(data)) return () => Promise.resolve()
-      return () =>
-        atomicWriteFile(file, data, () => {
-          const now = read()
-          return before === null ? now === null : now?.equals(before) === true
-        })
     }
-    const copy = put(basename(binding.filename), bytes)
-    const mark = put(BINDING_FILE, bindingBytes(binding))
-    await copy()
-    if (!this.holdWrite(dir)) await mark()
+    const seen = (file: string) => {
+      const before = look(file)
+      const same = () => {
+        const now = look(file)
+        return before === null ? now === null : now?.equals(before) === true
+      }
+      return { file, before, same }
+    }
+    const copy = seen(join(dir, basename(filename)))
+    const bound = seen(join(dir, BINDING_FILE))
+    if (bytes) await atomicWriteFile(copy.file, bytes, copy.same)
+    if (!bound.before || this.holdWrite(dir)) return
+    const binding = parseBinding(JSON.parse(bound.before.toString('utf8')))
+    if (binding) await atomicWriteFile(bound.file, bindingBytes(mark(binding)), bound.same)
   }
 
   async writeWorkingCopy(dir: string, filename: string, bytes: Uint8Array): Promise<string> {
