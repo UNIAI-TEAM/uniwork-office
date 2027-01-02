@@ -401,11 +401,13 @@ class JustifyShrinkView {
   }
 
   destroy() {
-    document.fonts?.removeEventListener('loadingdone', this.onFontsLoaded)
-    document.removeEventListener(DOC_CSS_COMMITTED_EVENT, this.onDocCss)
-    document.removeEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.onWrapWidths)
-    document.removeEventListener(PHASED_CONTENT_LANDED_EVENT, this.onPhasedContent)
-    document.removeEventListener(PHASED_CONTENT_SETTLED_EVENT, this.onPhasedContent)
+    // a late destroy can run after the window's document is gone
+    const doc = typeof document === 'undefined' ? null : document
+    doc?.fonts?.removeEventListener('loadingdone', this.onFontsLoaded)
+    doc?.removeEventListener(DOC_CSS_COMMITTED_EVENT, this.onDocCss)
+    doc?.removeEventListener(WRAP_WIDTHS_COMMITTED_EVENT, this.onWrapWidths)
+    doc?.removeEventListener(PHASED_CONTENT_LANDED_EVENT, this.onPhasedContent)
+    doc?.removeEventListener(PHASED_CONTENT_SETTLED_EVENT, this.onPhasedContent)
     this.resizeObserver?.disconnect()
     if (this.retryRaf) cancelAnimationFrame(this.retryRaf)
     this.cancelParked?.()
