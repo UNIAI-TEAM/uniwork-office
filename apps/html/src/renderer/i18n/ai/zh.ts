@@ -74,6 +74,7 @@ export const zh = {
   aiToolWritePagePartial: '页面生成了一部分',
   aiWritingPage: '正在生成页面 · {lines} 行',
   aiMindNoPictures: 'Mind 暂时无法读取随问题附带的图片。',
+  aiMindNoFiles: '此输入框不接收文件。',
   aiPartialTitle: '页面只生成了一部分',
   aiPartialBody: '已收到 {lines} 行，生成中断了。采用这部分，还是放弃？',
   aiPartialAdopt: '采用',

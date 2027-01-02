@@ -82,6 +82,7 @@ export const it = {
   aiToolWritePagePartial: 'Pagina generata in parte',
   aiWritingPage: 'Scrittura della pagina · {lines} righe',
   aiMindNoPictures: 'Mind non può ancora leggere le immagini allegate a una domanda.',
+  aiMindNoFiles: 'Questo riquadro non accetta file.',
   aiPartialTitle: 'È stata generata solo una parte della pagina',
   aiPartialBody:
     "Sono arrivate {lines} righe prima dell'interruzione. Conservare questa parte o scartarla?",

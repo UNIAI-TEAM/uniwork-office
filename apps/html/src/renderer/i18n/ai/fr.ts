@@ -81,6 +81,7 @@ export const fr = {
   aiToolWritePagePartial: 'Page partiellement générée',
   aiWritingPage: 'Rédaction de la page · {lines} lignes',
   aiMindNoPictures: 'Mind ne peut pas encore lire les images jointes à une question.',
+  aiMindNoFiles: 'Ce champ n’accepte pas de fichiers.',
   aiPartialTitle: "La page n'a été générée qu'en partie",
   aiPartialBody:
     "{lines} lignes sont arrivées avant l'interruption. Conserver cette partie ou l'abandonner ?",
