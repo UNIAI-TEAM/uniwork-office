@@ -63,10 +63,10 @@ describe('Slides one-shot stream request', () => {
 
   it('the panel sends its direct generator request through the builder', () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/ai/AiPanel.tsx'),
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/ai/deck-access.ts'),
       'utf8',
     )
-    // the panel's only direct aiStream call is the one-shot generator; an inlined request would
+    // the only direct aiStream call of the panels is the one-shot generator; an inlined request would
     // lose the purpose mark and UniWork AI would refuse it
     expect(source.match(/\.aiStream\(/g)).toHaveLength(1)
     expect(source).toContain('.aiStream(oneShotStreamRequest(')
@@ -235,7 +235,14 @@ describe('Slides writer inputs', () => {
 
 describe('writerRefusalIsFinal', () => {
   it('a refusal the same request cannot get past ends the retries', () => {
-    for (const code of ['run_limit_reached', 'invalid_request', 'payload_too_large', 'unsupported'])
+    for (const code of [
+      'run_limit_reached',
+      'invalid_request',
+      'payload_too_large',
+      'unsupported',
+      'mind_turn_over',
+      'session_revoked',
+    ])
       expect(writerRefusalIsFinal(code)).toBe(true)
     for (const code of [undefined, 'ai_provider_error', 'ai_provider_timeout', 'disconnected'])
       expect(writerRefusalIsFinal(code)).toBe(false)
@@ -243,7 +250,7 @@ describe('writerRefusalIsFinal', () => {
 
   it('the panel generators stop on it and never feed it back as the repair note', () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/ai/AiPanel.tsx'),
+      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/ai/deck-access.ts'),
       'utf8',
     )
     // the page repair loop and the outline loop
