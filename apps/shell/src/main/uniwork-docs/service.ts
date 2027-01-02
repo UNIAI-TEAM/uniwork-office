@@ -5280,17 +5280,22 @@ export class UniworkDocsService {
       this.deps.selectedOrg?.()?.id === organizationId
   }
 
+  /** the same check between two steps of one write */
+  private stillTheirs(go: () => boolean): void {
+    if (!go()) throw new UniworkDocError('not_signed_in')
+  }
+
   /**
    * Runs one write for the person who started it: nothing starts for anybody else, and neither
    * the answer nor the refusal is told to anybody else.
    */
   private async writeAs<T>(go: () => boolean, write: () => Promise<T>): Promise<T> {
-    const ended = () => new UniworkDocError('not_signed_in')
-    if (!go()) throw ended()
+    this.stillTheirs(go)
     const answer = await write().catch((error: unknown) => {
-      throw go() ? error : ended()
+      this.stillTheirs(go)
+      throw error
     })
-    if (!go()) throw ended()
+    this.stillTheirs(go)
     return answer
   }
 
@@ -5305,7 +5310,7 @@ export class UniworkDocsService {
       createWorkspaceUploadSession: (input) => api.createWorkspaceUploadSession({ ...input, go }),
       completeUploadSession: (input) => api.completeUploadSession({ ...input, go }),
       putUploadPart: async (input) => {
-        if (!go()) throw new UniworkDocError('not_signed_in')
+        this.stillTheirs(go)
         return api.putUploadPart(input)
       },
     }
@@ -5512,6 +5517,7 @@ export class UniworkDocsService {
           if (controller.signal.aborted) throw cancelledUpload()
           const limits = await this.limitsCache.get()
           if (controller.signal.aborted) throw cancelledUpload()
+          this.stillTheirs(go)
           assertUploadSize(filename, size, limits)
           const singleRequest = (): Promise<UniworkDocSummary> =>
             this.uploadSingleRequestDocument({
@@ -5526,6 +5532,7 @@ export class UniworkDocsService {
             })
           return shouldUseChunkedUpload(size, limits)
             ? await this.uploadChunkedDocument({
+                session,
                 go,
                 uploadId,
                 path: input.path,
@@ -5627,6 +5634,7 @@ export class UniworkDocsService {
    * is small enough for one request, so the single-request path runs instead.
    */
   private async uploadChunkedDocument(input: {
+    session: { identity: SessionIdentity }
     go: () => boolean
     uploadId: string
     path: string
@@ -5637,14 +5645,16 @@ export class UniworkDocsService {
     limits: DocumentLimits
     controller: AbortController
   }): Promise<UniworkDocSummary> {
-    const { uploadId, path, filename, size, mtimeMs, target, limits, controller } = input
+    const { session, go, uploadId, path, filename, size, mtimeMs, target, limits, controller } =
+      input
     const format = formatForName(filename)!
     // the probe refuses a file the server would refuse anyway (a macro package,
     // a broken container) before one byte is sent
     const probe = await readLocalFileProbe({ path }, size, filename)
     const api = this.api()
     const resumeKey = uploadSessionKey(path, size, mtimeMs)
-    const store = await this.uploadSessionStore()
+    this.stillTheirs(go)
+    const store = await this.uploadSessionStore(session)
     // the session route names its folder by id only (there is no `destination`
     // field), so a `my_folder` target is resolved to the caller's personal
     // folder first - the same row `POST .../documents/files` would land in
@@ -5654,8 +5664,9 @@ export class UniworkDocsService {
     // (workspace, effective parent, title, filename). A record left by a failed
     // upload into folder A must never be resumed by a pick aimed at folder B -
     // the old session is aborted (best effort) and this run starts fresh.
+    this.stillTheirs(go)
     const saved = (await store?.get(resumeKey)) ?? null
-    const resume = await this.resumeForCreate(api, saved, {
+    const resume = await this.resumeForCreate(api, go, saved, {
       workspaceId: target.workspaceId,
       folderId: parentId,
       title,
@@ -5668,7 +5679,7 @@ export class UniworkDocsService {
       title,
     }
     const pushProgress = (loaded: number, total: number, phase?: 'checking'): void => {
-      if (!input.go()) return
+      if (!go()) return
       this.deps.pushUploadProgress?.({
         uploadId,
         path,
@@ -5682,7 +5693,7 @@ export class UniworkDocsService {
     // record (refused / full / unavailable). The store is a convenience, not the
     // authority on what to abort.
     let liveSessionId: string | null = null
-    const result = await runChunkedUpload(this.sessionWriter(api, input.go), {
+    const result = await runChunkedUpload(this.sessionWriter(api, go), {
       target: targetForSession,
       filename,
       size,
@@ -5714,7 +5725,7 @@ export class UniworkDocsService {
       },
     }).catch(async (error: unknown) => {
       if (controller.signal.aborted) {
-        await this.abortChunkedUpload(api, resumeKey, liveSessionId)
+        await this.abortChunkedUpload(api, go, store, resumeKey, liveSessionId)
         throw cancelledUpload()
       }
       if (error instanceof UniworkDocError && error.code === 'too_large') {
@@ -5734,11 +5745,12 @@ export class UniworkDocsService {
     return created.format ? created : { ...created, format }
   }
 
-  /** the resume store of the new-document chunked upload, or null without a store */
-  private async uploadSessionStore(): Promise<UploadSessionStore | null> {
-    const open = await this.openSyncStore()
-    if (open.kind !== 'ok') return null
-    return createUploadSessionStore(open.records(UPLOAD_SESSIONS_STORE_REGISTRATION.name))
+  /** the resume store of the one who started a chunked upload, or null (see `ownStore`) */
+  private async uploadSessionStore(session: {
+    identity: SessionIdentity
+  }): Promise<UploadSessionStore | null> {
+    const own = await this.ownStore(session)
+    return own && createUploadSessionStore(own.records(UPLOAD_SESSIONS_STORE_REGISTRATION.name))
   }
 
   /**
@@ -5753,9 +5765,12 @@ export class UniworkDocsService {
    */
   private async resumeForCreate(
     api: UniworkDocsClient,
+    go: () => boolean,
     saved: UploadSessionRecord | null,
     want: { workspaceId: string; folderId: string | null; title: string; filename: string },
   ): Promise<SavedUploadSession | undefined> {
+    // UNI-3045: a stale session is ended, and a saved one resumed, only by its owner
+    this.stillTheirs(go)
     if (!saved || !saved.sessionId) return undefined
     const matches =
       saved.workspaceId === want.workspaceId &&
@@ -5798,15 +5813,18 @@ export class UniworkDocsService {
    * operation holds - the resume store may have refused or never received the
    * record, and a Cancel must still free the server session. A failed DELETE is
    * NOT reported as clean: the typed code is logged and the saved record is
-   * KEPT, so the next start can retry the abort (its session id survives).
+   * KEPT, so the next start can retry the abort (its session id survives). It is
+   * kept as well once it is no longer its starter's (UNI-3045).
    */
   private async abortChunkedUpload(
     api: UniworkDocsClient,
+    go: () => boolean,
+    store: UploadSessionStore | null,
     resumeKey: string,
     liveSessionId: string | null,
   ): Promise<void> {
-    const store = await this.uploadSessionStore().catch(() => null)
     const saved = await store?.get(resumeKey).catch(() => null)
+    if (!go()) return
     const sessionId = liveSessionId ?? saved?.sessionId ?? null
     if (sessionId) {
       try {
@@ -5842,7 +5860,8 @@ export class UniworkDocsService {
    * never race two creates.
    *
    * UNI-3045: who started it is asked before anything else, the join included,
-   * and a save that is no longer its starter's is not joined.
+   * and a save that is no longer its starter's is not joined but waited for: it may still bind
+   * the path, which the next one then finds.
    */
   firstSave(input: UniworkFirstSaveInput): Promise<UniworkDocActionResult<UniworkDocSummary>> {
     const key =
@@ -5853,7 +5872,11 @@ export class UniworkDocsService {
     // both hold for the one account and organization there is now: the same pair
     if (go() && running?.go()) return running.answer
     const answer = actionResult(
-      () => this.writeAs(go, () => this.runFirstSave(input, session!, go)),
+      () =>
+        this.writeAs(go, async () => {
+          await running?.answer
+          return this.runFirstSave(input, session!, go)
+        }),
       { nameField: true },
     )
     if (!key || !go()) return answer
@@ -5906,7 +5929,7 @@ export class UniworkDocsService {
     // or sent.
     if (this.deps.isPathOpen(tabPath)) {
       // UNI-3045: the records were read meanwhile, and the editor may be the next person's
-      if (!go()) throw new UniworkDocError('not_signed_in')
+      this.stillTheirs(go)
       const flushed = await this.flushEditorToDisk(tabPath)
       if (!flushed) {
         throw new UniworkDocError('first_save_flush_failed' as UniworkDocErrorCode)
@@ -6132,12 +6155,14 @@ export class UniworkDocsService {
       create: createTarget,
     })
     const resumeKey = uploadSessionKey(tabPath, size, mtimeMs)
-    const store = await this.uploadSessionStore()
+    this.stillTheirs(go)
+    const store = await this.uploadSessionStore(session)
     // R1-BE-03: the same full-fingerprint rule as the new-document path - a
     // first save retried under another title or destination must not finish the
     // old command through the old session.
+    this.stillTheirs(go)
     const saved = (await store?.get(resumeKey)) ?? null
-    const resume = await this.resumeForCreate(api, saved, {
+    const resume = await this.resumeForCreate(api, go, saved, {
       workspaceId,
       folderId: parentId,
       title,
@@ -6407,9 +6432,17 @@ export class UniworkDocsService {
           )
         }
       }
-      // UNI-3045: the next person's sign-in neither reads this document nor trashes it. The
-      // attempt's record stays, so its owner's next try is answered with the same document
-      if (!input.go()) throw error
+      // UNI-3045: the next person's sign-in does not trash this document. The attempt's record
+      // stays in its owner's store, so their next try is answered with the same document. Another
+      // organization of the same person is no reason to keep it: their next save of this file
+      // there would write over that record
+      const now = this.deps.identity()
+      if (
+        now?.accountId !== session.identity.accountId ||
+        now.deploymentId !== session.identity.deploymentId
+      ) {
+        throw error
+      }
       console.warn(
         `uniwork docs: first-save: binding ${created.id} failed; archiving the created document`,
         error instanceof UniworkDocError ? error.code : 'unknown',
@@ -6439,14 +6472,14 @@ export class UniworkDocsService {
   }
 
   /**
-   * S01-R2-4: the durable first-save record store of the live session, or null
+   * S01-R2-4: the durable store of the session an action started under, or null
    * when there is none to use (no store, a locked keychain, or the session moved
    * off the account the action started under: a record is never read or written
    * for another owner).
    */
-  private async firstSaveStore(session: {
+  private async ownStore(session: {
     identity: SessionIdentity
-  }): Promise<FirstSaveStore | null> {
+  }): Promise<Extract<SyncStoreOpen, { kind: 'ok' }> | null> {
     const sync = this.deps.syncStore
     if (!sync) return null
     const scoped = (): boolean => {
@@ -6467,7 +6500,15 @@ export class UniworkDocsService {
     if (!swept || swept.kind !== 'ok' || !scoped()) return null
     const own = await sync.open().catch(() => null)
     if (!own || own.kind !== 'ok' || !scoped()) return null
-    return createFirstSaveStore(own.records(FIRST_SAVES_STORE_REGISTRATION.name))
+    return own
+  }
+
+  /** S01-R2-4: the first-save records of that session (see `ownStore`) */
+  private async firstSaveStore(session: {
+    identity: SessionIdentity
+  }): Promise<FirstSaveStore | null> {
+    const own = await this.ownStore(session)
+    return own && createFirstSaveStore(own.records(FIRST_SAVES_STORE_REGISTRATION.name))
   }
 
   /**
@@ -6597,7 +6638,7 @@ export class UniworkDocsService {
     keyFp: string,
   ): Promise<FirstSaveAttempt> {
     // UNI-3045: the flush and the reads took time: no record of a save that will not be sent
-    if (!go()) throw new UniworkDocError('not_signed_in')
+    this.stillTheirs(go)
     const store = await this.firstSaveStore(session)
     const recordKey = firstSaveKey(owner, key)
     const fingerprint = sha256Hex(new TextEncoder().encode(keyFp))

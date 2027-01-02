@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +20,7 @@ import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { createSyncStoreAccess } from '../src/main/uniwork-sync/session-store'
 import { createStoreLayer } from '../src/main/uniwork-sync/store'
 import { SYNC_STORE_REGISTRATIONS } from '../src/main/uniwork-sync/session-store'
+import { UPLOAD_SESSIONS_STORE_REGISTRATION } from '../src/main/uniwork-sync/upload-sessions'
 import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/compliance'
 
 /**
@@ -144,11 +145,11 @@ function serviceWith(options: Options = {}) {
   for (const registration of SYNC_STORE_REGISTRATIONS) layer.register(registration)
   const scope = () => ({ deploymentId: 'default', accountId: accountId() ?? '' })
   const syncStore = createSyncStoreAccess({ layer, scope })
-  /** how many first saves the store of whoever is signed in remembers */
-  const attempts = async () => {
+  /** how many first saves (or upload sessions) the store of whoever is signed in remembers */
+  const attempts = async (store = FIRST_SAVES_STORE_REGISTRATION.name) => {
     const open = await layer.open(scope())
     if (open.kind !== 'ok') throw new Error(open.kind)
-    return (await open.store.records(FIRST_SAVES_STORE_REGISTRATION.name).values!()).length
+    return (await open.store.records(store).values!()).length
   }
   /** what the windows were told */
   const told: string[] = []
@@ -515,6 +516,194 @@ describe('a write goes out for the person and organization that started it', () 
       expect(await first).toEqual(REFUSED)
       expect(await next).toMatchObject({ ok: true })
       expect(made.writes()).toHaveLength(2)
+    })
+  })
+
+  it('a save started again after a switch and back waits for the one still under way', async () => {
+    const original = localFile('b.docx')
+    const { gate, release } = held()
+    let reading = false
+    const made = serviceWith({
+      onRequest: (request) => {
+        if (request.method !== 'GET' || !request.path.endsWith('/doc_1') || reading) return
+        reading = true
+        return gate
+      },
+    })
+    const first = firstSave(made.service)
+    await vi.waitFor(() => expect(reading).toBe(true))
+    for (const org of ['org_b', 'org_a']) {
+      made.who.orgId = org
+      made.service.noteSelectedOrg(org)
+    }
+    const second = firstSave(made.service)
+    // time enough to finish for one that waits for nobody
+    await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 400))])
+    // the person goes on editing: the bound copy when there is one, or else the file
+    const store = made.service.store.dirFor('default', 'acc_1', 'doc_1')
+    const copies = (() => {
+      try {
+        return readdirSync(store).filter((name) => name.endsWith('.docx'))
+      } catch {
+        return []
+      }
+    })()
+    const edited = copies[0] ? join(store, copies[0]) : original
+    writeFileSync(edited, 'edited meanwhile')
+    release()
+    expect(await first).toEqual(REFUSED)
+    const answer = await second
+    expect(readFileSync(edited, 'utf8')).toBe('edited meanwhile')
+    // it finds the document the first one bound
+    expect(answer).toMatchObject({ ok: false, error: 'conflict' })
+    expect(made.writes()).toHaveLength(1)
+  })
+
+  it('a save that fails to bind after a switch of organization leaves one document', async () => {
+    const path = localFile('b.docx')
+    const ids = new Map<string, string>()
+    const trashed = new Set<string>()
+    const server = (request: Seen) => {
+      if (request.path.endsWith('/archive')) {
+        trashed.add(request.path.split('/').at(-2)!)
+        return document(200)
+      }
+      if (!request.path.endsWith('/documents/files')) return undefined
+      const id = ids.get(request.key!) ?? `doc_${ids.size + 1}`
+      ids.set(request.key!, id)
+      return document(201, { id })
+    }
+    const made = serviceWith({
+      answer: (request) => {
+        if (request.method === 'GET' && request.path.endsWith('/doc_1')) {
+          made.who.orgId = 'org_b'
+          return envelope(500, 'internal')
+        }
+        return server(request)
+      },
+    })
+    expect(await firstSave(made.service)).toEqual(REFUSED)
+    // the same person saves the same file in the other organization, which does not take it now
+    const elsewhere = serviceWith({ orgId: () => 'org_b', answer: () => envelope(503, 'busy') })
+    expect(
+      await elsewhere.service.firstSave({
+        workspaceId: 'ws_2',
+        tabPath: path,
+        title: 'b.docx',
+        target: { kind: 'my_folder' },
+        accountId: 'acc_1',
+        organizationId: 'org_b',
+      }),
+    ).toMatchObject({ ok: false })
+    // and goes back after a restart
+    const back = serviceWith({
+      answer: (request) => {
+        const id = request.path.split('/').at(-1)!
+        return request.method === 'GET' && id.startsWith('doc_')
+          ? document(200, { id })
+          : server(request)
+      },
+    })
+    expect(await firstSave(back.service)).toMatchObject({ ok: true })
+    expect([...new Set(ids.values())].filter((id) => !trashed.has(id))).toHaveLength(1)
+  })
+
+  describe('the upload session an earlier try left', () => {
+    /** each account has one of this file, for another folder */
+    const leftBehind = async (path: string) => {
+      for (const accountId of ['acc_1', 'acc_2']) {
+        const made = serviceWith({
+          large: 1,
+          accountId: () => accountId,
+          answer: (request) =>
+            request.method === 'PUT' ? new Response(null, { status: 400 }) : undefined,
+        })
+        const sent = await upload(made.service, path, 'fold_9', { ...OWNER, accountId })
+        expect(sent).toMatchObject({ ok: false })
+        expect(await made.attempts(UPLOAD_SESSIONS_STORE_REGISTRATION.name)).toBe(1)
+      }
+    }
+    const upload = (
+      service: UniworkDocsService,
+      path: string,
+      folderId: string | null,
+      owner = OWNER,
+    ) => service.uploadDocument({ workspaceId: WS, folderId, path, uploadId: 'up_1', ...owner })
+    const save = (service: UniworkDocsService, path: string) =>
+      service.firstSave({
+        workspaceId: WS,
+        tabPath: path,
+        title: 'big.md',
+        target: { kind: 'my_folder' },
+        ...OWNER,
+      })
+    const myFolder = (request: Seen) =>
+      request.path.endsWith('/my-folder')
+        ? document(200, {
+            id: 'fold_my',
+            kind: 'folder',
+            system_kind: 'my_folder',
+            file: undefined,
+          })
+        : undefined
+    const ended = (seen: Seen[]) => seen.filter((request) => request.method === 'DELETE')
+
+    it.each([
+      ['an upload', (service: UniworkDocsService, path: string) => upload(service, path, null)],
+      ['a first save', save],
+    ] as const)('is ended by %s of its owner for another folder', async (_name, call) => {
+      const path = localFile('big.md')
+      await leftBehind(path)
+      const made = serviceWith({ large: 1, answer: myFolder })
+      await call(made.service, path)
+      expect(ended(made.seen)).toHaveLength(1)
+    })
+
+    it.each(
+      (
+        [
+          ['an upload', (service, path) => upload(service, path, null)],
+          ['a first save', save],
+        ] as Array<[string, (service: UniworkDocsService, path: string) => Promise<unknown>]>
+      ).flatMap(([name, call]) =>
+        ['/config', '/my-folder'].map((point) => [name, point, call] as const),
+      ),
+    )('is not ended by %s once another account signed in at %s', async (_name, point, call) => {
+      const path = localFile('big.md')
+      await leftBehind(path)
+      const made = serviceWith({
+        large: 1,
+        answer: myFolder,
+        onRequest: (request) => {
+          if (request.path.endsWith(point)) made.who.accountId = 'acc_2'
+        },
+      })
+      expect(await call(made.service, path)).toEqual(REFUSED)
+      expect(made.who.accountId).toBe('acc_2')
+      expect(ended(made.seen)).toEqual([])
+      expect(await made.attempts(UPLOAD_SESSIONS_STORE_REGISTRATION.name)).toBe(1)
+    })
+
+    it('is kept for the next account when an upload under way is cancelled', async () => {
+      const path = localFile('big.md')
+      await leftBehind(path)
+      const { gate, release } = held()
+      const made = serviceWith({
+        large: 1,
+        onRequest: (request) => (request.method === 'PUT' ? gate : undefined),
+      })
+      const sending = upload(made.service, path, 'fold_1')
+      await vi.waitFor(() =>
+        expect(made.seen.filter((request) => request.method === 'PUT')).toHaveLength(1),
+      )
+      // the one its owner had left for the other folder
+      expect(ended(made.seen)).toHaveLength(1)
+      made.who.accountId = 'acc_2'
+      made.service.cancelUpload('up_1')
+      release()
+      expect(await sending).toEqual(REFUSED)
+      expect(ended(made.seen)).toHaveLength(1)
+      expect(await made.attempts(UPLOAD_SESSIONS_STORE_REGISTRATION.name)).toBe(1)
     })
   })
 
