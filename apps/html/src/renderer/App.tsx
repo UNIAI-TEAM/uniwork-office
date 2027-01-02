@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   Dropdown,
   FindPanel,
@@ -53,7 +62,7 @@ import { instrumentForPreview } from './preview/instrument'
 import type { ComputedSnapshot, ElementRect, FromInspector } from './preview/inspector-protocol'
 import inspectorSource from './preview/inspector.js?raw'
 import { AiPanel, type AiPreset, type HtmlAiDeps } from './ai/AiPanel'
-import { HtmlMindPanel, type HtmlMindPage } from './ai/HtmlMindPanel'
+import type { HtmlMindPage } from './ai/HtmlMindPanel'
 import { useMindHost } from './ai/use-mind-host'
 import { AiAskPopover, type AnchorRect, type AskMode } from './components/AiAskPopover'
 import {
@@ -168,6 +177,16 @@ async function loadImageDataUrl(src: string): Promise<string | null> {
   const r = await window.htmlApi.readImage(src)
   return r ? `data:${r.mime};base64,${r.base64}` : null
 }
+
+// Loaded when a host turns out to have Mind: its thread, cards and texts in every language would
+// otherwise be a good part of the web build's first load. A chunk that cannot be fetched leaves the
+// dock empty, and the page view blocked as for a conversation not read.
+const HtmlMindPanel = lazy(() =>
+  import('./ai/HtmlMindPanel').then(
+    ({ HtmlMindPanel }) => ({ default: HtmlMindPanel }),
+    () => ({ default: () => null }),
+  ),
+)
 
 export default function App() {
   const { lang, t } = useI18n()
@@ -2209,27 +2228,29 @@ export default function App() {
               />
             ) : (
               mindHost && (
-                <HtmlMindPanel
-                  key={accountCut}
-                  host={mindHost}
-                  documentName={path?.split(/[\\/]/).pop() ?? ''}
-                  filePath={path}
-                  deps={aiDeps}
-                  page={mindPage}
-                  preset={aiPreset}
-                  handed={aiHanded}
-                  editQueue={editQueue}
-                  onQueueEditInstruction={queueUpdate}
-                  onQueueRemove={queueRemove}
-                  onQueueClear={() => setEditQueue([])}
-                  onQueueFocus={queueFocus}
-                  onQueueConsume={queueConsume}
-                  readOnly={uniwork.readOnly}
-                  open={aiOpen}
-                  dockHidden={canvasMode === 'present'}
-                  onCollapse={() => setAiOpen(false)}
-                  onMark={setPanelMark}
-                />
+                <Suspense fallback={null}>
+                  <HtmlMindPanel
+                    key={accountCut}
+                    host={mindHost}
+                    documentName={path?.split(/[\\/]/).pop() ?? ''}
+                    filePath={path}
+                    deps={aiDeps}
+                    page={mindPage}
+                    preset={aiPreset}
+                    handed={aiHanded}
+                    editQueue={editQueue}
+                    onQueueEditInstruction={queueUpdate}
+                    onQueueRemove={queueRemove}
+                    onQueueClear={() => setEditQueue([])}
+                    onQueueFocus={queueFocus}
+                    onQueueConsume={queueConsume}
+                    readOnly={uniwork.readOnly}
+                    open={aiOpen}
+                    dockHidden={canvasMode === 'present'}
+                    onCollapse={() => setAiOpen(false)}
+                    onMark={setPanelMark}
+                  />
+                </Suspense>
               )
             )}
           </div>
