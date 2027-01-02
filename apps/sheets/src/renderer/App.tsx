@@ -106,6 +106,7 @@ import {
   undoneDeleteParamsOf,
   undoStackDepth,
   undoStackItems,
+  redoStackItems,
 } from './undo-carry'
 import {
   noteFormulaCellEdits,
@@ -2439,6 +2440,7 @@ export function App({
     path: workbookFile?.path,
     host: {
       undoSteps: () => undoStackItems(univerRef.current),
+      redoSteps: () => redoStackItems(univerRef.current),
       undo: async (steps) => {
         const api = univerRef.current?.univerAPI
         if (!api) throw new Error('the workbook is closed')

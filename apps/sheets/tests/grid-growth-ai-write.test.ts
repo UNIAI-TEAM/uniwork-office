@@ -80,7 +80,7 @@ import {
 import { serverAnchorStore } from '../src/renderer/server-comments/anchor-store'
 import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
 import { beginUndoBatch, changeRunning, LEAVES_BEHIND } from '../src/renderer/undo-batch'
-import { undoStackItems } from '../src/renderer/undo-carry'
+import { redoStackItems, undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
 import {
@@ -866,6 +866,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
       },
       () => ({
         undoSteps: () => undoStackItems(book.runtime),
+        redoSteps: () => redoStackItems(book.runtime),
         undo: async (steps) => {
           for (let step = 0; step < steps; step += 1) await book.univerAPI.undo()
         },
