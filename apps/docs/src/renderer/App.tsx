@@ -1745,7 +1745,7 @@ export function App() {
   const autoSaveToDisk = cap('autoSaveToDisk')
   const autoSave = autoSaveToDisk && autoSavePref
   // UniWork seam: a UniWork working copy never autosaves; a view-only one is not editable
-  const mindHost = useMindHost(doc?.filePath ?? null)
+  const mindHost = useMindHost(doc ? (doc.filePath ?? null) : undefined)
   const uniworkState = useUniworkDocState(doc?.filePath)
   const uniwork = uniworkStateFor(uniworkState, doc?.filePath)
   const uniworkRef = useRef(uniworkState)

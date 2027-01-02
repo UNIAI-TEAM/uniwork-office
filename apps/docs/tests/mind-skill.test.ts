@@ -61,7 +61,7 @@ describe('Word’s tools under a Mind turn', () => {
     )
     expect(read.output).not.toContain('Secret body')
     await skill.executeTool(
-      { id: 'w', name: 'insert_content', input: { html: '<p>x</p>' } },
+      { id: 'w', name: 'insert_content', input: { html: '<p>x</p>', afterBlockIndex: -1 } },
       new AbortController().signal,
     )
     expect(editor.state.doc.textContent).toBe('Secret body')

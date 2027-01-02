@@ -96,6 +96,54 @@ describe('presets of the editor', () => {
     expect(server.starts.map((s) => s.question)).toEqual(['câu một'])
   })
 
+  it.each(['waiting', 'queued'])(
+    'fixes what a %s preset takes of the box as it is asked for',
+    async (how) => {
+      const opened = gate()
+      const first = gate()
+      const used: string[] = []
+      let chosen = 'vùng A'
+      const box = {
+        empty: () => true,
+        take: () => null,
+        preset: () => {
+          const taken = chosen
+          return { apply: () => void used.push(taken), restore: () => {} }
+        },
+      }
+      const { host, server } = fakeHost(
+        BOUND,
+        how === 'queued' ? [answer('một', first.promise), answer('hai')] : [answer('hai')],
+      )
+      if (how === 'waiting') {
+        const open = host.open.getMockImplementation()!
+        host.open.mockImplementationOnce(async () => {
+          await opened.promise
+          return open()
+        })
+      }
+      panel = await mountPanel({ host, editor: editor(), box })
+      if (how === 'queued') {
+        await panel.say('câu một')
+        await panel.type('đang gõ dở')
+      }
+
+      expect(await request('Dịch')).toBe(how)
+      chosen = 'vùng B'
+      opened.open()
+      first.open()
+      await panel.settle(2_000)
+      if (how === 'queued') {
+        const { queue } = panel.session()
+        await act(async () => queue.sendNow(queue.queued[0]!.id))
+        await panel.settle(2_000)
+      }
+
+      expect(server.starts.at(-1)!.question).toBe('Dịch')
+      expect(used.at(-1)).toBe('vùng A')
+    },
+  )
+
   it('asks one that came before the chat was there, once it is', async () => {
     const opened = gate()
     const { host, server } = fakeHost(BOUND, [answer('một')])

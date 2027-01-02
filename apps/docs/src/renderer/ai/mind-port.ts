@@ -59,6 +59,8 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
   const turns = new WeakMap<AiRunSnapshot, Turn>()
   /** the turn at work, once it has a snapshot */
   let open: Turn | null = null
+  /** the turn not yet sealed: what the person writes until then is not its own */
+  let unsealed: Turn | null = null
   /** the tool at the document: a stop ends the turn without waiting for it */
   let tool: Promise<void> | null = null
   /** the last turn is still being sealed: the next one waits for it */
@@ -143,6 +145,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
         if (turn) {
           turn.after = stand()
           if (!same(turn.after, turn.last)) turn.foreign = true
+          if (unsealed === turn) unsealed = null
         }
         if (settling === sealed) settling = null
       })
@@ -155,10 +158,11 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
       const turn: Turn = { before, last: before, after: null, foreign: false }
       turns.set(point, turn)
       open = turn
+      unsealed = turn
       return point
     },
     touched: () => {
-      if (open) open.foreign = true
+      if (unsealed) unsealed.foreign = true
     },
     undoable,
     undo(point) {

@@ -136,6 +136,7 @@ export function installBridge(): void {
   const mindHost = frameMindHost(client)
   desktop.mindHost = async (path: string | null) =>
     idFromPath(path) === (await client.whenInitialized()).documentId ? mindHost() : null
+  desktop.mindKey = idFromPath
   desktop.mindRun = (running: boolean, stop?: () => void) => {
     if (running) frameAiRun.begin('mind', stop)
     else frameAiRun.end('mind')

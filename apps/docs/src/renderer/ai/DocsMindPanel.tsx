@@ -129,6 +129,12 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
 
   /** files of earlier questions: the files tool goes on reading them */
   const sentRef = useRef<AttachmentMeta[]>([])
+  /** files of the question on its way: they join those once the server took it */
+  const stagedRef = useRef<AttachmentMeta[]>([])
+  const chatFiles = (): AttachmentMeta[] => {
+    const seen = new Set(sentRef.current.map((a) => a.path))
+    return [...sentRef.current, ...stagedRef.current.filter((a) => !seen.has(a.path))]
+  }
   const askedFilesRef = useRef<AttachmentMeta[]>([])
   const heldRef = useRef<HeldSelection | null>(null)
   const questionRef = useRef('')
@@ -216,6 +222,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     },
     turnNamed(turnId) {
       turnRef.current = turnId
+      sentRef.current = chatFiles()
+      stagedRef.current = []
     },
     runStarted(question) {
       questionRef.current = question
@@ -227,6 +235,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     runEnded(mutated, sealed) {
       const run = `mind-${runsRef.current}`
       heldRef.current = null
+      // a question the server never took leaves nothing of its files to be read
+      stagedRef.current = []
       settleClarify({ answers: '', cancelled: true })
       // a write a stop cut off may still wait for "keep or discard": the page stays its
       void sealed.then(() => {
@@ -302,7 +312,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           return held?.id ? keptAiScope(live.current.editor, held.id) : null
         },
       ),
-      createFilesSkill(() => sentRef.current),
+      createFilesSkill(chatFiles),
     ]),
     () => hostRef.current,
   )
@@ -320,22 +330,42 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     return t(only ? 'aiScopeOnlyQuote' : 'aiScopeSelection', { words })
   }
 
+  /** the selection as a question takes it: its chip, and a scope kept through later changes */
+  const holdSelection = (): { label: string | undefined; held: HeldSelection } => {
+    const only = selectionOnlyRef.current
+    const label = selectionLabel(only)
+    const span = only
+      ? selectionOnlySpan(editor, getSelectionScope(editor))
+      : { from: editor.state.selection.from, to: editor.state.selection.to }
+    return {
+      label,
+      held: { id: label ? keepAiScope(editor, span) : null, only: !!label && only },
+    }
+  }
+
   const session = useMindSession({
     host: props.host,
     editor: portRef.current,
     lang,
     box: {
       empty: () => attachmentsRef.current.length === 0,
+      // a preset's scope is that of the moment it is asked for, whenever it goes out
+      preset: () => {
+        const { label, held } = holdSelection()
+        return {
+          ...(label ? { label } : {}),
+          apply: () => {
+            heldRef.current = held
+            askedFilesRef.current = []
+            stagedRef.current = []
+          },
+          restore: () => {},
+        }
+      },
       take: () => {
-        const only = selectionOnlyRef.current
-        const label = selectionLabel(only)
         const files = attachmentsRef.current
-        if (!label && files.length === 0) return null
-        const span = only
-          ? selectionOnlySpan(editor, getSelectionScope(editor))
-          : { from: editor.state.selection.from, to: editor.state.selection.to }
-        const held = { id: label ? keepAiScope(editor, span) : null, only: !!label && only }
-        let added: AttachmentMeta[] = []
+        if (!selectionLabel(false) && files.length === 0) return null
+        const { label, held } = holdSelection()
         setAttachments([])
         attachmentsRef.current = []
         return {
@@ -344,13 +374,9 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           apply: () => {
             heldRef.current = held
             askedFilesRef.current = [...files]
-            const seen = new Set(sentRef.current.map((a) => a.path))
-            added = files.filter((a) => !seen.has(a.path))
-            sentRef.current = [...sentRef.current, ...added]
+            stagedRef.current = files
           },
           restore: () => {
-            // a refused question sent nothing: its files are the box's again
-            sentRef.current = sentRef.current.filter((a) => !added.includes(a))
             setAttachments((now) => [
               ...files,
               ...now.filter((a) => !files.some((f) => f.path === a.path)),
@@ -373,6 +399,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     if (was.resets === session.stream.resets && (was.id === null || was.id === chatRef.current.id))
       return
     sentRef.current = []
+    stagedRef.current = []
     askedFilesRef.current = []
   }, [session.conversationId, session.stream.resets])
 

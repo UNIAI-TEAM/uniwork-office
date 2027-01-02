@@ -889,6 +889,8 @@ export interface DesktopApi {
   /** web only: the document's Mind for the file at `path`; resolves null where this frame keeps
    *  the earlier panel for it */
   mindHost?(path: string | null): Promise<unknown>
+  /** web only: which file `path` is, whatever it is named now */
+  mindKey?(path: string): string | null
   /** web only: a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
   mindRun?(running: boolean, stop?: () => void): void
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */

@@ -99,6 +99,60 @@ describe('Word’s Mind dock', () => {
     expect(editor.state.doc.textContent).toBe('Before')
   })
 
+  it('keeps a file of an accepted question readable in the next one', async () => {
+    ;(window as unknown as { desktop: unknown }).desktop = {
+      pickAttachments: async () => ({
+        accepted: [{ path: '/f/notes.txt', name: 'notes.txt', ext: 'txt', sizeBytes: 12 }],
+        rejected: [],
+      }),
+      readAttachment: async () => ({ ok: true, text: 'FILE TEXT', totalChars: 9, offset: 0 }),
+    }
+    const read = () => ({
+      frames: [clientTools(1, 1, [{ id: 'r', name: 'read_attachment', input: { index: 0 } }])],
+    })
+    const { host, server } = fakeHost({}, [read()])
+    server.segments[1] = [answer('Read.')]
+    const editor = createEditor('Before')
+    await act(async () =>
+      root.render(
+        createElement(DocsMindPanel, {
+          editor,
+          blocks: [],
+          settings,
+          host,
+          documentName: 'Report.docx',
+        }),
+      ),
+    )
+    await settle()
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>(`[aria-label="${mindText(lang, 'attach')}"]`)!.click(),
+    )
+    await settle()
+    const ask = async (words: string) => {
+      const box = el.querySelector('textarea')!
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        set.call(box, words)
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      await settle()
+      await settle()
+    }
+    await ask('one')
+    server.segments[0]!.push(read())
+    server.segments[1]!.push(answer('Again.'))
+    await ask('two')
+
+    const outputs = server.sent.map((s) => JSON.stringify(s.results))
+    delete (window as unknown as { desktop?: unknown }).desktop
+    expect(outputs).toHaveLength(2)
+    expect(outputs.filter((o) => o.includes('FILE TEXT'))).toHaveLength(2)
+  })
+
   it('offers no undo once the person typed after the turn', async () => {
     const editor = createEditor('Before')
     await askForAParagraph(editor)

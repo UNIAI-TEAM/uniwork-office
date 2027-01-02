@@ -120,6 +120,20 @@ describe('Word’s Mind port', () => {
     expect(w.port.undoable!(point)).toBe(false)
   })
 
+  it('offers none for typing while a stopped write still waits for the person', async () => {
+    const w = wired()
+    const point = w.turn()
+    let decide = (): void => {}
+    const held = new Promise<void>((resolve) => (decide = resolve))
+    const call = w.run(() => held.then(() => void append(w.editor, ' kept')))
+    const sealed = w.end()
+    w.header.set('typed')
+    w.port.touched()
+    decide()
+    await Promise.all([call, sealed])
+    expect(w.port.undoable!(point)).toBe(false)
+  })
+
   it('offers none for state changed after the last tool, before the turn was over', async () => {
     const w = wired()
     const point = w.turn()
