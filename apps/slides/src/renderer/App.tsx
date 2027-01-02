@@ -6825,7 +6825,8 @@ export function App() {
       )}
       {redactDialog && (
         <RedactDialog
-          seed={redactDialog.seed}
+          selection={redactDialog.selection}
+          usedLabels={redactDialog.usedLabels}
           onSubmit={(label) => void applyRedaction(label)}
           onCancel={() => setRedactDialog(null)}
         />

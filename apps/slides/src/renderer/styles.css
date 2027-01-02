@@ -3203,20 +3203,6 @@ body.vib .slide-list {
   outline-offset: -4px;
 }
 
-/* The `{{label}}` the model will read in place of the words, shown as it is typed */
-.redact-preview {
-  margin-bottom: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  color: var(--text-dim);
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12px;
-  word-break: break-all;
-  user-select: all;
-}
-
 .reuse-source {
   padding: 8px 12px 0;
   font-size: 12px;
