@@ -8245,9 +8245,13 @@ body.show-curtain::after {
    * real click on this bar (notably the Close Master View button) */
   -webkit-app-region: no-drag;
 }
-/* The bar fits by construction: its title and Close Master keep their width, and
- * the control groups between them give way, their names cut short with the full
- * name in the tooltip. Nothing here is sized to one font. */
+/* A narrow window wraps the bar to a second line rather than cut the names short:
+ * a control group only shrinks (its full names then in the tooltips) when it is
+ * wider than a whole line by itself. Nothing here is sized to one font. */
+.master-bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
 .master-bar > * {
   flex: 0 1 auto;
   min-width: 0;
