@@ -121,6 +121,9 @@ describe('Word’s Mind port', () => {
     expect(w.editor.state.doc.textContent).toBe('Before')
     // taken back already: there is nothing to press for
     expect(w.port.undoKeys!(point)).toBeUndefined()
+    // nor once undoing what they type next would give that same text again
+    type(w.editor, ' mine')
+    expect(w.port.undoKeys!(point)).toBeUndefined()
   })
 
   it.each([

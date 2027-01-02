@@ -13,6 +13,15 @@ import { createAiSideState } from '../src/renderer/ai/run-snapshot'
 import type { AiSettings } from '../src/shared/ipc'
 import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
 
+// the long writer: three blocks arrive, then the text
+vi.mock('../src/renderer/ai/doc-draft', () => ({
+  streamDocDraft: async (...args: unknown[]) => {
+    const panel = args[4] as { onBlocks(blocks: number): void }
+    panel.onBlocks(3)
+    return { ok: true, html: '<p>Draft</p>' }
+  },
+}))
+
 const settings: AiSettings = { provider: 'uniwork', providers: {} }
 
 let root: Root
@@ -44,16 +53,16 @@ const button = (name: string) =>
   [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) ?? null
 
 /** one turn that inserts a paragraph at the end */
-async function askForAParagraph(editor: Editor, extra: Partial<DocsMindPanelProps> = {}) {
-  const { host } = fakeHost({}, [
-    {
-      frames: [
-        clientTools(1, 1, [
-          { id: 'a', name: 'insert_content', input: { html: '<p>Added</p>', afterBlockIndex: 0 } },
-        ]),
-      ],
-    },
-  ])
+const ADD_A_PARAGRAPH = [
+  { id: 'a', name: 'insert_content', input: { html: '<p>Added</p>', afterBlockIndex: 0 } },
+]
+
+async function askForAParagraph(
+  editor: Editor,
+  extra: Partial<DocsMindPanelProps> = {},
+  calls: { id: string; name: string; input: Record<string, unknown> }[] = ADD_A_PARAGRAPH,
+) {
+  const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
   host.routes.segments[1] = [answer('Done.')]
   const side = createAiSideState({ header: store({ header: 'H' }) }, () => 'doc')
   await act(async () =>
@@ -153,6 +162,23 @@ describe('Word’s Mind dock', () => {
     expect(outputs.filter((o) => o.includes('FILE TEXT'))).toHaveLength(2)
   })
 
+  it('drops the writer’s progress line before a card of a later tool waits for the person', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [
+      { id: 'w', name: 'write_document', input: { plan: 'A plan', afterBlockIndex: 0 } },
+      {
+        id: 'q',
+        name: 'ask_clarification',
+        input: { questions: [{ id: 'a', label: 'Which region?', options: ['North', 'South'] }] },
+      },
+    ])
+
+    expect(el.textContent).toContain('Which region?')
+    expect(editor.state.doc.textContent).toContain('Draft')
+    // the line with the block count, whatever the language says around it
+    expect(el.querySelector('.ai-result-meta')).toBeNull()
+  })
+
   it('sends the person to Ctrl+Z once they typed after the turn, which then takes it back', async () => {
     const editor = createEditor('Before')
     await askForAParagraph(editor)
@@ -176,5 +202,13 @@ describe('Word’s Mind dock', () => {
     expect(editor.state.doc.textContent).toBe('BeforeAdded')
     await ctrlZ()
     expect(editor.state.doc.textContent).toBe('Before')
+
+    // the turn is gone: what they type now is all that Ctrl+Z would take away
+    await act(async () => {
+      editor.commands.insertContentAt(1, 'Mine ')
+    })
+    await settle()
+    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
+    expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
   })
 })

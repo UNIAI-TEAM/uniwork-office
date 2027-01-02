@@ -283,7 +283,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
                   }),
                 isStale: () => goneRef.current,
               },
-            ),
+              // the progress line is the writer's: a card of a later tool stands without it
+            ).finally(() => setWriting(null)),
         }),
         () => live.current.pageSetupAccess,
         () => live.current.docExtras,
