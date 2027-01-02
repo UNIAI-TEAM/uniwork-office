@@ -76,6 +76,23 @@ function harness(outcomes: Record<string, Outcome[]> = {}) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('createSequentialRunner', () => {
+  it.each([
+    ['in the middle', 'b.docx', 2],
+    ['at the last file', 'c.docx', 3],
+  ])('UNI-3045: says why it stopped %s, and is not tried again', async (_name, last, sent) => {
+    const h = harness({
+      'a.docx': [{ ok: false, error: 'network' }],
+      [last]: [{ ok: false, error: 'not_signed_in' }],
+    })
+    h.start(['a.docx', 'b.docx', 'c.docx'])
+    await settle()
+    expect(h.uploads).toHaveLength(sent)
+    expect(h.events.at(-1)).toMatchObject({ phase: 'failed', error: { code: 'not_signed_in' } })
+    h.runner.retry('run1')
+    await settle()
+    expect(h.uploads).toHaveLength(sent)
+  })
+
   it('uploads the files in order, one at a time, into the target folder', async () => {
     const h = harness()
     h.hold()

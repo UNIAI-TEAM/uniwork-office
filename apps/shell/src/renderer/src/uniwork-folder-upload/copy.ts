@@ -144,6 +144,8 @@ const FAILURE_REASON_KEYS: Record<string, StringKey> = {
   upload_session_busy: 'fuRepSessionBusy',
   unreadable: 'fuRepUnreadable',
   session: 'fuRepSession',
+  // UNI-3045: under way when the account or organization changed: it may have arrived
+  not_signed_in: 'fuRepAborted',
   // the same sentence the single-file upload gives for a type no editor opens
   unsupported_format: 'uwErrUnsupportedFormat',
 }
@@ -161,13 +163,14 @@ export function hasRetryable(failures: readonly FolderUploadFailure[]): boolean 
 
 /**
  * The bar's sentence for a run that failed as a whole, by the code main saw:
- * busy, an expired batch (some files did go up), no permission, destination gone.
+ * busy, an expired batch (some files did go up), no permission, destination gone,
+ * another account or organization (the report says it too: how many were never sent).
  * Null = no sentence for this code; the bar then says the plain "could not upload".
  */
 export function runErrorMessage(
   t: TFunc,
   error: { code: string } | undefined,
-  run: { mode: FolderUploadMode; name: string; done: number; total: number },
+  run: { mode: FolderUploadMode; name: string; done: number; failed: number; total: number },
 ): string | null {
   const files = run.mode === 'files'
   switch (error?.code) {
@@ -179,6 +182,11 @@ export function runErrorMessage(
         done: run.done,
         total: run.total,
       })
+    case 'not_signed_in': {
+      const unsent = run.total - run.done - run.failed
+      // stopped at the last one: nothing was left to send
+      return unsent > 0 ? t('uwNotSent', { count: unsent }) : t('fuRepAborted')
+    }
     case 'http_403':
       return t('fuDestForbidden')
     case 'http_404':

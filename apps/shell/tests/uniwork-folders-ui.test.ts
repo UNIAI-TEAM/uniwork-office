@@ -706,6 +706,8 @@ describe('UniworkBrowser: folder actions (S3)', () => {
     await type(input, '  Contracts ')
     await click($('.modal.uw-act button[type="submit"]'))
     expect(api.uniworkCreateFolder).toHaveBeenLastCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'w1',
       parentId: 'a',
       title: 'Contracts',
@@ -757,7 +759,12 @@ describe('UniworkBrowser: folder actions (S3)', () => {
       }),
     )
     await click(confirm)
-    expect(api.uniworkMoveDocument).toHaveBeenCalledWith({ documentId: 'd1', parentId: 'b' })
+    expect(api.uniworkMoveDocument).toHaveBeenCalledWith({
+      documentId: 'd1',
+      parentId: 'b',
+      accountId: '',
+      organizationId: '',
+    })
     const said = en.ufMovedRenamed.replace('{title}', 'Report (2).docx')
     expect($('.uw-act-toast')?.textContent).toContain(said)
     expect(document.getElementById('uw-live-host')?.textContent).toContain(said)
@@ -804,11 +811,17 @@ describe('UniworkBrowser: folder actions (S3)', () => {
     } as never)
     await type(input, 'Alpha')
     await key(input, 'Enter')
-    expect(api.uniworkRenameDocument).toHaveBeenLastCalledWith('b', 'Alpha')
+    expect(api.uniworkRenameDocument).toHaveBeenLastCalledWith('b', 'Alpha', {
+      accountId: '',
+      organizationId: '',
+    })
     expect($('.uwf-tree .uw-act-error')?.textContent).toBe(en.ufNameTaken)
     await type(input, 'Gamma')
     await key(input, 'Enter')
-    expect(api.uniworkRenameDocument).toHaveBeenLastCalledWith('b', 'Gamma')
+    expect(api.uniworkRenameDocument).toHaveBeenLastCalledWith('b', 'Gamma', {
+      accountId: '',
+      organizationId: '',
+    })
     expect($('.uwf-tree .uw-rename-input')).toBeNull()
   })
 

@@ -31,6 +31,7 @@ export const ru = {
   uwPickOpening: 'Открываем “{title}”…',
 
   uwErrNotSignedIn: 'Войдите в UniWork, чтобы продолжить.',
+  uwNotSent: 'Не отправлено: {count}. Вы сменили аккаунт или организацию.',
   uwErrSessionExpired: 'Срок входа в UniWork истёк. Войдите снова.',
   uwErrWrongDeployment: 'Эта учетная запись принадлежит другому серверу UniWork.',
   uwErrForbidden: 'У вас нет прав на это действие.',

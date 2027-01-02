@@ -30,6 +30,7 @@ export const th = {
   uwPickOpening: 'กำลังเปิด “{title}”…',
 
   uwErrNotSignedIn: 'ลงชื่อเข้าใช้ UniWork เพื่อดำเนินการต่อ',
+  uwNotSent: 'ยังไม่ได้ส่ง {count} รายการ เพราะคุณสลับบัญชีหรือองค์กร',
   uwErrSessionExpired: 'การลงชื่อเข้าใช้ UniWork ของคุณหมดอายุแล้ว กรุณาลงชื่อเข้าใช้อีกครั้ง',
   uwErrWrongDeployment: 'บัญชีนี้เป็นของเซิร์ฟเวอร์ UniWork อีกเครื่องหนึ่ง',
   uwErrForbidden: 'คุณไม่มีสิทธิ์ทำเช่นนั้น',

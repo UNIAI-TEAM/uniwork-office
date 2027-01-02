@@ -17,6 +17,7 @@ import { LocaleProvider } from '../src/renderer/src/locale'
 import { FirstSaveNameHost } from '../src/renderer/src/uniwork-folders/FirstSaveNameDialog'
 import { uniworkSaveStrings } from '../src/renderer/src/i18n/strings-uniwork-save'
 import { uniworkFolderStrings } from '../src/renderer/src/i18n/strings-uniwork-folders'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 /**
  * UNI-1959 part 4 (mirrors the web UNI-1960): the first save of a document
@@ -511,5 +512,23 @@ describe('UNI-1959 r2: the dialog host and the ask it holds (FE-1, BE-3, BE-4, B
     await act(async () => dismiss('nope'))
     await flush()
     expect(dialog()).not.toBeNull()
+  })
+})
+
+describe('UNI-3045: the dialog stays open', () => {
+  afterEach(nobodyOnScreen)
+
+  it('renames and moves for who it opened for, not who is on screen at Save', async () => {
+    onScreen('acc-a', 'org-1')
+    await render()
+    await request()
+    onScreen('acc-b', 'org-2')
+    await type(nameInput(), 'Báo cáo')
+    await changeFolderTo('Dự án')
+    await save()
+    const api = window.aiOffice as unknown as Record<string, ReturnType<typeof vi.fn>>
+    const opened = { accountId: 'acc-a', organizationId: 'org-1' }
+    expect(api.uniworkRenameDocument!.mock.calls[0]![2]).toEqual(opened)
+    expect(api.uniworkMoveDocument!.mock.calls[0]![0]).toMatchObject(opened)
   })
 })
