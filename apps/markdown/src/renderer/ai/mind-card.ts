@@ -57,31 +57,46 @@ const textOf = (node: Node): string => mindExcerpt(node.textBetween(0, node.cont
  * every other op.
  */
 function selectedWords({ doc, selection }: EditorState, op: Record<string, unknown>): string {
-  if (op.target !== 'selection' || typeof op.find === 'string') return ''
+  if (!takesSelection(op)) return ''
   const { $from, $to } = selection
-  if (op.op === 'setStyle' || op.op === 'setLink') {
+  if (op.op !== 'setBlockType') {
     return mindExcerpt(doc.textBetween($from.pos, $to.pos, ' ', ' '))
   }
-  if (op.op !== 'setBlockType' || !$from.parent.isTextblock || !$to.parent.isTextblock) return ''
+  if (!$from.parent.isTextblock || !$to.parent.isTextblock) return ''
   return mindExcerpt(doc.textBetween($from.start(), $to.end(), ' ', ' '))
+}
+
+/** an edit that takes the selection itself, not the blocks around it */
+const takesSelection = (op: Record<string, unknown>): boolean =>
+  op.target === 'selection' &&
+  typeof op.find !== 'string' &&
+  (op.op === 'setStyle' || op.op === 'setLink' || op.op === 'setBlockType')
+
+function hasPicture(node: Node): boolean {
+  let found = node.type.name === 'image'
+  node.descendants((child) => {
+    found ||= child.type.name === 'image'
+  })
+  return found
 }
 
 /** what a block without words is */
 function kindOf(node: Node): StringKey {
   if (node.type.name === 'horizontalRule') return 'mindCardDivider'
   if (node.type.name === 'table') return 'mindCardTable'
-  let picture = node.type.name === 'image'
-  node.descendants((child) => {
-    picture ||= child.type.name === 'image'
-  })
-  if (picture) return 'mindCardPicture'
+  if (hasPicture(node)) return 'mindCardPicture'
   return node.type.name === 'paragraph' && node.childCount === 0
     ? 'mindCardEmptyLine'
     : 'mindCardNoText'
 }
 
 /** how a person knows a block: its words, or what it is when it has none */
-const nameOf = (node: Node): string => textOf(node) || `(${t(kindOf(node))})`
+function nameOf(node: Node): string {
+  const text = textOf(node)
+  if (!text) return `(${t(kindOf(node))})`
+  // a picture among the words goes or changes with them
+  return hasPicture(node) ? `${text} (${t('mindCardPicture')})` : text
+}
 
 /** a line of the card, and what it is about: two places never read as one */
 interface Line {
@@ -193,6 +208,28 @@ function wordsOf(state: EditorState) {
     const words = many(names[start]!, quoted(end, start))
     return { words: placed(words, start, across ? '' : sections[start]!), at }
   }
+  /**
+   * The lines of an edit of the words `find`. In one block, it is numbered among the blocks of its
+   * section that hold the same words, so two calls never read as one. In several, each heading
+   * they stand under is said.
+   */
+  const found = (line: string, find: string, { start, end }: Span): Line[] => {
+    const holds = (i: number): boolean => doc.child(i).textContent.includes(find)
+    const under = (section: string): string =>
+      section ? mindText(getLang(), 'inSection', { what: line, section }) : line
+    const matched: number[] = []
+    for (let i = start; i <= end; i++) if (holds(i)) matched.push(i)
+    if (matched.length > 1) {
+      const reached = [...new Set(matched.map((i) => sections[i]!))]
+      return reached.map((section) => ({ words: under(section), at: `${start}-${end} ${section}` }))
+    }
+    // none: the edit itself will say so
+    const [index = start] = matched
+    const number =
+      names.slice(0, index).filter((_, i) => sections[i] === sections[index] && holds(i)).length + 1
+    const words = under(sections[index]!)
+    return [{ words: number > 1 ? nth(words, number) : words, at: `${index}` }]
+  }
   /** something goes in: at an end of the document, or after a block */
   const added = (anchor: unknown, thing?: StringKey): Line => {
     let index = typeof anchor === 'number' ? anchor : doc.childCount - 1
@@ -207,7 +244,7 @@ function wordsOf(state: EditorState) {
     const words = what(mindText(getLang(), 'willAddAfter', { text: names[index]! }))
     return { words: placed(words, index), at }
   }
-  return { names, placed, quoted, ranged, added }
+  return { names, placed, quoted, ranged, added, found }
 }
 
 /** the properties block is written whole: what the new one leaves out is lost */
@@ -237,7 +274,7 @@ function opLines(
   words: ReturnType<typeof wordsOf>,
   op: Record<string, unknown>,
 ): Line[] {
-  const { placed, quoted, ranged, added } = words
+  const { placed, quoted, ranged, added, found } = words
   const kind = String(op.op)
   if (kind === 'setFrontmatter') return properties(frontmatter, String(op.yaml ?? ''))
   if (Object.hasOwn(ADDED, kind)) return [added(op.after, ADDED[kind])]
@@ -269,15 +306,18 @@ function opLines(
       return [range('willReplaceText', (from, to) => say('willReplaceRange', { from, to }))]
     case 'replaceText': {
       const find = text(op.find)
-      const words = op.replace
+      const line = op.replace
         ? say('willReplaceWith', { find, replace: text(op.replace) })
         : say('willDeleteText', { text: find })
-      return [{ words: placed(words, start), at: `${start}-${end}` }]
+      return found(line, String(op.find ?? ''), span)
     }
     case 'setStyle':
     case 'setLink':
     case 'setBlockType': {
-      const words = typeof op.find === 'string' ? text(op.find) : selectedWords(state, op)
+      if (typeof op.find === 'string') {
+        return found(say('willFormatText', { text: text(op.find) }), op.find, span)
+      }
+      const words = selectedWords(state, op)
       if (!words) return [format()]
       const line = say('willFormatText', { text: words })
       return [{ words: placed(line, start), at: `${start}-${end}` }]
@@ -473,10 +513,12 @@ export function pointedBy(
     if (op.op === 'setFrontmatter') found.push(frontmatter)
     if (op.target !== undefined) blocks(op.target)
     under(op.after)
-    // and the words themselves, where an edit takes less than the block: another selection
-    // in the same paragraph is another edit
-    const words = selectedWords(state, op)
-    if (words) found.push(words, state.selection.$from.parentOffset)
+    // where an edit takes less than the block, another selection in the same paragraph is
+    // another edit, even of the same words
+    if (takesSelection(op)) {
+      const { $from, $to } = state.selection
+      found.push($from.parentOffset, $to.parentOffset, selectedWords(state, op))
+    }
     if (op.op === 'editTable') found.push(...Object.values(cellOf(state, op)))
   }
   return found

@@ -376,8 +376,10 @@ const nth = (what: string, number: number) => say('nthPlace', { what, number })
 const gone = (text: string) => say('willDeleteText', { text })
 const goneRange = (from: string, to: string) => say('willDeleteRange', { from, to })
 
+/** every call has an id of its own */
+let asked = 0
 const said = async (s: Setup, name: string, input: Record<string, unknown>) =>
-  (await s.port.describe!({ id: 'c', name, input })).map((line) => line.where)
+  (await s.port.describe!({ id: `c${++asked}`, name, input })).map((line) => line.where)
 const ops = (s: Setup, ...list: Array<Record<string, unknown>>) =>
   said(s, 'apply_ops', { ops: list })
 
@@ -474,6 +476,37 @@ describe('what the card of "ask" says of a Markdown edit', () => {
     expect(ran).toHaveBeenCalled()
     s.port.runEnded?.({ mutated: false })
     await s.ended.at(-1)
+  })
+
+  it('says every heading an edit of words reaches, and numbers it by the document', async () => {
+    const s = setup('## Plan\n\nkeep\n\n## Work\n\nobsolete\n\nalso obsolete')
+    const drop = (start: number, end: number) =>
+      ops(s, { op: 'replaceText', target: { start, end }, find: 'obsolete', replace: '' })
+    expect(await drop(1, 3)).toEqual([under(gone('obsolete'), 'Work')])
+    expect(await drop(0, 4)).toEqual([under(gone('obsolete'), 'Work')])
+    // two calls of one card never read as one
+    expect(await drop(3, 3)).toEqual([under(gone('obsolete'), 'Work')])
+    expect(await drop(4, 4)).toEqual([nth(under(gone('obsolete'), 'Work'), 2)])
+  })
+
+  it('says the picture that goes with the words around it', async () => {
+    const s = setup('A caption ![p](a.png)')
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 0 } })).toEqual([
+      gone(`A caption (${t('mindCardPicture')})`),
+    ])
+  })
+
+  it('does not take other words selected after the card, even the same words', async () => {
+    const s = setup('Total and Total')
+    const bold = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'setStyle', target: 'selection', style: 'bold' }] },
+    }
+    s.editor.commands.setTextSelection({ from: 1, to: 6 })
+    await s.port.describe!(bold)
+    s.editor.commands.setTextSelection({ from: 11, to: 16 })
+    await expect((async () => s.port.describe!(bold))()).rejects.toThrow(/changed while/)
   })
 
   it('names what has no words by what it is', async () => {

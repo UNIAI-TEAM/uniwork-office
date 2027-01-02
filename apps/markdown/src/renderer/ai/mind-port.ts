@@ -115,10 +115,12 @@ export function createMarkdownMindPort(
   /** the file as `revision` last saw it, and how many others it has seen */
   let seen: Stand | null = null
   let version = 0
-  /** what each carded call pointed at, by call id */
-  const carded = new Map<string, unknown[]>()
+  /** what each carded call asked for and pointed at, by call id, until it runs */
+  const carded = new Map<string, { asked: string; at: unknown[] }>()
   const pointedAt = (call: AgentToolCall): unknown[] =>
     pointedBy(host().editor().state, host().frontmatter(), call)
+  const same = (shown: unknown[], now: unknown[]): boolean =>
+    shown.length === now.length && shown.every((at, i) => at === now[i])
 
   /** the last walk through the history: the panel asks at each render */
   let walked:
@@ -174,9 +176,9 @@ export function createMarkdownMindPort(
       buildContext: () => skill.buildContext?.() ?? '',
       executeTool(call, signal) {
         // an earlier edit of the same step may have moved what this one was shown to act on
-        const shown = carded.get(call.id)
+        const shown = carded.get(call.id)?.at
         const now = shown && pointedAt(call)
-        if (shown && (shown.length !== now!.length || shown.some((at, i) => at !== now![i]))) {
+        if (shown && !same(shown, now!)) {
           return {
             output:
               'What this call names is not what the card showed the person: an earlier edit moved it. Nothing was changed. Read the document again and send this edit on its own.',
@@ -185,6 +187,7 @@ export function createMarkdownMindPort(
             mutated: false,
           }
         }
+        carded.delete(call.id)
         const work = (async () => skill.executeTool(call, signal))()
         const settled = work.then(
           () => {},
@@ -200,7 +203,15 @@ export function createMarkdownMindPort(
     describe(call, earlier) {
       const { state } = host().editor()
       const lines = describeEdit(state, host().frontmatter(), call, earlier)
-      carded.set(call.id, pointedAt(call))
+      // looked at again after the press: what it names now must be what the person was shown
+      const now = pointedAt(call)
+      const asked = JSON.stringify(call.input)
+      const shown = carded.get(call.id)
+      if (shown?.asked === asked && !same(shown.at, now)) {
+        carded.delete(call.id)
+        throw new Error('What this call names changed while the person was shown the card.')
+      }
+      carded.set(call.id, { asked, at: now })
       return lines
     },
     // a save only renames pictures, which is no change of the file
