@@ -194,6 +194,15 @@ describe('what stays allowed', () => {
     }
   })
 
+  it('refuses only the formatting that takes the sign of a withheld cell away', () => {
+    const format = (range: string, patch: object) =>
+      guard([{ op: 'format_range', sheetId: 'sh1', range, format: patch }])
+    expect(format('A1:F90', { fillColor: '#FFFFFF' })).not.toBeNull()
+    expect(format('B2', { fill: null, bold: true })).not.toBeNull()
+    expect(format('B3:F90', { fillColor: '#FFFFFF' })).toBeNull()
+    expect(format('A1:F90', { fontColor: '#000000' })).toBeNull()
+  })
+
   it('allows a one-cell merge, which destroys nothing', () => {
     expect(guard([{ op: 'merge_cells', sheetId: 'sh1', range: 'B2:B2' }])).toBeNull()
   })
@@ -268,6 +277,23 @@ describe('propose_operations refuses the batch before anything is applied', () =
     expect((result as { isError?: boolean }).isError).toBe(true)
     expect((result as { output: string }).output).toContain('{{client phone}}')
     expect((result as { output: string }).output).toContain('all-or-nothing')
+  })
+
+  it('refuses a formula that reads the withheld cell from another sheet', () => {
+    for (const formula of ['=Customers!B2', "='customers'!B2"]) {
+      const result = executeWorkbookTool(
+        {
+          id: 'call-sheet',
+          name: 'propose_operations',
+          input: {
+            summary: 'look it up',
+            operations: [{ op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }],
+          },
+        },
+        deps(),
+      )
+      expect((result as { isError?: boolean }).isError).toBe(true)
+    }
   })
 
   it('applies normally when the batch stays off the withheld cell', () => {

@@ -21,7 +21,8 @@
  *
  * Formatting, colours, notes, filters, validation, conditional formats and
  * moving/resizing a chart do not change a cell's value, and refusing them would
- * make the feature unusable for ordinary work. Inserting a *blank* row or
+ * make the feature unusable for ordinary work. The one exception is the fill of
+ * a withheld cell: it may be all that withholds it (`../redact-look`). Inserting a *blank* row or
  * column is allowed too; what is refused is anything that would move or remove
  * a withheld cell, because the mark does not travel with it — the value would
  * reappear in an unmarked cell on the next open.
@@ -89,6 +90,12 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   // A duplicate copies the withheld values into a new sheet that carries no
   // marks, which publishes them.
   duplicate_sheet: () => ENTIRE_SHEET,
+}
+
+/** Ops that only dress cells: the cells whose fill they change, or null. */
+function refilled(op: Record<string, unknown>): RangeBounds | null {
+  if (op.op !== 'format_range' || typeof op.format !== 'object' || op.format === null) return null
+  return 'fillColor' in op.format || 'fill' in op.format ? rangeOf(op.range) : null
 }
 
 /**
@@ -361,6 +368,18 @@ export function redactGuardForOps(
       continue
     }
 
+    const dressed = refilled(op)
+    const lit = dressed && marks.find((mark) => intersects(mark, dressed))
+    if (dressed && lit) {
+      return refusalAt(
+        lit,
+        dressed,
+        sheetName,
+        `${name} would change the fill that shows a cell is withheld from the model — ` +
+          `leave its fill as it is`,
+      )
+    }
+
     const write = WRITES[name]
     if (!write) continue
     const bounds = write(op)
@@ -377,6 +396,20 @@ export function redactGuardForOps(
     }
   }
   return null
+}
+
+/** The guard over the sheets of the open workbook: a formula may name any of them. */
+export function redactGuardForWorkbook(
+  ops: readonly unknown[],
+  index: RedactionIndex,
+  sheets: readonly { readonly id: string; readonly name: string }[],
+): RedactionRefusal | null {
+  return redactGuardForOps(
+    ops,
+    index,
+    (id) => sheets.find((sheet) => sheet.id === id)?.name,
+    (name) => sheets.find((sheet) => sheet.name.toLowerCase() === name.toLowerCase())?.id,
+  )
 }
 
 /// The address a refusal about a shifted mark names: the mark's own top-left.

@@ -22,6 +22,14 @@ export const fr = {
   redactEnable: 'Clic droit sur une sélection pour la masquer à Mind.',
   redactNeedsSavedRow:
     "Cette ligne n'est pas encore dans le fichier. Enregistrez d'abord, puis masquez la cellule.",
+  redactSaveBlocked:
+    "Rien n'a été enregistré : la liste des cellules masquées à Mind n'est pas encore lue, et des lignes, colonnes ou feuilles ont changé. Réessayez dans un instant.",
+  redactMoveLoading:
+    "Rien n'a été modifié : l'application lit encore la liste des cellules masquées à Mind. Réessayez dans un instant.",
+  redactMoveUnread:
+    "Rien n'a été modifié : cellules masquées à Mind illisibles. Réessayez, ou enregistrez puis rouvrez le fichier.",
+  redactShowNeedsSave:
+    "Rien n'a été affiché : une nouvelle ligne ou colonne parmi les cellules masquées le serait aussi. Enregistrez d'abord.",
   redactRecoveredFromNames:
     'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
 

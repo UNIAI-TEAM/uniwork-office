@@ -21,6 +21,14 @@ export const en = {
   redactInsert: 'Hide',
   redactEnable: 'Right-click a selection to hide it from Mind.',
   redactNeedsSavedRow: 'This row is not in the file yet. Save first, then hide a cell in it.',
+  redactSaveBlocked:
+    'Nothing was saved: the list of cells hidden from Mind has not been read yet, and rows, columns or sheets have changed. Save again in a moment.',
+  redactMoveLoading:
+    'Nothing was changed: the app is still reading which cells are hidden from Mind. Try again in a moment.',
+  redactMoveUnread:
+    'Nothing was changed: the cells hidden from Mind could not be read. Try again, or save and reopen the file. Typing still works.',
+  redactShowNeedsSave:
+    'Nothing was shown: a new row or column among the hidden cells would be shown as well. Save first, then try again.',
   redactRecoveredFromNames:
     'Another app rewrote this file and dropped the record of what is hidden. The hidden cells were recovered from the names in the workbook; saving restores the full record.',
 

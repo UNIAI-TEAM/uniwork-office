@@ -6,6 +6,7 @@
  */
 import React, { useEffect, useRef } from 'react'
 import type { EditCaret } from './action-context'
+import { setOpenTextCommit } from './active-edit'
 import { formatAutoNum, DEFAULT_INSETS_EMU, emuToPx, isWideChar } from '@genoffice/pptx-render'
 import type { GlyphRun, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
 import type { EditParagraph, EditRun, LinkTargetOp } from '../shared/ipc'
@@ -728,13 +729,16 @@ export function TextEditOverlay({
   // The box the editor was filled from. A save hands back a rebuilt deck: the same box must not
   // be filled again over what was typed or hidden in it while the save ran.
   const filledFromRef = useRef('')
+  // The typed character that opened the edit replaces the text once
+  const typedRef = useRef(replaceWith)
   useEffect(() => {
     const div = ref.current
     if (!div) return
     const source = JSON.stringify([node.sourceId, node.box, node.text, norm])
-    const untouched = JSON.stringify(extractParagraphs(div, norm)) === initialRef.current
-    if (source === filledFromRef.current && !untouched) return
+    if (source === filledFromRef.current) return
     filledFromRef.current = source
+    const typed = typedRef.current
+    typedRef.current = undefined
     div.dataset.norm = String(norm) // The ribbon helpers for font size increase/decrease/set take the conversion factor from here
     // Same anchor offset as the engine (the dy text-layout bakes into line tops), removed back
     // during populate — the engine anchors against the glyph extent (inkBottom), so mirror it
@@ -754,13 +758,13 @@ export function TextEditOverlay({
     initialRef.current = JSON.stringify(extractParagraphs(div, norm))
     div.focus()
     const sel = window.getSelection()
-    if (sel && (replaceWith || selectAll)) {
+    if (sel && (typed || selectAll)) {
       // Select all; type-to-replace then swaps the whole content for the first typed character
       const range = document.createRange()
       range.selectNodeContents(div)
       sel.removeAllRanges()
       sel.addRange(range)
-      if (replaceWith) document.execCommand('insertText', false, replaceWith)
+      if (typed) document.execCommand('insertText', false, typed)
       return
     }
     if (sel) {
@@ -784,7 +788,7 @@ export function TextEditOverlay({
         sel.addRange(range)
       }
     }
-  }, [node, norm, caretPoint, replaceWith, selectAll])
+  }, [node, norm, caretPoint, selectAll])
 
   const commit = () => {
     savedSel = null
@@ -803,6 +807,8 @@ export function TextEditOverlay({
     return JSON.stringify(paras) === initialRef.current ? null : paras
   }
 
+  const commitRef = useRef(commit)
+  commitRef.current = commit
   const changedRef = useRef(changedParagraphs)
   changedRef.current = changedParagraphs
   useEffect(() => {
@@ -812,6 +818,34 @@ export function TextEditOverlay({
       probeRef.current = null
     }
   }, [probeRef])
+
+  // The session sees the text only once it is committed. Until then the main process is
+  // told that there is some, or closing the window would drop it without a question.
+  useEffect(() => {
+    const div = ref.current
+    if (!div) return
+    let told = false
+    const tell = (changed: boolean): void => {
+      if (changed === told) return
+      told = changed
+      window.slidesApi?.setTextDraft?.(changed)
+    }
+    const observer = new MutationObserver(() => tell(!!changedRef.current()))
+    observer.observe(div, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+    // the letter that opened the box is in it already
+    tell(!!changedRef.current())
+    setOpenTextCommit(() => commitRef.current())
+    return () => {
+      observer.disconnect()
+      setOpenTextCommit(null)
+      tell(false)
+    }
+  }, [])
 
   // Targeted layout release (native listeners: React's onBeforeInput synthetic event does
   // not map to the real `beforeinput`). beforeinput sees the pre-mutation target ranges
@@ -833,8 +867,6 @@ export function TextEditOverlay({
 
   // While focus is parked on a keep-edit control the editor is already blurred, so its
   // onBlur can't fire again — a press anywhere else must still commit instead of silently dropping the edit
-  const commitRef = useRef(commit)
-  commitRef.current = commit
   useEffect(() => {
     const onDown = (ev: MouseEvent) => {
       const div = ref.current

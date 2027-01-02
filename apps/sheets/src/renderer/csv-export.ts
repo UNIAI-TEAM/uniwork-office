@@ -30,7 +30,7 @@ export interface CsvExportContext {
   reportFullLoadGate: (verdict: FullLoadGateVerdict, tooLarge: string) => void
   /// Routes into the regular Save As flow when the user picks "Save as .xlsx"
   /// in the formula-loss warning.
-  requestSaveAs: () => void
+  requestSaveAs: () => unknown
 }
 
 /// The slice of the Univer facade the export reads (structural, so the
@@ -298,7 +298,9 @@ export async function handleExportCsv(
       ...(targetPath === undefined ? {} : { targetPath }),
     })
     if (result.canceled) {
-      if (result.saveAsXlsxInstead) ctx.requestSaveAs()
+      // the question is over: the .xlsx is for the workbook it was asked of
+      if (ctx.lazyWorkbookRef.current !== state) return
+      if (result.saveAsXlsxInstead) await ctx.requestSaveAs()
       else ctx.setMessage(t('appCsvExportCanceled'))
       return
     }

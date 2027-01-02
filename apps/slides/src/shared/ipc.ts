@@ -1854,6 +1854,8 @@ export interface SlidesApi {
   /** Mirror the autosave toggle state to the main process: files with it on save silently on close, no dialog */
   setAutoSavePref: (on: boolean) => void
   isDirty: () => Promise<boolean>
+  /** An open text box or cell holds words that are not in the deck yet: closing asks about them */
+  setTextDraft?: (changed: boolean) => void
   getRecentFiles: () => Promise<string[]>
   onMenuCommand: (handler: (command: MenuCommand) => void) => () => void
   onOpened: (handler: (result: OpenResult) => void) => () => void

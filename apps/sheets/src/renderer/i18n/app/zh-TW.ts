@@ -21,6 +21,13 @@ export const zhTW = {
   redactInsert: '隱藏',
   redactEnable: '選中儲存格後右鍵，即可對 Mind 隱藏。',
   redactNeedsSavedRow: '這一列還沒存進檔案。請先存檔，再隱藏其中的儲存格。',
+  redactSaveBlocked:
+    '尚未儲存：還沒讀到對 Mind 隱藏的儲存格清單，而列、欄或工作表已有變更。請稍後再儲存。',
+  redactMoveLoading: '沒有任何變更：應用程式還在讀取哪些儲存格對 Mind 隱藏。請稍後再試。',
+  redactMoveUnread:
+    '沒有任何變更：無法讀取對 Mind 隱藏的儲存格。請再試一次，或儲存後重新開啟檔案。你仍可繼續輸入。',
+  redactShowNeedsSave:
+    '沒有顯示任何儲存格：隱藏的儲存格之間新增的列或欄還沒存進檔案，也會一併顯示。請先存檔，再試一次。',
   redactRecoveredFromNames:
     '這個檔案被其他軟體改寫過，記錄隱藏內容的元件不見了。已從活頁簿裡的名稱找回隱藏的儲存格；存檔一次即可還原完整記錄。',
 

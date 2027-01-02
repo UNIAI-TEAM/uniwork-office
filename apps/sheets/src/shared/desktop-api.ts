@@ -2360,6 +2360,7 @@ export const redactionStatesSchema = z
     z
       .object({
         sheetName: z.string().min(1).max(255),
+        added: z.boolean().optional(),
         marks: z.array(redactionMarkSchema).max(MAX_REDACTION_MARKS),
       })
       .strict(),

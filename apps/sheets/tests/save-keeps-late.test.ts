@@ -46,6 +46,7 @@ import {
   type EditJournal,
 } from '../src/renderer/edit-journal'
 import { t } from '../src/renderer/i18n/locale'
+import { RedactionMarks } from '../src/renderer/redaction-marks'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import {
   workbookSaveRequestSchema,
@@ -1152,13 +1153,31 @@ describe('a pivot made in this session, and rows that come during the save', () 
   })
 })
 
+/** The marks as the window keeps them, over a file that has none. */
+async function withMarks(app: ReturnType<typeof setUp>): Promise<RedactionMarks> {
+  const marks = new RedactionMarks(async () => ({ status: 'absent' }))
+  marks.open({ sessionId: BOOK, sheets: [{ id: SHEET, name: 'S' }] }, app.journal)
+  await marks.ready()
+  app.ctx.redactionStates = () => marks.forSave()
+  app.ctx.redactionsPending = () => marks.pending()
+  return marks
+}
+const hide = (marks: RedactionMarks, sheetId: string, row: number): boolean =>
+  marks.add(
+    sheetId,
+    { startRow: row, endRow: row, startColumn: 0, endColumn: 0 },
+    { label: 'Hidden' },
+  )
+
 it('a row and the fill of a cell hidden from Mind, both during the save, are both written', async () => {
   const app = setUp()
   table(app.journal)
   cell(app.journal, 4, 'secret')
+  const marks = await withMarks(app)
   app.duringWrite[0] = () => {
     insertRow(app.journal)
     recordSetRangeValues(app.journal, SHEET, { 5: { 0: { s: { bg: { rgb: '#FFE699' } } } } })
+    hide(marks, SHEET, 5)
   }
   await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
   const edits = app.requests[1]!.edits as { row: number; value: unknown; style?: object }[]
@@ -1170,10 +1189,17 @@ it('a row and the fill of a cell hidden from Mind, both during the save, are bot
     }),
   ])
   expect(app.requests[1]!.structuralOps).toHaveLength(1)
+  // the mark goes by the rows of the file, which the same request moves
+  expect(app.requests.map((request) => request.redactionStates)).toEqual([
+    [],
+    [{ sheetName: 'S', marks: [expect.objectContaining({ startRow: 4, endRow: 4 })] }],
+    // the table is a second step, over a file that has the marks
+    null,
+  ])
 })
 
 describe('a cell hidden from Mind during the save, on a sheet added before it', () => {
-  function addedSheet() {
+  async function addedSheet() {
     const app = setUp()
     app.ctx.univerRef = {
       current: {
@@ -1182,13 +1208,16 @@ describe('a cell hidden from Mind during the save, on a sheet added before it', 
     } as never
     recordSheetInsert(app.journal, 'n', 'New')
     recordSetRangeValues(app.journal, 'n', { 0: { 0: { v: 'secret' } } })
-    app.duringWrite[0] = () =>
+    const marks = await withMarks(app)
+    app.duringWrite[0] = () => {
       recordSetRangeValues(app.journal, 'n', { 0: { 0: { s: { bg: { rgb: '#FFE699' } } } } })
+      hide(marks, 'n', 0)
+    }
     return app
   }
 
   it('is written with its fill before the written file takes over', async () => {
-    const app = addedSheet()
+    const app = await addedSheet()
     const openWhileWriting: string[] = []
     app.duringWrite[1] = () => openWhileWriting.push(app.open())
     await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
@@ -1201,11 +1230,15 @@ describe('a cell hidden from Mind during the save, on a sheet added before it', 
         style: expect.objectContaining({ fillColor: '#FFE699' }),
       }),
     ])
+    expect(app.requests.map((request) => request.redactionStates)).toEqual([
+      [],
+      [{ sheetName: 'New', added: true, marks: [expect.objectContaining({ startRow: 0 })] }],
+    ])
     expect(app.open()).toBe('written-2')
   })
 
   it('stays in the open workbook, unsaved, when the following write fails', async () => {
-    const app = addedSheet()
+    const app = await addedSheet()
     app.duringWrite[1] = () => Promise.reject(new Error('disk full'))
     await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
     expect(app.open()).toBe(BOOK)

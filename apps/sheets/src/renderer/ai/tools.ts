@@ -44,7 +44,7 @@ import {
 } from './summarize'
 import { guideCatalogSummary, loadGuides } from './guides'
 import { modelCellValueAt, NO_REDACTIONS, type RedactionIndex } from './redact'
-import { redactGuardForOps } from './redact-guard'
+import { redactGuardForWorkbook } from './redact-guard'
 
 /**
  * The workbook DSL as an AgentSkill tool set: read-only context/reader tools
@@ -303,6 +303,11 @@ export interface SheetsSkillDeps {
   redactions?(): RedactionIndex
   /** once the marks are read: until then every cell is withheld */
   redactionsReady?(): Promise<void>
+  /**
+   * What a reading rests on: the workbook, its marks, its edits. When one of
+   * them is another after a reading, cells were judged by what was hidden before.
+   */
+  readingBasis?(): readonly unknown[]
   /** AI create_document: write a new standalone file (xlsx/csv from a
    * worksheet; docx/pdf/md from content) into the default save folder and
    * open it in a new tab (ai/create-document.ts). */
@@ -2364,10 +2369,10 @@ export function executeWorkbookTool(
       // so a write landing on one destroys something the user chose to keep —
       // silently, with the file still opening afterwards. Checked here, before
       // the batch is planned or applied, so a refusal changes nothing.
-      const refusal = redactGuardForOps(
+      const refusal = redactGuardForWorkbook(
         operations,
         deps.redactions?.() ?? NO_REDACTIONS,
-        (sheetId) => deps.getActiveSheetInfo().sheets.find((sheet) => sheet.id === sheetId)?.name,
+        deps.getActiveSheetInfo().sheets,
       )
       if (refusal) {
         return fail(
