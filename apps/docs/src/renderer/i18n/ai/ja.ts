@@ -135,6 +135,7 @@ export const ja = {
   aiImagesSendFailed:
     '画像添付ファイルを読み込めなかったため、このメッセージは画像なしで送信されました',
   aiImageReadFail: '{name}: 読み取りに失敗しました',
+  aiMindNoPictures: 'Mind は質問に添付された画像をまだ読み取れません。',
   aiTooManyImages: '画像は 1 メッセージにつき最大 {max} 枚までです。超過分は無視されました',
   aiUnknownError: '不明なエラー',
   aiTimeoutError:

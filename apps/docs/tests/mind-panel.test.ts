@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+// UNI-3062: Word's dock as the document's Mind. A turn's tools write into the real editor, and the
+// turn's undo is offered only while the document is exactly as the turn left it.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import type { Editor } from '@tiptap/core'
+
+import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
+import { mindText } from '../../../packages/ui/src/strings-mind-document'
+import { DocsMindPanel, type DocsMindPanelProps } from '../src/renderer/ai/DocsMindPanel'
+import { createAiSideState } from '../src/renderer/ai/run-snapshot'
+import type { AiSettings } from '../src/shared/ipc'
+import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
+
+const settings: AiSettings = { provider: 'uniwork', providers: {} }
+
+let root: Root
+let el: HTMLDivElement
+
+beforeAll(() => {
+  Element.prototype.scrollTo ??= () => {}
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  el = document.createElement('div')
+  document.body.append(el)
+  root = createRoot(el)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  el.remove()
+  destroyEditors()
+  vi.useRealTimers()
+})
+
+const settle = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+}
+
+const button = (name: string) =>
+  [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) ?? null
+
+/** one turn that inserts a paragraph at the end */
+async function askForAParagraph(editor: Editor, extra: Partial<DocsMindPanelProps> = {}) {
+  const { host } = fakeHost({}, [
+    {
+      frames: [
+        clientTools(1, 1, [
+          { id: 'a', name: 'insert_content', input: { html: '<p>Added</p>', afterBlockIndex: 0 } },
+        ]),
+      ],
+    },
+  ])
+  host.routes.segments[1] = [answer('Done.')]
+  const side = createAiSideState({ header: store({ header: 'H' }) }, () => 'doc')
+  await act(async () =>
+    root.render(
+      createElement(DocsMindPanel, {
+        editor,
+        blocks: [],
+        settings,
+        host,
+        documentName: 'Report.docx',
+        sideState: side,
+        ...extra,
+      }),
+    ),
+  )
+  await settle()
+  const box = el.querySelector('textarea')!
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    set.call(box, 'Add a paragraph')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  await settle()
+  await settle()
+}
+
+// the language a test renders in
+const lang = 'zh'
+
+describe('Word’s Mind dock', () => {
+  it('takes back the whole turn, and unlocks the page once it is over', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor)
+
+    expect(editor.state.doc.textContent).toBe('BeforeAdded')
+    expect(editor.isEditable).toBe(true)
+    expect(editor.view.editable).toBe(true)
+    await act(async () => button(mindText(lang, 'undo'))!.click())
+    await settle()
+    expect(editor.state.doc.textContent).toBe('Before')
+  })
+
+  it('offers no undo once the person typed after the turn', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor)
+    expect(button(mindText(lang, 'undo'))).not.toBeNull()
+
+    await act(async () => {
+      editor.commands.insertContentAt(1, 'Typed ')
+    })
+    await settle()
+    expect(button(mindText(lang, 'undo'))).toBeNull()
+    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
+  })
+})

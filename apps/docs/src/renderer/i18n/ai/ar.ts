@@ -131,6 +131,7 @@ export const ar = {
   aiTruncatedNote: '(تم اقتطاع الرد بسبب حد الطول وقد يكون غير مكتمل.)',
   aiImagesSendFailed: 'تعذّرت قراءة الصور المرفقة؛ تم إرسال هذه الرسالة بدون صور',
   aiImageReadFail: '{name}: فشلت القراءة',
+  aiMindNoPictures: 'لا يستطيع Mind بعدُ قراءة الصور المرفقة بالسؤال.',
   aiTooManyImages: 'يمكن إرسال {max} صور كحد أقصى مع كل رسالة؛ تم تجاهل الزائد',
   aiUnknownError: 'خطأ غير معروف',
   aiTimeoutError:

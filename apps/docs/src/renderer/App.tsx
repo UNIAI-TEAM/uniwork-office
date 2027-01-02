@@ -204,7 +204,9 @@ import {
   saveZoteroAutoRefresh,
   shouldAutoRefresh,
 } from './zotero/auto-refresh'
-import { AiPanel, AI_REVISION_AUTHOR } from './ai/AiPanel'
+import { AiDockPanel } from './ai/AiDockPanel'
+import { AI_REVISION_AUTHOR } from './ai/AiPanel'
+import { useMindHost } from './ai/use-mind-host'
 import { aiProtectionOf } from './ai/docs-skill'
 import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
 import { createAiSideState, type AiSideSlice, type AiSideState } from './ai/run-snapshot'
@@ -1271,6 +1273,7 @@ export function App() {
   const spellcheckActive = spellcheck && !largeDocSpellOff
   const spellcheckActiveRef = useRef(spellcheckActive)
   spellcheckActiveRef.current = spellcheckActive
+  const mindHost = useMindHost()
   /** Increments on every open/new document: AiPanel remounts by key to reset the conversation and history (save path changes don't bump it, so the session continues) */
   const [aiPanelKey, setAiPanelKey] = useState(0)
   const [ribbonTabRequest, setRibbonTabRequest] = useState<{ tab: string; nonce: number } | null>(
@@ -10929,8 +10932,10 @@ export function App() {
             }`}
           >
             {/* always mounted: collapse must not drop state or in-flight runs */}
-            <AiPanel
+            <AiDockPanel
               key={`${aiPanelKey}:${accountCut}`}
+              mind={mindHost}
+              documentName={doc.fileName}
               restoreHistory={accountCut === 0}
               editor={editor}
               blocks={doc.parsed.blocks}

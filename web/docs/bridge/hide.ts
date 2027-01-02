@@ -80,6 +80,7 @@ export const webCapabilities: WebCapabilities = Object.freeze({
   tabs: false,
   autoSaveToDisk: false,
   ai: false,
+  mindDocument: false,
   webSearch: false,
   imageSearch: false,
   imageGeneration: false,

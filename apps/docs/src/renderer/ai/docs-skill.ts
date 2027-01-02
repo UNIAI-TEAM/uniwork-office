@@ -221,6 +221,8 @@ export function createDocsSkill(
    * `true` takes the live one
    */
   selectionOnly?: () => boolean | AiScopeRange | null,
+  /** the selection a queued question was typed with, where a run is not limited to one */
+  heldSelection?: () => AiScopeRange | null,
 ): AgentSkill {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
@@ -286,8 +288,9 @@ export function createDocsSkill(
       const editor = getEditor()
       markDocSeen(editor) // the context the model receives is the freshness baseline for index-addressed writes
       const only = selectionOnly?.()
+      const held = only ? (only === true ? undefined : only) : (heldSelection?.() ?? undefined)
       frozen = {
-        scope: getSelectionScope(editor, only && only !== true ? only : undefined),
+        scope: getSelectionScope(editor, held),
         doc: editor.state.doc,
       }
       scoped = !!only && frozen.scope.isRange

@@ -136,6 +136,7 @@ export const ru = {
   aiImagesSendFailed:
     'Не удалось прочитать вложенные изображения; это сообщение отправлено без изображений',
   aiImageReadFail: '{name}: не удалось прочитать',
+  aiMindNoPictures: 'Mind пока не умеет читать изображения, приложенные к вопросу.',
   aiTooManyImages: 'Не более {max} изображений на сообщение; лишние проигнорированы',
   aiUnknownError: 'Неизвестная ошибка',
   aiTimeoutError:

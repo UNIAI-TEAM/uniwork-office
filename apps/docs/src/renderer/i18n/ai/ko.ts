@@ -134,6 +134,7 @@ export const ko = {
   aiTruncatedNote: '(응답이 길이 제한으로 잘려 내용이 불완전할 수 있습니다.)',
   aiImagesSendFailed: '이미지 첨부 파일을 읽을 수 없어 이 메시지는 이미지 없이 전송되었습니다',
   aiImageReadFail: '{name}: 읽기 실패',
+  aiMindNoPictures: 'Mind는 아직 질문에 첨부한 그림을 읽을 수 없습니다.',
   aiTooManyImages: '이미지는 메시지당 최대 {max}장까지 보낼 수 있으며, 초과분은 무시되었습니다',
   aiUnknownError: '알 수 없는 오류',
   aiTimeoutError:

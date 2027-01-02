@@ -436,6 +436,8 @@ export interface DesktopCapabilities {
   autoSaveToDisk?: boolean
   /** every AI entry: panel, ribbon actions, ask popover, context-menu actions */
   ai?: boolean
+  /** web only: the AI dock is the document's Mind; granted by the host beside `ai` */
+  mindDocument?: boolean
   /** AI tool web_search */
   webSearch?: boolean
   /** AI tool image_search */
@@ -884,6 +886,8 @@ export interface DesktopApi {
   saveImageAs(src: string): Promise<{ ok: boolean; path?: string; error?: string }>
   /** Native context menu "View Image" on a chrome surface such as the AI panel */
   onViewImage(handler: (src: string) => void): () => void
+  /** web only: the document's Mind; resolves null where this frame keeps the earlier panel */
+  mindHost?(): Promise<unknown>
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>

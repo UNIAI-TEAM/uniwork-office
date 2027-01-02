@@ -27,6 +27,8 @@ export interface AiSideState {
   restore(state: unknown): boolean
   /** parts whose value differs between two captures of the same file version ([] across versions) */
   changedParts?(from: unknown, to: unknown): AiSidePart[]
+  /** whether two captures hold the very same values of the very same file version */
+  unchanged(from: unknown, to: unknown): boolean
 }
 
 /** the parts of the side state a user can name, in display order */
@@ -79,6 +81,13 @@ export function createAiSideState(
         if (slice.get() !== value) slice.set(value)
       }
       return true
+    },
+    unchanged: (from, to) => {
+      const a = from as CapturedSide
+      const b = to as CapturedSide
+      return (
+        a.key === b.key && Object.keys(slices).every((n) => Object.is(a.values[n], b.values[n]))
+      )
     },
     changedParts: (from, to) => {
       const a = from as CapturedSide | undefined

@@ -1,0 +1,609 @@
+/**
+ * Word's AI dock as the document's Mind (UNI-3062): the shared panel and its session, in the place
+ * and with the width of the earlier panel, around the same tools. The component stays mounted
+ * while the dock is collapsed, so a turn goes on and what was typed is kept.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { composeSkills, createImageUrlRegistry } from '@genoffice/agent-core'
+import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-provider/browser'
+import {
+  AiPanelSideButton,
+  AttachmentCardIcon,
+  ClarifyCard,
+  formatAttachmentSize,
+  MindPanel,
+  truncateCardName,
+  UniAiMark,
+  useCloudSignedIn,
+  useMindSession,
+  useOverlayDock,
+  type MindDocumentHost,
+} from '@genoffice/ui'
+
+import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
+import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
+import { IconSidebarCollapse } from '../components/icons'
+import { createDocsRunHistoryGroup } from '../editor/ai-run-history'
+import { keepAiScope, keptAiScope } from '../editor/ai-scope-guard'
+import { applyRevisionsBy } from '../editor/revisions'
+import { currentDocGeneration } from '../file-actions'
+import { useI18n, type StringKey } from '../i18n/locale'
+import { waitForFullContent } from '../phased-content'
+import { docsUniworkBoundForAi } from '../uniwork-doc-state'
+import type { AiPanelProps } from './AiPanel'
+import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
+import { clearAiMarks } from './clear-marks'
+import { streamDocDraft } from './doc-draft'
+import { createDocsSkill } from './docs-skill'
+import { buildQueueInstruction, liveItems, resolveQueue } from './edit-queue'
+import { EditQueueCard } from './EditQueueCard'
+import { createFilesSkill } from './files-skill'
+import { createDocsMindPort, type DocsMindHost, type DocsMindPort } from './mind-port'
+import { PartialDraftCard } from './PartialDraftCard'
+import { countWords, findNumId, getSelectionScope, selectionOnlySpan } from './protocol'
+import { redactDocRange } from './redact-view'
+import { AI_REVISION_AUTHOR } from './revision-author'
+import type { AskClarification, ClarifyQuestion } from './tools'
+import { aiTrackFor, aiTracksChanges, TRACK_CHANGES_KEY } from './track-policy'
+import { TrackPill } from './TrackPill'
+import { createElectronTransport } from './transport'
+import { usePanelWidth } from './use-panel-width'
+
+export interface DocsMindPanelProps extends Pick<
+  AiPanelProps,
+  | 'editor'
+  | 'blocks'
+  | 'settings'
+  | 'docEmpty'
+  | 'numIdFallback'
+  | 'preset'
+  | 'presetSeen'
+  | 'open'
+  | 'dockHidden'
+  | 'hideRail'
+  | 'onExpand'
+  | 'onCollapse'
+  | 'editQueue'
+  | 'onQueueEditInstruction'
+  | 'onQueueRemove'
+  | 'onQueueClear'
+  | 'onQueueFocus'
+  | 'onQueueConsume'
+  | 'commentsAccess'
+  | 'hfAccess'
+  | 'pageSetupAccess'
+  | 'docExtras'
+  | 'notesAccess'
+  | 'readOnly'
+  | 'bound'
+  | 'protection'
+  | 'sideState'
+> {
+  host: MindDocumentHost
+  documentName: string
+}
+
+/** the selection a question was typed with, kept until its turn is over */
+interface HeldSelection {
+  /** its id in the editor, which follows it through edits */
+  id: string | null
+  /** the turn may read and change nothing else */
+  only: boolean
+}
+
+/** a selection limit that is gone: the turn may then touch nothing */
+const LOST_SELECTION = { from: 0, to: 0, lost: true }
+
+const NOTICE_MS = 5000
+
+export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | null {
+  const { t, lang } = useI18n()
+  const {
+    editor,
+    open = true,
+    dockHidden = false,
+    readOnly = false,
+    protection = 'none',
+    editQueue = [],
+  } = props
+  // the port and its tools are made once and read the editor of now through this
+  const live = useRef(props)
+  live.current = props
+  const signedIn = useCloudSignedIn(() => window.desktop?.aiGskStatus?.(), open)
+
+  const [trackChanges, setTrackChanges] = useState(
+    () => localStorage.getItem(TRACK_CHANGES_KEY) === '1',
+  )
+  const trackRef = useRef(trackChanges)
+  trackRef.current = trackChanges
+  const [selectionOnly, setSelectionOnly] = useState(false)
+  const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimer = useRef<number | undefined>(undefined)
+  const say = (text: string) => {
+    setNotice(text)
+    window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(null), NOTICE_MS)
+  }
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
+
+  /** files of earlier questions: the files tool goes on reading them */
+  const sentRef = useRef<AttachmentMeta[]>([])
+  const askedFilesRef = useRef<AttachmentMeta[]>([])
+  const heldRef = useRef<HeldSelection | null>(null)
+  const questionRef = useRef('')
+  const [writing, setWriting] = useState<number | null>(null)
+  const [partial, setPartial] = useState<number | null>(null)
+  const partialRef = useRef<((keep: boolean) => void) | null>(null)
+  const decidePartial = (keep: boolean) => {
+    partialRef.current?.(keep)
+    partialRef.current = null
+    setPartial(null)
+  }
+  const [clarify, setClarify] = useState<ClarifyQuestion[] | null>(null)
+  const clarifyRef = useRef<((r: { answers: string; cancelled?: boolean }) => void) | null>(null)
+  const settleClarify = (result: { answers: string; cancelled?: boolean }) => {
+    clarifyRef.current?.(result)
+    clarifyRef.current = null
+    setClarify(null)
+  }
+  const askClarification: AskClarification = (questions) =>
+    new Promise((resolve) => {
+      clarifyRef.current?.({ answers: '', cancelled: true })
+      clarifyRef.current = resolve
+      setClarify(questions)
+    })
+  /** the panel is gone: a writer that resumes must not open a card */
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
+      partialRef.current?.(false)
+      partialRef.current = null
+      clarifyRef.current?.({ answers: '', cancelled: true })
+      clarifyRef.current = null
+    }
+  }, [])
+
+  const [paused, setPaused] = useState(false)
+  const historyRef = useRef<ReturnType<typeof createDocsRunHistoryGroup> | null>(null)
+  historyRef.current ??= createDocsRunHistoryGroup({ onBlockedInput: () => setPaused(true) })
+  useEffect(() => {
+    const group = historyRef.current!
+    group.attach(editor)
+    return () => group.attach(null)
+  }, [editor])
+
+  // the chips and the undo offer follow the selection and the document
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    let frame = 0
+    const bump = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0
+        redraw((n) => n + 1)
+      })
+    }
+    editor.on('selectionUpdate', bump)
+    editor.on('update', bump)
+    return () => {
+      cancelAnimationFrame(frame)
+      editor.off('selectionUpdate', bump)
+      editor.off('update', bump)
+    }
+  }, [editor])
+
+  const runsRef = useRef(0)
+  const transportRef = useRef<ReturnType<typeof createElectronTransport> | null>(null)
+  transportRef.current ??= createElectronTransport(() => live.current.settings)
+
+  const hostRef = useRef<DocsMindHost>(null!)
+  hostRef.current = {
+    editor: () => live.current.editor,
+    side: () => live.current.sideState,
+    outside: () => [
+      live.current.notesAccess?.list('footnote'),
+      live.current.notesAccess?.list('endnote'),
+    ],
+    async ready() {
+      const generation = currentDocGeneration()
+      await waitForFullContent()
+      if (currentDocGeneration() !== generation) throw new Error('the document was replaced')
+    },
+    runStarted(question) {
+      questionRef.current = question
+      setPaused(false)
+      historyRef.current!.begin(`mind-${++runsRef.current}`)
+    },
+    runEnded(mutated, writingOn) {
+      const run = `mind-${runsRef.current}`
+      heldRef.current = null
+      settleClarify({ answers: '', cancelled: true })
+      const release = () => {
+        historyRef.current!.end(run, mutated)
+        setWriting(null)
+        setPaused(false)
+        redraw((n) => n + 1)
+      }
+      // a write a stop cut off may still wait for "keep or discard": the page stays its
+      if (writingOn) void writingOn.then(release)
+      else release()
+    },
+  }
+
+  const portRef = useRef<DocsMindPort | null>(null)
+  portRef.current ??= createDocsMindPort(
+    composeSkills('docs+files', '', [
+      createDocsSkill(
+        () => live.current.editor,
+        () => ({
+          bullet:
+            findNumId(live.current.blocks, 'bullet') ?? live.current.numIdFallback?.bullet ?? null,
+          ordered:
+            findNumId(live.current.blocks, 'ordered') ??
+            live.current.numIdFallback?.ordered ??
+            null,
+        }),
+        () => aiTrackFor(trackRef.current, live.current.protection ?? 'none', AI_REVISION_AUTHOR),
+        () => live.current.commentsAccess,
+        () => live.current.hfAccess,
+        () => imageGenerationAvailable(live.current.settings, signedIn.loggedInRef.current),
+        () => ({
+          write: (spec, onProgress, signal) =>
+            streamDocDraft(
+              transportRef.current!,
+              { ...spec, instruction: questionRef.current },
+              onProgress,
+              signal,
+              {
+                onBlocks: setWriting,
+                askKeep: (blocks) =>
+                  new Promise<boolean>((resolve) => {
+                    partialRef.current = resolve
+                    setPartial(blocks)
+                  }),
+                isStale: () => goneRef.current,
+              },
+            ),
+        }),
+        () => live.current.pageSetupAccess,
+        () => live.current.docExtras,
+        () => live.current.notesAccess,
+        () => mediaAnalysisAvailable(live.current.settings, signedIn.loggedInRef.current),
+        () => live.current.readOnly ?? false,
+        () => docsUniworkBoundForAi(live.current.bound ?? false),
+        () => askClarification,
+        () => live.current.protection ?? 'none',
+        createImageUrlRegistry({
+          enforce: () => true,
+          attachments: () =>
+            askedFilesRef.current
+              .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
+              .map((a) => a.path),
+        }),
+        () => {
+          const held = heldRef.current
+          if (!held?.only) return null
+          return keptAiScope(live.current.editor, held.id ?? undefined) ?? LOST_SELECTION
+        },
+        () => {
+          const held = heldRef.current
+          return held?.id ? keptAiScope(live.current.editor, held.id) : null
+        },
+      ),
+      createFilesSkill(() => sentRef.current),
+    ]),
+    () => hostRef.current,
+  )
+
+  const attachmentsRef = useRef(attachments)
+  attachmentsRef.current = attachments
+  const selectionOnlyRef = useRef(selectionOnly)
+  selectionOnlyRef.current = selectionOnly
+
+  /** what the selection chip says, or nothing without a selection */
+  const selectionLabel = (only: boolean): string | undefined => {
+    const { from, to, empty } = editor.state.selection
+    if (empty) return undefined
+    const words = countWords(redactDocRange(editor.state.doc, from, to).replace(/\s+/g, ' ').trim())
+    return t(only ? 'aiScopeOnlyQuote' : 'aiScopeSelection', { words })
+  }
+
+  const session = useMindSession({
+    host: props.host,
+    editor: portRef.current,
+    lang,
+    box: {
+      empty: () => attachmentsRef.current.length === 0,
+      take: () => {
+        const only = selectionOnlyRef.current
+        const label = selectionLabel(only)
+        const files = attachmentsRef.current
+        if (!label && files.length === 0) return null
+        const span = only
+          ? selectionOnlySpan(editor, getSelectionScope(editor))
+          : { from: editor.state.selection.from, to: editor.state.selection.to }
+        const held = label ? { id: keepAiScope(editor, span), only } : null
+        setAttachments([])
+        attachmentsRef.current = []
+        return {
+          ...(label ? { label } : {}),
+          ...(files.length > 0 ? { files: files.map((f) => f.name) } : {}),
+          apply: () => {
+            heldRef.current = held
+            askedFilesRef.current = [...files]
+            const seen = new Set(sentRef.current.map((a) => a.path))
+            sentRef.current = [...sentRef.current, ...files.filter((a) => !seen.has(a.path))]
+          },
+          restore: () =>
+            setAttachments((now) => [
+              ...files,
+              ...now.filter((a) => !files.some((f) => f.path === a.path)),
+            ]),
+        }
+      },
+    },
+  })
+
+  const { request, compose } = session
+
+  // a preset of the ribbon, the start screen or the context menu: once each
+  const ownSeen = useRef<number | null>(null)
+  const presetSeen = props.presetSeen ?? ownSeen
+  const { preset } = props
+  useEffect(() => {
+    if (!preset || presetSeen.current === preset.nonce) return
+    presetSeen.current = preset.nonce
+    if (preset.autoRun) request(preset.text)
+    else compose(preset.text)
+  }, [preset, presetSeen, request, compose])
+
+  // a Save of the person's accepts the AI marker, as with the earlier panel; an autosave does not
+  useEffect(() => {
+    const onSave = (e: Event) => {
+      if ((e as CustomEvent<{ auto?: boolean } | null>).detail?.auto === false) {
+        clearAiMarks(live.current.editor)
+      }
+    }
+    window.addEventListener('ai-docs-commit-tables', onSave)
+    return () => window.removeEventListener('ai-docs-commit-tables', onSave)
+  }, [])
+
+  const trackForced = protection === 'trackedChanges'
+  const trackShown = aiTracksChanges(trackChanges, protection)
+  const toggleTrackChanges = () => {
+    if (trackForced) return
+    const next = !trackChanges
+    setTrackChanges(next)
+    localStorage.setItem(TRACK_CHANGES_KEY, next ? '1' : '0')
+    // switching off keeps nothing pending: accept whatever is still highlighted
+    if (!next) {
+      applyRevisionsBy(editor, AI_REVISION_AUTHOR, 'accept')
+      clearAiMarks(editor)
+    }
+  }
+
+  /** Mind takes no picture with a question: one is refused with the reason */
+  const addFiles = (result: AttachmentAddResult | null) => {
+    if (!result) return
+    const text = result.accepted.filter((a) => !ATTACHMENT_IMAGE_EXTS.has(a.ext))
+    if (text.length > 0) {
+      setAttachments((now) => {
+        const seen = new Set(now.map((a) => a.path))
+        return [...now, ...text.filter((a) => !seen.has(a.path))]
+      })
+    }
+    const refused = [
+      ...result.rejected,
+      ...(text.length < result.accepted.length ? [t('aiMindNoPictures')] : []),
+    ]
+    if (refused.length > 0) say(refused.join('; '))
+  }
+  const pickFiles = async () => addFiles(await window.desktop.pickAttachments())
+  const takeFiles = async (files: File[]) => {
+    const paths = files.map((f) => window.desktop.getPathForFile(f)).filter(Boolean)
+    if (paths.length > 0) addFiles(await window.desktop.addAttachmentPaths(paths))
+    // a pasted bitmap has no path, and is a picture
+    if (paths.length < files.length) say(t('aiMindNoPictures'))
+  }
+
+  const sendEdits = () => {
+    const entries = liveItems(resolveQueue(editor, editQueue))
+    if (entries.length === 0) {
+      live.current.onQueueClear?.()
+      return
+    }
+    const how = request(buildQueueInstruction(entries))
+    // words left in the box are not asked yet: their passages stay marked
+    if (how !== 'composer') live.current.onQueueConsume?.(editQueue.map((item) => item.qid))
+  }
+
+  const asideRef = useRef<HTMLElement>(null)
+  const { resizing, startResize } = usePanelWidth(open, asideRef)
+  // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
+  useOverlayDock({
+    rootRef: asideRef,
+    open: open && !dockHidden,
+    onClose: () => props.onCollapse?.(),
+    label: t('aiPanelTitle'),
+  })
+
+  if (!open) {
+    // a collapsed panel has no box in the page: it says that it holds something unsent
+    const held = session.value.trim() !== '' || session.queue.queued.length > 0
+    if (props.hideRail) return held ? <span data-ai-held="" hidden /> : null
+    return (
+      <button
+        className="ai-rail"
+        data-tip={t('appExpandAiPanel')}
+        aria-label={t('appExpandAiPanel')}
+        data-ai-held={held ? '' : undefined}
+        onClick={props.onExpand}
+      >
+        <UniAiMark size={22} />
+        <span className="ai-rail-text">{t('appExpandAiPanel')}</span>
+      </button>
+    )
+  }
+
+  const scope = selectionLabel(selectionOnly)
+  const starters: readonly StringKey[] = readOnly
+    ? props.docEmpty
+      ? []
+      : READ_ONLY_STARTER_PROMPTS
+    : props.docEmpty
+      ? DRAFT_STARTER_PROMPTS
+      : EDIT_STARTER_PROMPTS
+
+  return (
+    <aside
+      ref={asideRef}
+      style={{ width: '100%' }}
+      dir={lang === 'ar' || lang === 'he' ? 'rtl' : undefined}
+      className={`ai-panel${resizing ? ' ai-panel-resizing' : ''}`}
+    >
+      <div
+        className="ai-panel-resizer"
+        onPointerDown={startResize}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('aiPanelTitle')}
+      />
+      <MindPanel
+        session={session}
+        documentName={props.documentName}
+        headerExtra={
+          <>
+            <AiPanelSideButton
+              lang={lang}
+              onMove={(side) => window.desktop.setAiPanelPrefs({ side })}
+            />
+            {props.onCollapse && (
+              <button
+                className="ai-header-btn ai-panel-collapse"
+                onClick={props.onCollapse}
+                data-tip={t('aiCollapseTitle')}
+                aria-label={t('aiCollapseTitle')}
+              >
+                <IconSidebarCollapse size={16} />
+              </button>
+            )}
+          </>
+        }
+        chips={
+          scope || attachments.length > 0 ? (
+            <>
+              {scope && (
+                <div className="ai-scope-row">
+                  <span className="ai-scope-hint">
+                    {scope}
+                    <button
+                      type="button"
+                      className="ai-scope-clear"
+                      onClick={() => editor.commands.setTextSelection(editor.state.selection.to)}
+                      data-tip={t('aiScopeClearTitle')}
+                      aria-label={t('aiScopeClearTitle')}
+                    >
+                      ×
+                    </button>
+                  </span>
+                  <button
+                    type="button"
+                    className={`mind-pill ai-track-btn ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
+                    onClick={() => setSelectionOnly((v) => !v)}
+                    aria-pressed={selectionOnly}
+                    data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
+                  >
+                    <span className="ai-track-dot" aria-hidden />
+                    <span className="ai-track-label">{t('aiScopeOnly')}</span>
+                  </button>
+                </div>
+              )}
+              {attachments.length > 0 && (
+                <div className="ai-attachments">
+                  {attachments.map((a) => (
+                    <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
+                      <span className="ai-attachment-card-icon">
+                        <AttachmentCardIcon ext={a.ext} />
+                      </span>
+                      <span className="ai-attachment-card-meta">
+                        <span className="ai-attachment-card-name">{truncateCardName(a.name)}</span>
+                        <span className="ai-attachment-card-size">
+                          {formatAttachmentSize(a.sizeBytes)}
+                        </span>
+                      </span>
+                      <button
+                        className="ai-attachment-thumb-remove"
+                        onClick={() =>
+                          setAttachments((now) => now.filter((x) => x.path !== a.path))
+                        }
+                        data-tip={t('aiRemoveAttachmentTitle')}
+                        aria-label={t('aiRemoveAttachmentTitle')}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : undefined
+        }
+        control={
+          readOnly ? undefined : (
+            <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
+          )
+        }
+        onAddFile={() => void pickFiles()}
+        onPasteFiles={(files) => void takeFiles(files)}
+        onDropFiles={(files) => void takeFiles(files)}
+        below={
+          <>
+            {notice && <div className="ai-attach-notice">{notice}</div>}
+            {writing !== null && partial === null && (
+              <p className="ai-result-meta" role="status">
+                {t('aiWritingDocument', { blocks: writing })}
+              </p>
+            )}
+            {partial !== null && <PartialDraftCard blocks={partial} onDecide={decidePartial} />}
+            {paused && (
+              <div className="ai-edits-paused" role="status">
+                {t('aiEditsPaused')}
+              </div>
+            )}
+            <EditQueueCard
+              items={editQueue}
+              editor={editor}
+              busy={session.queueing}
+              onEditInstruction={(qid, text) => props.onQueueEditInstruction?.(qid, text)}
+              onRemove={(qid) => props.onQueueRemove?.(qid)}
+              onDiscardAll={() => props.onQueueClear?.()}
+              onSend={sendEdits}
+              onFocus={(qid) => props.onQueueFocus?.(qid)}
+            />
+          </>
+        }
+        asking={
+          clarify ? (
+            <ClarifyCard
+              t={t}
+              questions={clarify}
+              onSubmit={(answers) => settleClarify({ answers })}
+              onSkip={() => settleClarify({ answers: '', cancelled: true })}
+            />
+          ) : undefined
+        }
+        starters={
+          <div className="ai-starter-list">
+            {starters.map((key) => (
+              <button key={key} className="ai-starter" onClick={() => compose(t(key))}>
+                {t(key)}
+              </button>
+            ))}
+          </div>
+        }
+      />
+    </aside>
+  )
+}
