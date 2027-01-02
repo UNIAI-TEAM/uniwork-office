@@ -10,6 +10,7 @@ import {
   type HeaderFooter,
   type ParsedDocFull,
 } from '@genoffice/docx-engine'
+import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { mountHfEditor } from '../src/renderer/editor/hf-editor'
@@ -101,6 +102,20 @@ it('shown again, a word known by its border alone is plain after save and reopen
   // what Word put beside the border stays
   expect(first).toContain('<w:noProof/>')
   expect(hiddenIn((await open(saved)).editor)).toEqual(['SECRET-CELL'])
+})
+
+it('a word known by its border alone stays hidden where it is pasted, over a save', async () => {
+  const from = await open(WORD_FILE)
+  const end = from.editor.state.doc.firstChild!.nodeSize - 1
+  from.editor.commands.setTextSelection({ from: 1, to: end })
+  const { dom } = from.editor.view.serializeForClipboard(from.editor.state.selection.content())
+
+  const to = await open(await buildDocx({ bodyXml: '<w:p/>' }))
+  to.editor.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent)
+  expect(hiddenIn(to.editor)).toEqual(['SECRET-475511'])
+  const saved = await save(to)
+  expect(hiddenIn((await open(saved)).editor)).toEqual(['SECRET-475511'])
+  expect(await bodyXml(saved)).toMatch(/6B4FC0"\/><go:redact w:label="private"\/>/)
 })
 
 it('Undo hides it again, in the saved file too', async () => {

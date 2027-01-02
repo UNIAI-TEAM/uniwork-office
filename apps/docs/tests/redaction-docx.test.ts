@@ -429,3 +429,19 @@ describe('the label never breaks the file', () => {
     expect(JSON.stringify(reparsed.blocks[0]?.runs)).toContain('dolor')
   })
 })
+
+it('keeps pasted words hidden under their name over a save', async () => {
+  const bytes = await makeDocx('<w:r><w:t>one</w:t></w:r>')
+  const editor = await open(bytes)
+  selectText(editor, 'one')
+  editor.view.pasteHTML(
+    `<p>To <span data-redaction="" data-label="R&amp;D client">${SECRET}</span> and ` +
+      `<span data-redaction="" data-label='"/&gt;&lt;w:evil/&gt;'>x</span></p>`,
+    new Event('paste') as ClipboardEvent,
+  )
+  const reopened = await open(await save(editor, bytes))
+  expect(redactionMarks(reopened).map((attrs) => attrs.label)).toEqual(['R&D client', '/w:evil/'])
+  const texts = (reopened.getJSON().content as never[]).map((node) => modelTextOf(node)).join('\n')
+  expect(texts).toContain('{{R&D client}}')
+  expect(texts).not.toContain(SECRET)
+})

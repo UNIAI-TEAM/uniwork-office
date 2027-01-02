@@ -21,8 +21,15 @@ const TAG_RE = new RegExp(
   `<(/?)(w:r|m:r|w:pPr|w:del|w:moveFrom|${REDACT_EL})(?=[\\s/>])([^>]*)>`,
   'g',
 )
+const MARK_RE = new RegExp(`<${REDACT_EL}(?=[\\s/>])[^>]*>`)
 const LABEL_RE = /\bw:label="([^"]*)"/
 const TEXT_RE = /<(?:w:t|w:delText|m:t)(?:\s[^>]*)?>([^<]*)</g
+
+/** The label some run properties carry; null when they withhold nothing. */
+export function withheldLabelOf(rPr: string | undefined): string | null {
+  const mark = rPr === undefined ? null : MARK_RE.exec(rPr)
+  return mark && decodeEntities(LABEL_RE.exec(mark[0])?.[1] ?? DEFAULT_REDACT_LABEL)
+}
 
 /** The outermost runs of an XML fragment that carry the label. */
 export function withheldRuns(xml: string): Array<WithheldWords & { from: number; to: number }> {
@@ -34,8 +41,7 @@ export function withheldRuns(xml: string): Array<WithheldWords & { from: number;
     if (name === REDACT_EL) {
       // the mark of a paragraph (w:pPr) has no text of its own
       const run = open.at(-1)
-      if (run && run.name !== 'w:pPr' && !isStruck(run.name))
-        run.label ??= decodeEntities(LABEL_RE.exec(whole)?.[1] ?? DEFAULT_REDACT_LABEL)
+      if (run && run.name !== 'w:pPr' && !isStruck(run.name)) run.label ??= withheldLabelOf(whole)!
     } else if (!close) {
       if (!rest!.endsWith('/')) open.push({ name: name!, from: tag.index })
     } else {

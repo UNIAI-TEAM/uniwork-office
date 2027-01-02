@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { redoDepth, undoDepth } from '@tiptap/pm/history'
 import type { NoteInfo } from '@genoffice/docx-engine'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx, restoreRedactMarks, withheldInXml } from '@genoffice/docx-engine'
 import { buildNotesXml, parseNotesXml } from '../../../packages/docx-engine/src/notes'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
@@ -525,6 +525,17 @@ describe('footnotes and headers', () => {
     }))
     expect(hiddenPassages(again).map((passage) => [passage.held])).toEqual(held)
     expect(saved).toContain('and she left')
+  })
+
+  it('a note built anew keeps them hidden, also after Word has saved it', async () => {
+    const { editor, notes, xml, list } = await withNote(run(' He '), hidden(), run(' He'))
+    const out = await tool(editor, 'edit_note', { id: '2', find: 'He', replace: '' }, { notes })
+    expect(out.isError, out.output).toBeFalsy()
+    const saved = buildNotesXml('footnote', list(), xml)
+    expect(saved).not.toContain('He')
+    // Word takes off every element it does not know
+    const byWord = restoreRedactMarks(saved.replace(/<go:redact[^>]*>/g, ''))
+    expect(withheldInXml(byWord)?.words).toEqual([{ label: 'private', held: SECRET }])
   })
 
   it('a header line is not written over them; the line beside it is', () => {

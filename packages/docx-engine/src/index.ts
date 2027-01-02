@@ -4,6 +4,7 @@ export {
   DEFAULT_REDACT_LABEL,
   isRedactBorder,
   isRedactBorderTag,
+  redactProps,
   REDACT_BDR,
   restoreRedactMarks,
 } from './redact-marks'
