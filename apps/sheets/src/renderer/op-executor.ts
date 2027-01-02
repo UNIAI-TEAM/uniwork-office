@@ -20,6 +20,7 @@ import { computeSortedRowOrder } from '@genoffice/xlsx-gateway/domain/sort-range
 import {
   copyTargetBounds,
   filteredCopySourceRows,
+  MAX_EXPANDED_CELL_OPS,
   matchableCellText,
   replaceOccurrences,
   type WorkbookOperation,
@@ -731,6 +732,25 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   const { ctx, workbook, sheetById, plannedCellContents, imageData, notices } = run
   const { runtime, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
   const ifAllowed = () => run.ifAllowed([op])
+  /** Asks for `area` as if each formula that is moved there were written by itself. Not for a
+   * large one: that would ask cell by cell at every part. */
+  const ifFormulasAllowed = (
+    sheetId: string,
+    area: IRange,
+    formulaAt: (row: number, column: number) => string | null,
+  ): void => {
+    ifAllowed()
+    const rows = area.endRow - area.startRow + 1
+    if (rows * (area.endColumn - area.startColumn + 1) > MAX_EXPANDED_CELL_OPS) return
+    const moved: WorkbookOperation[] = []
+    for (let row = area.startRow; row <= area.endRow; row += 1)
+      for (let column = area.startColumn; column <= area.endColumn; column += 1) {
+        const formula = formulaAt(row, column)
+        if (formula)
+          moved.push({ op: 'set_formula', sheetId, address: formatAddress(row, column), formula })
+      }
+    run.ifAllowed(moved)
+  }
   // BeforeCommandExecute gates cancel commands silently; re-check them
   // here so a gated op fails loud instead of reporting success.
   const gate = lazyGateFailure(state, op)
@@ -1229,6 +1249,15 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       refresh()
       return
     }
+    const fillSourceAt = (row: number, column: number) =>
+      sourceCells[(row - dst.startRow) % sourceRows]?.[(column - dst.startColumn) % sourceColumns]
+    const fillFormulaAt = (row: number, column: number): string | null => {
+      const formula = fillSourceAt(row, column)?.formula
+      if (!formula) return null
+      const rowDelta = row - (src.startRow + ((row - dst.startRow) % sourceRows))
+      const columnDelta = column - (src.startColumn + ((column - dst.startColumn) % sourceColumns))
+      return offsetFormulaRefs(formula, rowDelta, columnDelta)
+    }
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -1239,15 +1268,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         for (let row = chunk.startRow; row <= chunk.endRow; row += 1) {
           const matrixRow: FillMatrixCell[] = []
           for (let column = chunk.startColumn; column <= chunk.endColumn; column += 1) {
-            const sourceRowOffset = (row - dst.startRow) % sourceRows
-            const sourceColumnOffset = (column - dst.startColumn) % sourceColumns
-            const source = sourceCells[sourceRowOffset]?.[sourceColumnOffset]
+            const source = fillSourceAt(row, column)
             if (source?.formula) {
-              const rowDelta = row - (src.startRow + sourceRowOffset)
-              const columnDelta = column - (src.startColumn + sourceColumnOffset)
               matrixRow.push({
                 v: null,
-                f: offsetFormulaRefs(source.formula, rowDelta, columnDelta),
+                f: fillFormulaAt(row, column),
                 si: null,
                 ...(source.s ? { s: source.s } : {}),
               })
@@ -1273,7 +1298,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { ifAllowed, neighborColumns: fillWritesFormulas, left: run.left },
+      {
+        ifAllowed: () => ifFormulasAllowed(op.sheetId, dst, fillFormulaAt),
+        neighborColumns: fillWritesFormulas,
+        left: run.left,
+      },
     )
   } else if (op.op === 'move_range') {
     await moveRange(runtime, state, op, ctx.getRedactions?.() ?? null)
@@ -1465,6 +1494,13 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const copyWritesFormulas =
       carriedFormulas.size > 0 ||
       (!filtered && sourceCells.some((row) => row?.some((cell) => cell.f !== null)))
+    const copyFormulaAt = (row: number, column: number): string | null => {
+      if (filtered) return null
+      const [sourceRow, sourceColumn] = [row - rowDelta, column - columnDelta]
+      const cell = sourceCells[sourceRow - src.startRow]?.[sourceColumn - src.startColumn]
+      const formula = cell && (cell.f ?? carriedFormulas.get(`${sourceRow}:${sourceColumn}`))
+      return formula ? offsetFormulaRefs(formula, rowDelta, columnDelta) : null
+    }
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -1486,18 +1522,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
               sourceRow === undefined
                 ? undefined
                 : sourceCells[sourceRow - src.startRow]?.[column - dst.startColumn]
-            const formulaText =
-              !filtered && cell && sourceRow !== undefined
-                ? (cell.f ??
-                  carriedFormulas.get(
-                    `${sourceRow}:${src.startColumn + (column - dst.startColumn)}`,
-                  ) ??
-                  null)
-                : null
+            const formulaText = copyFormulaAt(row, column)
             if (formulaText && cell) {
               matrixRow.push({
                 v: null,
-                f: offsetFormulaRefs(formulaText, rowDelta, columnDelta),
+                f: formulaText,
                 si: null,
                 ...(cell.s ? { s: cell.s } : {}),
               })
@@ -1523,7 +1552,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { ifAllowed, neighborColumns: copyWritesFormulas, left: run.left },
+      {
+        ifAllowed: () => ifFormulasAllowed(op.sheetId, writeBounds, copyFormulaAt),
+        neighborColumns: copyWritesFormulas,
+        left: run.left,
+      },
     )
   } else if (op.op === 'convert_to_values') {
     // Freeze formulas into their computed values, chunk by chunk. The

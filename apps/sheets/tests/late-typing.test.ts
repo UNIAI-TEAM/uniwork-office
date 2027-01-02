@@ -432,6 +432,31 @@ describe('cells are hidden from Mind while its change waits for the rows', () =>
     expect([0, 1999].map((row) => kept(row, 0))).toEqual([null, null])
   })
 
+  const moving: [string, Partial<WorkbookOperation>][] = [
+    ['a fill of one cell', { op: 'fill_range', source: 'D1', target: 'D2' }],
+    ['a fill of more', { op: 'fill_range', source: 'D1', target: 'D1:D2000' }],
+    ['a copy', { op: 'copy_range', source: 'D1', target: 'D2' }],
+  ]
+  it.each(moving)('%s writes no formula that points at one', async (_name, op) => {
+    const { worksheet, begin, answer, kept, hide, refusal } = hiding()
+    worksheet.getRange('D1').setFormula('=A1')
+    const first = await begin(commands[1]![1])
+    const { done } = await begin({ ...source, ...op } as WorkbookOperation, false, refusal)
+    hide(1, 0)
+    await answer(first.done)
+    expect(await answer(done)).toMatchObject({ ok: false, reason: expect.stringContaining('A2') })
+    expect(kept(1, 3)).toBeUndefined()
+  })
+
+  it.each(moving)('%s goes on when its formulas point elsewhere', async (_name, op) => {
+    const { worksheet, begin, answer, kept, hide, refusal } = hiding()
+    worksheet.getRange('D1').setFormula('=A1')
+    hide(1, 1)
+    const { done } = await begin({ ...source, ...op } as WorkbookOperation, false, refusal)
+    expect(await answer(done)).toMatchObject({ ok: true })
+    expect(kept(1, 3)).toBe('=A2')
+  })
+
   it('a cell of its own is left alone as well', async () => {
     const { begin, answer, kept, hide, refusal } = hiding()
     const first = await begin(commands[1]![1])
