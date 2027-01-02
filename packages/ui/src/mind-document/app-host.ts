@@ -21,8 +21,15 @@ const refusal = (code: string): Error =>
 const answer = (response: Extract<MindDocResponse, { ok: true }>): Response =>
   new Response(response.status === 204 ? null : response.body, { status: response.status })
 
-export function createAppMindHost(bridge: MindDocBridge): MindDocumentHost {
+export interface AppMindHost extends MindDocumentHost {
+  /** whether the app has turned to another workspace than the one this local file's panel is of */
+  movedWorkspace(): Promise<boolean>
+}
+
+export function createAppMindHost(bridge: MindDocBridge): AppMindHost {
   let grant = ''
+  /** for a local file, the workspace chosen in the app when it was attached */
+  let workspace: { id: string; name: string } | undefined
   /** one account for the host's whole life: nothing of it is ever sent under another */
   let account: string | null = null
 
@@ -32,6 +39,7 @@ export function createAppMindHost(bridge: MindDocBridge): MindDocumentHost {
     if (account !== null && made.account !== account) throw new MindRouteError('mind_turn_over')
     account = made.account
     grant = made.grant
+    workspace = made.workspace
   }
 
   function follow(path: string, init: RequestInit): Promise<Response> {
@@ -97,6 +105,16 @@ export function createAppMindHost(bridge: MindDocBridge): MindDocumentHost {
     async open() {
       await attach()
       return wire.open()
+    },
+    get workspace() {
+      return workspace?.name
+    },
+    async movedWorkspace() {
+      const was = workspace?.id
+      if (was === undefined) return false
+      // asking attaches nothing here: the panel keeps its grant until it is replaced
+      const made = await bridge.attach()
+      return made.ok && made.workspace !== undefined && made.workspace.id !== was
     },
   }
 }
@@ -169,18 +187,41 @@ function useAccountTurns(enabled: boolean): number {
 
 /**
  * The app's host for the file `path` names (`null`: an unsaved one), one per file and account so
- * that their panel is keyed by it (`mindHostKey`). undefined in a web frame; null while there is
- * no document.
+ * that their panel is keyed by it (`mindHostKey`). A local file's is also one per workspace, which
+ * is looked at again when the person comes back to the editor. undefined in a web frame; null while
+ * there is no document.
  */
 export function useAppMindHost(
   path: string | null | undefined,
 ): MindDocumentHost | null | undefined {
   const [bridge] = useState(appMindBridge)
   const turns = useAccountTurns(bridge !== undefined)
+  const [moves, setMoves] = useState(0)
   const host = useMemo(
     () => (bridge && path !== undefined ? createAppMindHost(bridge) : null),
-    // another file or another account is another host
-    [bridge, path, turns],
+    // another file, account or workspace is another host
+    [bridge, path, turns, moves],
   )
+  // the workspace is chosen in the Home, so a change shows as the editor comes back into view
+  useEffect(() => {
+    if (!host) return
+    let alive = true
+    const look = (): void => {
+      if (document.visibilityState === 'hidden') return
+      void host.movedWorkspace().then(
+        (moved) => {
+          if (alive && moved) setMoves((n) => n + 1)
+        },
+        () => {},
+      )
+    }
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      alive = false
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [host])
   return bridge ? host : undefined
 }

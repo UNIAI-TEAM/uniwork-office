@@ -88,6 +88,11 @@ export interface MindHostLink {
  */
 export interface MindDocumentHost {
   routes: MindRoutes
+  /**
+   * For a file that lies only on this computer (the app): the name of the workspace Mind reads in,
+   * which the panel shows. Known once `open` answered
+   */
+  readonly workspace?: string | undefined
   open(): Promise<MindDocumentView>
   older(cursor: string): Promise<MindOlderPage>
   /** bring this conversation into the panel `placeKey` names */

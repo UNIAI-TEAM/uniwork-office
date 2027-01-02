@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ko = {
   region: 'Mind',
+  readsIn: '읽는 위치: {name}',
   placeholder: '질문하거나 수정을 요청…',
   emptyTitle: '이 문서에 대해 Mind에게 묻거나 수정을 요청하세요',
   directEdit: 'Mind는 문서를 직접 수정합니다. 되돌리려면 {keys}를 누르세요.',

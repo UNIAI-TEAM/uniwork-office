@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const zhTW = {
   region: 'Mind',
+  readsIn: '讀取範圍：{name}',
   placeholder: '提問或請 Mind 修改…',
   emptyTitle: '就這份文件向 Mind 提問，或請它修改',
   directEdit: 'Mind 會直接修改文件。按 {keys} 即可復原。',

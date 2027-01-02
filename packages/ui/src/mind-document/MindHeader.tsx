@@ -150,6 +150,8 @@ export function MindHeader({
 }): ReactElement {
   const { lang } = session
   const ready = session.phase === 'ready'
+  const workspace = ready ? session.host?.workspace : undefined
+  const readsIn = workspace ? mindText(lang, 'readsIn', { name: workspace }) : ''
   // a panel that shows no chat names none
   const title = ready ? session.title || mindText(lang, 'untitled') : mindText(lang, 'region')
   return (
@@ -162,6 +164,11 @@ export function MindHeader({
         {documentName ? (
           <p className="mind-doc-file" title={documentName}>
             {documentName}
+          </p>
+        ) : null}
+        {readsIn ? (
+          <p className="mind-doc-file" title={readsIn}>
+            {readsIn}
           </p>
         ) : null}
       </div>

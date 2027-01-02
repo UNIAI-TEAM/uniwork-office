@@ -24,11 +24,13 @@ export const MIND_DOC_BRIDGE_KEY = 'uniworkMindDoc'
 /**
  * `grant` names this view's document and the signed-in account as main found them; every later
  * call carries it and is refused once either changed. `account` only tells one account from another.
+ * `workspace` comes for a file on this computer: the one chosen in the app, where Mind reads.
  * A refusal's `code` is the server's, or one of: `signed_out`, `local_file`, `forbidden`,
  * `update_required`, `network`, `mind_turn_over` (the grant no longer holds).
  */
 export type MindDocAttach =
-  { ok: true; grant: string; account: string } | { ok: false; code: string }
+  | { ok: true; grant: string; account: string; workspace?: { id: string; name: string } }
+  | { ok: false; code: string }
 
 export interface MindDocRequest {
   grant: string

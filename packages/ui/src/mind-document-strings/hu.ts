@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const hu = {
   region: 'Mind',
+  readsIn: 'Itt olvas: {name}',
   placeholder: 'Kérdezzen, vagy kérjen módosítást…',
   emptyTitle: 'Kérdezze a Mindot erről a dokumentumról, vagy kérje a módosítását',
   directEdit:

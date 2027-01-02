@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const id = {
   region: 'Mind',
+  readsIn: 'Membaca di {name}',
   placeholder: 'Tanya, atau minta perubahan…',
   emptyTitle: 'Tanyakan Mind tentang dokumen ini, atau minta diubah',
   directEdit: 'Mind mengedit dokumen secara langsung. Tekan {keys} untuk mengembalikannya.',

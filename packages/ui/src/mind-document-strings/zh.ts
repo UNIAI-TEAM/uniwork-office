@@ -1,6 +1,7 @@
 /** the Mind panel of a document; zh defines the key set */
 export const zh = {
   region: 'Mind',
+  readsIn: '读取范围：{name}',
   placeholder: '提问或让 Mind 修改…',
   emptyTitle: '就此文档提问或让 Mind 修改',
   directEdit: 'Mind 会直接修改文档。按 {keys} 即可撤销。',

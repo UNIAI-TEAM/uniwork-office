@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const vi = {
   region: 'Mind',
+  readsIn: 'Đọc trong {name}',
   placeholder: 'Hỏi hoặc nhờ sửa…',
   emptyTitle: 'Hỏi Mind hoặc nhờ sửa tài liệu này',
   directEdit: 'Mind sửa thẳng vào tài liệu. Nhấn {keys} để lấy lại.',
