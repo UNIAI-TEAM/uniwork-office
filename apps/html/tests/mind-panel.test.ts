@@ -263,6 +263,33 @@ describe('HTML’s Mind dock', () => {
     expect(made.server.starts).toHaveLength(2)
   })
 
+  it.each([
+    ['before a write', 1, PAGE, ADD[0]!],
+    ['for the brief writer', 2, '', { id: 'a', name: 'plan_page', input: { mode: 'new' } }],
+  ])('lets a stop pass a chat read that never answers %s', async (_, stalled, source, call) => {
+    const requests: unknown[] = []
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, {
+      onAiStream: () => () => {},
+      aiStream: async (request: unknown) => void requests.push(request),
+      aiStreamCancel: async () => {},
+    })
+    const editor = page(source)
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [call])] }, answer('Done.')])
+    await mount(made, editor)
+    const open = made.host.open.bind(made.host)
+    let reads = 0
+    made.host.open = () => (++reads === stalled ? new Promise(() => {}) : open())
+    await ask('Change the page')
+    expect(reads).toBe(stalled)
+
+    await act(async () => mindRun.mock.calls[0]![1]())
+    await settle()
+    await ask('Shorten it')
+    expect(made.server.starts).toHaveLength(2)
+    expect(requests).toEqual([])
+    expect(editor.text()).toBe(source)
+  })
+
   it('tells the page view what the conversation has read', async () => {
     const clean = await mount(fakeHost(), page(PAGE))
     expect(clean.onMark.mock.calls.at(-1)).toEqual(['clean'])

@@ -100,6 +100,20 @@ const WHOLE_PAGE: Scope = { fence: null, queueRun: false }
 
 const NOTICE_MS = 5000
 
+/** a read a stop does not wait for: nothing once the turn is stopped */
+function unlessStopped<T>(
+  read: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T | undefined> {
+  if (!signal) return read
+  return new Promise((resolve, reject) => {
+    const stopped = () => resolve(undefined)
+    if (signal.aborted) stopped()
+    else signal.addEventListener('abort', stopped, { once: true })
+    void read.then(resolve, reject).finally(() => signal.removeEventListener('abort', stopped))
+  })
+}
+
 export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
   const { t, lang } = useI18n()
   const { open, dockHidden, readOnly = false, editQueue } = props
@@ -192,8 +206,8 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
   transportRef.current ??= createElectronTransport(() => settingsRef.current!)
 
   /** what the conversation held before the question being answered, for the brief writer */
-  const transcript = async (): Promise<AgentMessage[]> => {
-    const view = await live.current.host.open().catch(() => null)
+  const transcript = async (signal: AbortSignal | undefined): Promise<AgentMessage[]> => {
+    const view = await unlessStopped(live.current.host.open(), signal).catch(() => null)
     const messages: AgentMessage[] = (view?.messages ?? []).map((m) =>
       m.role === 'user'
         ? { role: 'user', text: m.content }
@@ -250,11 +264,14 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
         setWriting(null)
       })
     },
-    async markBeforeWrite() {
+    async markBeforeWrite(signal) {
       // read now, not as last drawn: a turn that has read UniWork data marks the chat midway
       let marked = true
       try {
-        marked = (await live.current.host.open()).noWebSearch === true
+        const view = await unlessStopped(live.current.host.open(), signal)
+        // stopped: nothing will be written, so there is nothing to hold the page view for
+        if (!view) return
+        marked = view.noWebSearch === true
       } catch {
         // not known is treated as marked
       }
@@ -309,7 +326,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
                       }),
               }).finally(() => setWriting(null)),
             planBrief: async (spec, signal) =>
-              writeBrief(spec, await transcript(), {
+              writeBrief(spec, await transcript(signal), {
                 transport: transportRef.current!,
                 lang: langRef.current,
                 signal,

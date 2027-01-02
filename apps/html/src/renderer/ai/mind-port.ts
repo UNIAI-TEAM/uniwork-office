@@ -27,7 +27,7 @@ export interface HtmlMindHost {
   /** the panel is no longer there */
   gone(): boolean
   /** before a tool that writes: the page view holds what a marked conversation needs of it */
-  markBeforeWrite(): Promise<void>
+  markBeforeWrite(signal?: AbortSignal): Promise<void>
 }
 
 interface Turn {
@@ -132,7 +132,7 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
         const before = turn?.last
         const work = (async () => {
           if (WRITES.has(call.name)) {
-            await host().markBeforeWrite()
+            await host().markBeforeWrite(signal)
             // a stop in that wait has let the turn go, and its limit to a selection with it
             if (signal?.aborted || host().gone() || open !== turn) return NOT_RUN
           }
