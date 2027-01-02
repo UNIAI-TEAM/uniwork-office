@@ -1,0 +1,167 @@
+// UNI-3062: the Markdown dock as the document's Mind, with the shared turn runner. A turn asked
+// about the selection, or about the queued passages, may write nothing outside them.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { Editor } from '@tiptap/core'
+
+import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
+import { readyUniworkAi, resetUniworkAi } from '../../../packages/ui/tests/helpers/uniwork-ack'
+import { MarkdownMindPanel, type MarkdownMindDeps } from '../src/renderer/ai/MarkdownMindPanel'
+import type { EditQueueItem } from '../src/renderer/ai/edit-queue'
+import { addQueueAnchor } from '../src/renderer/editor/aiQueueAnchors'
+import { buildExtensions } from '../src/renderer/editor/extensions'
+import { LocaleProvider } from '../src/renderer/i18n/locale'
+import { usableAiSettings } from './helpers/ai-settings'
+
+let root: Root
+let el: HTMLDivElement
+let editor: Editor
+
+beforeAll(() => {
+  Element.prototype.scrollTo ??= () => {}
+})
+beforeEach(() => {
+  vi.useFakeTimers()
+  Object.assign(window, {
+    markdownApi: {
+      getAiSettings: async () => usableAiSettings(),
+      onAiSettingsChanged: () => () => {},
+      mindRun: () => {},
+    },
+  })
+  readyUniworkAi()
+  el = document.createElement('div')
+  document.body.append(el)
+  root = createRoot(el)
+  editor = new Editor({
+    extensions: buildExtensions({
+      slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
+      slashItems: () => [],
+    }),
+    content: '',
+  })
+  editor
+    .chain()
+    .setMeta('addToHistory', false)
+    .setContent('One\n\nTwo', { contentType: 'markdown' })
+    .run()
+})
+afterEach(() => {
+  act(() => root.unmount())
+  el.remove()
+  editor.destroy()
+  resetUniworkAi()
+  vi.useRealTimers()
+})
+
+const settle = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50)
+  })
+}
+
+let frontmatter = ''
+
+/** mounts the panel on a server that answers the first question with one apply_ops */
+async function mount(ops: unknown[], editQueue: EditQueueItem[] = []) {
+  const { host, server } = fakeHost({}, [
+    { frames: [clientTools(1, 1, [{ id: 'a', name: 'apply_ops', input: { ops } }])] },
+  ])
+  server.segments[1] = [answer('Done.')]
+  frontmatter = ''
+  const deps: MarkdownMindDeps = {
+    getEditor: () => editor,
+    getFrontmatter: () => frontmatter,
+    setFrontmatter: (inner) => void (frontmatter = inner),
+    getSnapshot: () => ({ doc: editor.getJSON(), frontmatter }) as never,
+    restoreSnapshot: () => {},
+    onRunDone: () => null,
+    onSaveOffer: () => {},
+    rawFrontmatter: () => frontmatter,
+    generation: () => 1,
+    flushSource: () => {},
+    restoreEditable: () => {},
+    sourceText: () => null,
+  }
+  await act(async () =>
+    root.render(
+      createElement(
+        LocaleProvider,
+        null,
+        createElement(MarkdownMindPanel, {
+          host,
+          documentName: 'Plan.md',
+          deps,
+          filePath: '/doc/Plan.md',
+          onCollapse: () => {},
+          editQueue,
+          rewritesRef: { current: null },
+          onHoldChange: () => {},
+        }),
+      ),
+    ),
+  )
+  await settle()
+}
+
+async function ask(text = 'Change it') {
+  const box = el.querySelector('textarea')!
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    set.call(box, text)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  await settle()
+  await settle()
+}
+
+const replace = (index: number) => ({ op: 'replaceBlocks', target: index, markdown: 'Changed' })
+const blocks = () => editor.state.doc.content.content.map((node) => node.textContent)
+/** the first paragraph, "One" */
+const selectFirst = () => act(() => void editor.commands.setTextSelection({ from: 1, to: 4 }))
+
+describe('the Markdown Mind dock', () => {
+  it('edits where it is told to when nothing is selected', async () => {
+    await mount([replace(1)])
+    await ask()
+    expect(blocks()).toEqual(['One', 'Changed'])
+  })
+
+  it('edits the selected passage', async () => {
+    await mount([replace(0)])
+    selectFirst()
+    await ask()
+    expect(blocks()).toEqual(['Changed', 'Two'])
+  })
+
+  it('writes nothing outside the selected passage', async () => {
+    await mount([replace(1)])
+    selectFirst()
+    await ask()
+    expect(blocks()).toEqual(['One', 'Two'])
+  })
+
+  it('leaves the properties alone in a turn about a passage', async () => {
+    await mount([{ op: 'setFrontmatter', yaml: 'title: x' }])
+    selectFirst()
+    await ask()
+    expect(frontmatter).toBe('')
+  })
+
+  it('writes nothing outside the queued passages', async () => {
+    act(() => addQueueAnchor(editor, 'q1', 1, 4))
+    await mount([replace(1)], [{ qid: 'q1', instruction: 'shorter', capturedText: 'One' }])
+    const send = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      /queue.*send|send.*queue/i.test(b.className),
+    )
+    expect(send, el.innerHTML).toBeTruthy()
+    await act(async () => send!.click())
+    await settle()
+    await settle()
+    expect(blocks()).toEqual(['One', 'Two'])
+  })
+})

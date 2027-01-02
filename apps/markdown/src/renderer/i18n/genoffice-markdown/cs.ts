@@ -23,4 +23,6 @@ export const cs = {
   diskReload: 'Znovu načíst',
   diskKeepMine: 'Ponechat moje',
   diskOverwrite: 'Přesto přepsat',
+  aiEditsPaused:
+    'Mind pracuje na tomto dokumentu. Vaše úpravy jsou pozastaveny; pro pokračování Mind zastavte.',
 } satisfies Record<keyof typeof zh, string>

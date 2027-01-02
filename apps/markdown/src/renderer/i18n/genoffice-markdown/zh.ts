@@ -22,4 +22,5 @@ export const zh = {
   diskReload: '重新载入',
   diskKeepMine: '保留我的',
   diskOverwrite: '仍然覆盖',
+  aiEditsPaused: 'Mind 正在处理此文档，您的编辑已暂停；停止 Mind 后即可继续。',
 }

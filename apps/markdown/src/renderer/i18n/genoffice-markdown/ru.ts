@@ -23,4 +23,6 @@ export const ru = {
   diskReload: 'Перезагрузить',
   diskKeepMine: 'Оставить моё',
   diskOverwrite: 'Всё равно перезаписать',
+  aiEditsPaused:
+    'Mind работает с этим документом. Ваши правки приостановлены; остановите Mind, чтобы продолжить.',
 } satisfies Record<keyof typeof zh, string>

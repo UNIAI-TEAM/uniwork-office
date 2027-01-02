@@ -23,4 +23,5 @@ export const ar = {
   diskReload: 'إعادة التحميل',
   diskKeepMine: 'الاحتفاظ بنسختي',
   diskOverwrite: 'الاستبدال على أي حال',
+  aiEditsPaused: 'Mind يعمل على هذا المستند. تعديلاتك متوقفة مؤقتًا؛ أوقف Mind للمتابعة.',
 } satisfies Record<keyof typeof zh, string>
