@@ -198,6 +198,38 @@ describe('a picture Mind made', () => {
   })
 })
 
+describe('a picture Mind made, while it is read', () => {
+  const png = 'iVBORw0KGgo='
+  const place = { slideIndex: 0, xPx: 40, yPx: 40, wPx: 200, hPx: 200, fitWidthPx: 1280 }
+
+  it.each([
+    ['another deck is opened', (id: number) => sessions.set(id, { ...sessions.get(id)! })],
+    ['the deck is saved under another name', (id: number) => (sessions.get(id)!.path = 'b.pptx')],
+  ])('goes into no deck when %s', async (_name, change) => {
+    let decoded!: () => void
+    vi.stubGlobal(
+      'createImageBitmap',
+      () =>
+        new Promise((resolve) => {
+          decoded = () => resolve({ width: 4, height: 1 })
+        }),
+    )
+    const { api } = await setup()
+    await api.consumePendingOpen(1280)
+    const id = [...sessions.keys()][0]!
+    const elements = (): number => sessions.get(id)!.opened.deck.slides[0]!.elements.length
+    const before = elements()
+
+    const asked = api.insertImageUrl({ ...place, base64: png, ext: 'png' })
+    change(id)
+    decoded()
+
+    expect(await asked).toBeNull()
+    expect(elements()).toBe(before)
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('slidesApi contract', () => {
   it('implements every preload method (no Proxy fallback)', async () => {
     const { api } = await setup()

@@ -573,6 +573,13 @@ export function createWebSlidesApi(
   const replacePictureBytes = engine('slides:replace-picture-bytes')
   const editPictureSrcRect = engine('slides:edit-picture-src-rect')
 
+  /** for a write that waits: false once another deck, or this one under another path, is open */
+  const sameDeck = (): (() => boolean) => {
+    const asked = sessions.get(WEB_CLIENT_ID)
+    const path = asked?.path
+    return () => !!asked && sessions.get(WEB_CLIENT_ID) === asked && asked.path === path
+  }
+
   // ------------------------------------------------------------ open
 
   function fatal(err: unknown, body: WebKey, params?: Record<string, string | number>): void {
@@ -1573,11 +1580,12 @@ export function createWebSlidesApi(
     // the frame fetches no web picture; one given as bytes (a picture Mind made) is put in
     insertImageUrl: async (op) => {
       if (op.base64 == null || viewOnly()) return null
+      const still = sameDeck()
       const picture = await deckPicture(op.base64, op.ext ?? '')
-      if (!picture) return null
+      if (!picture || !still()) return null
       const { url: _url, base64: _base64, ext: _ext, ...place } = op
       const added = await addImageBytes({ ...place, base64: picture.base64, ext: picture.ext })
-      if (!added || 'error' in added) return null
+      if (!added || 'error' in added || !still()) return null
       // never stretched: it fills the asked frame, and what overflows is cropped from the middle
       const srcRect = coverCropFractions(picture.width, picture.height, op.wPx, op.hPx)
       if (!srcRect) return added
@@ -1588,12 +1596,13 @@ export function createWebSlidesApi(
         sourceId: added.sourceId,
         srcRect,
       })
-      return { slide: cropped ?? added.slide, sourceId: added.sourceId }
+      return still() ? { slide: cropped ?? added.slide, sourceId: added.sourceId } : null
     },
     replacePictureUrl: async (op) => {
       if (op.base64 == null || viewOnly()) return null
+      const still = sameDeck()
       const picture = await deckPicture(op.base64, op.ext ?? '')
-      if (!picture) return null
+      if (!picture || !still()) return null
       const { slideIndex, sourceId, keepSrcRect } = op
       const replaced = await replacePictureBytes({
         slideIndex,
@@ -1602,7 +1611,7 @@ export function createWebSlidesApi(
         ext: picture.ext,
         ...(keepSrcRect ? { keepSrcRect } : {}),
       })
-      if (!replaced || 'error' in replaced) return null
+      if (!replaced || 'error' in replaced || !still()) return null
       if (keepSrcRect) return replaced
       // the new picture fills the frame that stays, cropped from the middle
       const slide: RenderSlide = replaced
@@ -1612,7 +1621,8 @@ export function createWebSlidesApi(
       const srcRect = frame && coverCropFractions(picture.width, picture.height, frame.w, frame.h)
       if (!srcRect) return replaced
       const { fitWidthPx } = sessions.get(WEB_CLIENT_ID)!
-      return (await editPictureSrcRect({ slideIndex, fitWidthPx, sourceId, srcRect })) ?? replaced
+      const cropped = await editPictureSrcRect({ slideIndex, fitWidthPx, sourceId, srcRect })
+      return still() ? (cropped ?? replaced) : null
     },
     generateImage: async () => ({ error: aiUnavailableMessage('image generation') }),
     analyzeMedia: async () => ({ error: aiUnavailableMessage('media analysis') }),
