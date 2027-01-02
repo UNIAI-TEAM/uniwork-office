@@ -3,6 +3,7 @@
 /// quoting, CRLF rows. The main process runs the loss warning + save dialog
 /// and writes UTF-8 with a BOM so Excel reopens it correctly.
 
+import { withoutFormulaPreview } from './formula-preview-suspend'
 import { CellValueType, isDefaultFormat, numfmt, type ICellData } from '@univerjs/core'
 import { INumfmtService } from '@univerjs/sheets'
 import { ConditionalFormattingService } from '@univerjs/preset-sheets-conditional-formatting'
@@ -11,8 +12,10 @@ import { MAX_CSV_EXPORT_CHARS } from '../shared/ipc-channels'
 import { settleFormulas } from './formula-settle'
 import { formulaViewSheets } from './formula-view'
 import { t } from './i18n/locale'
-import { withCanonicalNumbers } from './number-separators'
+import { workbookCellCounts } from './load-budget'
+import { type Synchronous, withCanonicalNumbers } from './number-separators'
 import { DATE_1904_OFFSET, isCalendarDatePattern, patternType } from './numfmt-fix'
+import { fullLoadGate, type FullLoadGateVerdict } from './reorder-gate'
 import { showToast } from './toast-bus'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
@@ -24,6 +27,7 @@ export interface CsvExportContext {
   univerRef: { readonly current: UniverRuntime | null }
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   setMessage: (message: string) => void
+  reportFullLoadGate: (verdict: FullLoadGateVerdict, tooLarge: string) => void
   /// Routes into the regular Save As flow when the user picks "Save as .xlsx"
   /// in the formula-loss warning.
   requestSaveAs: () => void
@@ -75,10 +79,16 @@ export function csvFromDisplayRows(
 /// afterwards: CSV always exports calculated values, and in formula view the
 /// display interceptor would hand getDisplayValues the formula text instead.
 /// The read is synchronous, so the grid never repaints while the flag is off.
-export function withoutFormulaView<T>(sheets: Set<string>, sheetId: string, read: () => T): T {
+export function withoutFormulaView<T>(
+  sheets: Set<string>,
+  sheetId: string,
+  read: () => Synchronous<T>,
+): T {
   const hadFormulaView = sheets.delete(sheetId)
   try {
-    return withCanonicalNumbers(read)
+    // the written file keeps canonical numbers whatever the region shows, and
+    // never the formula an open Insert Function dialog is previewing
+    return withoutFormulaPreview(() => withCanonicalNumbers(read))
   } finally {
     if (hadFormulaView) sheets.add(sheetId)
   }
@@ -249,7 +259,18 @@ export async function handleExportCsv(
   if (!runtime || !activeCsvSheet(runtime)) return
   const state = ctx.lazyWorkbookRef.current
   if (state && !state.flags.preloadComplete) {
-    ctx.setMessage(t('appCsvExportNeedsFullLoad'))
+    // A scripted export names its target and has nobody to answer an offer.
+    if (targetPath !== undefined) ctx.setMessage(t('appCsvExportNeedsFullLoad'))
+    else {
+      ctx.reportFullLoadGate(
+        fullLoadGate({
+          formulaMode: state.formulaMode,
+          preloadRunning: state.flags.preloadRunning,
+          cellCounts: workbookCellCounts(state.file.sheets),
+        }),
+        t('appCsvExportWorkbookTooLarge'),
+      )
+    }
     return
   }
   try {

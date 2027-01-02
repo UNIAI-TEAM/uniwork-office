@@ -1,5 +1,6 @@
 export { useAttachmentPreviews } from './attachment-previews'
-export { shortFileError } from './file-error'
+export { isWriteRefused, shortFileError } from './file-error'
+export { SAVE_REFUSED_LABELS } from './strings-save-refused'
 export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
 export { AiPanelSideButton } from './AiPanelSideButton'
@@ -28,6 +29,15 @@ export { AiComposer } from './AiComposer'
 export { MindBox, MindPlusGlyph, MindSend, MindTrackGlyph } from './mind-box/MindBox'
 export { MindRibbonButton, type MindRibbonButtonProps } from './mind-ribbon/MindRibbonButton'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
+export {
+  AiAskBox,
+  aiAskPosition,
+  aiAskStartsRtl,
+  type AiAskAction,
+  type AiAskAnchor,
+  type AiAskBoxProps,
+} from './AiAskBox'
+export { AiAskIcon, type AiAskIconName } from './ai-ask-icons'
 export {
   useSkillAttachments,
   SkillAttachmentDraft,
@@ -78,12 +88,15 @@ export {
 } from './ai-panel-prefs-store'
 export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
 } from './color-picker'
 export { installScreenTips } from './screentip'
 export {
@@ -109,6 +122,7 @@ export {
   type PopoverDismissOptions,
 } from './popover-dismiss'
 export { Dropdown, type DropdownOption } from './dropdown'
+export { PaneResizer, usePaneWidth } from './pane-resizer'
 export {
   FindPanel,
   type FindFocusRequest,
@@ -312,3 +326,14 @@ export { StepIcon } from './StepIcon'
 export { AiWorkGroup } from './AiWorkGroup'
 export { ClarifyCard } from './ClarifyCard'
 export { IS_MAC_PLATFORM, isCommandKey } from './command-key'
+
+// dialog shell and the fields of the restyled dialogs
+export { installDialogDrag } from './dialog-drag'
+export { ColorDropdown } from './color-dropdown'
+export { SpinField, stepOnGrid, type StepDirection } from './spin-field'
+export { NumberSpin } from './number-spin'
+export { dialogTitle, fieldLabel } from './dialog-labels'
+export { rangeAt } from './range-at'
+export { InkPenBarrel, InkPenMenuIcon, type InkPenGlyphKind } from './ink-pen-barrel'
+export { InkPenProperties, InkPenRule } from './ink-pen-props'
+export { PENCIL_GRAIN_ALPHA, pencilGrain } from './ink-grain'

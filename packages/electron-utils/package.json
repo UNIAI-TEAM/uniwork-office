@@ -6,6 +6,7 @@
   "type": "module",
   "description": "Shared helpers for the Electron main processes (no Electron dependency, pure TS)",
   "exports": {
+    "./program-files": "./src/program-files.ts",
     ".": "./src/index.ts",
     "./ai-run": "./src/ai-run.ts",
     "./ai-run-bridge": "./src/ai-run-bridge.ts",
@@ -33,6 +34,8 @@
     "./font-catalog": "./src/font-catalog.ts",
     "./font-store": "./src/font-store.ts",
     "./headless-export": "./src/headless-export.ts",
+    "./screen-capture": "./src/screen-capture.ts",
+    "./program-files": "./src/program-files.ts",
     "./recovery-copy": "./src/recovery-copy.ts",
     "./recovery-epochs": "./src/recovery-epochs.ts",
     "./print-cups": "./src/print-cups.ts",
@@ -46,6 +49,7 @@
     "./safe-external-url": "./src/safe-external-url.ts",
     "./safe-remote-url": "./src/safe-remote-url.ts",
     "./uniwork-ai-flag": "./src/uniwork-ai-flag.ts",
+    "./view-background": "./src/view-background.ts",
     "./uniwork-ai-flag-bridge": "./src/uniwork-ai-flag-bridge.ts",
     "./uniwork-cloud-status": "./src/uniwork-cloud-status.ts",
     "./uniwork-cloud-status-bridge": "./src/uniwork-cloud-status-bridge.ts"

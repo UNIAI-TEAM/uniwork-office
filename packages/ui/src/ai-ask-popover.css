@@ -1,0 +1,55 @@
+/* What the box over selected text adds to Mind's box (mind-box.css holds its frame, title, field
+ * and buttons): Mind's mark beside the title, and GenOffice's menu of quick actions. */
+
+.ai-ask-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-ask-pop-head > svg {
+  flex: none;
+}
+
+.ai-ask-menu {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-ask-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-8);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ai-ask-item svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.ai-ask-item:hover {
+  background: var(--hover);
+}
+
+.ai-ask-item:focus-visible {
+  outline: 2px solid var(--mind-action);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .ai-ask-item {
+    min-height: 44px;
+  }
+}

@@ -4,11 +4,13 @@ import {
   fitPictureFrame,
   htmlIsFromExcel,
   installOpenCellPaste,
+  installEnginePicturePaste,
   pickTransferImage,
   pictureFileProblem,
   pointInRect,
   transferHasImage,
   type EngineCellPaste,
+  transferIsTextWithBitmap,
   type TransferItemLike,
   type TransferLike,
 } from '../src/renderer/picture-paste'
@@ -258,5 +260,72 @@ describe('installOpenCellPaste', () => {
     ])
     dispose()
     expect(service.legacyPaste).toBe(legacyPaste)
+  })
+})
+
+describe('installEnginePicturePaste', () => {
+  const file = (type: string): File => ({ name: 'a', type, size: 1 }) as unknown as File
+  const engine = () => {
+    const pasted: File[][] = []
+    const service = {
+      async _pasteFiles(files: File[]): Promise<boolean> {
+        pasted.push(files)
+        return true
+      },
+    }
+    return { service, pasted }
+  }
+
+  it('inserts every pasted image as the app picture and keeps the engine out', async () => {
+    const { service, pasted } = engine()
+    const inserted: File[] = []
+    installEnginePicturePaste(service, (image) => inserted.push(image))
+    const png = file('image/png')
+    const jpeg = file('image/jpeg')
+    await expect(service._pasteFiles([png, file('text/plain'), jpeg])).resolves.toBe(true)
+    expect(inserted).toEqual([png, jpeg])
+    expect(pasted).toEqual([])
+  })
+
+  it('leaves a paste without images to the engine', async () => {
+    const { service, pasted } = engine()
+    const inserted: File[] = []
+    installEnginePicturePaste(service, (image) => inserted.push(image))
+    const text = file('text/plain')
+    await service._pasteFiles([text])
+    expect(inserted).toEqual([])
+    expect(pasted).toEqual([[text]])
+  })
+
+  it('hands the paste back to the engine once disposed', async () => {
+    const { service, pasted } = engine()
+    const inserted: File[] = []
+    installEnginePicturePaste(service, (image) => inserted.push(image))()
+    await service._pasteFiles([file('image/png')])
+    expect(inserted).toEqual([])
+    expect(pasted).toHaveLength(1)
+  })
+})
+
+describe('transferIsTextWithBitmap', () => {
+  it('is text when the markup has no picture in it', () => {
+    const data = transfer([stringItem('text/plain'), stringItem('text/html'), imageItem()], {
+      'text/plain': 'quarterly totals',
+      'text/html': '<p>quarterly totals</p>',
+    })
+    expect(transferIsTextWithBitmap(data)).toBe(true)
+  })
+
+  it('is a picture when a copied image file brings only its name', () => {
+    const data = transfer([stringItem('text/plain'), imageItem()], { 'text/plain': 'photo.png' })
+    expect(transferIsTextWithBitmap(data)).toBe(false)
+  })
+
+  it('is a picture when the markup is the image itself', () => {
+    const data = transfer([stringItem('text/plain'), stringItem('text/html'), imageItem()], {
+      'text/plain': 'https://example.test/a.png',
+      'text/html': '<img src="https://example.test/a.png" alt="a">',
+    })
+    expect(transferIsTextWithBitmap(data)).toBe(false)
   })
 })

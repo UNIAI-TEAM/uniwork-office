@@ -11,6 +11,7 @@ import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 import type { AiSettings, AiStreamChunk, GenSparkAccountStatus } from '@genoffice/ai-provider'
 import type { ProjectApi } from '@genoffice/project-store'
+import { ENCRYPTED_OPEN_FAILURES } from '../shared/encrypted-open'
 import type {
   AttachmentAddResult,
   AttachmentImageResult,
@@ -36,6 +37,8 @@ import type {
   WorkbookRowOutlineResult,
   WorkbookMediaRequest,
   WorkbookMediaResult,
+  WorkbookOpenObjectRequest,
+  WorkbookOpenObjectResult,
   WorkbookPagePrintSettings,
   WorkbookPivotDefinition,
   WorkbookPivotRequest,
@@ -73,8 +76,8 @@ import {
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
   MAX_PDF_EXPORT_PARTS,
-  MAX_PDF_TEMPLATE_CHARS,
   MAX_PRINT_HTML_CHARS,
+  MAX_PDF_TEMPLATE_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
   MAX_SAVE_STRUCTURAL_OPS,
@@ -91,6 +94,7 @@ import { parseWorksheetComment } from './worksheet-comments'
 const desktopApi: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   getNumberLocale: () => ipcRenderer.invoke('sheets:get-number-locale'),
+  isHeadlessExport: () => ipcRenderer.invoke('sheets:is-headless-export'),
   onLanguageChanged(handler) {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -182,6 +186,12 @@ const desktopApi: DesktopApi = {
       path,
       password,
     })
+    if (isRecord(result) && 'failure' in result) {
+      return {
+        failure: ENCRYPTED_OPEN_FAILURES.find((code) => code === result.failure) ?? 'failed',
+        ...(typeof result.reason === 'string' ? { reason: result.reason } : {}),
+      }
+    }
     return result === null ? null : parseWorkbookFile(result)
   },
   async updateWorkbookPassword(sessionId, newPassword) {
@@ -192,6 +202,9 @@ const desktopApi: DesktopApi = {
       sessionId,
       newPassword,
     })
+    if (isRecord(result) && result.failure === 'changed-on-disk') {
+      return { failure: 'changed-on-disk' }
+    }
     if (
       !isRecord(result) ||
       typeof result.sha256 !== 'string' ||
@@ -360,6 +373,13 @@ const desktopApi: DesktopApi = {
       validatedRequest,
     )
     return parseMediaResult(result)
+  },
+  async openEmbeddedObject(request) {
+    const result: unknown = await ipcRenderer.invoke(
+      IPC_CHANNELS.openEmbeddedObject,
+      parseOpenObjectRequest(request),
+    )
+    return parseOpenObjectResult(result)
   },
   async readLocalImage(request) {
     if (
@@ -626,7 +646,8 @@ const desktopApi: DesktopApi = {
         request.type !== 'csv' &&
         request.type !== 'docx' &&
         request.type !== 'pdf' &&
-        request.type !== 'md') ||
+        request.type !== 'md' &&
+        request.type !== 'html') ||
       typeof request.title !== 'string' ||
       request.title.length === 0 ||
       request.title.length > MAX_CREATE_DOCUMENT_TITLE_CHARS ||
@@ -675,7 +696,8 @@ const desktopApi: DesktopApi = {
         action === 'export-pdf' ||
         action === 'export-csv' ||
         action === 'undo' ||
-        action === 'redo'
+        action === 'redo' ||
+        action === 'select-all'
       )
         callback(action)
     }
@@ -1328,7 +1350,8 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
       name: sheet.name,
       rowCount: sheet.rowCount,
       columnCount: sheet.columnCount,
-      ...(protection === undefined
+      ...(sheet.progressive === true ? { progressive: true } : {}),
+      ...(protection === undefined || sheet.progressive === true
         ? {}
         : {
             protection: {
@@ -1369,6 +1392,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
       sheet.zoomScale <= 400
         ? { zoomScale: sheet.zoomScale }
         : {}),
+      ...parseViewPosition(sheet.viewPosition),
       ...(isOutlineLevel(sheet.outlineLevelRow) ? { outlineLevelRow: sheet.outlineLevelRow } : {}),
       ...(isOutlineLevel(sheet.outlineLevelCol) ? { outlineLevelCol: sheet.outlineLevelCol } : {}),
       ...(sheet.outlineSummaryBelow === false ? { outlineSummaryBelow: false as const } : {}),
@@ -1480,6 +1504,7 @@ function parseRangeRequest(input: WorkbookRangeRequest): WorkbookRangeRequest {
     !isNonnegativeInteger(endColumn) ||
     startRow > endRow ||
     startColumn > endColumn ||
+    (input.preloadPlan !== undefined && input.preloadPlan !== true) ||
     (input.rows !== undefined &&
       (!Array.isArray(input.rows) ||
         !input.rows.length ||
@@ -1528,11 +1553,16 @@ function parseFormulaCellsRequest(input: unknown): WorkbookFormulaCellsRequest {
     !isRecord(input) ||
     !isUuid(input.sessionId) ||
     typeof input.sheetId !== 'string' ||
-    input.sheetId.length === 0
+    input.sheetId.length === 0 ||
+    (input.background !== undefined && typeof input.background !== 'boolean')
   ) {
     throw new Error('Invalid formula-cells request.')
   }
-  return { sessionId: input.sessionId, sheetId: input.sheetId }
+  return {
+    sessionId: input.sessionId,
+    sheetId: input.sheetId,
+    ...(input.background === true ? { background: true } : {}),
+  }
 }
 
 function parseSharedFormulaGroup(group: unknown): WorkbookSharedFormulaGroup {
@@ -2189,6 +2219,21 @@ function parseRangeResult(input: unknown): WorkbookRangeResult {
     }
     return value as number[]
   }
+  const counts = input.cellCounts
+  const preloadRanges = input.preloadRanges
+  if (preloadRanges !== undefined && !Array.isArray(preloadRanges)) {
+    throw new Error('Invalid workbook preload plan.')
+  }
+  if (
+    counts !== undefined &&
+    (!isRecord(counts) ||
+      !isNonnegativeInteger(counts.storedCellCount) ||
+      !isNonnegativeInteger(counts.valueCellCount) ||
+      !isNonnegativeInteger(counts.valueRowCount) ||
+      !isNonnegativeInteger(counts.valueColumnCount))
+  ) {
+    throw new Error('Invalid indexed cell counts.')
+  }
   return {
     cells,
     rows,
@@ -2199,12 +2244,28 @@ function parseRangeResult(input: unknown): WorkbookRangeResult {
     autoFilterColumns,
     dataValidations,
     sheetProtection: parseSheetProtection(input.sheetProtection),
+    ...(preloadRanges === undefined ? {} : { preloadRanges: preloadRanges.map(parseCellArea) }),
+    ...(input.sparklines === undefined
+      ? {}
+      : { sparklines: parseSparklineGroups(input.sparklines) }),
+    ...(counts === undefined
+      ? {}
+      : {
+          cellCounts: {
+            storedCellCount: counts.storedCellCount as number,
+            valueCellCount: counts.valueCellCount as number,
+            valueRowCount: counts.valueRowCount as number,
+            valueColumnCount: counts.valueColumnCount as number,
+          },
+        }),
     rowBreaks: parseBreaks(input.rowBreaks, 'row breaks'),
     colBreaks: parseBreaks(input.colBreaks, 'column breaks'),
     protectedRanges: parseProtectedRanges(input.protectedRanges),
     pageSetup: parsePagePrintSettings(input.pageSetup),
     indexedThroughRow: input.indexedThroughRow,
     indexingComplete: input.indexingComplete,
+    ...(input.metadataReady === true ? { metadataReady: true } : {}),
+    ...(input.metadataScanFailed === true ? { metadataScanFailed: true } : {}),
   }
 }
 
@@ -2378,7 +2439,7 @@ function parseRichRuns(input: unknown): WorkbookRichRun[] {
     ) {
       throw new Error('Invalid workbook rich text response.')
     }
-    // The variant beyond single rides along (#2912); a foreign token outside
+    // The variant beyond single rides along (genoffice#2912); a foreign token outside
     // the OOXML enum degrades to plain single instead of failing the load.
     const underlineStyle =
       run.underlineStyle === 'double' ||
@@ -3189,7 +3250,8 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
             (typeof op.size !== 'number' ||
               !Number.isFinite(op.size) ||
               op.size <= 0 ||
-              op.size > 500))
+              op.size > 500)) ||
+          (op.fitted !== undefined && typeof op.fitted !== 'boolean')
         ) {
           throw new Error('Invalid workbook structural operation.')
         }
@@ -3350,6 +3412,10 @@ function isPdfExportRequest(request: unknown): boolean {
         request.copies < 1 ||
         request.copies > 999)) ||
     (request.collate !== undefined && typeof request.collate !== 'boolean') ||
+    (request.duplex !== undefined &&
+      request.duplex !== 'simplex' &&
+      request.duplex !== 'longEdge' &&
+      request.duplex !== 'shortEdge') ||
     (request.part !== undefined && !isPdfExportPart(request.part))
   )
 }
@@ -3398,6 +3464,33 @@ function isPdfPageVariant(input: unknown): boolean {
   )
 }
 
+function isPageMarginsSetting(input: unknown): boolean {
+  if (typeof input === 'string') return ['normal', 'wide', 'narrow'].includes(input)
+  const edges = ['left', 'right', 'top', 'bottom', 'header', 'footer']
+  return (
+    isRecord(input) &&
+    Object.keys(input).length === edges.length &&
+    edges.every((edge) => {
+      const value = input[edge]
+      return typeof value === 'number' && value >= 0 && value <= 3
+    })
+  )
+}
+
+function parseViewPosition(input: unknown): {
+  viewPosition?: { topLeftCell?: string; activeCell?: string; sqref?: string; tabSelected?: true }
+} {
+  if (!isRecord(input)) return {}
+  const { topLeftCell, activeCell, sqref } = input
+  const viewPosition = {
+    ...(isBoundedString(topLeftCell, 16) ? { topLeftCell } : {}),
+    ...(isBoundedString(activeCell, 16) ? { activeCell } : {}),
+    ...(isBoundedString(sqref, 2_000) ? { sqref } : {}),
+    ...(input.tabSelected === true ? { tabSelected: true as const } : {}),
+  }
+  return Object.keys(viewPosition).length > 0 ? { viewPosition } : {}
+}
+
 function isPageSetupState(input: unknown): boolean {
   if (!isRecord(input) || typeof input.sheetId !== 'string' || input.sheetId.length === 0) {
     return false
@@ -3414,8 +3507,7 @@ function isPageSetupState(input: unknown): boolean {
   if (input.scale !== undefined && !isBoundedInt(input.scale, 10, 400)) return false
   if (input.fitToWidth !== undefined && !isBoundedInt(input.fitToWidth, 0, 1_000)) return false
   if (input.fitToHeight !== undefined && !isBoundedInt(input.fitToHeight, 0, 1_000)) return false
-  if (input.margins !== undefined && !['normal', 'wide', 'narrow'].includes(String(input.margins)))
-    return false
+  if (input.margins !== undefined && !isPageMarginsSetting(input.margins)) return false
   for (const key of [
     'printGridlines',
     'printHeadings',
@@ -3424,6 +3516,7 @@ function isPageSetupState(input: unknown): boolean {
     'showHeadings',
     'rightToLeft',
     'fitToPage',
+    'tabSelected',
   ]) {
     if (input[key] !== undefined && typeof input[key] !== 'boolean') return false
   }
@@ -3439,6 +3532,15 @@ function isPageSetupState(input: unknown): boolean {
     input.printTitles !== undefined &&
     input.printTitles !== null &&
     (typeof input.printTitles !== 'string' || !/^\d{1,7}:\d{1,7}$/.test(input.printTitles))
+  )
+    return false
+  if (input.topLeftCell !== undefined && typeof input.topLeftCell !== 'string') return false
+  if (
+    input.selection !== undefined &&
+    (!isRecord(input.selection) ||
+      typeof input.selection.activeCell !== 'string' ||
+      typeof input.selection.sqref !== 'string' ||
+      input.selection.sqref.length > 2_000)
   )
     return false
   for (const [key, max] of [
@@ -3528,10 +3630,11 @@ function isStyleEdit(input: unknown): boolean {
     (input.fontColor === undefined || input.fontColor === null || isHexColor(input.fontColor)) &&
     (input.fillColor === undefined || input.fillColor === null || isHexColor(input.fillColor)) &&
     (input.horizontalAlignment === undefined ||
-      ['left', 'center', 'right', 'justify', 'distributed'].includes(
+      ['general', 'left', 'center', 'right', 'justify', 'centerContinuous', 'distributed'].includes(
         String(input.horizontalAlignment),
       )) &&
     (input.verticalAlignment === undefined ||
+      input.verticalAlignment === null ||
       ['top', 'center', 'bottom'].includes(String(input.verticalAlignment))) &&
     (input.numberFormat === undefined ||
       (typeof input.numberFormat === 'string' &&
@@ -3668,11 +3771,10 @@ function parseSaveResult(input: unknown): WorkbookSaveResult {
   ) {
     throw new Error('Invalid workbook save response.')
   }
-  return {
-    canceled: false,
-    file: parseWorkbookFile(input.file),
-    touchedEntries: input.touchedEntries as string[],
-  }
+  const touchedEntries = input.touchedEntries as string[]
+  // a background save that left the session open answers without a workbook
+  if (input.sessionKept === true) return { canceled: false, sessionKept: true, touchedEntries }
+  return { canceled: false, file: parseWorkbookFile(input.file), touchedEntries }
 }
 
 function parseMediaRequest(input: WorkbookMediaRequest): WorkbookMediaRequest {
@@ -3680,6 +3782,34 @@ function parseMediaRequest(input: WorkbookMediaRequest): WorkbookMediaRequest {
     throw new Error('Invalid workbook media request.')
   }
   return input
+}
+
+function parseOpenObjectRequest(input: WorkbookOpenObjectRequest): WorkbookOpenObjectRequest {
+  const labels: unknown = isRecord(input) ? input.labels : null
+  if (
+    !isRecord(input) ||
+    !isUuid(input.sessionId) ||
+    typeof input.visualId !== 'string' ||
+    !isRecord(labels) ||
+    !['ask', 'warn', 'open', 'cancel', 'blocked'].every((key) => typeof labels[key] === 'string')
+  ) {
+    throw new Error('Invalid embedded object request.')
+  }
+  return input
+}
+
+const OPEN_OBJECT_RESULTS: readonly WorkbookOpenObjectResult[] = [
+  'opened',
+  'asked',
+  'linked',
+  'unreadable',
+  'failed',
+]
+
+function parseOpenObjectResult(input: unknown): WorkbookOpenObjectResult {
+  const result = OPEN_OBJECT_RESULTS.find((value) => value === input)
+  if (!result) throw new Error('Invalid embedded object response.')
+  return result
 }
 
 function parseMediaResult(input: unknown): WorkbookMediaResult {
@@ -3987,7 +4117,7 @@ function parseCellStyle(input: unknown): WorkbookCellStyle {
   }
   // Only the OOXML variants beyond single survive; an unexpected <u val>
   // (a foreign writer's token) degrades to plain single instead of failing
-  // the whole load (#2912).
+  // the whole load (genoffice#2912).
   const underlineStyle =
     input.underlineStyle === 'double' ||
     input.underlineStyle === 'singleAccounting' ||

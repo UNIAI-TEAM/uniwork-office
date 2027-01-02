@@ -53,7 +53,7 @@ test('filter a streamed workbook by a value present only far below the viewport'
     await expect(list.getByText('Keep', { exact: true })).toBeVisible()
     await list.getByRole('checkbox').first().uncheck()
     await list.getByRole('checkbox', { name: /Keep/ }).check()
-    await sheet.locator('.streamed-filter-confirm').click()
+    await sheet.locator('.streamed-filter-footer .gs-btn.primary').click()
     await expect
       .poll(() =>
         sheet.evaluate(() => {

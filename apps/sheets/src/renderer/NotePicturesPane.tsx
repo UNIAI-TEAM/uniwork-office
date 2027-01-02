@@ -21,6 +21,7 @@ import {
 import { useWorkbookMediaUrl } from './workbook-media'
 import { revealCellBelowFreeze } from './univer-sync'
 import type { UniverRuntime } from './univer-state'
+import { PanelGlyph } from './panel-glyphs'
 
 /** A picture that is in the file, fetched by id. A failure leaves the text. */
 function FilePicture({
@@ -85,7 +86,7 @@ function Card({
             title={t('appNotePictureRemove')}
             onClick={() => onRemove(picture.sheetId, picture.row, picture.column)}
           >
-            ×
+            <PanelGlyph name="delete" />
           </button>
         )}
       </header>
@@ -135,7 +136,7 @@ export function NotePicturesPane({
           aria-label={t('appNotePicturesClose')}
           onClick={() => notePicturesPane.close()}
         >
-          ×
+          <PanelGlyph name="close" />
         </button>
       </header>
       <div className="np-list">
@@ -239,7 +240,7 @@ export function NotePictureHoverCard({
             title={t('appNotePictureRemove')}
             onClick={() => onRemove(shown.sheetId, shown.row, shown.column)}
           >
-            ×
+            <PanelGlyph name="delete" />
           </button>
         )}
       </header>

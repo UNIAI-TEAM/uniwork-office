@@ -32,6 +32,8 @@ vi.mock('../src/renderer/create-univer', async () => {
   const { anything } = await import('./helpers/anything')
   return { createUniver: () => ({ univer: anything(), univerAPI: anything() }) }
 })
+// no cell is ever open in the grid that is not there
+vi.mock('../src/renderer/cell-edit-commit', () => ({ cellEditorInPlace: () => null }))
 /** what the tools and the fixed planner were asked to do with the workbook on screen */
 const plans = vi.hoisted(() => ({
   proposed: 0,

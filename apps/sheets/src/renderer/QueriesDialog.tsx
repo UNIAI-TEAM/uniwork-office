@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import type { WorkbookQueriesResult } from '../shared/desktop-api'
 import { useI18n } from './i18n/locale'
+import { useErrorSlot } from './error-slot'
 import { useModalDialog } from './modal-dialog'
 
 type Query = WorkbookQueriesResult[number]
@@ -19,9 +20,12 @@ function qualifiedRange(destination: NonNullable<Query['destination']>): string 
   return `'${destination.sheet.replaceAll("'", "''")}'!${destination.range}`
 }
 
-/// Both hosts list queries and navigate to loaded rows. Editable desktop
-/// workbooks can also refresh web queries that have a destination. The note
-/// shows while some listed query cannot refresh here.
+/// Data › Queries & Connections (genoffice#2051): the workbook's Power Query
+/// queries and data connections, and where each one's rows are loaded.
+/// Clicking a loaded query selects its rows. A loaded query the app can
+/// refresh (a web query, genoffice#2363) ends with a Refresh button that runs
+/// the Data menu's refresh; the dialog closes on it and the status bar reports
+/// the outcome. The other queries stay in the file for Excel.
 export function QueriesDialog({
   load,
   onGo,
@@ -36,18 +40,19 @@ export function QueriesDialog({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [queries, setQueries] = useState<WorkbookQueriesResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
+  const [failed, setFailed] = useState(false)
+  const [goError, setGoError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+
   useEffect(() => {
     let alive = true
     setNotice('')
     setQueries(null)
-    setError(null)
+    setFailed(false)
     load().then(
       (result) => alive && setQueries(result),
-      (err: unknown) => alive && setError(err instanceof Error ? err.message : String(err)),
+      () => alive && setFailed(true),
     )
     return () => {
       alive = false
@@ -57,93 +62,122 @@ export function QueriesDialog({
   const go = (destination: NonNullable<Query['destination']>): void => {
     const failure = onGo(qualifiedRange(destination))
     if (failure === null) onClose()
-    else setError(failure)
+    else setGoError(failure)
   }
 
   // a connection-only row has nowhere to write the refreshed rows
   const canRefresh = (query: Query): boolean =>
     Boolean(refresh && query.refreshId && query.destination)
 
+  const runRefresh = async (query: Query): Promise<void> => {
+    if (!refresh) return
+    setBusy(true)
+    setNotice(t('appQueryRefreshing', { name: query.name }))
+    try {
+      setNotice(await refresh(query))
+    } catch {
+      setNotice(t('appQueryRefreshFailed', { name: query.name }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const rows = queries ?? []
+  const message = goError ?? (failed ? t('dlgQueriesError') : null)
+  const { slot } = useErrorSlot(message === null ? null : { field: null, text: message })
   const modal = useModalDialog(onClose)
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="modal-backdrop dialog-backdrop">
       <div
-        className="format-cells-dialog"
+        className="modal dlg queries-dlg"
         role="dialog"
         {...modal}
         aria-label={t('dlgQueriesTitle')}
-        onClick={(event) => event.stopPropagation()}
       >
-        <header>{t('dlgQueriesTitle')}</header>
-        <section className="dialog-body">
-          {queries?.length === 0 && <p className="dialog-note">{t('dlgQueriesEmpty')}</p>}
-          {queries && queries.length > 0 && (
-            <ul className="goto-name-list">
-              {queries.map((query, index) => {
-                const destination = query.destination
-                const detail = [
-                  t(KIND_KEY[query.kind]),
-                  destination
-                    ? t('dlgQueriesLoaded', {
-                        rows: destination.rows,
-                        target: `${destination.table ?? destination.sheet} (${qualifiedRange(destination)})`,
-                      })
-                    : t('dlgQueriesConnectionOnly'),
-                  query.source,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-                return (
-                  <li key={`${index}:${query.name}`}>
-                    <button
-                      type="button"
-                      disabled={!destination}
-                      data-tip={destination ? t('dlgQueriesGoHint') : query.description}
-                      onClick={() => destination && go(destination)}
-                    >
-                      <strong>{query.name}</strong>
-                      <span>{detail}</span>
-                    </button>
-                    {refresh && canRefresh(query) && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true)
-                          setNotice(t('appQueryRefreshing', { name: query.name }))
-                          try {
-                            setNotice(await refresh(query))
-                          } catch {
-                            setNotice(t('appQueryRefreshFailed', { name: query.name }))
-                          } finally {
-                            setBusy(false)
-                          }
+        <h2>{t('dlgQueriesTitle')}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t('dlgFcCategory')}</th>
+                    <th>{t('dlgNmName')}</th>
+                    <th>{t('dlgQueriesDescription')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {queries?.length === 0 && (
+                    <tr className="queries-none">
+                      <td colSpan={4}>{t('dlgQueriesEmpty')}</td>
+                    </tr>
+                  )}
+                  {rows.map((query, index) => {
+                    const destination = query.destination
+                    const detail = [
+                      destination
+                        ? t('dlgQueriesLoaded', {
+                            rows: destination.rows,
+                            target: `${destination.table ?? destination.sheet} (${qualifiedRange(destination)})`,
+                          })
+                        : t('dlgQueriesConnectionOnly'),
+                      query.source,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <tr
+                        key={`${index}:${query.name}`}
+                        data-tip={destination ? t('dlgQueriesGoHint') : query.description}
+                        tabIndex={destination ? 0 : undefined}
+                        onClick={() => destination && go(destination)}
+                        onKeyDown={(event) => {
+                          if (!destination || event.target !== event.currentTarget) return
+                          if (event.key !== 'Enter' && event.key !== ' ') return
+                          event.preventDefault()
+                          go(destination)
                         }}
                       >
-                        {t('appRefreshQuery')}: {query.name}
-                      </button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          {refresh && (
-            <p role="status" className="dialog-note">
-              {notice}
-            </p>
-          )}
-          {queries?.some((query) => !canRefresh(query)) && (
-            <p className="dialog-note">{t('dlgQueriesNote')}</p>
-          )}
-          {error && (
-            <p className="dialog-note dialog-error" role="alert">
-              {t('dlgQueriesError', { error })}
-            </p>
-          )}
-        </section>
-        <div className="dialog-actions">
-          <button className="primary-action" autoFocus onClick={onClose}>
+                        <td>{t(KIND_KEY[query.kind])}</td>
+                        <td>{query.name}</td>
+                        <td>{detail}</td>
+                        <td>
+                          {canRefresh(query) && (
+                            <button
+                              type="button"
+                              className="dlg-btn query-refresh"
+                              disabled={busy}
+                              aria-label={`${t('appRefreshQuery')}: ${query.name}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                void runRefresh(query)
+                              }}
+                            >
+                              {t('dlgQueriesRefresh')}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {refresh && (
+              <p role="status" className="dlg-note">
+                {notice}
+              </p>
+            )}
+            {rows.some((query) => !canRefresh(query)) && (
+              <p className="dlg-note">{t('dlgQueriesNote')}</p>
+            )}
+            {slot('end')}
+          </div>
+        </div>
+        <div className="modal-actions">
+          <span className="dlg-actions-gap" />
+          <button type="button" autoFocus onClick={onClose}>
             {t('dlgClose')}
           </button>
         </div>

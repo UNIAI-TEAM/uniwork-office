@@ -39,7 +39,7 @@ import { FontCache, getFontStyleString, IRenderManagerService } from '@univerjs/
 import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 import { CFValueType, type IValueConfig } from '@univerjs/preset-sheets-conditional-formatting'
 
-import { CENTER_ACROSS_END_KEY } from './center-continuous'
+import { CENTER_ACROSS_ALIGN } from './center-across'
 import {
   registerCellFontAliases,
   richRunFamilies,
@@ -106,11 +106,12 @@ import {
 } from './chart-sync-pending'
 import {
   escapeCssLeadingDigit,
-  fromNeutralStyle,
+  journalStylePatch,
   bulkConstantFillValueAt,
   journalCellContentAt,
   isSheetRemoved,
   journalEntriesInRange,
+  NO_BORDER_STYLE,
   NO_FILL_STYLE,
   notePicturesFor,
   ooxmlTextRotationToUniver,
@@ -118,6 +119,7 @@ import {
   recordHyperlinkEdit,
   recordSetRangeValues,
   recordTableFilterChange,
+  shownCellImages,
   toRecalcUserInput,
   type CellImageAdd,
   type EditJournal,
@@ -129,6 +131,7 @@ import {
   cellKey,
   closureFetchRanges,
   computeFormulaClosure,
+  formulaDependencySheets,
   keyColumn,
   keyRow,
   recalcReadRanges,
@@ -138,7 +141,7 @@ import {
 import { isPlainArithmeticFormula } from './formula-cached-fallback'
 import { degradeQuadraticFormulaCells } from './formula-cost'
 import { extractFunctionNames } from './formula-functions'
-import { areaOnGrid } from '@genoffice/xlsx-gateway/shared/grid-bounds'
+import { areasOnGrid } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { DEFAULT_SHORT_DATE, setSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import {
   getWorkbookMdw,
@@ -163,6 +166,7 @@ import {
   formatForMeasure,
   SHRINK_TO_FIT_KEY,
 } from './numfmt-fix'
+import { withCanonicalNumbers } from './number-separators'
 import { t } from './i18n/locale'
 import { mapProtectedRanges } from './protected-ranges'
 import { withLimitsInCells } from './rule-moves'
@@ -199,9 +203,11 @@ import {
   type ShapeEditChanges,
   type SparklineGroupState,
 } from './WorkbookVisuals'
+import { installWorkbookView, type WorkbookView } from './save-view-carry'
+import { viewPositionExtent } from './sheet-view-position'
+import { VISUAL_UNDO_COMMAND_ID } from './undo-carry'
 import { applyLargeFilter, isLargeFilterSheet } from './large-filter'
 import { largeFilterHiddenRows, largeFilterOwnsSpan, largeFilterSheet } from './large-filter-state'
-import { VISUAL_UNDO_COMMAND_ID } from './undo-carry'
 import {
   BORDER_COMMAND_TYPES,
   CLOSURE_MAX_CELLS,
@@ -221,6 +227,7 @@ import type { SheetOutlineState } from './outline-model'
 import { externalLinkCacheValue } from '@genoffice/xlsx-gateway/shared/external-link-report'
 import type { ExternalLinkCell } from '../shared/desktop-api'
 import { isManualCalculation } from './calc-options'
+import { workbookCellCounts } from './load-budget'
 import { cap } from './capabilities'
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
@@ -349,6 +356,8 @@ function loadSnapshotIntoUniverInner(
               maximumColumn + 10,
               sheet.gridColumns ?? 0,
             ),
+            // 100% at the platform's base, as an opened file gets (zoom-range.ts)
+            zoomRatio: ratioFromPercent(100),
             cellData,
             // a blank workbook opens at the platform's 100% too (zoom-range.ts)
             ...(sheetZoomBase() === 1 ? {} : { zoomRatio: ratioFromPercent(100) }),
@@ -453,9 +462,14 @@ export function applyFormatPatchToRange(
     // The facade helper only accepts 'left' | 'center' | 'normal' — and
     // 'normal' (confusingly) maps to RIGHT — so a raw 'right' hits its
     // throwing default branch; translate it first (same as the ribbon's align
-    // command). null keeps the existing fallback to 'normal'.
-    const align = (patch.horizontalAlign ?? 'normal') as 'left' | 'center' | 'right' | 'normal'
-    range.setHorizontalAlignment(align === 'right' ? 'normal' : align)
+    // command). null is General, as the cell's own value: a removed key
+    // would show the row's or column's alignment instead.
+    if (patch.horizontalAlign === null) {
+      range.setValue({ s: { ht: HorizontalAlign.UNSPECIFIED } } as unknown as ICellData)
+    } else
+      range.setHorizontalAlignment(
+        patch.horizontalAlign === 'right' ? 'normal' : patch.horizontalAlign,
+      )
   }
   if (patch.verticalAlign !== undefined) {
     if (patch.verticalAlign === null) range.setValue({ s: { vt: null } } as unknown as ICellData)
@@ -472,7 +486,8 @@ export function applyFormatPatchToRange(
         ? null
         : patch.textRotation === 'vertical'
           ? { v: BooleanNumber.TRUE }
-          : { a: patch.textRotation }
+          : // the patch counts counterclockwise, Univer clockwise
+            { a: 0 - patch.textRotation }
     range.setValue({ s: { tr: rotation } } as unknown as ICellData)
   }
   if (patch.indent !== undefined) {
@@ -511,7 +526,11 @@ export function toUniverFreeze(freeze: { frozenRows: number; frozenColumns: numb
   }
 }
 
-export function loadWorkbookSkeleton(runtime: UniverRuntime | null, file: WorkbookFile): void {
+export function loadWorkbookSkeleton(
+  runtime: UniverRuntime | null,
+  file: WorkbookFile,
+  view?: WorkbookView | null,
+): void {
   if (!runtime) return
   const activeWorkbook = runtime.univerAPI.getActiveWorkbook()
   if (activeWorkbook) {
@@ -539,17 +558,24 @@ export function loadWorkbookSkeleton(runtime: UniverRuntime | null, file: Workbo
           (maximum, visual) => Math.max(maximum, visual.anchor.toColumn + 1),
           0,
         )
+        const leftAt = viewPositionExtent(sheet)
         const columnCount = Math.max(
           MINIMUM_SHEET_COLUMN_COUNT,
           sheet.columnCount,
           visualColumnCount,
+          leftAt.columns,
         )
         return [
           sheet.id,
           {
             id: sheet.id,
             name: sheet.name,
-            rowCount: Math.max(MINIMUM_SHEET_ROW_COUNT, sheet.rowCount, visualRowCount),
+            rowCount: Math.max(
+              MINIMUM_SHEET_ROW_COUNT,
+              sheet.rowCount,
+              visualRowCount,
+              leftAt.rows,
+            ),
             columnCount,
             // Empty cells without their own xf are absent from the stream. Inherit
             // the Normal font until a row, column or cell supplies its own.
@@ -593,11 +619,24 @@ export function loadWorkbookSkeleton(runtime: UniverRuntime | null, file: Workbo
   })
   focusCreatedUnit(runtime, `file-${file.sha256}`)
   resetStaleEditorContext(runtime)
+  if (created && view) {
+    try {
+      installWorkbookView(runtime, `file-${file.sha256}`, view, (sheetId) => {
+        const sheet = created.getSheetBySheetId(sheetId)
+        return sheet ? { rows: sheet.getMaxRows(), columns: sheet.getMaxColumns() } : null
+      })
+    } catch {
+      // the workbook still opens, at its own tab and A1
+    }
+  }
   // Excel opens on workbookView/@activeTab; Univer defaults to the first
-  // visible sheet. Skip hidden targets (stale activeTab in the file).
-  const activeMeta = [file.sheets[file.activeTab], ...file.sheets].find(
-    (sheet) => sheet && !sheet.hidden,
-  )
+  // visible sheet. Skip hidden targets (stale activeTab in the file). A save's
+  // reopen stays on the sheet the reader was on.
+  const activeMeta = [
+    file.sheets.find((sheet) => sheet.id === view?.activeSheetId),
+    file.sheets[file.activeTab],
+    ...file.sheets,
+  ].find((sheet) => sheet && !sheet.hidden)
   if (created && activeMeta) {
     const sheet = created.getSheetBySheetId(activeMeta.id)
     if (sheet) created.setActiveSheet(sheet)
@@ -1404,6 +1443,7 @@ export async function loadVisibleRange(
   worksheet: UniverWorksheet,
   setMessage: (message: string) => void,
   viewportStart?: { row: number; column: number },
+  waitForFirstRange = false,
 ): Promise<void> {
   const state = lazyWorkbookRef.current
   if (!state) return
@@ -1475,7 +1515,7 @@ export async function loadVisibleRange(
     return
   }
   evictFilteredViewport(worksheet, state, sheet)
-  await loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage)
+  await loadRange(runtime, lazyWorkbookRef, worksheet, range, setMessage, false, waitForFirstRange)
   await loadFrozenStrip(lazyWorkbookRef, worksheet, sheet, range)
   await loadFrozenStrip(lazyWorkbookRef, worksheet, sheet, range, 'row')
   await extendWindowPastHiddenRows(
@@ -1850,109 +1890,162 @@ function degradeCostlyFormulas(
   )
 }
 
-/// Streams every sheet's formula list, computes the dependency closure, and
-/// — when it fits the budget — installs and pins the closure cells so the
-/// formula engine recalculates them live while the workbook keeps streaming.
+export function formulaClosureStatus(
+  state: LazyWorkbookState,
+  sheetId: string | undefined,
+): LazyWorkbookState['closure']['status'] {
+  const bySheet = state.closure.bySheet
+  return bySheet
+    ? sheetId === undefined
+      ? 'idle'
+      : (bySheet.get(sheetId) ?? 'idle')
+    : state.closure.status
+}
+
+/// A progressive closure starts at the visible sheet and expands only to
+/// formula precedents. Non-progressive workbooks still have a whole-book closure.
 export async function activateFormulaClosure(
   runtime: UniverRuntime,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
   setMessage: (message: string) => void,
 ): Promise<void> {
   const state = lazyWorkbookRef.current
-  if (!state || state.formulaMode || state.closure.status !== 'idle') return
-  state.closure.status = 'pending'
+  if (!state || state.formulaMode) return
+  const progressive = state.file.sheets.some((sheet) => sheet.progressive)
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  if (!workbook) return
+  const activeId = progressive ? workbook.getActiveSheet()?.getSheetId() : undefined
+  const root = state.file.sheets.find((sheet) => sheet.id === activeId)
+  if (progressive && !root) return
+  const bySheet = root ? (state.closure.bySheet ??= new Map()) : undefined
+  if (formulaClosureStatus(state, activeId) !== 'idle') return
+  if (bySheet && root) bySheet.set(root.id, 'pending')
+  else state.closure.status = 'pending'
+
+  const sessionId = state.file.sessionId
+  const current = () =>
+    lazyWorkbookRef.current === state &&
+    !state.formulaMode &&
+    state.file.sessionId === sessionId &&
+    (!root || isActiveSheet(runtime, root.id))
+  const compatible = () =>
+    state.editJournal.structuralOps.size === 0 &&
+    (!root || (!state.editJournal.sheets?.renamed.size && !state.editJournal.sheets?.removed.size))
   const giveUp = (): void => {
-    if (lazyWorkbookRef.current !== state) return
-    state.closure.status = 'unavailable'
-    // Cache-mode fallback starts NOW, not at the first edit: the file's
-    // cached values may be stale or poisoned (saved by an earlier broken
-    // session) and would otherwise display until the user edits something.
+    if (!current()) return
+    if (bySheet && root) bySheet.set(root.id, 'unavailable')
+    else state.closure.status = 'unavailable'
+    // The file's cached values can already be stale at open.
     queueFormulaRecalc(runtime, lazyWorkbookRef, setMessage)
   }
 
-  const inputs: ClosureSheetInput[] = []
-  let indexedCount = 0
-  for (const sheet of state.file.sheets) {
-    const deadline = Date.now() + 180_000
-    for (;;) {
-      if (lazyWorkbookRef.current !== state) return
-      let result
-      try {
-        result = await window.desktopApi.readWorkbookFormulas({
-          sessionId: state.file.sessionId,
+  try {
+    const inputs: ClosureSheetInput[] = []
+    let indexedCount = 0
+    const sheets = new Set(root ? [root] : state.file.sheets)
+    const sheetsByName = new Map(
+      state.file.sheets.map((sheet) => [sheet.name.toLowerCase(), sheet]),
+    )
+    for (const sheet of sheets) {
+      const deadline = Date.now() + 180_000
+      let background = false
+      for (;;) {
+        if (!current()) return
+        if (root && !compatible()) return giveUp()
+        const result = await window.desktopApi.readWorkbookFormulas({
+          sessionId,
           sheetId: sheet.id,
+          // The first read demands this Tier 1/2 sheet. Subsequent reads
+          // only observe it, so we never wait on a parked Tier 3 worker.
+          ...(background ? { background: true } : {}),
         })
-      } catch {
-        return giveUp()
-      }
-      if (result.truncated) {
-        recordCachedFormulaValues(state, sheet.id, result.cells)
-        if (truncatedIndexRetiresEngine(state)) state.recalc.engineOverBudget = true
-        return giveUp()
-      }
-      if (result.indexingComplete) {
-        storeFormulaText(state, sheet.id, result.cells)
-        const shared = storeSharedFormulaGroups(state, sheet.id, result.sharedGroups)
-        recordCachedFormulaValues(state, sheet.id, result.cells)
-        // Followers are only expanded while the closure can still fit; the
-        // harvest above keeps running for the formula bar either way.
-        indexedCount += result.cells.length + shared.followerCount
-        if (indexedCount <= CLOSURE_MAX_CELLS) {
+        if (!current()) return
+        if (result.truncated) {
+          recordCachedFormulaValues(state, sheet.id, result.cells)
+          if (truncatedIndexRetiresEngine(state)) state.recalc.formulaIndexRetired = true
+          return giveUp()
+        }
+        if (result.indexingComplete) {
+          storeFormulaText(state, sheet.id, result.cells)
+          const shared = storeSharedFormulaGroups(state, sheet.id, result.sharedGroups)
+          recordCachedFormulaValues(state, sheet.id, result.cells)
+          indexedCount += result.cells.length + shared.followerCount
+          if (indexedCount > CLOSURE_MAX_CELLS) {
+            if (root) return giveUp()
+            // The non-progressive pass still harvests text for the formula bar.
+            break
+          }
+          const formulas = indexedFormulas(result.cells, shared)
+          if (root) {
+            const dependencies = formulaDependencySheets(formulas, sheetsByName)
+            if (!dependencies) return giveUp()
+            for (const dependency of dependencies) sheets.add(dependency)
+          }
           inputs.push({
             id: sheet.id,
             name: sheet.name,
             rowCount: sheet.rowCount,
             columnCount: sheet.columnCount,
-            formulas: indexedFormulas(result.cells, shared),
+            formulas,
           })
+          break
         }
-        break
+        if (!root && Date.now() > deadline) return giveUp()
+        background = progressive
+        await new Promise((resolve) => setTimeout(resolve, 400))
       }
-      if (Date.now() > deadline) return giveUp()
-      await new Promise((resolve) => setTimeout(resolve, 400))
     }
-  }
-  if (indexedCount > CLOSURE_MAX_CELLS) return giveUp()
-  if (inputs.every((sheet) => sheet.formulas.length === 0)) return giveUp()
-  const closure = computeFormulaClosure(inputs, CLOSURE_MAX_CELLS)
-  if (!closure.ok) return giveUp()
-  // Structural edits made while analyzing would shift the coordinates the
-  // closure was computed in.
-  if (state.editJournal.structuralOps.size > 0) return giveUp()
-  const workbook = runtime.univerAPI.getActiveWorkbook()
-  if (!workbook) return giveUp()
+    if (indexedCount > CLOSURE_MAX_CELLS || !compatible()) return giveUp()
+    if (!root && inputs.every((sheet) => sheet.formulas.length === 0)) return giveUp()
+    const closure = computeFormulaClosure(inputs, CLOSURE_MAX_CELLS)
+    if (!closure.ok) return giveUp()
+    const fitsRemainingBudget = () => {
+      let total = 0
+      for (const pinned of state.closure.pinned.values()) total += pinned.size
+      for (const [sheetId, cells] of closure.cellsBySheet) {
+        const pinned = state.closure.pinned.get(sheetId)
+        for (const key of cells) {
+          if (!pinned?.has(`${keyRow(key)}:${keyColumn(key)}`)) total += 1
+        }
+      }
+      return total <= CLOSURE_MAX_CELLS
+    }
+    if (root && !fitsRemainingBudget()) return giveUp()
 
-  for (const [sheetId, cells] of closure.cellsBySheet) {
-    const worksheet = workbook.getSheetBySheetId(sheetId)
-    const sheetMeta = state.file.sheets.find((candidate) => candidate.id === sheetId)
-    if (!worksheet || !sheetMeta) continue
-    const pinned = new Map<string, PinnedClosureCell>()
-    for (const range of closureFetchRanges(cells)) {
-      let result
-      try {
-        result = await window.desktopApi.readWorkbookRange({
-          sessionId: state.file.sessionId,
-          sheetId,
-          range,
-        })
-      } catch {
-        return giveUp()
+    // Stage the cell reads before installing any formulas. An abandoned
+    // scan must leave both previously activated closures and the grid intact.
+    const ranges: {
+      worksheet: UniverWorksheet
+      sheet: WorkbookFile['sheets'][number]
+      range: IRange
+      cells: WorkbookRangeResult['cells']
+      rows: WorkbookRangeResult['rows']
+    }[] = []
+    for (const [sheetId, cells] of closure.cellsBySheet) {
+      const worksheet = workbook.getSheetBySheetId(sheetId)
+      const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
+      if (!worksheet || !sheet) return giveUp()
+      for (const range of closureFetchRanges(cells)) {
+        const result = await window.desktopApi.readWorkbookRange({ sessionId, sheetId, range })
+        if (!current()) return
+        if (!compatible() || (root && !result.indexingComplete)) return giveUp()
+        const picked = result.cells.filter((cell) => cells.has(cellKey(cell.row, cell.column)))
+        ranges.push({ worksheet, sheet, range, cells: picked, rows: result.rows })
       }
-      if (lazyWorkbookRef.current !== state) return
-      // Same hazard as the pre-install guard: a structural edit landing while
-      // the read was in flight shifts screen coordinates, so this file-space
-      // result (and its pinned keys) would install at stale positions. Drop
-      // pins from already-installed sheets too — a partial closure must not
-      // keep re-applying on eviction.
-      if (state.editJournal.structuralOps.size > 0) {
-        state.closure.pinned.clear()
-        return giveUp()
-      }
-      const picked = result.cells.filter((cell) => cells.has(cellKey(cell.row, cell.column)))
-      recordCachedFormulaValues(state, sheetId, picked)
-      const wanted = degradeCostlyFormulas(state, sheetMeta.name, picked)
-      recordRowStyleKeys(state, sheetId, result.rows)
-      recordHiddenFileRows(state, sheetId, result.rows, range)
+    }
+    // An edit may have pinned its own precedents during the reads.
+    if (root && !fitsRemainingBudget()) return giveUp()
+
+    for (const { worksheet, sheet, range, cells, rows } of ranges) {
+      const sheetId = sheet.id
+      let pinned = state.closure.pinned.get(sheetId)
+      if (!pinned) state.closure.pinned.set(sheetId, (pinned = new Map()))
+      recordCachedFormulaValues(state, sheetId, cells)
+      const wanted = degradeCostlyFormulas(state, sheet.name, cells).filter(
+        (cell) => bySheet?.get(sheetId) !== 'active' || !pinned.has(`${cell.row}:${cell.column}`),
+      )
+      recordRowStyleKeys(state, sheetId, rows)
+      recordHiddenFileRows(state, sheetId, rows, range)
       patchWorksheetRange(
         worksheet,
         undefined,
@@ -1961,18 +2054,18 @@ export async function activateFormulaClosure(
         state.file.styles,
         [],
         fileTablesOnScreen(state, sheetId),
-        sheetMeta.pivotTables,
-        pinnedPanes(state, sheetId, sheetMeta),
+        sheet.pivotTables,
+        pinnedPanes(state, sheetId, sheet),
         true,
         state.editJournal,
         undefined,
         undefined,
         undefined,
         sheetRowColStyleKeys(state, sheetId),
-        inheritedWrapLookup(state.file.styles, result.rows, sheetMeta.columnWidths),
+        inheritedWrapLookup(state.file.styles, rows, sheet.columnWidths),
         hiddenRowsInfo(state, sheetId),
+        false,
       )
-      // Re-pinning must not revive a formula the install kept cache-only.
       for (const cell of wanted) {
         pinned.set(
           `${cell.row}:${cell.column}`,
@@ -1982,13 +2075,30 @@ export async function activateFormulaClosure(
         )
       }
     }
-    state.closure.pinned.set(sheetId, pinned)
+    if (bySheet) {
+      for (const { id } of inputs) {
+        bySheet.set(id, 'active')
+        // Eviction reapplies cached recalc overlays, so discard any old
+        // fallback overlay for a sheet whose formulas now run live.
+        state.recalc.overlay.delete(id)
+        state.recalc.incompleteRuns.delete(id)
+      }
+    } else {
+      state.closure.status = 'active'
+    }
+    if (closure.formulaCount > 0) {
+      setMessage(
+        state.redactionMessage ??
+          t('appClosureActive', { count: closure.formulaCount.toLocaleString() }),
+      )
+    }
+  } catch {
+    giveUp()
+  } finally {
+    if (state.file.sessionId === sessionId) {
+      if (root && bySheet?.get(root.id) === 'pending') bySheet.delete(root.id)
+    }
   }
-  state.closure.status = 'active'
-  setMessage(
-    state.redactionMessage ??
-      t('appClosureActive', { count: closure.formulaCount.toLocaleString() }),
-  )
 }
 
 /// On-demand precedent pinning for formulas written onto a streamed
@@ -2173,11 +2283,10 @@ export async function readCopySourceRows<T>(
         if (!entry && !content.found) continue
         const target = cellAt(row, column)
         if (entry?.styleReset) target.s = null
-        if (entry?.style) {
-          target.s = {
-            ...(target.s ?? {}),
-            ...(fromNeutralStyle(entry.style) as Record<string, unknown>),
-          }
+        const patch = entry ? journalStylePatch(entry) : undefined
+        if (patch) {
+          target.s = { ...(target.s ?? {}), ...patch }
+          if (entry?.followsHorizontal) delete target.s.ht
         }
         if (!content.found) continue
         target.fileFormula = null
@@ -2360,6 +2469,10 @@ export async function recoverSidecarSession(state: LazyWorkbookState): Promise<b
     // transient open failure leaves the next crash signal free to retry.
     sessionRecoveryAttempted.add(state)
     state.file = { ...state.file, sessionId: reopened.sessionId }
+    if (state.closure.status === 'pending') state.closure.status = 'idle'
+    for (const [sheetId, status] of state.closure.bySheet ?? []) {
+      if (status !== 'active') state.closure.bySheet?.delete(sheetId)
+    }
     for (const timer of state.retryTimers.values()) clearTimeout(timer)
     state.retryTimers.clear()
     state.loadedRanges.clear()
@@ -2390,9 +2503,10 @@ export async function readSheetRangeMapped(
   screenRange: IRange,
   sheet: WorkbookFile['sheets'][number],
   mode?: WorkbookRangeRequest['mode'],
+  foreground = false,
 ): Promise<MappedRangeRead | null> {
   try {
-    return await readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode)
+    return await readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode, foreground)
   } catch (error: unknown) {
     // Every range read in the app funnels through here, so this is the one
     // place a crashed sidecar can be noticed. The gate is the main process's
@@ -2401,7 +2515,7 @@ export async function readSheetRangeMapped(
     // session." and is NOT a crash, so it must surface as an ordinary error
     // instead of re-opening the file and orphaning a session.
     if (!sidecarCrashNotified || !(await recoverSidecarSession(state))) throw error
-    return await readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode)
+    return await readSheetRangeMappedOnce(state, sheetId, screenRange, sheet, mode, foreground)
   }
 }
 
@@ -2410,7 +2524,8 @@ async function readSheetRangeMappedOnce(
   sheetId: string,
   screenRange: IRange,
   sheet: WorkbookFile['sheets'][number],
-  mode?: WorkbookRangeRequest['mode'],
+  mode: WorkbookRangeRequest['mode'],
+  foreground: boolean,
 ): Promise<MappedRangeRead | null> {
   const ops = state.editJournal.structuralOps.get(sheetId) ?? []
   const fileSheetId = lazyFileSheetId(state, sheetId)
@@ -2432,6 +2547,7 @@ async function readSheetRangeMappedOnce(
         sessionId: state.file.sessionId,
         sheetId: fileSheetId,
         ...(mode ? { mode } : {}),
+        ...(foreground && startRow === screenRange.startRow ? { foreground: true } : {}),
         range: { ...screenRange, startRow, endRow },
       })
       cells.push(...batch.cells)
@@ -2450,6 +2566,7 @@ async function readSheetRangeMappedOnce(
         sessionId: state.file.sessionId,
         sheetId: fileSheetId,
         ...(mode ? { mode } : {}),
+        ...(foreground ? { foreground: true } : {}),
         range: screenRange,
       })
     }
@@ -2487,6 +2604,7 @@ async function readSheetRangeMappedOnce(
       sessionId: state.file.sessionId,
       sheetId: fileSheetId,
       ...(mode ? { mode } : {}),
+      ...(foreground && startRow === fileRange.startRow ? { foreground: true } : {}),
       range: { ...fileRange, startRow, endRow },
     })
     cells.push(...batch.cells)
@@ -2928,10 +3046,11 @@ export async function readChartRangeVector(
   const ref = absRangeRef(target.getSheetName(), range)
   if (state.formulaMode) {
     // Raw values: the view model may hold interceptor display strings.
+    const fRange = target.getRange(range)
     const vector = (
-      target.getRange(range).getRawValues() as (string | number | boolean | null | undefined)[][]
+      fRange.getRawValues() as (string | number | boolean | null | undefined)[][]
     ).flat()
-    return { vector, ref }
+    return { vector, ref, pendingFormula: hasPendingFormulaCells(fRange.getCellDatas().flat()) }
   }
   const cells = new Map<string, string | number | boolean | null | undefined>()
   const sheetMeta = state.file.sheets.find((candidate) => candidate.id === sheetId)
@@ -2980,13 +3099,11 @@ export const RECALC_MAX_FAILURES = 3
 /// ~4GB for minutes at open) — and the formula-count gate never fires on
 /// such files. Cap by grid cell count (the dominant cost) and by compressed
 /// size (catches string-heavy files with small grids): past either, cached
-/// values stand for the session, same as engineOverBudget after a truncated
+/// values stand while the file is over budget, as with a truncated
 /// formula index. 2M cells ≈ 1GB import.
 export const RECALC_MAX_FILE_BYTES = 64 * 1024 * 1024
 export const RECALC_MAX_GRID_CELLS = 2_000_000
 
-/// Decided once at open (engineOverBudget seed); the recalc queue re-checks
-/// nothing size-related after that.
 export function recalcOverBudgetAtOpen(
   fileBytes: number | undefined,
   gridCellCount: number,
@@ -3003,12 +3120,16 @@ export function queueFormulaRecalc(
   setMessage: (message: string) => void,
 ): void {
   const state = lazyWorkbookRef.current
-  if (!state || state.formulaMode || state.closure.status !== 'unavailable') return
+  if (!state || state.formulaMode) return
+  const activeId = state.closure.bySheet
+    ? runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getSheetId()
+    : undefined
+  if (formulaClosureStatus(state, activeId) !== 'unavailable') return
   // web frame: the IronCalc fallback is hidden (CONTRACT C11); cached values stand
   if (!cap('recalcFallback')) return
   // minimal states (tests, partial teardown) may carry no recalc slot
   if (!state.recalc || state.recalc.failures >= RECALC_MAX_FAILURES) return
-  if (state.recalc.engineOverBudget) return
+  if (state.recalc.engineOverBudget || state.recalc.formulaIndexRetired) return
   // The engine loads the file from disk; session structural edits would
   // desync every coordinate — fail soft to cached values.
   if ([...state.editJournal.structuralOps.values()].some((ops) => ops.length > 0)) return
@@ -3049,7 +3170,7 @@ async function recalcFormulaCellKeys(
   if (result.truncated) {
     state.recalc.formulaCells.set(sheetId, new Set())
     recordCachedFormulaValues(state, sheetId, result.cells)
-    if (truncatedIndexRetiresEngine(state)) state.recalc.engineOverBudget = true
+    if (truncatedIndexRetiresEngine(state)) state.recalc.formulaIndexRetired = true
     return null
   }
   if (!result.indexingComplete) return null
@@ -3104,10 +3225,17 @@ async function runFormulaRecalc(
   state: LazyWorkbookState,
   setMessage: (message: string) => void,
 ): Promise<void> {
+  const current = () =>
+    lazyWorkbookRef.current === state &&
+    !state.formulaMode &&
+    !state.recalc.engineOverBudget &&
+    !state.recalc.formulaIndexRetired
+  if (!current()) return
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const worksheet = workbook?.getActiveSheet()
   if (!workbook || !worksheet) return
   const sheetId = worksheet.getSheetId()
+  if (formulaClosureStatus(state, sheetId) !== 'unavailable') return
   if (state.editJournal.sheets.added.has(sheetId)) return
   const edits: { sheetId: string; row: number; column: number; input: string }[] = []
   for (const [editSheetId, entries] of state.editJournal.cells) {
@@ -3131,7 +3259,7 @@ async function runFormulaRecalc(
   state.recalc.lastRunAt = Date.now()
   try {
     const keys = await recalcFormulaCellKeys(state, sheetId)
-    if (lazyWorkbookRef.current !== state) return
+    if (!current() || formulaClosureStatus(state, sheetId) !== 'unavailable') return
     if (!keys || keys.size === 0) {
       // nothing to recalculate on this sheet: mark it followed so the
       // finished-run chain below doesn't loop on it forever
@@ -3151,7 +3279,12 @@ async function runFormulaRecalc(
       reads: reads.map((range) => ({ sheetId, range })),
     })
     // A newer run superseded this one while the sidecar was evaluating.
-    if (lazyWorkbookRef.current !== state || state.recalc.generation !== generation) return
+    if (
+      !current() ||
+      state.recalc.generation !== generation ||
+      formulaClosureStatus(state, sheetId) !== 'unavailable'
+    )
+      return
     const overlay = new Map<string, PinnedClosureCell>()
     let unsupported = 0
     const journalCells = state.editJournal.cells.get(sheetId)
@@ -3212,7 +3345,7 @@ async function runFormulaRecalc(
     // a superseded run failing after a newer success must not stack stale
     // failures toward the kill switch. "Busy" is not a failure — another
     // recalculation holds the worker and this one simply retries later.
-    if (lazyWorkbookRef.current !== state || state.recalc.generation !== generation) return
+    if (!current() || state.recalc.generation !== generation) return
     const busy = error instanceof Error && error.message.includes('busy with another recalculation')
     if (!busy) state.recalc.failures += 1
     // The in-flight import that rejected this run may itself be superseded
@@ -3239,7 +3372,7 @@ async function runFormulaRecalc(
           activeId &&
           activeId !== sheetId &&
           lazyWorkbookRef.current === state &&
-          state.closure.status === 'unavailable' &&
+          formulaClosureStatus(state, activeId) === 'unavailable' &&
           state.recalc.failures < RECALC_MAX_FAILURES &&
           !state.recalc.follow.has(activeId)
         ) {
@@ -3637,6 +3770,8 @@ async function loadRange(
   try {
     const sheetMeta = lazySheetMeta(state, sheetId)
     if (!sheetMeta) return
+    const foreground =
+      isActiveSheet(runtime, sheetId) && state.file.sheets.some((sheet) => sheet.progressive)
     const isCurrent = () =>
       lazyWorkbookRef.current === state && state.loadingKeys.get(sheetId) === requestKey
     const scheduleViewportRetry = (delay: number): void => {
@@ -3656,17 +3791,29 @@ async function loadRange(
       state.retryTimers.set(sheetId, timer)
     }
     if (!waitForRequestedRange && loaded && containsRange(loaded, range)) {
-      // Conditional formatting, merges and other sheet-wide metadata arrive
-      // at EOF. Keep checking readiness without decoding the same cells.
+      // Poll metadata and cell indexing independently without decoding
+      // the same cells while neither just became ready.
       const anchor = {
         startRow: range.startRow,
         endRow: range.startRow,
         startColumn: range.startColumn,
         endColumn: range.startColumn,
       }
-      const status = await readSheetRangeMapped(state, sheetId, anchor, sheetMeta, 'status')
+      const status = await readSheetRangeMapped(
+        state,
+        sheetId,
+        anchor,
+        sheetMeta,
+        'status',
+        foreground,
+      )
       if (!isCurrent()) return
-      if (status && !status.raw.indexingComplete) {
+      if (status) recordMetadataScanFailure(state, sheetId, status.raw)
+      if (
+        status &&
+        !status.raw.indexingComplete &&
+        !(state.decorationsPendingSheets.has(sheetId) && status.raw.metadataReady)
+      ) {
         scheduleViewportRetry(250)
         return
       }
@@ -3677,9 +3824,11 @@ async function loadRange(
       range,
       sheetMeta,
       waitForRequestedRange ? undefined : 'viewport',
+      foreground && isActiveSheet(runtime, sheetId),
     )
     if (!isCurrent()) return
     if (mapped) {
+      recordMetadataScanFailure(state, sheetId, mapped.raw)
       const loading = loadRichRunFonts(mapped.screen.cells)
       if (loading) await loading
       if (!isCurrent()) return
@@ -3707,27 +3856,35 @@ async function loadRange(
         pinnedPanes(state, sheetId, sheetMeta),
         state.formulaMode,
         state.editJournal,
-        state.closure.pinned.get(sheetId),
-        state.recalc.overlay.get(sheetId),
+        state.formulaMode ? undefined : state.closure.pinned.get(sheetId),
+        state.formulaMode ? undefined : state.recalc.overlay.get(sheetId),
         undefined,
         undefined,
         undefined,
         hiddenRowsInfo(state, sheetId),
         true,
       )
-      if (!state.flags.preloadRunning) state.loadedRanges.set(sheetId, range)
+      if (!state.flags.preloadRunning) setViewportLoadedRange(state, sheetId, range)
       return
     }
     const availableEndRow =
       mapped.indexedThroughScreen === null
         ? null
         : Math.min(mapped.indexedThroughScreen, range.endRow)
+    const result = mapped.raw
+    const metadataReady = result.metadataReady ?? result.indexingComplete
     const hasStructuralOps = (state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0
     let patchedRange: IRange | undefined
     if (availableEndRow !== null && availableEndRow >= range.startRow) {
       const availableRange = { ...range, endRow: availableEndRow }
       const alreadyLoaded = state.loadedRanges.get(sheetId)
-      if (!alreadyLoaded || !containsRange(alreadyLoaded, availableRange)) {
+      if (
+        !alreadyLoaded ||
+        !containsRange(alreadyLoaded, availableRange) ||
+        (metadataReady &&
+          state.decorationsPendingSheets.has(sheetId) &&
+          mapped.screen.merges.length > 0)
+      ) {
         if (state.formulaMode) recordCachedFormulaValues(state, sheetId, mapped.screen.cells)
         recordRowStyleKeys(state, sheetId, mapped.screen.rows)
         recordHiddenFileRows(state, sheetId, mapped.screen.rows, availableRange)
@@ -3746,8 +3903,8 @@ async function loadRange(
           pinnedPanes(state, sheetId, sheetMeta),
           state.formulaMode,
           state.editJournal,
-          state.closure.pinned.get(sheetId),
-          state.recalc.overlay.get(sheetId),
+          state.formulaMode ? undefined : state.closure.pinned.get(sheetId),
+          state.formulaMode ? undefined : state.recalc.overlay.get(sheetId),
           undefined,
           sheetRowColStyleKeys(state, sheetId),
           inheritedWrapLookup(state.file.styles, mapped.screen.rows, sheetMeta.columnWidths),
@@ -3758,7 +3915,7 @@ async function loadRange(
         // The edit guard needs the window actually installed, even while the
         // background preload owns eviction. The containment check above keeps
         // a sheet already promoted to full residency from shrinking again.
-        state.loadedRanges.set(sheetId, availableRange)
+        setViewportLoadedRange(state, sheetId, availableRange)
         patchedRange = availableRange
         // Partial recalc windows follow the user: far outside the anchored
         // window the grid would show raw (possibly poisoned) file cache —
@@ -3767,7 +3924,7 @@ async function loadRange(
         const follow = recalc.follow.get(sheetId)
         if (
           !state.formulaMode &&
-          state.closure.status === 'unavailable' &&
+          formulaClosureStatus(state, sheetId) === 'unavailable' &&
           !recalc.running &&
           // a pending debounce counts as in flight: re-queuing would RESET
           // the timer and starve the open-time recalc while streaming keeps
@@ -3781,7 +3938,6 @@ async function loadRange(
         }
       }
     }
-    const result = mapped.raw
     // Every mode needs formulaText for the formula bar: formulaMode for
     // cache-only (defined-name) cells, value mode because streamed cells
     // carry no `f` in the grid at all — without the harvest a formula cell
@@ -3802,7 +3958,7 @@ async function loadRange(
     // The stale-height reset must not hide behind the patch gate: the
     // post-indexing retry that finally carries the sheet's merges usually
     // finds its range already loaded and skips the patch entirely.
-    const wrapWindow = patchedRange ?? (result.indexingComplete ? range : undefined)
+    const wrapWindow = patchedRange ?? (metadataReady ? range : undefined)
     if (wrapWindow && !bulk) {
       const qualifyingCells = wrapAutoFitCells(
         mapped.screen.cells,
@@ -3844,7 +4000,7 @@ async function loadRange(
         coverWrapRows(coverage, freshRows, wrapWindow.startColumn, wrapWindow.endColumn)
       }
       const sheetKey = `file-${state.file.sha256}:${sheetId}`
-      if (result.indexingComplete) {
+      if (metadataReady) {
         const qualifyingWithoutMerges = wrapAutoFitRows(
           mapped.screen.cells,
           state.file.styles,
@@ -3902,7 +4058,7 @@ async function loadRange(
     // skip it (rare: the sheet was being edited before it first rendered).
     if (!hasStructuralOps) {
       await applyConditionalRules(worksheet, state, sheetId, result.conditionalRules)
-      if (result.indexingComplete) {
+      if (metadataReady) {
         applySheetFilter(
           runtime,
           worksheet,
@@ -3913,6 +4069,7 @@ async function loadRange(
         )
         applyDataValidations(runtime, state, sheetId, result.dataValidations)
         if (
+          result.indexingComplete &&
           result.autoFilterColumns.length &&
           state.restoredFilterSpans.has(sheetId) &&
           isLargeFilterSheet(state, sheetId) &&
@@ -3939,11 +4096,10 @@ async function loadRange(
       // a pending entry would only force pointless sidecar re-reads.
       state.decorationsPendingSheets.delete(sheetId)
     }
-    if (result.indexingComplete) captureSheetFileState(state, sheetId, result)
+    if (metadataReady) captureSheetFileState(state, sheetId, result)
     const sheet = sheetMeta
     if (!result.indexingComplete) {
-      // Poll until the stream finishes: merged-cell ranges and trailing row
-      // properties only become available at the end of the worksheet part.
+      // Keep polling until the workbook's metadata and cell cache settle.
       const indexedRows = (result.indexedThroughRow ?? -1) + 1
       if (
         isActiveSheet(runtime, sheetId) &&
@@ -4273,6 +4429,8 @@ function bleedOverrideValue(key: string, normal: WorkbookCellStyle | undefined):
       return { rgb: '#000000' } // automatic font color
     case 'bg':
       return { rgb: '#FFFFFF' } // fillId 0 on the white page surface
+    case 'bd':
+      return { t: { ...NO_BORDER_STYLE.t } }
     case 'ul':
     case 'st':
       return { s: BooleanNumber.FALSE }
@@ -4366,10 +4524,20 @@ export function applyRowProperties(
       if (row.styleIndex !== undefined) {
         // <row s= customFormat>: the default style for cells in the row that
         // carry none of their own. Model-level write; the patch that follows
-        // each chunk repaints the range.
+        // each chunk repaints the range. A row xf is complete like a cell's:
+        // a column's alignment must not show through a row that has none.
         const style = state.file.styles[row.styleIndex]
         if (style) {
-          worksheet.getSheet().setRowStyle(row.row, toUniverStyle(style))
+          worksheet
+            .getSheet()
+            .setRowStyle(
+              row.row,
+              withRowColOverrides(
+                toUniverStyle(style),
+                sheetRowColStyleKeys(state, sheetId),
+                state.file.styles[0],
+              ),
+            )
           const custom = protectionCustom(style).custom
           if (custom) worksheet.getSheet().getRowManager().getRowOrCreate(row.row).custom = custom
         }
@@ -4759,7 +4927,10 @@ function rowsOutside(range: IRange, retained: IRange): IRange[] {
   return bands
 }
 
-function applyPinnedOverlay(
+/// One write for the whole overlay: Univer re-reads every cell of the
+/// workbook after each content write, so a write per cell made a recalculated
+/// column cost its length times the workbook.
+export function applyPinnedOverlay(
   worksheet: UniverWorksheet,
   pinned: ReadonlyMap<string, PinnedClosureCell>,
   previousRange: IRange | undefined,
@@ -4770,6 +4941,8 @@ function applyPinnedOverlay(
     row <= candidate.endRow &&
     column >= candidate.startColumn &&
     column <= candidate.endColumn
+  const cells: Record<number, Record<number, ICellData>> = {}
+  const bounds = { startRow: Infinity, endRow: -1, startColumn: Infinity, endColumn: -1 }
   for (const [key, cell] of pinned) {
     const [rowText, columnText] = key.split(':')
     const row = Number(rowText)
@@ -4777,18 +4950,26 @@ function applyPinnedOverlay(
     if (!covers(range, row, column) && !(previousRange && covers(previousRange, row, column))) {
       continue
     }
-    worksheet
-      .getRange(row, column, 1, 1)
-      .setValues([
-        [
-          cell.f !== undefined
-            ? cachedFormulaCellData(cell.f, cell.v)
-            : typeof cell.v === 'string' && cell.v !== ''
-              ? { v: cell.v, t: CellValueType.STRING }
-              : { v: cell.v ?? null },
-        ],
-      ])
+    ;(cells[row] ??= {})[column] =
+      cell.f !== undefined
+        ? cachedFormulaCellData(cell.f, cell.v)
+        : typeof cell.v === 'string' && cell.v !== ''
+          ? { v: cell.v, t: CellValueType.STRING }
+          : { v: cell.v ?? null }
+    bounds.startRow = Math.min(bounds.startRow, row)
+    bounds.endRow = Math.max(bounds.endRow, row)
+    bounds.startColumn = Math.min(bounds.startColumn, column)
+    bounds.endColumn = Math.max(bounds.endColumn, column)
   }
+  if (bounds.endRow < 0) return
+  worksheet
+    .getRange(
+      bounds.startRow,
+      bounds.startColumn,
+      bounds.endRow - bounds.startRow + 1,
+      bounds.endColumn - bounds.startColumn + 1,
+    )
+    .setValues(cells)
 }
 
 export function applyJournalOverlay(
@@ -4844,8 +5025,9 @@ export function applyJournalOverlay(
     if (entry.styleReset) {
       paint({ s: null })
     }
+    const patch = journalStylePatch(entry)
+    if (patch) paint({ s: patch as IStyleData })
     if (entry.style) {
-      paint({ s: fromNeutralStyle(entry.style) as IStyleData })
       const flags = {
         ...(entry.style.protectionLocked === undefined
           ? {}
@@ -5812,14 +5994,6 @@ export function patchWorksheetRangeInner(
       }
     }
   }
-  // Mark the run end on the anchor so the render patch (center-continuous.ts)
-  // can widen the centering/clip box.
-  for (const [rowIndex, rowEnds] of centerAcrossEnds) {
-    for (const [columnIndex, end] of rowEnds) {
-      const anchor = matrix[rowIndex - range.startRow]?.[columnIndex - range.startColumn]
-      if (anchor) anchor.custom = { ...anchor.custom, [CENTER_ACROSS_END_KEY]: end }
-    }
-  }
   applyTableBanding(matrix, range, tables, hiddenRows)
   applyPivotStyling(matrix, range, pivotTables)
   // Bake the row/col-default overrides only after banding: the table/pivot
@@ -6262,8 +6436,8 @@ export function shrinkToFitFontSize(
 
 /// centerContinuous anchors (content cells) → last column of their run: the
 /// trailing BLANK cells sharing the alignment, up to the next content cell
-/// or differently-aligned cell. Excel centers the anchor text across that
-/// run without merging; single-cell runs are omitted.
+/// or differently-aligned cell; single-cell runs are omitted. Only the
+/// open-time shrink-to-fit budget reads it: the painter finds the run itself.
 export function centerContinuousRunEnds(
   cells: WorkbookRangeResult['cells'],
   range: IRange,
@@ -6506,20 +6680,106 @@ export async function preloadEntireWorkbook(
   runtime: UniverRuntime,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
   setMessage: (message: string) => void,
+  /// Load this sheet alone and leave the workbook streamed.
+  only?: string,
 ): Promise<void> {
   const state = lazyWorkbookRef.current
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!state || !workbook) return
   state.flags.preloadRunning = true
   try {
-    await preloadEntireWorkbookInner(runtime, state, workbook, lazyWorkbookRef, setMessage)
+    await preloadEntireWorkbookInner(runtime, state, workbook, lazyWorkbookRef, setMessage, only)
   } finally {
     state.flags.preloadRunning = false
   }
 }
 
+/// Sheets a preload installed in full, per workbook.
+const preloadedSheets = new WeakMap<LazyWorkbookState, Set<string>>()
+/// The sheet a running preload should take next, and who waits for which.
+const preloadNext = new WeakMap<LazyWorkbookState, string>()
+const preloadWaiters = new WeakMap<LazyWorkbookState, Map<string, Array<() => void>>>()
+
+/// Whether every cell of the sheet is in the model: the whole workbook was
+/// loaded, or a preload installed this sheet and nothing has dropped its
+/// loaded range since (a structural edit or a theme change does).
+export function sheetFullyLoaded(state: LazyWorkbookState, sheetId: string): boolean {
+  if (state.flags.preloadComplete) return true
+  const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
+  // a sheet added this session lives in the model alone, unless it is a
+  // copy that still streams its source's cells
+  if (!sheet) return !state.streamAliases.has(sheetId)
+  if (!preloadedSheets.get(state)?.has(sheetId)) return false
+  const loaded = state.loadedRanges.get(sheetId)
+  if (!loaded) return false
+  const ops = state.editJournal.structuralOps.get(sheetId) ?? []
+  return (
+    loaded.startRow === 0 &&
+    loaded.startColumn === 0 &&
+    loaded.endRow >= sheet.rowCount - 1 + netAxisDelta(ops, 'row') &&
+    loaded.endColumn >= sheet.columnCount - 1 + netAxisDelta(ops, 'column')
+  )
+}
+
+/// Asks the running preload to take this sheet next; resolves once it is
+/// installed. The caller races it against the preload itself, which may stop.
+export function preloadSheetNext(state: LazyWorkbookState, sheetId: string): Promise<void> {
+  if (sheetFullyLoaded(state, sheetId)) return Promise.resolve()
+  preloadNext.set(state, sheetId)
+  return new Promise((resolve) => {
+    let waiters = preloadWaiters.get(state)
+    if (!waiters) preloadWaiters.set(state, (waiters = new Map()))
+    waiters.set(sheetId, [...(waiters.get(sheetId) ?? []), resolve])
+  })
+}
+
+/// A viewport load records its window. Coming from the sheet's full range,
+/// its patch evicted everything outside the window, so the sheet is no
+/// longer held in full. Coming from a dropped range (theme change,
+/// structural edit) it evicted nothing: the preloaded cells stay in the
+/// model and the sheet keeps counting.
+function setViewportLoadedRange(state: LazyWorkbookState, sheetId: string, range: IRange): void {
+  const wasFull = sheetFullyLoaded(state, sheetId)
+  state.loadedRanges.set(sheetId, range)
+  if (wasFull && !sheetFullyLoaded(state, sheetId)) preloadedSheets.get(state)?.delete(sheetId)
+}
+
+/// The sheets a preload installed whose cells no viewport load has been
+/// seen to evict, for the budget of one more.
+export function fullyLoadedSheetIds(state: LazyWorkbookState): string[] {
+  return [...(preloadedSheets.get(state) ?? [])]
+}
+
+export function markSheetPreloaded(state: LazyWorkbookState, sheetId: string): void {
+  let done = preloadedSheets.get(state)
+  if (!done) preloadedSheets.set(state, (done = new Set()))
+  done.add(sheetId)
+  const waiters = preloadWaiters.get(state)
+  for (const resolve of waiters?.get(sheetId) ?? []) resolve()
+  waiters?.delete(sheetId)
+}
+
+/// File order, except that a sheet asked for meanwhile comes next.
+export function* sheetsToPreload(
+  state: LazyWorkbookState,
+  only: string | undefined,
+): Iterable<WorkbookFile['sheets'][number]> {
+  if (only !== undefined) {
+    const sheet = state.file.sheets.find((candidate) => candidate.id === only)
+    if (sheet) yield sheet
+    return
+  }
+  const pending = [...state.file.sheets]
+  while (pending.length > 0) {
+    const wanted = preloadNext.get(state)
+    preloadNext.delete(state)
+    const at = wanted === undefined ? -1 : pending.findIndex((sheet) => sheet.id === wanted)
+    yield pending.splice(Math.max(at, 0), 1)[0] as WorkbookFile['sheets'][number]
+  }
+}
+
 // The 100k-cell IPC ceiling is too large for a single synchronous grid
-// mutation. Split on row boundaries.
+// mutation. Split on row boundaries, keeping the sidecar's sparse spans.
 export function* preloadBatches(ranges: Iterable<IRange>): Iterable<IRange> {
   const maxCells = 16_384
   for (const range of ranges) {
@@ -6543,20 +6803,54 @@ function* preloadGridRanges(rowCount: number, columnCount: number): Iterable<IRa
   }
 }
 
+async function readPreloadPlan(
+  state: LazyWorkbookState,
+  sheetId: string,
+  lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
+): Promise<IRange[] | undefined | null> {
+  // The plan needs the whole sheet indexed, so only a stalled index gives up.
+  let indexedThroughRow: number | null = null
+  let stalled = 0
+  while (stalled < 400 && lazyWorkbookRef.current === state) {
+    const result = await window.desktopApi.readWorkbookRange({
+      sessionId: state.file.sessionId,
+      sheetId,
+      range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+      mode: 'status',
+      preloadPlan: true,
+    })
+    // Older sidecars treat this request as a regular status read.
+    if (result.preloadRanges === undefined || result.indexingComplete) return result.preloadRanges
+    stalled = result.indexedThroughRow === indexedThroughRow ? stalled + 1 : 0
+    indexedThroughRow = result.indexedThroughRow
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  return null
+}
+
 async function preloadEntireWorkbookInner(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   workbook: NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>,
   lazyWorkbookRef: { current: LazyWorkbookState | null },
   setMessage: (message: string) => void,
+  only: string | undefined,
 ): Promise<void> {
   let installedCells = 0
-  for (const sheet of state.file.sheets) {
+  const usePlan = state.file.sheets.some((sheet) => sheet.progressive)
+  for (const sheet of sheetsToPreload(state, only)) {
     const worksheet = workbook.getSheetBySheetId(sheet.id)
     if (!worksheet) continue
     const sheetId = sheet.id
+    let plan: IRange[] | undefined | null
+    try {
+      plan = usePlan ? await readPreloadPlan(state, sheetId, lazyWorkbookRef) : undefined
+    } catch {
+      return
+    }
+    if (plan === null) return
     const arrayFollowers = new Set<string>()
-    const ranges = preloadGridRanges(sheet.rowCount, sheet.columnCount)
+    const ranges = plan ?? preloadGridRanges(sheet.rowCount, sheet.columnCount)
     for (const range of state.formulaMode ? ranges : preloadBatches(ranges)) {
       if (lazyWorkbookRef.current !== state) return
       let result
@@ -6611,6 +6905,11 @@ async function preloadEntireWorkbookInner(
       recordArrayRanges(state, sheetId, result.cells)
       if (state.formulaMode) collectArrayFollowers(arrayFollowers, installable, ops)
       recordRowStyleKeys(state, sheetId, screen.rows)
+      const coveredThrough = state.hiddenRowsCoveredThrough.get(sheetId) ?? -1
+      if (plan && coveredThrough < screenRange.startRow - 1) {
+        // The plan covers every indexed row property, including hidden rows.
+        state.hiddenRowsCoveredThrough.set(sheetId, screenRange.startRow - 1)
+      }
       recordHiddenFileRows(state, sheetId, screen.rows, screenRange)
       const installRange = preloadInstallRange(
         screenRange,
@@ -6642,8 +6941,8 @@ async function preloadEntireWorkbookInner(
           pinnedPanes(state, sheetId, sheet),
           state.formulaMode,
           state.editJournal,
-          state.closure.pinned.get(sheetId),
-          state.recalc.overlay.get(sheetId),
+          state.formulaMode ? undefined : state.closure.pinned.get(sheetId),
+          state.formulaMode ? undefined : state.recalc.overlay.get(sheetId),
           state.formulaMode ? arrayFollowers : undefined,
           sheetRowColStyleKeys(state, sheetId),
           inheritedWrapLookup(state.file.styles, screen.rows, sheet.columnWidths),
@@ -6744,7 +7043,9 @@ async function preloadEntireWorkbookInner(
       } else {
         state.decorationsPendingSheets.delete(sheetId)
       }
-      if (result.indexingComplete) captureSheetFileState(state, sheetId, result)
+      if (result.metadataReady ?? result.indexingComplete) {
+        captureSheetFileState(state, sheetId, result)
+      }
     }
     const finalOps = state.editJournal.structuralOps.get(sheet.id) ?? []
     state.loadedRanges.set(sheetId, {
@@ -6753,10 +7054,17 @@ async function preloadEntireWorkbookInner(
       startColumn: 0,
       endColumn: sheet.columnCount - 1 + netAxisDelta(finalOps, 'column'),
     })
+    markSheetPreloaded(state, sheetId)
   }
+  if (only !== undefined) return
   if (lazyWorkbookRef.current === state) {
     state.flags.preloadComplete = true
-    if (state.formulaMode && !isManualCalculation(runtime)) requestFullRecalcAfterStream()
+    if (state.formulaMode) {
+      state.closure.pinned.clear()
+      state.recalc.overlay.clear()
+      state.recalc.incompleteRuns.clear()
+      if (!isManualCalculation(runtime)) requestFullRecalcAfterStream()
+    }
     setMessage(state.redactionMessage ?? t('appFullyLoaded'))
   }
 }
@@ -6801,7 +7109,7 @@ export async function ensureSheetFileState(
     } catch {
       return false
     }
-    if (result.indexingComplete) {
+    if (result.metadataReady ?? result.indexingComplete) {
       captureSheetFileState(state, sheetId, result)
       return true
     }
@@ -6810,16 +7118,34 @@ export async function ensureSheetFileState(
   return false
 }
 
-/// Records the sheet-wide, complete-only file state (protection, manual page
-/// breaks, allow-edit ranges) the first time a sheet finishes indexing.
+function recordMetadataScanFailure(
+  state: LazyWorkbookState,
+  sheetId: string,
+  result: WorkbookRangeResult,
+): void {
+  const failures = state.metadataScanFailedSheets
+  if (
+    result.metadataScanFailed &&
+    failures &&
+    !failures.has(sheetId) &&
+    !state.sheetProtections.has(sheetId)
+  ) {
+    failures.add(sheetId)
+    state.onMetadataScanFailed?.(sheetId)
+  }
+}
+
+/// Records protection and other sheet metadata as soon as the tail arrives.
 function captureSheetFileState(
   state: LazyWorkbookState,
   sheetId: string,
   result: WorkbookRangeResult,
 ): void {
+  const first = !state.sheetPageBreaks.has(sheetId)
   if (!state.sheetProtections.has(sheetId)) {
     state.sheetProtections.set(sheetId, fileSheetProtection(result.sheetProtection))
   }
+  state.metadataScanFailedSheets?.delete(sheetId)
   if (!state.sheetPageBreaks.has(sheetId)) {
     state.sheetPageBreaks.set(sheetId, {
       rowBreaks: [...result.rowBreaks],
@@ -6839,6 +7165,29 @@ function captureSheetFileState(
         state.editJournal.structuralOps.get(sheetId) ?? [],
       ),
     )
+  }
+  const meta = lazySheetMeta(state, sheetId)
+  if (meta?.progressive) {
+    const counts = result.cellCounts
+    if (counts && meta.storedCellCount === undefined) {
+      const fileSheetId = lazyFileSheetId(state, sheetId)
+      state.file = {
+        ...state.file,
+        sheets: state.file.sheets.map((sheet) =>
+          sheet.id === fileSheetId ? { ...sheet, ...counts } : sheet,
+        ),
+      }
+      const wasOverBudget = state.recalc.engineOverBudget
+      state.recalc.engineOverBudget = recalcOverBudgetAtOpen(
+        state.file.fileBytes,
+        workbookCellCounts(state.file.sheets).gridCells,
+      )
+      state.onProgressiveCountsChanged?.(wasOverBudget && !state.recalc.engineOverBudget)
+    }
+    if (first) {
+      if (result.sparklines) state.deferredSparklines?.set(sheetId, result.sparklines)
+      state.onProgressiveSheetReady?.(sheetId)
+    }
   }
 }
 
@@ -7023,16 +7372,20 @@ export function collectCfStates(
     ).getConditionalFormattingRules()
     states.push({
       sheetId,
-      rules: rules.map((rule) => ({
-        ranges: rule.ranges.map((range) => ({
-          startRow: range.startRow,
-          endRow: range.endRow,
-          startColumn: range.startColumn,
-          endColumn: range.endColumn,
-        })),
-        stopIfTrue: rule.stopIfTrue === true,
-        rule: rule.rule,
-      })),
+      rules: rules
+        .map((rule) => ({
+          ranges: areasOnGrid(
+            rule.ranges.map(({ startRow, endRow, startColumn, endColumn }) => ({
+              startRow,
+              endRow,
+              startColumn,
+              endColumn,
+            })),
+          ),
+          stopIfTrue: rule.stopIfTrue === true,
+          rule: rule.rule,
+        }))
+        .filter((rule) => rule.ranges.length > 0),
     })
   }
   return states
@@ -7059,15 +7412,22 @@ export function collectDvStates(
     ).getDataValidations()
     states.push({
       sheetId,
-      rules: rules.map(({ rule }) => {
-        const { ranges, ...rest } = rule
-        return {
-          ranges: (ranges ?? []).map(({ startRow, endRow, startColumn, endColumn }) =>
-            areaOnGrid({ startRow, endRow, startColumn, endColumn }),
-          ),
-          rule: rest,
-        }
-      }),
+      rules: rules
+        .map(({ rule }) => {
+          const { ranges, ...rest } = rule
+          return {
+            ranges: areasOnGrid(
+              (ranges ?? []).map(({ startRow, endRow, startColumn, endColumn }) => ({
+                startRow,
+                endRow,
+                startColumn,
+                endColumn,
+              })),
+            ),
+            rule: rest,
+          }
+        })
+        .filter((rule) => rule.ranges.length > 0),
     })
   }
   return states
@@ -8747,8 +9107,8 @@ export function mapBorderStyle(style: string): BorderStyleTypes {
 function mapHorizontalAlignment(value: string | undefined): HorizontalAlign | undefined {
   if (value === 'left') return HorizontalAlign.LEFT
   if (value === 'center') return HorizontalAlign.CENTER
-  // The center-across-selection box is widened by center-continuous.ts.
-  if (value === 'centerContinuous') return HorizontalAlign.CENTER
+  // Not a Univer alignment: center-continuous.ts paints it.
+  if (value === 'centerContinuous') return CENTER_ACROSS_ALIGN as HorizontalAlign
   if (value === 'right') return HorizontalAlign.RIGHT
   if (value === 'justify') return HorizontalAlign.JUSTIFIED
   if (value === 'distributed') return HorizontalAlign.DISTRIBUTED
@@ -8990,7 +9350,7 @@ export function queueSparklineInstall(
     disposeVisuals(sparklineDisposablesRef.current)
     const sheetMeta = state.file.sheets.find((sheet) => sheet.id === sheetId)
     const sparklines: SparklineGroupState[] = [
-      ...(sheetMeta?.sparklines ?? []),
+      ...(state.deferredSparklines?.get(sheetId) ?? sheetMeta?.sparklines ?? []),
       ...state.editJournal.sparklineAdds
         .filter((entry) => entry.sheetId === sheetId)
         .map((entry) => ({
@@ -9000,11 +9360,7 @@ export function queueSparklineInstall(
         })),
     ]
     // In-cell rich-value pictures share the per-cell float DOM lifecycle.
-    const cellImages = mergeCellImages(
-      sheetMeta?.cellImages ?? [],
-      state.editJournal.cellImageAdds,
-      sheetId,
-    )
+    const cellImages = shownCellImages(state.editJournal, sheetId, sheetMeta?.cellImages ?? [])
     sparklineDisposablesRef.current = [
       ...(sparklines.length === 0 ? [] : installSparklines(runtime, sparklines, sheetId)),
       ...(cellImages.length === 0
@@ -9072,7 +9428,8 @@ export function lazyCellReader(worksheet: UniverWorksheet): (address: string) =>
     }
     const range = worksheet.getRange(address)
     const formula = range.getFormula()
-    const value = range.getValue() ?? null
+    // the AI and file-facing readers get the same text under every UI language
+    const value = withCanonicalNumbers(() => range.getValue()) ?? null
     // getValue() reads the view model, where numfmt interceptors have
     // replaced dates/formatted numbers with display strings; keep the raw
     // model value alongside for type-sensitive consumers (find_replace).
