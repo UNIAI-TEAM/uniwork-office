@@ -204,7 +204,7 @@ function app(options: { folders?: string[]; file?: string } = {}) {
     bindings: new Map<string, MindDocBinding>(),
   }
   const fake = createGuardedFakeIpc({ shell: () => null, editors: new Set([7, 8]) })
-  let local!: Pick<MindLocal, 'fileMoved' | 'uploaded'>
+  let local!: Pick<MindLocal, 'fileMoved' | 'savedAs' | 'uploaded'>
   const wiring: UniworkAskUniWiring = {
     profile: () => PROFILE,
     authorized: (call) => call(state.account),
@@ -484,6 +484,7 @@ describe('a local chat stays with its account, workspace, window and file', () =
     // the first save is seen while another account is signed in
     run.state.account = 'bob'
     const path = file('saved later.docx')
+    run.local().savedAs({ id: 7 }, path)
     mine.renamed(path)
     await expect(run.editor(path).host.open()).resolves.toMatchObject({ conversation: null })
     expect(kept().rows).toMatchObject([{ userId: 'dep:alice', conversationId: 'c1' }])

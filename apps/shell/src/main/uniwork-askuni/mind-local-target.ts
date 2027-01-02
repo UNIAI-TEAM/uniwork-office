@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import type { MindDocumentWire } from './mind-document-client'
@@ -44,7 +43,8 @@ export interface MindLocal {
   fileMoved(from: string, to: string): void
   /**
    * The view's document was saved to `to`: asked before the view is told of the new name. The chat
-   * stands under both names, and the view goes on with the new one unless it keeps its file.
+   * stands under both names, and the view goes on with the new one unless it keeps its file. Only
+   * this says that a document not saved yet got its file: a new path alone may be another file.
    */
   savedAs(sender: { id: number }, to: string, viewStays?: boolean): void
   /** the file at `path` became the document `documentId`, for the account `userId` */
@@ -57,8 +57,6 @@ const MODULES = new Set(['docs', 'sheets', 'slides', 'pdf', 'markdown', 'html'])
 const ID = /^[A-Za-z0-9_-]{1,128}$/
 /** the editors' temp backing file of a document the person has not saved yet */
 const DRAFT = /[\\/]genoffice-imports[\\/]/i
-/** a file system's clock may stand a little behind the app's */
-const SAVE_SLACK_MS = 2_000
 
 /** the document of one view, from when the view first showed it */
 interface Slot {
@@ -67,7 +65,6 @@ interface Slot {
   /** null while the document is not saved */
   path: string | null
   draft: string | null
-  since: number
   /** `account\nworkspace` -> conversation, of a document not saved yet */
   unsaved: Map<string, string>
   /** place key -> the conversation that panel holds */
@@ -79,14 +76,6 @@ const record = (v: unknown): Record<string, unknown> =>
 
 const idOf = (v: unknown): string | undefined =>
   typeof v === 'string' && ID.test(v) ? v : undefined
-
-function savedSince(path: string, since: number): boolean {
-  try {
-    return statSync(path).mtimeMs >= since - SAVE_SLACK_MS
-  } catch {
-    return false
-  }
-}
 
 const parsed = (body: string): Record<string, unknown> => {
   try {
@@ -142,23 +131,11 @@ export function createMindLocal(deps: MindLocalDeps): MindLocal {
         held.draft = draft ?? held.draft
         return held
       }
-      // the first save of what the view held; a file opened into the tab was written before it
-      if (held.path === null && path !== null && savedSince(path, held.since)) {
-        for (const [key, conversationId] of held.unsaved) {
-          const [userId, workspaceId] = key.split('\n') as [string, string]
-          deps.store.set(userId, workspaceId, mindFileKey(path), conversationId)
-        }
-        held.unsaved.clear()
-        held.path = path
-        held.draft = null
-        return held
-      }
     }
     const slot: Slot = {
       serial: ++serials,
       path,
       draft,
-      since: Date.now(),
       unsaved: new Map(),
       places: new Map(),
     }
@@ -355,13 +332,20 @@ export function createMindLocal(deps: MindLocalDeps): MindLocal {
 
     savedAs(sender, to, viewStays = false) {
       const view = deps.view(sender)
-      if (!view) return
+      if (!view || DRAFT.test(to)) return
       const from = view.filePath && !DRAFT.test(view.filePath) ? view.filePath : null
       if (from !== null && mindFileKey(from) === mindFileKey(to)) return
       deps.store.fileCopied(from, to)
-      const slot = slots.get(sender.id)
-      if (from === null || viewStays || !slot?.path) return
-      if (mindFileKey(slot.path) === mindFileKey(from)) slot.path = to
+      if (viewStays || !slots.has(sender.id)) return
+      // the document being saved, not one the view showed before it
+      const slot = slotOf(sender.id, view)
+      for (const [key, conversationId] of slot.unsaved) {
+        const [userId, workspaceId] = key.split('\n') as [string, string]
+        deps.store.set(userId, workspaceId, mindFileKey(to), conversationId)
+      }
+      slot.unsaved.clear()
+      slot.path = to
+      slot.draft = null
     },
 
     uploaded(userId, path, documentId) {

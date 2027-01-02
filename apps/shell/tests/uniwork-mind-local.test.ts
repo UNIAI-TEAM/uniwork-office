@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -349,6 +349,7 @@ describe('Mind on a local file in the app', () => {
     expect(kept().rows).toEqual([])
 
     const path = file('first save.docx')
+    run.local().savedAs({ id: 7 }, path)
     unsaved.renamed(path)
     // the panel of before still reaches its turn, and the new panel of the path has the chat
     await expect(unsaved.host.routes.stop('t1')).resolves.toBeUndefined()
@@ -367,6 +368,7 @@ describe('Mind on a local file in the app', () => {
     await unsaved.ask('draft')
 
     const path = file('saved.docx')
+    run.local().savedAs({ id: 7 }, path)
     unsaved.renamed(path)
     await expect(unsaved.host.sameDocument()).resolves.toBe(true)
     const next = file('renamed.docx')
@@ -437,6 +439,7 @@ describe('Mind on a local file in the app', () => {
     await blank.ask('fill it')
     expect(kept().rows).toEqual([])
     const path = file('Book.xlsx')
+    run.local().savedAs({ id: 7 }, path)
     blank.renamed(path)
     await expect(run.editor(path).host.open()).resolves.toMatchObject({
       conversation: { id: 'c1' },
@@ -460,14 +463,13 @@ describe('Mind on a local file in the app', () => {
     expect(kept()).toMatchObject({ rows: [], moves: [] })
   })
 
-  it('an older file opened into an unsaved tab does not take its chat', async () => {
-    const path = file()
-    const before = new Date(Date.now() - 3_600_000)
-    utimesSync(path, before, before)
+  it('a file opened into an unsaved tab does not take its chat, however new it is', async () => {
     const run = app()
     const unsaved = run.editor(undefined)
     await unsaved.host.open()
     await unsaved.ask('of the blank page')
+    // written after the chat began, as another program's save would be
+    const path = file('just written.docx')
     await expect(run.editor(path).host.open()).resolves.toMatchObject({ conversation: null })
     expect(kept().rows).toEqual([])
   })
