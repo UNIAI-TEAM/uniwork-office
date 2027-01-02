@@ -33,7 +33,7 @@ import { currentDocGeneration } from '../file-actions'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { waitForFullContent } from '../phased-content'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
-import type { AiPanelProps } from './AiPanel'
+import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
 import { clearAiMarks } from './clear-marks'
 import { streamDocDraft } from './doc-draft'
@@ -586,6 +586,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       <MindPanel
         session={session}
         documentName={props.documentName}
+        modelBridge={MODEL_BRIDGE}
         editsDirectly={!readOnly}
         headerExtra={
           <>

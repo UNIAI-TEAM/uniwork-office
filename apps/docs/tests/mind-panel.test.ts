@@ -97,12 +97,25 @@ async function askForAParagraph(
   })
   await settle()
   await settle()
+  return host.routes
 }
 
 // the language a test renders in
 const lang = 'zh'
 
 describe('Word’s Mind dock', () => {
+  it('asks with what its own model picker has', async () => {
+    const desktop = {
+      getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),
+    }
+    Object.assign(window, { desktop })
+    const routes = await askForAParagraph(createEditor('Before'))
+    delete (window as unknown as { desktop?: unknown }).desktop
+
+    expect(el.querySelector('.ai-model-chip')).not.toBeNull()
+    expect(routes.starts[0]).toMatchObject({ model: '', effort: 'high' })
+  })
+
   it('takes back the whole turn, and unlocks the page once it is over', async () => {
     const editor = createEditor('Before')
     await askForAParagraph(editor)

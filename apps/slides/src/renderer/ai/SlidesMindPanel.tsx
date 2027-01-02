@@ -31,7 +31,7 @@ import { IconSidebarCollapseLeft } from '../components/icons'
 import { showToast } from '../components/toast-bus'
 import { useI18n } from '../i18n/locale'
 import { holdDeckEdits } from './mind-lock'
-import type { AiPanelProps } from './AiPanel'
+import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { createDeckAccess } from './deck-access'
 import { applyDeckProgress, type DeckProgressSnapshot } from './deck-progress-view'
 import { DECK_TEMPLATES, deckTemplateDesc, deckTemplateLabel } from './deck-templates'
@@ -468,6 +468,7 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       <MindPanel
         session={session}
         documentName={props.documentName}
+        modelBridge={MODEL_BRIDGE}
         editsDirectly={!readOnly}
         headerExtra={
           <>

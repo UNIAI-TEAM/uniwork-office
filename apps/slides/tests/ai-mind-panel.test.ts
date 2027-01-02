@@ -297,6 +297,19 @@ afterEach(() => {
 })
 
 describe('PowerPoint’s Mind dock', () => {
+  it('asks with what its own model picker has', async () => {
+    Object.assign(window.slidesApi, {
+      getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),
+    })
+    const host = turn([[addSlide]])
+    await mount(host)
+    await ask()
+    await until(done)
+
+    expect(el.querySelector('.ai-model-chip')).not.toBeNull()
+    expect(host.routes.starts[0]).toMatchObject({ effort: 'high' })
+  })
+
   it('one Undo takes back a turn of several steps: slides, notes and generated pages', async () => {
     ipc('slides:add-element', {
       slideIndex: 0,
