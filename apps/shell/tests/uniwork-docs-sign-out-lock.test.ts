@@ -1422,6 +1422,53 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(existsSync(recovery)).toBe(fails)
     })
 
+    it('a sign-out is called off when a page writes its copy while another folder is written', async () => {
+      const NEXT = '01J8X4DOCZLAST0000000000'
+      const paths = [
+        seedWorkingCopy({ bytes: 'version 0', baseBytes: 'v3 base' }),
+        seedWorkingCopy({ docId: NEXT, name: 'Next.docx', bytes: 'next 0', baseBytes: 'v3 base' }),
+      ]
+      let clock = Date.now() / 1000
+      let parkings = 0
+      const autosave = (path: string, text: string) => {
+        mkdirSync(dirname(recoveryOf(path)), { recursive: true })
+        writeFileSync(recoveryOf(path), text)
+        clock += 10
+        utimesSync(recoveryOf(path), clock, clock)
+      }
+      const ctx = setup({
+        openPaths: paths,
+        closeNow: true,
+        // both pages write a copy at each parking, so both folders have to stay
+        storeWriting: async (file) => {
+          if (!file.includes(PARKED_STORE_REGISTRATION.name)) return
+          parkings += 1
+          for (const path of paths) autosave(path, `version ${parkings}`)
+        },
+        onClosed: () => {
+          for (const path of paths) {
+            if (!ctx.openSet.has(path)) rmSync(recoveryOf(path), { force: true })
+          }
+        },
+      })
+      let answer!: () => void
+      let nextIsWritten = false
+      disk.held = new Promise((resolve) => (answer = resolve))
+      disk.holds = (file) => {
+        const next = file.startsWith('write') && file.includes('.Next.docx.')
+        nextIsWritten ||= next
+        return next
+      }
+      const out = ctx.service.lockSession(ownerA)
+      await vi.waitFor(() => expect(nextIsWritten).toBe(true), 5_000)
+      expect(readFileSync(paths[0], 'utf8')).toBe(`version ${parkings}`)
+      autosave(paths[0], 'typed last')
+      answer()
+      expect((await out).ok).toBe(false)
+      expect([...ctx.openSet]).toEqual(paths)
+      expect(readFileSync(recoveryOf(paths[0]), 'utf8')).toBe('typed last')
+    })
+
     it('a file that cannot be read keeps its folder and holds up no other', async () => {
       const NEXT = '01J8X4DOCZLAST0000000000'
       const bad = seedWorkingCopy({ bytes: 'version A', baseBytes: 'v3 base' })

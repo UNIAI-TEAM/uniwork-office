@@ -4065,14 +4065,19 @@ export class UniworkDocsService {
         const path = this.documentPathIn(dir, bindings.get(dir))
         return path && this.newestRecovery(path)?.mtimeMs
       }
+      const copies = new Map<string, ReturnType<typeof copyOf>>()
       for (const dir of waited) {
-        const copy = copyOf(dir)
+        copies.set(dir, copyOf(dir))
         keep(dir)
-        const landed = (await this.keeping.get(dir)) !== false
-        if (!landed || copyOf(dir) !== copy) parkFailedDirs.add(dir)
+        if ((await this.keeping.get(dir)) === false) parkFailedDirs.add(dir)
       }
+      // after the last wait, for all: a page goes on while the folder of another is written
       for (const dir of dirs) {
-        if (!waited.includes(dir) && !mayGo(dir)) parkFailedDirs.add(dir)
+        const same = copies.has(dir) ? copyOf(dir) === copies.get(dir) : mayGo(dir)
+        if (same) continue
+        parkFailedDirs.add(dir)
+        // its recovery copy stays as well
+        lateKeys.add(basename(dir))
       }
     }
     // Nothing is waited for from here to the closing of the tabs. A folder goes only when its
