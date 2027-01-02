@@ -283,19 +283,23 @@ describe('a picture in Word’s Mind', () => {
 
   const pictureIn = (editor: Editor) => JSON.stringify(editor.getJSON()).includes(PNG)
 
-  // the search runs on the server: the panel never hears of its addresses
-  it.each(['insert_image', 'insert_picture'])('%s takes a searched one', async (name) => {
-    const editor = createEditor('Before')
-    await askForAParagraph(editor, {}, [
-      { id: 'a', name, input: { url: 'https://example.com/found.png' } },
-    ])
+  // the search runs on the server too: a searched picture is handed over like a generated one
+  it.each(['insert_image', 'insert_picture'])(
+    '%s loads nothing from an address the model wrote',
+    async (name) => {
+      const editor = createEditor('Before')
+      await askForAParagraph(editor, {}, [
+        { id: 'a', name, input: { url: 'https://example.com/found.png' } },
+      ])
 
-    expect(fetchImage).toHaveBeenCalledWith('https://example.com/found.png')
-    expect(pictureIn(editor)).toBe(true)
-  })
+      expect(fetchImage).not.toHaveBeenCalled()
+      expect(editor.state.doc.textContent).toBe('Before')
+      expect(JSON.stringify(editor.getJSON())).not.toContain('example.com')
+    },
+  )
 
   it.each(['insert_image', 'insert_picture'])(
-    '%s takes a generated one, and one Ctrl+Z takes it out',
+    '%s takes a searched or generated one, and one Ctrl+Z takes it out',
     async (name) => {
       const editor = createEditor('Before')
       const before = JSON.stringify(editor.getJSON())
