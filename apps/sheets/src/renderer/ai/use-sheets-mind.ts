@@ -4,7 +4,7 @@
  * earlier panel.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentSkill } from '@genoffice/agent-core'
+import { IMAGE_URL_REFUSAL, type AgentSkill, type ImageUrlRegistry } from '@genoffice/agent-core'
 import type { MindDocumentHost } from '@genoffice/ui'
 
 import type { ApplyFootprint } from './apply-footprint'
@@ -88,14 +88,19 @@ export type SheetsMindShared = Pick<
 >
 
 /**
- * When the workbook's own list of picture addresses holds: for the earlier panel alone. A Mind
- * turn's search and picture maker run on the server, which refuses an address it did not pass,
- * and the list never hears of them.
+ * The workbook's list of picture addresses, as the panel of now keeps it. A Mind turn's search and
+ * picture maker run on the server, which hands over the picture itself: its own bytes pass, an
+ * address the model wrote is refused and nothing is loaded from it.
  */
-export const chatImageRule =
-  (mindPanel: () => unknown): (() => boolean) =>
-  () =>
-    mindPanel() === undefined
+export function mindImageUrls(chat: ImageUrlRegistry, mindPanel: () => unknown): ImageUrlRegistry {
+  return {
+    ...chat,
+    check: (url) => {
+      if (mindPanel() === undefined) return chat.check(url)
+      return url.startsWith('data:image/') ? null : IMAGE_URL_REFUSAL
+    },
+  }
+}
 
 /** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
 export function withoutUndoButton(port: SheetsMindPort): SheetsMindPort {
