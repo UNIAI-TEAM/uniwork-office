@@ -13,6 +13,7 @@
  *     <dimension> covering the written cells and columnCount >= 27.
  */
 import {
+  ICommandService,
   IUndoRedoService,
   IUniverInstanceService,
   LocaleType,
@@ -24,8 +25,21 @@ import { FUniver } from '@univerjs/core/lib/facade'
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import '@univerjs/sheets/facade'
+import { UniverDataValidationPlugin } from '@univerjs/data-validation'
+import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula'
+import '@univerjs/engine-formula/facade'
+import { UniverSheetsConditionalFormattingPlugin } from '@univerjs/sheets-conditional-formatting'
+import '@univerjs/sheets-conditional-formatting/facade'
+import { UniverSheetsDataValidationPlugin } from '@univerjs/sheets-data-validation'
+import '@univerjs/sheets-data-validation/facade'
+import { UniverSheetsFilterPlugin } from '@univerjs/sheets-filter'
+import '@univerjs/sheets-filter/facade'
+import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
+import { UniverSheetsTablePlugin } from '@univerjs/sheets-table'
 import JSZip from 'jszip'
-import { describe, expect, it, vi } from 'vitest'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { columnIndex, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
@@ -37,15 +51,21 @@ import {
   MAX_GRID_ROWS,
   type CellEdit,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { createSheetsMindPort } from '../src/renderer/ai/mind-port'
+import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 import { anchorTileExpansion } from '../src/renderer/clipboard-anchor-tile'
+import { ROW_COLUMN_MUTATIONS } from '../src/renderer/app-constants'
+import { applyDataTable } from '../src/renderer/data-table'
 import {
   bulkConstantFillValueAt,
   createEditJournal,
   recordSetRangeValues,
   toSaveEdits,
 } from '../src/renderer/edit-journal'
+import { t } from '../src/renderer/i18n/locale'
 import { applyChangePlan, planFromOps, type OpExecutorContext } from '../src/renderer/op-executor'
 import type { PivotActionContext } from '../src/renderer/pivot-actions'
+import { sheetsHint } from '../src/renderer/sheets-keymap'
 import { UNPROTECTED_SHEET } from '../src/renderer/sheet-protection'
 import { proposeOperations, type PlanContext } from '../src/renderer/plan-operations'
 import {
@@ -53,8 +73,17 @@ import {
   type LazyWorkbookState,
   type UniverRuntime,
 } from '../src/renderer/univer-state'
+import { serverAnchorStore } from '../src/renderer/server-comments/anchor-store'
+import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
+import { beginUndoBatch, changeRunning, LEAVES_BEHIND } from '../src/renderer/undo-batch'
+import { undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
+import {
+  applyChartEdit,
+  applyShapeEdit,
+  type VisualSyncContext,
+} from '../src/renderer/visual-edit-sync'
 import { buildStructureFixture } from './fixture-builder'
 
 const UNIT_ID = 'sgrid-w2-unit'
@@ -65,6 +94,8 @@ function bootWorkbook(
   rowCount = 1000,
   columnCount = 26,
   fileExtent: { rowCount: number; columnCount: number } = { rowCount: 10, columnCount: 7 },
+  /** with the formula engine, filters, conditional formats and validations of the real app */
+  full = false,
 ) {
   const univer = new Univer({
     logLevel: LogLevel.SILENT,
@@ -72,7 +103,16 @@ function bootWorkbook(
     locales: { [LocaleType.EN_US]: {} },
   })
   univer.registerPlugin(UniverRenderEnginePlugin)
+  if (full) univer.registerPlugin(UniverFormulaEnginePlugin)
   univer.registerPlugin(UniverSheetsPlugin)
+  if (full) {
+    univer.registerPlugin(UniverSheetsFormulaPlugin)
+    univer.registerPlugin(UniverSheetsFilterPlugin)
+    univer.registerPlugin(UniverDataValidationPlugin)
+    univer.registerPlugin(UniverSheetsDataValidationPlugin)
+    univer.registerPlugin(UniverSheetsConditionalFormattingPlugin)
+    univer.registerPlugin(UniverSheetsTablePlugin)
+  }
   const univerAPI = FUniver.newAPI(univer)
   univerAPI.createWorkbook({
     id: UNIT_ID,
@@ -226,6 +266,7 @@ function bootWorkbook(
     proposeOnly,
     apply: (plan: ChangePlan) => applyChangePlan(plan, execCtx),
     undoDepth,
+    clearStack: () => undoRedoService.clearUndoRedo(UNIT_ID),
   }
 }
 
@@ -783,3 +824,891 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
     }
   })
 })
+
+describe('UNI-3062: undo of a Mind turn', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** the Mind's port over the real tool, the real apply and the real undo stack */
+  const reads = { fail: false }
+  function mind(...boot: Parameters<typeof bootWorkbook>) {
+    installJournalSuppressionUndoFilter()
+    const book = bootWorkbook(...boot)
+    const said: string[] = []
+    book.execCtx.setMessage = (message) => said.push(message)
+    const deps = {
+      getActiveSheetInfo: () => ({
+        mode: 'lazy',
+        sheetId: SHEET_ID,
+        sheetName: SHEET_NAME,
+        knownAddresses: [],
+        sheets: [{ id: SHEET_ID, name: SHEET_NAME }],
+      }),
+      readCells: () => {
+        if (reads.fail) throw new Error('the grid is gone')
+        return {}
+      },
+      proposeOperations: (operations: readonly WorkbookOperation[]) => {
+        const plan = planFromOps(operations, book.workbook, 'test')
+        return { ok: true, plan, applied: book.apply(plan) }
+      },
+    } as unknown as SheetsSkillDeps
+    const port = createSheetsMindPort(
+      {
+        id: 's',
+        systemPrompt: '',
+        tools: [],
+        executeTool: (call) => executeWorkbookTool(call, deps),
+      },
+      () => ({
+        undoSteps: () => undoStackItems(book.runtime),
+        undo: async (steps) => {
+          for (let step = 0; step < steps; step += 1) await book.univerAPI.undo()
+        },
+        ready: async () => {},
+        runStarted: () => {},
+        runEnded: () => {},
+        preview: async () => [],
+        revision: () => 'r',
+        wrote: () => {},
+      }),
+    )
+    const run = async (...operations: WorkbookOperation[]) =>
+      port.skill.executeTool(
+        { id: 'c', name: 'propose_operations', input: { operations, summary: 'test' } },
+        new AbortController().signal,
+      )
+    const write = (address: string, value: number) =>
+      run({ op: 'set_cell', sheetId: SHEET_ID, address, value })
+    const cell = (address: string) => book.worksheet.getRange(address).getValue()
+    return { ...book, port, run, write, cell, said }
+  }
+
+  const rows = (from: number, to: number) => ({
+    cells: Array.from({ length: to - from + 1 }, (_, at) => ({
+      row: from + at,
+      column: 0,
+      value: `file-A${from + at + 1}`,
+    })),
+    rows: [],
+    merges: [],
+    hyperlinks: [],
+    conditionalRules: [],
+    dataValidations: [],
+    rowBreaks: [],
+    colBreaks: [],
+    protectedRanges: [],
+    indexedThroughRow: to,
+    indexingComplete: true,
+  })
+
+  /** a large clear of rows that are not loaded yet: it waits for the first read until the end */
+  async function pendingClear(m: ReturnType<typeof mind>, first: WorkbookOperation[] = []) {
+    m.state.flags.preloadComplete = false
+    Object.assign(m.state.file.sheets[0]!, { rowCount: 400, columnCount: 7 })
+    m.state.loadedRanges.set(SHEET_ID, { startRow: 0, endRow: 49, startColumn: 0, endColumn: 6 })
+    let open = (): void => {}
+    let fail = (_: Error): void => {}
+    const held = new Promise<void>((resolve, reject) => {
+      open = resolve
+      fail = reject
+    })
+    const read = vi.fn(async (call: { range: { startRow: number; endRow: number } }) => {
+      await held
+      return rows(call.range.startRow, call.range.endRow)
+    })
+    vi.stubGlobal('desktopApi', { readWorkbookRange: read })
+    const done = m.run(...first, { op: 'clear_range', sheetId: SHEET_ID, range: 'A51:G400' })
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    return {
+      release: () => {
+        open()
+        return done
+      },
+      finish: async () => {
+        open()
+        const execution = await done
+        expect(execution.isError).toBeFalsy()
+        return execution
+      },
+      fail: async () => {
+        fail(new Error('no connection'))
+        const execution = await done
+        expect(execution.isError).toBe(true)
+        return execution
+      },
+    }
+  }
+
+  /** neither way back may be named to the model */
+  const expectNoWayBack = (output: string) => {
+    expect(output).not.toMatch(/\[Undo\]/)
+    expect(output).not.toContain(sheetsHint('sheets-07'))
+  }
+
+  it('takes back every apply of a turn', async () => {
+    const m = mind()
+    const point = m.port.captureSnapshot!()
+    expectNoWayBack((await m.write('A1', 1)).output)
+    await m.write('B1', 2)
+
+    expect(m.port.undoable!(point)).toBe(true)
+    await m.port.undo!(point)
+    expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
+  })
+
+  it('names the workbook’s Ctrl+Z only as far as it takes a turn back whole', async () => {
+    const m = mind()
+    const on = { sheetId: SHEET_ID }
+    const look = () => ({
+      value: m.cell('A1'),
+      formula: m.worksheet.getRange('B1').getFormula(),
+      bold: m.worksheet.getRange('A1').getCellStyleData()?.bl ?? 0,
+      second: m.cell('C1'),
+    })
+    const before = look()
+    const point = m.port.captureSnapshot!()
+    await m.run(
+      { op: 'set_cell', ...on, address: 'A1', value: 1 },
+      { op: 'set_formula', ...on, address: 'B1', formula: '=A1+1' },
+      { op: 'format_range', ...on, range: 'A1', format: { bold: true } },
+    )
+    await m.write('C1', 2)
+    const after = look()
+    expect(after).not.toEqual(before)
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+
+    m.worksheet.getRange('D1').setValue('typed since')
+    await vi.waitFor(() =>
+      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true }),
+    )
+    await m.univerAPI.undo()
+    expect(look()).toEqual(after)
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+
+    // one press for each of the two writes
+    await m.univerAPI.undo()
+    await m.univerAPI.undo()
+    expect(look()).toEqual(before)
+    expect(m.port.undoKeys!(point)).toBeUndefined()
+  })
+
+  it('a readback that throws leaves the turn changed, with no undo and its first point', async () => {
+    const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+    const point = m.port.captureSnapshot!()
+    reads.fail = true
+    const failed = await m.run({
+      op: 'set_formula',
+      sheetId: SHEET_ID,
+      address: 'A1',
+      formula: '=1+1',
+    })
+    reads.fail = false
+    expect(m.worksheet.getRange('A1').getFormula()).toBe('=1+1')
+    expect(failed).toMatchObject({ isError: true, mutated: true })
+    expect(failed.output).toContain('the workbook has changed')
+    expect(failed.output).toContain('the grid is gone')
+    expectNoWayBack(failed.output)
+
+    expect((await m.write('B1', 2)).isError).toBeFalsy()
+    expect(m.port.undoable!(point)).toBe(false)
+    await expect(m.port.undo!(point)).rejects.toThrow()
+  })
+
+  it('refuses once the person typed after an apply, and leaves both', async () => {
+    const m = mind()
+    const point = m.port.captureSnapshot!()
+    await m.write('A1', 1)
+    m.worksheet.getRange('B1').setValue(2)
+
+    await expect(m.port.undo!(point)).rejects.toThrow()
+    expect([m.cell('A1'), m.cell('B1')]).toEqual([1, 2])
+  })
+
+  describe('A: offered only when it is proven', () => {
+    const on = { sheetId: SHEET_ID }
+    const table = {
+      sheetId: SHEET_ID,
+      name: 'Sales',
+      area: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+      columnNames: ['k', 'n'],
+      bandedRows: true,
+    }
+    const samples: Partial<Record<WorkbookOperation['op'], { op: object; before?: object[] }>> = {
+      set_cell: { op: { address: 'A1', value: 9 } },
+      set_formula: { op: { address: 'C1', formula: '=A1' } },
+      clear_cell: { op: { address: 'A2' } },
+      set_range: { op: { range: 'A1:B1', values: [[1, 2]] } },
+      clear_range: { op: { range: 'A1:C900' } },
+      fill_range: { op: { source: 'A2:B2', target: 'A3:B9' } },
+      copy_range: { op: { source: 'A1:B4', target: 'D1' } },
+      convert_to_values: {
+        op: { range: 'C1:C2' },
+        before: [{ op: 'set_formula', address: 'C1', formula: '=B2' }],
+      },
+      insert_rows: { op: { row: 2, count: 2 } },
+      delete_rows: { op: { row: 2, count: 2 } },
+      insert_cols: { op: { column: 'B', count: 1 } },
+      delete_cols: { op: { column: 'A', count: 1 } },
+      add_sheet: { op: { name: 'New' } },
+      rename_sheet: { op: { name: 'Renamed' } },
+      duplicate_sheet: { op: {} },
+      set_sheet_hidden: { op: { hidden: true }, before: [{ op: 'add_sheet', name: 'Other' }] },
+      move_sheet: { op: { position: 2 }, before: [{ op: 'add_sheet', name: 'Other' }] },
+      merge_cells: { op: { range: 'D1:E2' } },
+      unmerge_cells: {
+        op: { range: 'D1:E2' },
+        before: [{ op: 'merge_cells', range: 'D1:E2' }],
+      },
+      set_row_height: { op: { row: 2, count: 1, heightPoints: 40 } },
+      set_col_width: { op: { column: 'B', count: 1, widthPx: 200 } },
+      set_rows_hidden: { op: { row: 2, count: 1, hidden: true } },
+      set_cols_hidden: { op: { column: 'B', count: 1, hidden: true } },
+      format_range: { op: { range: 'A1:B2', format: { bold: true, fillColor: '#FFEECC' } } },
+      sort_range: { op: { range: 'A2:B4', byColumn: 'B', order: 'desc' } },
+      find_replace: { op: { range: 'A1:B4', find: 'x', replace: 'q' } },
+      set_freeze: { op: { rows: 1, columns: 0 } },
+      add_defined_name: { op: { name: 'Total', ref: 'Data!$A$1' } },
+      delete_defined_name: {
+        op: { name: 'Total' },
+        before: [{ op: 'add_defined_name', name: 'Total', ref: 'Data!$A$1' }],
+      },
+      set_filter: { op: { range: 'A1:B4' } },
+      clear_filter: { op: {}, before: [{ op: 'set_filter', range: 'A1:B4' }] },
+      set_filter_criteria: {
+        op: { column: 'A', values: ['x'] },
+        before: [{ op: 'set_filter', range: 'A1:B4' }],
+      },
+      add_conditional_format: {
+        op: { range: 'A1:B4', rule: { kind: 'dataBar' } },
+      },
+      clear_conditional_formats: {
+        op: {},
+        before: [{ op: 'add_conditional_format', range: 'A1:B4', rule: { kind: 'dataBar' } }],
+      },
+      set_data_validation: {
+        op: { range: 'A1:B4', validation: { kind: 'numberBetween', min: 1, max: 2 } },
+      },
+      add_shape: { op: { shapeType: 'rect', anchorCell: 'D4' } },
+      add_chart: { op: { chartType: 'column', dataRange: 'A1:B4', anchorCell: 'D4' } },
+      edit_chart: { op: { chartPath: 'added-chart-1', title: 'New', sheetId: undefined } },
+      add_image: { op: { path: PNG, anchorCell: 'A2', placement: 'inCell' } },
+      delete_visual: { op: { visualId: 'added-chart-1' } },
+    }
+
+    /** a workbook with a little of everything, and the sample's own preparation done */
+    async function prepared(name: string, sample: { op: object; before?: object[] }) {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      withVisuals(m)
+      m.worksheet.getRange('A1:B4').setValues([
+        ['k', 'n'],
+        ['x', 3],
+        ['y', 1],
+        ['z', 2],
+      ])
+      const as = (op: object) =>
+        JSON.parse(JSON.stringify({ op: name, ...on, ...op })) as WorkbookOperation
+      for (const op of sample.before ?? []) await m.run(as(op))
+      return { m, op: as(sample.op) }
+    }
+    it.each(Object.entries(samples))(
+      'takes %s back whole in its one undo',
+      async (name, sample) => {
+        const { m, op } = await prepared(name, sample)
+        const book = () => content(m)
+        const before = book()
+        const depth = m.undoDepth()
+        const point = m.port.captureSnapshot!()
+
+        const { output, isError } = await m.run(op)
+        expect([output, isError]).toEqual([expect.stringContaining('Auto-applied'), undefined])
+        expect(book()).not.toEqual(before)
+        expect(LEAVES_BEHIND.has(name as WorkbookOperation['op'])).toBe(false)
+        expect(m.undoDepth()).toBe(depth + 1)
+        expect(m.port.undoable!(point)).toBe(true)
+        await m.port.undo!(point)
+        expect(book()).toEqual(before)
+      },
+    )
+
+    /** a server comment anchored at A2, moved by the grid's mutations as the app moves it */
+    function commented(m: ReturnType<typeof mind>, sheet = SHEET_NAME, id = SHEET_ID) {
+      serverAnchorStore.reset()
+      serverAnchorStore.track(
+        [{ id: 'c1', anchor: { format: 'xlsx', v: 1, sheet, range: 'A2' } }],
+        [{ id, name: sheet }],
+      )
+      m.runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .onCommandExecuted(({ id: command, params }) => {
+          if (command === 'sheet.mutation.remove-sheet') {
+            serverAnchorStore.removeSheet((params as { subUnitId: string }).subUnitId)
+          }
+          const change = ROW_COLUMN_MUTATIONS[command]
+          if (!change) return
+          const { range } = params as { range: Record<string, number> }
+          const [from, to] =
+            change.axis === 'row'
+              ? [range.startRow!, range.endRow!]
+              : [range.startColumn!, range.endColumn!]
+          serverAnchorStore.applyStructuralOp(SHEET_ID, {
+            kind: change.kind,
+            index: from,
+            count: to - from + 1,
+          })
+        })
+    }
+
+    it.each<[string, WorkbookOperation[]]>([
+      ['row', [{ op: 'delete_rows', ...on, row: 2, count: 1 }]],
+      ['column', [{ op: 'delete_cols', ...on, column: 'A', count: 1 }]],
+      ['table row', [{ op: 'delete_table_row', ...on, tableName: 'Sales', row: 1, count: 1 }]],
+      ['sheet', [{ op: 'delete_sheet', ...on }]],
+    ])(
+      'offers none for the %s a server comment was anchored in, which undo does not give back',
+      async (_, ops) => {
+        const m = mind()
+        m.worksheet.getRange('A2').setValue('kept')
+        m.state.editJournal.tableAdds.push(table)
+        if (ops[0]!.op === 'delete_sheet') await m.run({ op: 'add_sheet', name: 'Other' })
+        commented(m)
+        const point = m.port.captureSnapshot!()
+        expect((await m.run(...ops)).isError).toBeFalsy()
+        expect(m.port.undoable!(point)).toBe(false)
+        await expect(m.port.undo!(point)).rejects.toThrow()
+
+        // the person's own undo: the cell is back, the comment is not
+        await m.univerAPI.undo()
+        expect(serverAnchorStore.locationOf('c1')).toBeNull()
+        serverAnchorStore.reset()
+      },
+    )
+
+    it('offers none for a deleted row while a comment may not be listed yet', async () => {
+      const m = mind()
+      // the grid's removals reach the store, which then holds no comment of its own
+      commented(m)
+      serverAnchorStore.reset()
+      const detach = serverAnchorStore.attach()
+      const point = m.port.captureSnapshot!()
+      await m.run({ op: 'delete_rows', ...on, row: 2, count: 1 })
+      expect(m.port.undoable!(point)).toBe(false)
+      detach()
+
+      // another workbook, without server comments: its deleted rows come back whole
+      serverAnchorStore.reset()
+      const later = m.port.captureSnapshot!()
+      await m.run({ op: 'delete_rows', ...on, row: 2, count: 1 })
+      expect(m.port.undoable!(later)).toBe(true)
+    })
+
+    it('offers none once the person edited between two applies of the turn', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      await m.write('A1', 1)
+      expect(m.port.undoable!(point)).toBe(true)
+      m.worksheet.getRange('B1').setValue('typed')
+      expect(m.port.undoable!(point)).toBe(false)
+      const { output } = await m.write('C1', 3)
+
+      expectNoWayBack(output)
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      expect([m.cell('A1'), m.cell('B1'), m.cell('C1')]).toEqual([1, 'typed', 3])
+    })
+
+    it('promises no undo when the person edits while the formula is read back', async () => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      const point = m.port.captureSnapshot!()
+      const call = m.run({ op: 'set_formula', ...on, address: 'A1', formula: '=1+1' })
+      await vi.waitFor(() => expect(m.undoDepth()).toBe(1), { interval: 0 })
+      expect(m.port.undoable!(point)).toBe(false)
+      m.worksheet.getRange('B1').setValue('typed')
+
+      expectNoWayBack((await call).output)
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      expect(m.cell('B1')).toBe('typed')
+    })
+
+    it('offers it again when the person takes their own step back', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      await m.write('A1', 1)
+      m.worksheet.getRange('B1').setValue('typed')
+      await m.univerAPI.undo()
+      expect(m.port.undoable!(point)).toBe(true)
+      await m.port.undo!(point)
+      expect(m.cell('A1')).toBeNull()
+    })
+
+    it('offers none for an earlier turn once a later one set up the page', async () => {
+      const m = mind()
+      const first = m.port.captureSnapshot!()
+      await m.write('A1', 1)
+      expect(m.port.undoable!(first)).toBe(true)
+      await m.run({ op: 'set_page_setup', ...on, orientation: 'landscape' })
+      expect(m.port.undoable!(first)).toBe(false)
+      await expect(m.port.undo!(first)).rejects.toThrow()
+      expect(m.cell('A1')).toBe(1)
+    })
+
+    it.each<[string, WorkbookOperation]>([
+      ['page setup', { op: 'set_page_setup', ...on, orientation: 'landscape' }],
+      ['protection', { op: 'protect_sheet', ...on, protected: true }],
+      ['a sparkline', { op: 'add_sparkline', ...on, type: 'line', dataRange: 'A1:B2' }],
+      ['a deleted table', { op: 'delete_table', ...on, tableName: 'Sales' }],
+      ['a link', { op: 'set_hyperlink', ...on, address: 'B2', target: 'https://example.com' }],
+      [
+        'a table column',
+        { op: 'add_table_column', ...on, tableName: 'Sales', columnName: 'z', count: 1 },
+      ],
+    ])('offers none with %s, which the stack does not hold', async (_, op) => {
+      const m = mind()
+      m.state.editJournal.tableAdds.push(table)
+      const point = m.port.captureSnapshot!()
+      const execution = await m.run(op, { op: 'set_cell', ...on, address: 'A1', value: 1 })
+      // it would draw the sparkline, which takes the app's own plugins
+      clearTimeout(m.execCtx.sparklineTimerRef.current ?? undefined)
+      expect(execution.isError).toBeFalsy()
+      expect(m.cell('A1')).toBe(1)
+
+      expectNoWayBack(execution.output)
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      expect(m.cell('A1')).toBe(1)
+    })
+
+    it('offers none while an apply is still at work, however the turn ended', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      await m.write('A1', 1)
+      const apply = await pendingClear(m)
+      expect(m.port.undoable!(point)).toBe(false)
+      await apply.finish()
+      expect(m.port.undoable!(point)).toBe(true)
+    })
+
+    it('offers none when the person took the entry off the stack meanwhile', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m, [
+        { op: 'merge_cells', sheetId: SHEET_ID, range: 'X1:Y1' },
+      ])
+      await m.univerAPI.undo()
+      await apply.finish()
+      expect(m.port.undoable!(point)).toBe(false)
+    })
+  })
+
+  describe('B: one owner of a batch', () => {
+    it('refuses a second batch and leaves the open one as it was', async () => {
+      const m = mind()
+      const batch = beginUndoBatch(m.runtime)
+      m.worksheet.getRange('A1').setValue(1)
+      expect(() => beginUndoBatch(m.runtime)).toThrow()
+      m.worksheet.getRange('B1').setValue(2)
+      batch.settle()
+      expect(m.undoDepth()).toBe(1)
+      beginUndoBatch(m.runtime).settle()
+    })
+
+    it('keeps what the person typed before a waiting apply wrote, and takes the apply back', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m)
+      m.worksheet.getRange('Z1').setValue('typed')
+      await apply.finish()
+      expect(m.undoDepth()).toBe(2)
+
+      await m.port.undo!(point)
+      expect(m.undoDepth()).toBe(1)
+      expect(m.cell('Z1')).toBe('typed')
+    })
+
+    it('adds no chart once another workbook took the place of the one its values came from', async () => {
+      const m = mind()
+      for (const [address, value] of Object.entries({ A1: 'x', B1: 'n', A2: 'a', B2: 1 })) {
+        m.worksheet.getRange(address).setValue(value)
+      }
+      const before = m.undoDepth()
+      // the workbook is the same as the chart is started, and another once its values are read
+      let asked = 0
+      m.execCtx.left = () => ++asked > 1
+      const execution = await m.run({
+        op: 'add_chart',
+        sheetId: SHEET_ID,
+        chartType: 'column',
+        dataRange: 'A1:B2',
+        title: 'T',
+      })
+
+      expect(execution.isError).toBe(true)
+      expect(m.state.editJournal.visualAdds).toHaveLength(0)
+      expect(m.undoDepth()).toBe(before)
+    })
+
+    it('writes nothing more once another workbook took the place of the one a change waits on', async () => {
+      const m = mind()
+      // the cell is written after the clear, which waits for its rows
+      const apply = await pendingClear(m, [
+        { op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 7 },
+      ])
+      m.execCtx.left = () => true
+      const execution = await apply.release()
+
+      expect(execution.isError).toBe(true)
+      expect(m.cell('A1')).not.toBe(7)
+    })
+
+    it('keeps what the person typed between two writes of one apply, which then has no undo', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m, [
+        { op: 'merge_cells', sheetId: SHEET_ID, range: 'X1:Y1' },
+      ])
+      expect(m.undoDepth()).toBe(1)
+      m.worksheet.getRange('Z1').setValue('typed')
+      expectNoWayBack((await apply.finish()).output)
+      expect(m.undoDepth()).toBe(3)
+
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      // the person's own undo goes back through the same steps, each one whole
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBe('typed')
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBeNull()
+      expect(m.worksheet.getRange('X1:Y1').isMerged()).toBe(true)
+    })
+
+    it('what the person types while a Data Table calculates keeps an undo of its own', async () => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      m.worksheet.getRange('K1').setValue(1)
+      m.worksheet.getRange('N1').setFormula('=K1*2')
+      m.worksheet.getRange('M2').setValue(5)
+      const before = m.undoDepth()
+      const made = applyDataTable(m.runtime, {
+        tableRange: 'M1:N2',
+        rowInputCell: null,
+        columnInputCell: 'K1',
+      })
+      await vi.waitFor(() => expect(m.cell('K1')).toBe(5), { interval: 0 })
+      m.worksheet.getRange('Z1').setValue('typed')
+      await made
+      expect(m.undoDepth()).toBe(before + 2)
+      await m.univerAPI.undo()
+      expect([m.cell('N2'), m.cell('Z1')]).toEqual([null, 'typed'])
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBeNull()
+    }, 20_000)
+
+    /** what an action of the person's on rows needs of the app */
+    const person = (m: ReturnType<typeof mind>) => ({
+      runtime: m.runtime,
+      lazyWorkbookRef: m.execCtx.lazyWorkbookRef,
+      setMessage: m.execCtx.setMessage,
+      refuse: vi.fn(),
+    })
+    const row5 = {
+      kind: 'steps',
+      deletes: [{ start: 4, end: 4 }],
+      blank: null,
+      lastRow: false,
+    } as const
+    const rowRange = (row: number) => ({
+      startRow: row,
+      endRow: row,
+      startColumn: 0,
+      endColumn: 25,
+      rangeType: RANGE_TYPE.ROW,
+    })
+    const moveOfRow5 = { range: rowRange(4), fromRange: rowRange(4), toRange: rowRange(1) }
+
+    it.each<[string, (m: ReturnType<typeof mind>, ctx: ReturnType<typeof person>) => unknown]>([
+      ['the delete of a table row', (m, ctx) => runRowDelete(ctx, m.worksheet, row5)],
+      [
+        'the move of a row',
+        (m, ctx) => runRowMove(ctx, m.workbook, moveOfRow5, { formulas: new Map(), merges: [] }),
+      ],
+      ['a row inserted in the grid', (m) => m.worksheet.insertRowsBefore(1, 1)],
+      ['a row deleted in the grid', (m) => m.worksheet.deleteRows(4, 1)],
+      ['a column deleted in the grid', (m) => m.worksheet.deleteColumns(0, 1)],
+    ])('refuses %s while an apply waits, and never does it later', async (_, act) => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      m.worksheet.getRange('Z5').setValue('row 5')
+      const ctx = person(m)
+      m.univerAPI.addEvent(m.univerAPI.Event.BeforeCommandExecute, (event) => {
+        refusedDuringChange(event, ctx.refuse)
+      })
+      const apply = await pendingClear(m)
+      void act(m, ctx)
+      expect(ctx.refuse.mock.calls).toEqual([['appChangeRunning']])
+      await apply.finish()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(m.cell('Z5')).toBe('row 5')
+      expect(m.worksheet.getMaxColumns()).toBe(26)
+      // what the person typed, and the clear
+      expect(m.undoDepth()).toBe(2)
+
+      // the apply is over, and Mind may be thinking: nothing holds the sheet
+      await act(m, ctx)
+      expect(ctx.refuse).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(m.undoDepth()).toBe(3))
+    })
+
+    it('refuses the same from the ribbon with a line, and never does it later', async () => {
+      const m = mind()
+      m.worksheet.getRange('Z5').setValue('row 5')
+      const plan = planFromOps(
+        [{ op: 'delete_rows', sheetId: SHEET_ID, row: 5, count: 1 }],
+        m.workbook,
+        'ribbon',
+      )
+      const click = () => applyChangePlan(plan, m.execCtx, { userFacing: true })
+      const apply = await pendingClear(m)
+      await expect(click()).resolves.toEqual({ ok: false, reason: t('appChangeRunning') })
+      expect(m.said.at(-1)).toBe(t('appChangeRunning'))
+      await apply.finish()
+      expect(m.cell('Z5')).toBe('row 5')
+      await expect(click()).resolves.toMatchObject({ ok: true })
+      expect(m.cell('Z5')).toBeNull()
+    })
+
+    it('refuses a Data Table meanwhile, and leaves the apply its own batch', async () => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      m.worksheet.getRange('K1').setValue(1)
+      m.worksheet.getRange('N1').setFormula('=K1*2')
+      m.worksheet.getRange('M2').setValue(5)
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m)
+      const table = { tableRange: 'M1:N2', rowInputCell: null, columnInputCell: 'K1' }
+      await expect(applyDataTable(m.runtime, table)).rejects.toThrow(t('appChangeRunning'))
+      await apply.finish()
+      expect(m.cell('N2')).toBeNull()
+      expect(m.port.undoable!(point)).toBe(true)
+    })
+
+    it('holds nothing between two calls of a turn', async () => {
+      const m = mind()
+      const call = m.write('A1', 1)
+      expect(changeRunning()).toBe(true)
+      await call
+      expect(changeRunning()).toBe(false)
+    })
+
+    it('keeps nothing of a batch that is over', async () => {
+      const m = mind()
+      setFlagsFromString('--expose-gc')
+      const gc = runInNewContext('gc') as () => void
+      const entry = await (async () => {
+        await m.write('A1', 1)
+        return new WeakRef(undoStackItems(m.runtime).at(-1)!)
+      })()
+      m.clearStack()
+      await vi.waitFor(() => {
+        gc()
+        expect(entry.deref() === undefined).toBe(true)
+      })
+    })
+  })
+
+  describe('C: what was written is known chunk by chunk', () => {
+    it('a clear whose second read fails is partly applied, and keeps the turn its undo point', async () => {
+      const m = mind(15_000, 26, { rowCount: 15_000, columnCount: 10 })
+      m.state.flags.preloadComplete = false
+      m.state.loadedRanges.clear()
+      m.worksheet.getRange('A9000').setValue('there')
+      const read = vi.fn(async (call: { range: { startRow: number; endRow: number } }) => {
+        if (call.range.endRow >= 10_000) throw new Error('no connection')
+        return rows(call.range.startRow, call.range.endRow)
+      })
+      vi.stubGlobal('desktopApi', { readWorkbookRange: read })
+      const point = m.port.captureSnapshot!()
+      const execution = await m.run({
+        op: 'clear_range',
+        sheetId: SHEET_ID,
+        range: 'A1:J15000',
+      })
+
+      expect(m.cell('A9000')).toBeNull()
+      expect(execution).toMatchObject({ isError: true, mutated: true })
+      expect(execution.output).toContain('MID-BATCH')
+      expect(execution.output).not.toContain('UNCHANGED')
+      expectNoWayBack(execution.output)
+      expect(m.port.undoable!(point)).toBe(false)
+    }, 30_000)
+
+    it('a link in the journal counts as written when the cell then takes no style', async () => {
+      const m = mind()
+      const proto = Object.getPrototypeOf(m.worksheet.getRange('A1')) as { setValue(): void }
+      const setValue = vi.spyOn(proto, 'setValue').mockImplementation(() => {
+        throw new Error('the cell is gone')
+      })
+      const execution = await m.run({
+        op: 'set_hyperlink',
+        sheetId: SHEET_ID,
+        address: 'A1',
+        target: 'https://example.com',
+      })
+      setValue.mockRestore()
+      expect(m.state.editJournal.hyperlinks.get(SHEET_ID)?.size).toBe(1)
+      expect(execution).toMatchObject({ isError: true, mutated: true })
+      expect(execution.output).not.toContain('UNCHANGED')
+      expectNoWayBack(execution.output)
+    })
+
+    it('a constant fill in the journal counts as written when its undo cannot be kept', async () => {
+      const m = mind()
+      m.worksheet.getRange('A1').setValue('CONST')
+      const fills = m.state.editJournal.bulkConstantFills
+      const injector = m.runtime.univer.__getInjector()
+      vi.spyOn(m.runtime.univer, '__getInjector').mockImplementation(() => {
+        if (fills.size > 0) throw new Error('no undo service')
+        return injector
+      })
+      const point = m.port.captureSnapshot!()
+      const execution = await m.run({
+        op: 'fill_range',
+        sheetId: SHEET_ID,
+        source: 'A1',
+        target: 'B1:B900',
+      })
+      expect(fills.size).toBe(1)
+      expect(execution).toMatchObject({ isError: true, mutated: true })
+      expect(execution.output).not.toContain('UNCHANGED')
+      vi.restoreAllMocks()
+      expect(m.port.undoable!(point)).toBe(false)
+    })
+
+    it('a merge of one cell before a failed read wrote nothing, and says so', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m, [
+        { op: 'merge_cells', sheetId: SHEET_ID, range: 'X1:X1' },
+      ])
+      const execution = await apply.fail()
+      expect(execution.mutated).toBe(false)
+      expect(execution.output).toContain('UNCHANGED')
+      expect(m.undoDepth()).toBe(0)
+      expect(m.port.undoable!(point)).toBeUndefined()
+    })
+
+    it.each<[string, WorkbookOperation[], boolean]>([
+      ['of cell ops alone keeps its one undo', [{ op: 'delete_visual', visualId: 'gone' }], true],
+      [
+        'keeps it when the op the undo would leave behind was never reached',
+        [
+          { op: 'delete_visual', visualId: 'gone' },
+          { op: 'set_page_setup', sheetId: SHEET_ID, orientation: 'landscape' },
+        ],
+        true,
+      ],
+      [
+        'with an op the undo leaves behind has none',
+        [{ op: 'edit_shape', visualId: 'gone', text: 'q' }],
+        false,
+      ],
+    ])('a partly applied batch %s', async (_, after, offered) => {
+      const m = mind()
+      m.worksheet.getRange('A1').setValue('CONST')
+      vi.stubGlobal('desktopApi', {
+        readWorkbookRange: async (call: { range: { startRow: number; endRow: number } }) =>
+          rows(call.range.startRow, call.range.endRow),
+      })
+      const plan = planFromOps(
+        [{ op: 'fill_range', sheetId: SHEET_ID, source: 'A1', target: 'B1:B900' }, ...after],
+        m.workbook,
+        'test',
+      )
+      const outcome = await applyChangePlan(plan, m.execCtx)
+      expect(outcome).toMatchObject({ ok: false, partiallyApplied: true })
+      expect(outcome.undoEntry !== undefined).toBe(offered)
+    })
+
+    it('a constant fill counts as written when the op after it fails', async () => {
+      const m = mind()
+      m.worksheet.getRange('A1').setValue('CONST')
+      vi.stubGlobal('desktopApi', {
+        readWorkbookRange: async (call: { range: { startRow: number; endRow: number } }) =>
+          rows(call.range.startRow, call.range.endRow),
+      })
+      const execution = await m.run(
+        { op: 'fill_range', sheetId: SHEET_ID, source: 'A1', target: 'B1:B900' },
+        { op: 'delete_visual', visualId: 'gone' } as WorkbookOperation,
+      )
+      expect(execution).toMatchObject({ isError: true, mutated: true })
+      expect(execution.output).not.toContain('UNCHANGED')
+    })
+  })
+})
+
+/** a chart in the journal, and what the visual ops need of the app */
+function withVisuals(book: ReturnType<typeof bootWorkbook>): void {
+  const { runtime, state, execCtx } = book
+  state.editJournal.visualAdds.push({
+    id: 'added-chart-1',
+    sheetId: SHEET_ID,
+    kind: 'chart',
+    anchor: {
+      fromRow: 0,
+      fromColumn: 5,
+      fromRowOffset: 0,
+      fromColumnOffset: 0,
+      toRow: 9,
+      toColumn: 9,
+      toRowOffset: 0,
+      toColumnOffset: 0,
+    },
+    chart: { chartTypes: ['barChart'], title: 'Old', series: [] },
+  })
+  const ctx = {
+    univerRef: { current: runtime },
+    lazyWorkbookRef: { current: state },
+    visualInstallTimerRef: { current: null },
+    setMessage: () => {},
+    setPendingEdits: () => {},
+    refreshLazyVisuals: () => {},
+    refreshCellImages: () => {},
+  }
+  execCtx.visualContext = () => ctx as unknown as VisualActionContext
+  const sync = ctx as unknown as VisualSyncContext
+  execCtx.chartEditRef = { current: (chart, edit) => applyChartEdit(sync, chart, edit) }
+  execCtx.shapeEditRef = { current: (visual, changes) => applyShapeEdit(sync, visual, changes) }
+  vi.stubGlobal('desktopApi', { fetchImage: async () => ({ base64: PNG.split(',')[1] }) })
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 1
+      naturalHeight = 1
+      onload = (): void => {}
+      set src(_: string) {
+        queueMicrotask(() => this.onload())
+      }
+    },
+  )
+}
+
+const PNG = 'data:image/png;base64,iVBORw0KGgo='
+
+/** what the workbook holds, without what says nothing: the style pool and empty leftovers */
+function content({ workbook, state }: ReturnType<typeof bootWorkbook>): unknown {
+  const { styles: _, resources = [], ...saved } = workbook.save()
+  return prune({
+    ...saved,
+    resources: resources.map(({ name, data }) => ({ name, data: data ? JSON.parse(data) : {} })),
+    visuals: state.editJournal.visualAdds,
+    pictures: state.editJournal.cellImageAdds,
+  })
+}
+
+/** drops empty cells and objects, and the flag that says a line is not hidden */
+function prune(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value ?? undefined
+  if (Array.isArray(value)) return value.length > 0 ? value.map(prune) : undefined
+  const kept = Object.entries(value)
+    .filter(([key, item]) => !(key === 'hd' && item === 0))
+    .map(([key, item]) => [key, prune(item)])
+    .filter(([, item]) => item !== undefined)
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}

@@ -59,6 +59,7 @@ import { FieldError } from './error-text'
 import { t } from './i18n/locale'
 import type { OoXmlPivotConfig, PivotField } from './PivotDialog'
 import type { PivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+import { markBatchWrite } from './undo-batch'
 import { applyFormatPatchToRange, nextSessionPivotName, nextSessionTableName } from './univer-sync'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
 
@@ -526,6 +527,7 @@ export function applyAiPivotAdd(
   if (sessionTarget !== null) {
     const at = state.editJournal.pivotAdds.findIndex((pivot) => pivot.name === sessionTarget)
     if (at < 0) throw new Error(t('appSlicerPivotStale'))
+    markBatchWrite()
     state.editJournal.pivotAdds.splice(at, 1, additionPayload)
     return { location, pageRows }
   }

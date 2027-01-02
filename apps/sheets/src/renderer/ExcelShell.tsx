@@ -132,6 +132,7 @@ import type { AttachmentMeta, WorkbookQueriesResult } from '../shared/desktop-ap
 import { AiChatPanel, type AiChatMessage } from './ai/AiChatPanel'
 import { copilotShellClass, resolveCopilotOpen } from './ai/copilot-open'
 import { AiSelectionAsk } from './ai/AiSelectionAsk'
+import { SheetsMindPanel, type SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import type { SelectionAskAnchor } from './ai/selection-ask'
 import {
   PivotDialog,
@@ -411,6 +412,14 @@ interface ExcelShellProps {
   readonly aiViewOnly?: boolean
   /// ask_clarification card waiting for the user (docked in the AI composer slot).
   readonly aiClarify?: ComponentProps<typeof AiChatPanel>['clarify']
+  /**
+   * The document's Mind in the AI dock instead of the chat panel (web frames that have it);
+   * null while the frame does not know yet, absent otherwise
+   */
+  readonly mind?:
+    | Omit<SheetsMindPanelProps, 'notice' | 'isOpen' | 'hideRail' | 'onExpand' | 'onCollapse'>
+    | null
+    | undefined
   /// Non-null while a floating chart is selected in the grid.
   readonly selectedChart: SelectedChartRibbon | null
   /// Non-null while an editable shape is selected (Shape Format tab).
@@ -708,6 +717,7 @@ export function ExcelShell({
   autoSaveHidden = false,
   aiViewOnly = false,
   aiClarify = null,
+  mind,
   selectedChart,
   selectedShape,
   selectedTable,
@@ -1335,7 +1345,17 @@ export function ExcelShell({
 
       {/* AI panel docks on the left, full height under the ribbon (unified with docs) */}
       <div className="sheet-body">
-        {cap('ai') && (
+        {cap('ai') && mind && (
+          <SheetsMindPanel
+            {...mind}
+            notice={notice}
+            isOpen={isCopilotOpen}
+            hideRail={!aiSidebarEnabled}
+            onExpand={() => setIsCopilotOpen(true)}
+            onCollapse={() => setIsCopilotOpen(false)}
+          />
+        )}
+        {cap('ai') && mind === undefined && (
           <AiChatPanel
             isOpen={isCopilotOpen}
             {...(askUniBindingKey !== undefined ? { askUniBindingKey } : {})}

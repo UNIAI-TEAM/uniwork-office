@@ -943,7 +943,7 @@ export async function handleSave(
       externalLinkOps,
     })
     if (ctx.lazyWorkbookRef.current !== state) {
-      // a save that kept the session opened no new one
+      // a session the save kept is the replaced workbook's own, closed with it
       if (!result.canceled && !('sessionKept' in result)) closeSaved(result.file)
       return { ok: false }
     }

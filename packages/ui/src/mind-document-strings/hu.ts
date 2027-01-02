@@ -34,6 +34,11 @@ export const hu = {
   notChanged: 'Nem módosult a dokumentumban',
   undo: 'Visszavonás',
   undone: 'Visszavonva',
+  noUndo: 'Ez a módosítás innen nem vonható vissza.',
+  undoKeysDocument:
+    'A visszavonáshoz kattintson a dokumentumba, majd nyomja meg a {keys} billentyűket.',
+  undoKeysSheet: 'A visszavonáshoz kattintson a munkalapra, majd nyomja meg a {keys} billentyűket.',
+  undoKeysLater: '{undo} Először az vonódik vissza, amit utána módosított.',
   undoFailed: 'Nem vonható vissza.',
   pendingQuestion: 'Tartalom megírása: {title}',
   answering: 'A Mind válaszol…',

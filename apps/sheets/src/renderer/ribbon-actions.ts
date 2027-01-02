@@ -128,6 +128,7 @@ import { collectDependents, collectPrecedents, installTraceArrows } from './trac
 import { stepFontSize } from './font-size-ladder'
 import { handleThreadedCommentCommand } from './threaded-comment-actions'
 import { threadStore } from './threaded-comments'
+import { changeRunning } from './undo-batch'
 import {
   absRangeRef,
   applyFormatPatchToRange,
@@ -1477,6 +1478,10 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       break
   }
   if (command.startsWith('format-as-table:')) {
+    if (changeRunning()) {
+      ctx.setMessage(t('appChangeRunning'))
+      return
+    }
     const style = command.slice('format-as-table:'.length)
     const tableContext = ctx.tableDesignContext()
     if (selectedTableEcho(tableContext)) {

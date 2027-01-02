@@ -294,6 +294,7 @@ export const zh = {
   // AI session / status bar
   appLargeFilterApplying: '正在对文件应用筛选……',
   appLargeFilterSelectValues: '取消全选，然后勾选要保留的值。搜索范围为整列。',
+  appChangeRunning: '另一项更改仍在进行，请在完成后重试。',
   appReadyInitial: '就绪——可使用本地确定性 Mind 命令。',
   appAiThinking: 'Mind 思考中…',
   appAiDone: 'Mind 已完成',

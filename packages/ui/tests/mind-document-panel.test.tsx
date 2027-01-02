@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from 'react'
+import { act, createElement } from 'react'
 import { MindRouteError } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -82,6 +82,99 @@ describe('mind document panel', () => {
     expect(port.undone).toEqual(['before'])
     expect(panel.text()).toContain(vt('undone'))
     expect(panel.button(vt('undo'))).toBeNull()
+  })
+
+  it('offers no undo for a turn the editor cannot take back whole', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    panel = await mountPanel({ host, editor: { ...editor(true), undoable: () => false } })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(panel.text()).toContain(vt('changed'))
+    expect(panel.text()).toContain(vt('noUndo'))
+    expect(panel.button(vt('undo'))).toBeNull()
+  })
+
+  it('offers the undo only as long as the editor can take the turn back', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    let onTop = true
+    panel = await mountPanel({ host, editor: { ...editor(true), undoable: () => onTop } })
+    await panel.say('Thêm cột tháng 12')
+    expect(panel.button(vt('undo'))).not.toBeNull()
+    expect(panel.text()).not.toContain(vt('noUndo'))
+
+    // the person edits the file, which draws the panel again
+    onTop = false
+    await panel.render()
+    expect(panel.button(vt('undo'))).toBeNull()
+    expect(panel.text()).toContain(vt('noUndo'))
+  })
+
+  it.each([
+    ['nothing was changed after it', false],
+    ['they changed something after it', true],
+  ])('sends the person to the editor’s undo key, when %s', async (_, laterFirst) => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    const port = {
+      ...editor(true),
+      undoable: () => false,
+      undoKeys: () => ({ place: 'sheet' as const, laterFirst }),
+    }
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+
+    const undo = vt('undoKeysSheet', { keys: 'Ctrl+Z' })
+    expect(panel.text()).toContain(laterFirst ? vt('undoKeysLater', { undo }) : undo)
+    expect(panel.text().includes('Phần bạn sửa sau đó')).toBe(laterFirst)
+    expect(panel.text()).not.toContain(vt('noUndo'))
+    expect(panel.button(vt('undo'))).toBeNull()
+  })
+
+  it.each([
+    ['before any words', []],
+    ['after some words', [delta(2, 'Đang xem bảng')]],
+  ])('says nothing is running while a card waits for the person, %s', async (_, words) => {
+    const { host } = fakeHost({}, [
+      {
+        frames: [runFrame(1), ...words, clientTools(3, 1, [{ id: 'a', name: 'add_column' }])],
+      },
+    ])
+    const port = editor(true)
+    // the tool that asks the person does not return until they answer
+    port.skill = { ...port.skill, executeTool: () => new Promise<never>(() => {}) }
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+    expect(panel.el.querySelectorAll('.askuni-v2-working')).not.toHaveLength(0)
+
+    await panel.render({ asking: createElement('p', null, 'Gửi cho ai?') })
+    expect(panel.el.querySelectorAll('.askuni-v2-working')).toHaveLength(0)
+  })
+
+  it.each([
+    ['says no undo of a turn stopped before its tool told what it changed', false],
+    ['says nothing of an undo when the tool that was stopped changed nothing', undefined],
+  ])('%s', async (_, undoable) => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    const port = { ...editor(true), undoable: () => undoable }
+    port.skill = { ...port.skill, executeTool: () => new Promise<never>(() => {}) }
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+    // Stop takes no press in its first moments
+    await panel.settle(500)
+    await panel.press('Dừng')
+
+    expect(panel.button(vt('undo'))).toBeNull()
+    expect(panel.text().includes(vt('noUndo'))).toBe(undoable === false)
   })
 
   it('offers the chat the person is in elsewhere', async () => {
@@ -250,6 +343,14 @@ describe('mind document panel', () => {
     await panel.settle(20_000)
     const live = [...panel.el.querySelectorAll('[aria-live], [role="status"]')]
     expect(live.some((n) => n.textContent?.includes(vt('moved')))).toBe(true)
+  })
+
+  it('draws no rating buttons for a host that cannot take one', async () => {
+    const { host } = fakeHost(BOUND)
+    panel = await mountPanel({ host: { ...host, feedback: undefined }, editor: editor() })
+
+    expect(panel.text()).toContain('Đã tạo tệp.')
+    expect(panel.button('Hữu ích')).toBeNull()
   })
 
   it('gives the place back when it closes, and stops what runs', async () => {

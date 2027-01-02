@@ -229,6 +229,9 @@ export function SheetsServerComments(p: SheetsServerCommentsProps) {
     [store, storeVersion],
   )
 
+  // rows removed while this is on may take a comment with them, listed here yet or not
+  useEffect(() => store.attach(), [store])
+
   // base_version_id of a new root: the version open at load, then the last Save receipt
   const versionRef = useRef<string | null>(mode.versionId)
   // mirrored in state so the "save first" line appears and goes away with it
