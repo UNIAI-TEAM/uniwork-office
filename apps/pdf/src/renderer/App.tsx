@@ -8513,6 +8513,9 @@ export default function App() {
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
     regionReading: () => !!aiSelection?.region?.reading,
+    // UniWork reads the saved file: with anything unsaved or marked its pages are not these
+    serverPageRef: () =>
+      dirty || redactions.length > 0 ? null : (window.pdfApi.mindReadRef?.(filePath) ?? null),
     pendingSummary: aiPendingSummary,
     annotationSummary: aiAnnotationSummary,
     annotationsOn: async (origIdx) => {
