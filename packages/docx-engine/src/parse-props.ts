@@ -390,6 +390,9 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
  */
 /** paragraphs whose only fields are XE / REF stay editable (extractRuns round-trips them) */
 /** Simple instructions foldable into an editable inline-field run (the cached result is the display text) */
+/** one end of a link field, as linkFieldRewrites leaves it in the paragraph */
+export const LINK_MARK_INSTR_RE = /^\s*GENOFFICE\.LINK(BEGIN|END)(?: ([\s\S]*))?$/
+
 export const SIMPLE_INLINE_FIELD_RE =
   /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|NOTEREF|PAGE)\b/
 
@@ -611,6 +614,7 @@ export function onlyXeFields(xml: string): boolean {
     }
     return (
       text.trim() === '' ||
+      LINK_MARK_INSTR_RE.test(text) ||
       /^\s*XE[\s"]/.test(text) ||
       /^\s*REF\s/.test(text) ||
       ZOTERO_INLINE_FIELD_RE.test(text) ||

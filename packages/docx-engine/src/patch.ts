@@ -1,6 +1,11 @@
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 import { scanBody } from './scan'
-import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
+import {
+  applyLinkFieldEdits,
+  pictureLinkToken,
+  resolvePictureLinkTokens,
+  withPictureLink,
+} from './link-fields'
 import {
   hasPictureHyperlinkToken,
   pictureLinkScope,
@@ -504,6 +509,8 @@ export type SaveBlock = (
       replaceImage?: { base64: string; mime: NewImage['mime'] }
       /** the block's own bytes with text edited: its inline content controls are still in it */
       keptBytes?: true
+      /** the outside file the fragment's picture is linked to from now on; null breaks the link */
+      imageLink?: string | null
     }
   /** a new inline image; bytes become word/media/... + relationship */
   | { kind: 'image'; image: NewImage }
@@ -1594,7 +1601,7 @@ export async function saveDocx(
       linked && hf.pictureHyperlinks
         ? patchHfPictureHyperlinksXml(linked, hf.pictureHyperlinks)
         : linked
-    const base = led
+    const base = led && hf.linkFieldEdits ? applyLinkFieldEdits(led, hf.linkFieldEdits) : led
     if (base && (hf.pictureOnly || hf.keepContent)) return base
     if (base && hf.replaces) return replacedHfPartXml(kind, hf, base, options.pageCount)
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount, basis)
@@ -2242,6 +2249,8 @@ export async function saveDocx(
       xml = unwrapSlicesByIndex.size > 0 ? stripUnwrappedShell(fb.xml, fb.docxIndex) : fb.xml
       fbDocxIndex = fb.docxIndex
       if (fb.replaceImage) xml = retargetImageBlip(xml, embedImageMedia(fb.replaceImage))
+      if (fb.imageLink !== undefined)
+        xml = withPictureLink(xml, fb.imageLink === null ? null : linkImageFile(fb.imageLink))
     } else if (fb.kind === 'anchoredTextbox') {
       xml = buildAnchoredTextboxParagraphXml({ ...fb.textbox, id: DOCPR_ID_BASE + ++docPrSeq })
     } else if (fb.kind === 'chart') {
