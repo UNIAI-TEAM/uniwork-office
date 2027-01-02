@@ -1445,7 +1445,8 @@ export function ReviewTab({
         <div className="ribbon-group-items">
           <button
             className="rb-big"
-            disabled={!hasDoc}
+            // read-only, and no result tab to open: the dialog could never run
+            disabled={!hasDoc || (!editor.isEditable && !cap('resultTabs'))}
             data-tip={t('ribbonCompareTip')}
             onClick={onCompare}
           >
@@ -1521,9 +1522,9 @@ export interface ViewTabProps {
   onShowGrid: (v: boolean) => void
   /** opens Word's Drawing Grid dialog */
   onDrawingGrid?: () => void
-  splitView: boolean
   /** the document cannot be edited: its grid stays as the file has it */
   drawingGridLocked?: boolean
+  splitView: boolean
   onSplitView: (v: boolean) => void
   onPagePreview: () => void
 }
@@ -1550,8 +1551,8 @@ export function ViewTab({
   showGrid,
   onShowGrid,
   onDrawingGrid,
-  splitView,
   drawingGridLocked = false,
+  splitView,
   onSplitView,
   onPagePreview,
 }: ViewTabProps) {
