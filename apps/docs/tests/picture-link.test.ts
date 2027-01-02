@@ -16,8 +16,11 @@ import {
   type Run,
 } from '@genoffice/docx-engine'
 import JSZip from 'jszip'
-import { describe, expect, it } from 'vitest'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { describe, expect, it, vi } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
+import { LinkInsertModal } from '../src/renderer/components/ribbon-insert-tab'
 import { insertShapeAt } from '../src/renderer/components/ribbon-tabs'
 import { arrangeStateOf, positionSelectedPicture } from '../src/renderer/editor/arrange-target'
 import {
@@ -604,5 +607,65 @@ describe('a link on a picture of a header or a text box', () => {
     const off = linkRuns(linked, null).find((run) => run.image)!.image!
     expect(off.hyperlink).toBeUndefined()
     expect(off.xml).toBe(runs.find((run) => run.image)!.image!.xml)
+  })
+})
+
+describe('the Insert Link dialog with an object selected', () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+  function dialog(editor: Editor) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const onClose = vi.fn()
+    act(() => root.render(createElement(LinkInsertModal, { editor, onClose })))
+    const close = () => {
+      act(() => root.unmount())
+      container.remove()
+    }
+    return { container, onClose, close }
+  }
+
+  it('asks for the address alone and links the picture, which stays', async () => {
+    const { editor } = await open(amongText(inline()))
+    const before = pictureNode(editor)
+    const { container, onClose, close } = dialog(editor)
+    const inputs = container.querySelectorAll('input')
+    expect(inputs).toHaveLength(1)
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        inputs[0],
+        LINK.href,
+      )
+      inputs[0].dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => container.querySelector<HTMLButtonElement>('.btn-primary')!.click())
+    expect(onClose).toHaveBeenCalledOnce()
+    const after = pictureNode(editor)
+    expect(after.type.name).toBe('docInlineImage')
+    expect(unlinked(after.attrs)).toEqual(unlinked(before.attrs))
+    expect(after.attrs.hlink).toEqual({ href: LINK.href })
+    expect(editor.state.doc.textContent).toBe('Before  after.')
+    close()
+    editor.destroy()
+  })
+
+  it('closes on an object that can hold no link, and leaves it', async () => {
+    const { editor } = await open(`<w:p>${text('Only text')}</w:p>`)
+    insertShapeAt(editor, 'rect')
+    let shape = -1
+    editor.state.doc.descendants((node, at) => {
+      if (node.type.name === 'docProtected' && node.attrs.textboxes) shape = at
+    })
+    editor.view.dispatch(
+      editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, shape)),
+    )
+    const before = editor.state.doc
+    const { container, onClose, close } = dialog(editor)
+    expect(onClose).toHaveBeenCalled()
+    expect(container.querySelector('input')).toBeNull()
+    expect(editor.state.doc).toBe(before)
+    close()
+    editor.destroy()
   })
 })

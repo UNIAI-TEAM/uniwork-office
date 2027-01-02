@@ -23,6 +23,7 @@ import {
   type CoverPreset,
 } from '../editor/cover-pages'
 import { startShapeDrawMode } from '../editor/shape-draw'
+import { linkSubject, setPictureLink } from '../editor/picture-link'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
 import { isSubmitEnter, useModalKeys } from './modal-keys'
@@ -572,11 +573,21 @@ export function TableInsertModal({
 export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: () => void }) {
   const { t } = useI18n()
   const modalKeys = useModalKeys(onClose)
+  // Word parity: a selected picture takes the link itself and stays where it
+  // is. It has no text to display; the dialog shows where it leads now.
+  const [subject] = useState(() => linkSubject(editor))
+  const picture = subject.kind === 'picture' ? subject.target : null
+  // an object that can hold no link: its text would replace the object
+  const noSubject = subject.kind === 'none'
+  useEffect(() => {
+    if (noSubject) onClose()
+  }, [noSubject, onClose])
   // Word parity: with the caret on an existing hyperlink the dialog EDITS it
   // — text and address pre-filled, plus Remove Link. Imported links carry the
   // same mark as in-app ones, but there was no way to view, change, or
   // remove any link after creation.
   const [linkAtOpen] = useState(() => {
+    if (subject.kind !== 'text') return null
     const { $from, empty } = editor.state.selection
     const markType = editor.state.schema.marks.link
     if (!markType) return null
@@ -605,15 +616,25 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
   // select-then-link flow only needs the address.
   const [selectionAtOpen] = useState(() => {
     const { from, to } = editor.state.selection
-    return { from, to, text: from === to ? '' : editor.state.doc.textBetween(from, to, ' ') }
+    const text = subject.kind === 'text' && from !== to
+    return { from, to, text: text ? editor.state.doc.textBetween(from, to, ' ') : '' }
   })
   const [linkText, setLinkText] = useState(linkAtOpen ? linkAtOpen.text : selectionAtOpen.text)
-  const [linkUrl, setLinkUrl] = useState(linkAtOpen ? linkAtOpen.href : '')
+  const [linkUrl, setLinkUrl] = useState((picture ? picture.link?.href : linkAtOpen?.href) ?? '')
+  /** the dialog changes a link that is there, as against making one */
+  const editing = picture ? !!picture.link : !!linkAtOpen
 
   const insertLink = () => {
     const href = linkUrl.trim()
     const text = linkText.trim() || href
     if (!href || !editor.isEditable) return
+    if (picture) {
+      const tooltip = picture.link?.tooltip
+      setPictureLink(picture, { href, ...(tooltip ? { tooltip } : {}) })
+      if (!picture.editor.isDestroyed) picture.editor.view.focus()
+      onClose()
+      return
+    }
     // A display-text edit keeps the imported relationship and its Word attributes.
     // A new address gets a fresh target; the previous bookmark does not follow it.
     const attrs =
@@ -676,7 +697,13 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
   }
 
   const removeLink = () => {
-    if (!linkAtOpen || !editor.isEditable) return
+    if (!editing || !editor.isEditable) return
+    if (picture) {
+      setPictureLink(picture, null)
+      onClose()
+      return
+    }
+    if (!linkAtOpen) return
     // Word's Remove Hyperlink: the text stays, only the link goes.
     editor
       .chain()
@@ -687,6 +714,8 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
     onClose()
   }
 
+  if (noSubject) return null
+
   return (
     <div
       className="modal-backdrop"
@@ -695,15 +724,17 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="modal">
-        <h2>{t(linkAtOpen ? 'ribbonLinkEditTitle' : 'ribbonLinkInsertTitle')}</h2>
-        <label>
-          {t('ribbonLinkText')}
-          <input
-            value={linkText}
-            onChange={(e) => setLinkText(e.target.value)}
-            placeholder={t('ribbonLinkTextPh')}
-          />
-        </label>
+        <h2>{t(editing ? 'ribbonLinkEditTitle' : 'ribbonLinkInsertTitle')}</h2>
+        {!picture && (
+          <label>
+            {t('ribbonLinkText')}
+            <input
+              value={linkText}
+              onChange={(e) => setLinkText(e.target.value)}
+              placeholder={t('ribbonLinkTextPh')}
+            />
+          </label>
+        )}
         <label>
           {t('ribbonLinkAddress')}
           <input
@@ -714,7 +745,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
           />
         </label>
         <div className="modal-actions">
-          {linkAtOpen && (
+          {editing && (
             <button className="btn-ghost" onClick={removeLink}>
               {t('ribbonLinkRemove')}
             </button>
@@ -723,7 +754,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
             {t('ribbonCancel')}
           </button>
           <button className="btn-primary" disabled={!linkUrl.trim()} onClick={insertLink}>
-            {t(linkAtOpen ? 'ribbonApply' : 'ribbonInsert')}
+            {t(editing ? 'ribbonApply' : 'ribbonInsert')}
           </button>
         </div>
       </div>
