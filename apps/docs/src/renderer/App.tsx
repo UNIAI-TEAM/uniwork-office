@@ -4,6 +4,16 @@ import {
   displayHfReferences,
   hasHfReferences,
 } from './editor/field-context'
+import {
+  gridlinesCss,
+  setActiveDrawingGrid,
+  setSnapsToGrid,
+  setSnapsToObjects,
+  showPageGrids,
+  snapsToGrid,
+  snapsToObjects,
+} from './editor/drawing-grid'
+import { DrawingGridDialog } from './components/DrawingGridDialog'
 import { setGroupFileBlocks } from './editor/object-group'
 import { updateStoryNumbering } from './editor/story-fields'
 import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteCutOf, noteLines } from './note-columns'
@@ -93,6 +103,7 @@ import {
   type PictureLinkTarget,
 } from './editor/picture-link'
 import {
+  saveDrawingGridDefault,
   saveFontDefault,
   saveDesignDefault,
   savePageDefault,
@@ -129,6 +140,7 @@ import {
 import { PasteOptionsChip } from './components/PasteOptionsChip'
 import { ChartDataPopover } from './components/ChartDataPopover'
 import {
+  type DrawingGrid,
   BLANK_BULLET_NUM_ID,
   BLANK_ORDERED_NUM_ID,
   DEFAULT_SECTION,
@@ -1354,6 +1366,9 @@ export function App() {
   const [evenOddHfDirty, setEvenOddHfDirty] = useState(false)
   const [mirrorMargins, setMirrorMargins] = useState(false)
   const [mirrorMarginsDirty, setMirrorMarginsDirty] = useState(false)
+  // the drawing grid picked in the dialog, saved into the file; else the file's own
+  const [drawingGridEdit, setDrawingGridEdit] = useState<DrawingGrid | null>(null)
+  const [drawingGridOpen, setDrawingGridOpen] = useState(false)
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1 })
   // last page's number for the document-end footer: text for the page marker, num for
   // even/odd parity (section restarts / pageNumberFmt make both differ from the physical count)
@@ -1455,6 +1470,9 @@ export function App() {
   const [storyFontOpen, setStoryFontOpen] = useState(false)
   const viewBeforeStory = useRef<ViewMode>('print')
   const [showGrid, setShowGrid] = useState(false)
+  const drawingGrid = drawingGridEdit ?? doc?.parsed.drawingGrid ?? null
+  useEffect(() => setActiveDrawingGrid(drawingGrid), [drawingGrid])
+  useEffect(() => (showGrid ? showPageGrids(drawingGrid) : undefined), [showGrid, drawingGrid])
   const [splitView, setSplitView] = useState(false)
   const [showPagePreview, setShowPagePreview] = useState(false)
   const [splitHtml, setSplitHtml] = useState('')
@@ -3199,6 +3217,8 @@ export function App() {
     setEvenOddHfDirty,
     mirrorMargins,
     mirrorMarginsDirty,
+    drawingGridEdit,
+    setDrawingGridEdit,
     setMirrorMargins,
     setMirrorMarginsDirty,
     pgNumEdit,
@@ -10096,6 +10116,7 @@ export function App() {
     onViewMode: switchView,
     onReadMode: setReadModeExclusive,
     onShowGrid: setShowGrid,
+    onDrawingGrid: () => setDrawingGridOpen(true),
     onSplitView: setSplitView,
     onPagePreview: () => setShowPagePreview(true),
   })
@@ -11735,6 +11756,28 @@ export function App() {
       </div>
 
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {doc && drawingGrid && (
+        <style data-drawing-grid="">{`.doc-page, .page-grids { ${gridlinesCss(drawingGrid)} }`}</style>
+      )}
+      {drawingGridOpen && doc && (
+        <DrawingGridDialog
+          grid={drawingGrid}
+          snap={snapsToGrid()}
+          snapObjects={snapsToObjects()}
+          show={showGrid}
+          onApply={({ grid, snap, snapObjects, show, asDefault }) => {
+            if (grid) setDrawingGridEdit(grid)
+            setSnapsToGrid(snap)
+            setSnapsToObjects(snapObjects)
+            setShowGrid(show)
+            if (asDefault) {
+              saveDrawingGridDefault(asDefault)
+              setStatus(t('ribbonDrawGridDefaultDone'))
+            }
+          }}
+          onClose={() => setDrawingGridOpen(false)}
+        />
+      )}
       {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
       {hfLinksDoc === doc?.parsed &&
         hfLinkRows.length > 0 &&

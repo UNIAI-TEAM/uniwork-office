@@ -3011,6 +3011,27 @@ export interface DocDefaults {
   borderSides?: ParaBorderSides
 }
 
+/**
+ * The drawing grid of settings.xml, in twips. A field is absent when the file
+ * has no element for it.
+ */
+export interface DrawingGrid {
+  /** w:drawingGridHorizontalSpacing */
+  horizontalSpacing?: number
+  /** w:drawingGridVerticalSpacing */
+  verticalSpacing?: number
+  /** w:displayHorizontalDrawingGridEvery: a vertical gridline every n horizontal units, 0 for none */
+  displayHorizontalEvery?: number
+  /** w:displayVerticalDrawingGridEvery: a horizontal gridline every n vertical units, 0 for none */
+  displayVerticalEvery?: number
+  /** w:doNotUseMarginsForDrawingGridOrigin: the origin is measured from the page edge */
+  ownOrigin?: boolean
+  /** w:drawingGridHorizontalOrigin */
+  horizontalOrigin?: number
+  /** w:drawingGridVerticalOrigin */
+  verticalOrigin?: number
+}
+
 /** word/settings.xml w:documentProtection (only the editing restriction subset). */
 export interface DocProtection {
   /** w:edit value, e.g. "readOnly" | "comments" | "trackedChanges" | "forms" */
@@ -3214,6 +3235,8 @@ export interface ParsedDoc {
   evenAndOddHeaders?: boolean
   /** settings.xml w:mirrorMargins: left/right margins are inside/outside on facing pages */
   mirrorMargins?: boolean
+  /** settings.xml w:drawingGrid* / w:display*DrawingGridEvery: the grid shapes and pictures snap to */
+  drawingGrid?: DrawingGrid
   /** settings.xml w:trackRevisions: the document was saved with Track Changes on */
   trackRevisions?: boolean
   /** settings.xml w:gutterAtTop: section gutters widen the top margin, not the left */

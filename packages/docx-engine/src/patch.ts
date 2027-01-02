@@ -141,6 +141,7 @@ import type {
   StyleInfo,
   ThemeColors,
   ThemeFonts,
+  DrawingGrid,
 } from './types'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
 import { patchParagraphTexts } from './text-patch'
@@ -605,6 +606,8 @@ export interface SaveOptions {
   evenAndOddHeaders?: boolean
   /** mirrored facing pages: set/remove settings.xml w:mirrorMargins */
   mirrorMargins?: boolean
+  /** settings.xml w:drawingGrid* / w:display*DrawingGridEvery; absent fields lose their element */
+  drawingGrid?: DrawingGrid
   /** Track Changes left on at save time: set/remove settings.xml w:trackRevisions */
   trackRevisions?: boolean
   /**
@@ -975,6 +978,7 @@ export async function saveDocx(
     (options.styleUpserts === undefined || options.styleUpserts.length === 0) &&
     options.evenAndOddHeaders === undefined &&
     options.mirrorMargins === undefined &&
+    options.drawingGrid === undefined &&
     options.trackRevisions === undefined &&
     options.comments === undefined &&
     options.protection === undefined &&
@@ -2675,6 +2679,7 @@ export async function saveDocx(
     options.removePersonalInfo !== undefined ||
     options.evenAndOddHeaders !== undefined ||
     options.mirrorMargins !== undefined ||
+    options.drawingGrid !== undefined ||
     options.trackRevisions !== undefined
   ) {
     const file = zip.file(settingsPath)
@@ -2721,6 +2726,20 @@ export async function saveDocx(
     }
     if (options.mirrorMargins !== undefined) {
       xml = applySettingsFlag(xml, 'w:mirrorMargins', options.mirrorMargins)
+      touched = true
+    }
+    if (options.drawingGrid !== undefined) {
+      const grid = options.drawingGrid
+      for (const [name, val] of [
+        ['drawingGridHorizontalSpacing', grid.horizontalSpacing],
+        ['drawingGridVerticalSpacing', grid.verticalSpacing],
+        ['displayHorizontalDrawingGridEvery', grid.displayHorizontalEvery],
+        ['displayVerticalDrawingGridEvery', grid.displayVerticalEvery],
+        ['drawingGridHorizontalOrigin', grid.horizontalOrigin],
+        ['drawingGridVerticalOrigin', grid.verticalOrigin],
+      ] as const)
+        xml = applySettingsVal(xml, name, val === undefined ? null : Math.round(val))
+      xml = applySettingsFlag(xml, 'w:doNotUseMarginsForDrawingGridOrigin', grid.ownOrigin === true)
       touched = true
     }
     if (options.trackRevisions !== undefined) {
@@ -4099,6 +4118,13 @@ function applySettingsFlag(xml: string, tag: string, on: boolean): string {
   const out = xml.replace(new RegExp(`<${tag}(?=[\\s/>])[^>]*>(?:<\\/${tag}>)?`), '')
   if (!on) return out
   return insertSettingsChild(out, tag.slice(tag.indexOf(':') + 1), `<${tag}/>`)
+}
+
+/** set (or with null remove) a w:val settings element at its CT_Settings position */
+function applySettingsVal(xml: string, localName: string, val: number | null): string {
+  const tag = `w:${localName}`
+  const out = xml.replace(new RegExp(`<${tag}(?=[\\s/>])[^>]*>(?:<\\/${tag}>)?`), '')
+  return val === null ? out : insertSettingsChild(out, localName, `<${tag} w:val="${val}"/>`)
 }
 
 /** set or remove <w:evenAndOddHeaders/> at its CT_Settings position */

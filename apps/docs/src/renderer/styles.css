@@ -14966,14 +14966,9 @@ body.docs-crop-active
   background-size: var(--docs-grid-x, 24px) var(--docs-grid-y, 24px);
 }
 
-/* ---- Gridlines: alignment grid inside the text area (content-box = inside margins) ---- */
-
 .show-grid .doc-page {
-  background-image:
-    linear-gradient(to right, var(--docs-paper-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--docs-paper-grid) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-origin: content-box;
+  background-position: var(--docs-grid-at, 0 0);
+  background-origin: var(--docs-grid-box, content-box);
   background-clip: content-box;
 }
 
@@ -20190,4 +20185,19 @@ tr > .page-gap-cut {
 .pfp-section-head:focus-visible {
   outline: 3px solid var(--dlg-focus-ring);
   outline-offset: -3px;
+}
+
+/* ---- Drawing Grid dialog (D67) ---- */
+.draw-grid-dialog .draw-grid-fields {
+  grid-template-columns: minmax(150px, auto) 120px;
+}
+
+.draw-grid-dialog .draw-grid-fields .tco-check {
+  margin: 0;
+}
+
+.draw-grid-dialog .doc-dialog-pitch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }

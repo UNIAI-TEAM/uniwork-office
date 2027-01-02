@@ -5,19 +5,8 @@
  * or at its own origin from the page's corner. Where the canvas shows no
  * sheets (Web and Draft views) it runs down the canvas from the first page.
  */
+import type { DrawingGrid } from '@genoffice/docx-engine'
 import { latestPageBoxes, onPageBoxes, pageBoxAt, type PageBox } from './page-boxes'
-
-/** the drawing grid of a document (w:drawingGrid*, w:display*DrawingGridEvery): the file's own
- *  settings are not read yet, so only the defaults are in use */
-interface DrawingGrid {
-  horizontalSpacing?: number
-  verticalSpacing?: number
-  displayHorizontalEvery?: number
-  displayVerticalEvery?: number
-  ownOrigin?: boolean
-  horizontalOrigin?: number
-  verticalOrigin?: number
-}
 
 const TWIPS_PER_PX = 15
 /** an eighth of an inch: the spacing a file without one is drawn with */

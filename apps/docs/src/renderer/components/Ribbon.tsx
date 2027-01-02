@@ -865,6 +865,7 @@ function RibbonInner({
   onReadMode,
   showGrid,
   onShowGrid,
+  onDrawingGrid,
   splitView,
   onSplitView,
   onPagePreview,
@@ -5003,6 +5004,7 @@ function RibbonInner({
             onReadMode={onReadMode}
             showGrid={showGrid}
             onShowGrid={onShowGrid}
+            onDrawingGrid={onDrawingGrid}
             splitView={splitView}
             onSplitView={onSplitView}
             onPagePreview={onPagePreview}

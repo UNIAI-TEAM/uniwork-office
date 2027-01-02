@@ -23,6 +23,7 @@ import { history } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
 import { canvasColumnMode, readModeColumnFlow } from './pagination-sections'
 import {
+  type DrawingGrid,
   applyPageNumType,
   applySectionSettings,
   applyTitlePg,
@@ -253,6 +254,8 @@ export interface FileActionContext {
   evenOddHfDirty: boolean
   mirrorMargins: boolean
   mirrorMarginsDirty: boolean
+  drawingGridEdit: DrawingGrid | null
+  setDrawingGridEdit: (grid: DrawingGrid | null) => void
   setTitlePg: (value: boolean) => void
   setTitlePgDirty: (dirty: boolean) => void
   setEvenOddHf: (value: boolean) => void
@@ -853,6 +856,7 @@ export async function loadFile(
     ctx.setTitlePgDirty(false)
     ctx.setEvenOddHf(parsed.evenAndOddHeaders ?? false)
     ctx.setEvenOddHfDirty(false)
+    ctx.setDrawingGridEdit(null)
     ctx.setMirrorMargins(parsed.mirrorMargins ?? false)
     ctx.setMirrorMarginsDirty(false)
     ctx.setShowComments(true)
@@ -1263,6 +1267,7 @@ export async function buildDocBytes(
     titlePg: ctx.titlePgDirty ? ctx.titlePg : undefined,
     evenAndOddHeaders: ctx.evenOddHfDirty ? ctx.evenOddHf : undefined,
     mirrorMargins: ctx.mirrorMarginsDirty ? ctx.mirrorMargins : undefined,
+    drawingGrid: ctx.drawingGridEdit ?? undefined,
     trackRevisions: ctx.trackRevisionsDirty ? ctx.trackChanges : undefined,
     partXml: Object.keys(partXml).length > 0 ? partXml : undefined,
     partBinary: Object.keys(partBinary).length > 0 ? partBinary : undefined,
@@ -1702,6 +1707,7 @@ const SAVED_BESIDE_BODY = [
   'titlePg',
   'evenOddHf',
   'mirrorMargins',
+  'drawingGridEdit',
   'pgNumEdit',
   'pendingNumbering',
   'styleUpserts',
@@ -2055,6 +2061,7 @@ async function saveOnce(
       ctx.setTitlePgDirty(false)
       ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
       ctx.setEvenOddHfDirty(false)
+      ctx.setDrawingGridEdit(null)
       ctx.setMirrorMargins(reparsed.mirrorMargins ?? false)
       ctx.setMirrorMarginsDirty(false)
       ctx.setTrackRevisionsDirty(false)
