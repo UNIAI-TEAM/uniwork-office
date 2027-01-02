@@ -376,8 +376,26 @@ describe('Mind on a local file in the app', () => {
     // the host of before still asks, in the chat it has
     await expect(unsaved.host.open()).resolves.toMatchObject({ conversation: { id: 'c1' } })
 
-    unsaved.renamed(file('another.docx'))
+    const other = file('another.docx')
+    utimesSync(other, new Date(0), new Date(0))
+    unsaved.renamed(other)
     await expect(unsaved.host.sameDocument()).resolves.toBe(false)
+  })
+
+  it('Save As keeps the chat under the new name, and the old file keeps it too', async () => {
+    const run = app()
+    const old = file('before.docx')
+    const tab = run.editor(old)
+    await tab.host.open()
+    await tab.ask('draft')
+
+    const copy = file('after.docx')
+    tab.renamed(copy)
+    await expect(tab.host.sameDocument()).resolves.toBe(true)
+    const chat = { conversation: { id: 'c1' } }
+    await expect(tab.host.open()).resolves.toMatchObject(chat)
+    await expect(app().editor(copy).host.open()).resolves.toMatchObject(chat)
+    await expect(app().editor(old).host.open()).resolves.toMatchObject(chat)
   })
 
   it('a blank workbook in its temporary file is not saved yet either', async () => {

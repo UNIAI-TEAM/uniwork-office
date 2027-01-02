@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import type { MindDocumentWire } from './mind-document-client'
@@ -54,6 +54,8 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/
 const DRAFT = /[\\/]genoffice-imports[\\/]/i
 /** a file system's clock may stand a little behind the app's */
 const SAVE_SLACK_MS = 2_000
+/** a view's new file written this lately is its own Save As, not another file opened into it */
+const SAVE_AS_MS = 30_000
 
 /** the document of one view, from when the view first showed it */
 interface Slot {
@@ -146,6 +148,17 @@ export function createMindLocal(deps: MindLocalDeps): MindLocal {
         held.unsaved.clear()
         held.path = path
         held.draft = null
+        return held
+      }
+      // Save As: the same document goes on under a new name, and the old file keeps the chat too
+      if (
+        held.path !== null &&
+        path !== null &&
+        existsSync(held.path) &&
+        savedSince(path, Math.max(held.since, Date.now() - SAVE_AS_MS))
+      ) {
+        deps.store.fileCopied(held.path, path)
+        held.path = path
         return held
       }
     }

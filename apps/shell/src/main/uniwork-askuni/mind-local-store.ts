@@ -28,6 +28,8 @@ export interface MindLocalStore {
   drop(userId: string, workspaceId: string, fileKey: string): void
   /** a file or folder got another name: every account's entries follow it */
   fileMoved(from: string, to: string): void
+  /** the file was saved under another name: the chats stand under both */
+  fileCopied(from: string, to: string): void
   /** the file became a document: its conversation, of `workspaceId` if it has one there, waits to move */
   uploaded(userId: string, fileKey: string, documentId: string, workspaceId?: string): void
   /** the conversation waiting to move to a document */
@@ -124,6 +126,21 @@ export function createMindLocalStore(
         (r) => !moving.includes(r) && !moved.some((m) => is(r, m.userId, m.workspaceId, m.fileKey)),
       )
       data.rows.push(...moved)
+      write()
+    },
+
+    fileCopied(from, to) {
+      const data = read()
+      const old = mindFileKey(from)
+      const next = mindFileKey(to)
+      const copied = data.rows
+        .filter((r) => r.fileKey === old)
+        .map((r) => ({ ...r, fileKey: next, at: now() }))
+      if (old === next || copied.length === 0) return
+      // what stood at the new name was written over, and its chat with it
+      data.rows = data.rows.filter((r) => r.fileKey !== next)
+      data.rows.push(...copied)
+      if (data.rows.length > MAX_ROWS) data.rows.splice(0, data.rows.length - MAX_ROWS)
       write()
     },
 
