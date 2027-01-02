@@ -12,7 +12,7 @@ import { t } from '../i18n/locale'
 import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
-import { redactDocRange } from './redact-view'
+import { redactDocRange, redactTextBetween, type RedactableNode } from './redact-view'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import { storablePictureUrl, type StoredPictureMime } from '../editor/picture-decode'
 import {
@@ -2131,6 +2131,9 @@ function executeSyncTool(
         occurrence: call.input.occurrence,
       })
       if ('error' in anchor) return fail(t('aiSumAddComment'), anchor.error)
+      const quoted = clipExcerpt(
+        redactTextBetween(editor.getJSON() as RedactableNode, anchor.from, anchor.to, ' '),
+      )
       const meta: CommentAuthorMeta = {}
       if (typeof call.input.author === 'string' && call.input.author.trim()) {
         meta.author = call.input.author.trim()
@@ -2146,7 +2149,7 @@ function executeSyncTool(
           )
         }
         return {
-          output: `Drafted a comment on block ${call.input.blockIndex}, anchored to "${clipExcerpt(anchor.excerpt)}". ${SERVER_DRAFT_NOTE}`,
+          output: `Drafted a comment on block ${call.input.blockIndex}, anchored to "${quoted}". ${SERVER_DRAFT_NOTE}`,
           mutated: false,
           summary: t('aiSumAddComment'),
         }
@@ -2155,7 +2158,7 @@ function executeSyncTool(
       const id = comments.add({ from: anchor.from, to: anchor.to }, body, meta)
       if (!id) return fail(t('aiSumAddComment'), 'the range holds no text to anchor a comment to')
       return {
-        output: `Added comment ${id} on block ${call.input.blockIndex}, anchored to "${clipExcerpt(anchor.excerpt)}".`,
+        output: `Added comment ${id} on block ${call.input.blockIndex}, anchored to "${quoted}".`,
         mutated: true,
         summary: t('aiSumAddComment'),
       }
