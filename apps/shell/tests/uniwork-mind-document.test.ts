@@ -166,6 +166,8 @@ describe('the document Mind of an editor in the app', () => {
       request_key: 'k',
       document_id: OTHER_DOC,
       workspace_id: 'other',
+      // a turn would wait for a press the panel does not have
+      can_ask_outgoing: true,
     })
     await service.request(sender, { grant, method: 'POST', path: 'turns', body, documentId: 'x' })
     const [call] = mindCalls()
