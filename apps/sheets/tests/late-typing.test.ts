@@ -143,9 +143,6 @@ function bootWorkbook() {
   } as unknown as LazyWorkbookState
 
   const lazyWorkbookRef = { current: state as LazyWorkbookState | null }
-  const lazyPreviewRef = {
-    current: null as { sessionId: string; sheetId: string; plan: ChangePlan } | null,
-  }
   const emptyVisualContext = {} as VisualActionContext
   const emptyPivotContext = {} as PivotActionContext
   const execCtx: OpExecutorContext = {
