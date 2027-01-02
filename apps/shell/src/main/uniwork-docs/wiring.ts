@@ -71,7 +71,7 @@ import {
 } from './doc-history-service'
 import type { AskUniFlagsReader } from '../uniwork-askuni/stream-service'
 import { registerUniworkAskUni } from '../uniwork-askuni'
-import { askUniDocBinding } from '../uniwork-askuni/doc-binding'
+import { askUniDocBinding, mindDocBinding } from '../uniwork-askuni/doc-binding'
 import {
   createUniworkComments,
   type DiscussionPushTarget,
@@ -1208,6 +1208,11 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     // UNI-2076 S7b: the editor panels ask about the document their own view shows
     editorPath: (sender) => wiring.commentsPathFor?.(sender) ?? null,
     docBinding: (path) => askUniDocBinding(service, path),
+    mindBinding: (path) => mindDocBinding(service, path),
+    accountKey: () => {
+      const identity = uniworkSessionIdentity()
+      return identity ? `${identity.deploymentId}:${identity.accountId}` : null
+    },
   })
   ipcMain.handle(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, (_event, query: unknown) =>
     service.listOtherWorkspaces((query ?? {}) as UniworkOtherQuery),

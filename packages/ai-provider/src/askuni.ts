@@ -796,3 +796,6 @@ export function installUniworkAskUniDocBridge(deps: {
     }),
   )
 }
+
+// the document Mind of the editors in the app
+export * from './mind-doc'

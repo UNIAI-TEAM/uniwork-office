@@ -12,6 +12,9 @@ import { createAskUniDocService, registerAskUniDocIpc, type AskUniDocBinding } f
 import { askUniFakeEnabled, createFakeAskUni } from './fake'
 import { createAskUniOpener, registerAskUniOpenIpc, type AskUniOpenDeps } from './open-citation'
 import { createAskUniLookupClient, type AskUniLookupClient } from './lookup-client'
+import { createMindDocumentWire } from './mind-document-client'
+import { createMindDocumentService, registerMindDocumentIpc } from './mind-document-service'
+import { documentMindTarget, mindServerRefusal, type MindDocBinding } from './mind-document-target'
 import { createAskUniProposalClient, type AskUniProposalClient } from './proposal-client'
 import { createAskUniProposalService, registerAskUniProposalIpc } from './proposal-service'
 import { createAskUniRestClient, type AskUniRestClient } from './rest-client'
@@ -52,6 +55,10 @@ export interface UniworkAskUniWiring {
    */
   editorPath?(sender: { id: number }): string | null
   docBinding?(path: string): AskUniDocBinding
+  /** UNI-3062, the document Mind of the editors: the same binding with the document's org */
+  mindBinding?(path: string): MindDocBinding
+  /** deployment + account, whatever org is selected; absent = signed out for Mind */
+  accountKey?(): string | null
   /** test seam: the streaming fake's tick (default 80 ms) */
   fakeStreamDelayMs?: number
 }
@@ -78,6 +85,36 @@ async function readMindFlag(
       if (flags?.ask_uni_agent === undefined) return flags?.ask_uni_stream === true
       return flags.ask_uni_agent === true ? true : 'off'
     },
+  })
+}
+
+/** `uniwork:askuni-doc:mind-*`: the editors' document Mind, on the device session */
+function documentMind(wiring: UniworkAskUniWiring) {
+  const wire = createMindDocumentWire(() => {
+    const profile = wiring.profile()
+    return profile
+      ? {
+          apiOrigin: profile.apiOrigin,
+          authorized: (call) => wiring.authorized(call),
+          isSignedIn: () => wiring.isSignedIn(),
+        }
+      : null
+  })
+  const account = (): string | null => wiring.accountKey?.() ?? null
+  return createMindDocumentService({
+    isSignedIn: () => wiring.isSignedIn() && wiring.profile() !== null,
+    account,
+    target(sender) {
+      const path = wiring.editorPath?.(sender) ?? null
+      const binding = path ? (wiring.mindBinding?.(path) ?? null) : null
+      if (binding === null) return { code: 'local_file' }
+      if (binding === 'hidden') return { code: 'forbidden' }
+      const asked = account()
+      return documentMindTarget(binding, () =>
+        mindServerRefusal(wire, binding.orgId, () => account() === asked),
+      )
+    },
+    wire,
   })
 }
 
@@ -255,6 +292,7 @@ export function registerUniworkAskUni(
       flags,
     }),
   })
+  registerMindDocumentIpc(ipcMain, { mind: documentMind(wiring) })
   registerAskUniOpenIpc(
     ipcMain,
     createAskUniOpener({

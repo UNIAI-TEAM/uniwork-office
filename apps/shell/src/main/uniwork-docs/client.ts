@@ -678,6 +678,8 @@ export interface UniworkCall<T> {
    * one retry after a 401 refresh stays safe.
    */
   raw?: { body: Blob; headers?: Record<string, string> }
+  /** UNI-3062: extra headers of a call without a body; never the bearer */
+  headers?: Record<string, string>
   idempotencyKey?: string
   /** the caller's abort (S18 upload cancel): aborts the request like a timeout */
   signal?: AbortSignal
@@ -716,6 +718,7 @@ export function createUniworkSend(
         }
         if (call.json !== undefined) headers['Content-Type'] = 'application/json'
         if (call.raw) Object.assign(headers, call.raw.headers)
+        if (call.headers) Object.assign(headers, call.headers)
         // the bearer is this call's, whatever headers a target listed
         headers.Authorization = `Bearer ${token}`
         if (call.idempotencyKey) headers['Idempotency-Key'] = call.idempotencyKey

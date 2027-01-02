@@ -1,5 +1,6 @@
 import type { UniworkDocsService } from '../uniwork-docs/service'
 import type { AskUniDocBinding } from './doc-service'
+import type { MindDocBinding } from './mind-document-target'
 
 /**
  * What an editor's Ask UNI asks about: the same binding rule as UniWork AI
@@ -15,4 +16,16 @@ export function askUniDocBinding(
   if (!doc) return service.store.isInside(path) ? 'hidden' : null
   if (!service.owns(doc)) return 'hidden'
   return { workspaceId: doc.binding.workspaceId, documentId: doc.binding.documentId }
+}
+
+/** UNI-3062: the same rule for the document Mind, which also asks the document's org about itself */
+export function mindDocBinding(
+  service: Pick<UniworkDocsService, 'store' | 'owns'>,
+  path: string,
+): MindDocBinding {
+  const doc = service.store.lookup(path)
+  if (!doc) return service.store.isInside(path) ? 'hidden' : null
+  if (!service.owns(doc)) return 'hidden'
+  const { workspaceId, documentId, orgId } = doc.binding
+  return { workspaceId, documentId, orgId }
 }
