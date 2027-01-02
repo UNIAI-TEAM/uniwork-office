@@ -97,7 +97,7 @@ export const TOOLS: ToolSpec[] = [
     name: 'convert',
     command: 'convert',
     description:
-      'Convert a document to another format with the UniWork Office engines (pdf, docx, xlsx, pptx, md, html, csv; the `to` description lists the routes). Targets that need layout (to pdf, docx to html, html to docx) start a hidden UniWork Office process for 1-6 s. Output defaults to the input name with the new extension.',
+      'Convert a document to another format with the UniWork Office engines (pdf, docx, xlsx, pptx, md, html, csv; the `to` description lists the routes, and which of them write what the file hides from the AI as {{label}} and which keep the whole words). Targets that need layout (to pdf, docx to html, html to docx) start a hidden UniWork Office process for 1-6 s. Output defaults to the input name with the new extension.',
     positionals: [{ key: 'file', description: 'path of the source document' }],
     options: ['to', 'out', 'force', 'password', 'sheet'],
   },

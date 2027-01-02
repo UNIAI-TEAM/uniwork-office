@@ -45,6 +45,7 @@ import {
   isContentControlLock,
   type ContentControlSpec,
 } from '@genoffice/docx-engine'
+import type { Refused } from '../hidden'
 import type { FloatSpec } from '../../../../apps/docs/src/renderer/ai/floating-ops'
 import type { AiNotesAccess, NoteKind } from '../../../../apps/docs/src/renderer/ai/note-ops'
 import type { AiCommentsAccess } from '../../../../apps/docs/src/renderer/ai/tools'
@@ -951,6 +952,8 @@ export interface ApplyOptions {
   /** record content edits as tracked changes by this author */
   trackAuthor?: string
   mode?: BatchMode
+  /** ops to reject without running them, each with the reason */
+  refused?: Refused
 }
 
 /**
@@ -993,7 +996,9 @@ export async function applyDocOps(
       return true
     }
     let failed = false
-    if (name === 'insert_image' || name === 'insert_picture') {
+    const refusal = opts.refused?.get(index)
+    if (refusal !== undefined) failed = rejected(refusal)
+    else if (name === 'insert_image' || name === 'insert_picture') {
       const r = await insertImage(doc, op, opts, name === 'insert_picture')
       if (r.error) failed = rejected(r.error)
       else results.push({ index, op: name, output: r.output! })

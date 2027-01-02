@@ -22,6 +22,8 @@ import {
 } from '../formats/pptx'
 import { readSheet, workbookSummary, writeWorkbook } from '../formats/xlsx'
 import { runWorkbookDsl } from '../formats/xlsx-dsl'
+import { hiddenPassages, withholdInPptx } from '@genoffice/file-parse/hidden-in-package'
+import { keepingHidden, type Refused } from '../hidden'
 import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import { readOpsStream } from '../ops-input'
 import type { OpenedPptx } from '@genoffice/pptx-engine'
@@ -353,9 +355,19 @@ async function mergeDocx(path: string, values: Values, output: string): Promise<
         ),
       })
     }
-    if (ops.length) await applyDocOps(doc, ops, { mode: 'best_effort' })
-    const after = ops.length ? scanDocx(doc).texts : texts
-    const bytes = ops.length ? await saveDocument(doc) : source
+    if (!ops.length)
+      return { found, before: texts, after: texts, write: async () => writeOutput(output, source) }
+    const attempt = async (refused: Refused, count: number) => {
+      const filled = await openDocument(source)
+      try {
+        await applyDocOps(filled, ops.slice(0, count), { mode: 'best_effort', refused })
+        return { after: scanDocx(filled).texts, bytes: await saveDocument(filled) }
+      } finally {
+        closeDocument(filled)
+      }
+    }
+    const hidden = await hiddenPassages('docx', source)
+    const { after, bytes } = await keepingHidden(hidden, 'docx', ops.length, attempt)
     return { found, before: texts, after, write: async () => writeOutput(output, bytes) }
   } finally {
     closeDocument(doc)
@@ -404,7 +416,14 @@ async function mergePptx(path: string, values: Values, output: string): Promise<
   for (const op of sentinelOps(provided, values)) {
     if (applyOps(opened, [op], { isolation: 'per_op' }).applied) changed = true
   }
+  const readable = await withholdInPptx(source)
+  const shown =
+    notes.length > 0 && readable !== source
+      ? describeDeck(await openDeck(readable), undefined, true).pages
+      : undefined
   for (const page of notes) {
+    // notes are written whole, without what hides some of their words from the AI
+    if (shown && shown[page.index]?.notes !== page.notes) continue
     const text = substitute(page.notes!, values)
     if (text === page.notes) continue
     const r = applyOps(opened, [{ op: 'setNotes', target: { slide: page.index }, text }], {

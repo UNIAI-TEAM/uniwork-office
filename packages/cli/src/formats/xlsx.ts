@@ -5,7 +5,7 @@ import { assertPackageWithinLimits } from '../limits'
 import { clipText } from '../preview'
 import { csvField } from '@genoffice/xlsx-gateway/domain/csv-field'
 import { isMarkFill } from '@genoffice/xlsx-gateway/domain/mark-fill'
-import { readCellMarks } from '@genoffice/file-parse/xlsx-hidden'
+import { markAt, mayHideCells, readMarkAreas } from '@genoffice/file-parse/xlsx-hidden'
 import JSZip from 'jszip'
 import * as numfmt from 'numfmt'
 import {
@@ -108,7 +108,7 @@ interface OpenedWorkbook {
     pivotTables?: { path: string; outputRef: string }[]
   }[]
   activeTab: number
-  definedNames?: unknown[]
+  definedNames?: { name: string; formula: string }[]
   styles?: CellStyle[]
   /** #RRGGBB in theme index order [lt1, dk1, lt2, dk2, accent1-6, hlink, folHlink] */
   themeColors?: string[]
@@ -456,6 +456,8 @@ export interface SheetRead {
   matches?: number
   stats?: SheetStats
   features: SheetFeatures
+  /** some of the cells read came as `{{label}}` */
+  hidden: boolean
   /** with `formats`: styled cells of the range, by A1 address */
   formats?: Record<string, CellFormat>
   /** with `formats`: column widths in px (Calibri 11 characters × 7) for columns the file sizes */
@@ -555,13 +557,13 @@ async function hiddenCells(
   wb: OpenedWorkbook,
   meta: SheetMeta,
 ): Promise<(cell: RangeResult['cells'][number], rowStyle: number | undefined) => string | null> {
-  const markAt = await readCellMarks(await readFile(path))
+  const marks = (await readMarkAreas(await readFile(path)))(meta.name)
   const fills = (wb.styles ?? []).map((style) => style.fillColor)
   const columns = (meta.columnWidths ?? []).filter(
     ({ styleIndex }) => styleIndex !== undefined && isMarkFill(fills[styleIndex]),
   )
   return ({ row, column, styleIndex }, rowStyle) => {
-    const mark = markAt(meta.name, row, column)
+    const mark = markAt(marks, row, column)
     if (mark !== null) return mark
     const own = styleIndex === undefined ? undefined : fills[styleIndex]
     const hidden = own
@@ -570,6 +572,90 @@ async function hiddenCells(
         columns.some((span) => column >= span.startColumn && column <= span.endColumn)
     return hidden ? placeholderSource('') : null
   }
+}
+
+/**
+ * The cells hidden from the model, by sheet, and the defined names of the
+ * workbook; null when none is hidden.
+ */
+export async function hiddenAreas(path: string): Promise<{
+  areas: Map<string, HiddenArea[]>
+  names: { name: string; ref: string }[]
+} | null> {
+  const source = await readFile(path)
+  // the engine is only needed to find the cells, and a file that hides none goes without it
+  if (!(await mayHideCells(source))) return null
+  const marksOf = await readMarkAreas(source)
+  return withOpenWorkbook(path, async (client, wb) => {
+    const areas = new Map<string, HiddenArea[]>()
+    const filled = (wb.styles ?? []).map((style) => isMarkFill(style.fillColor))
+    for (const meta of wb.sheets) {
+      const found: HiddenArea[] = [...marksOf(meta.name)]
+      if (filled.includes(true)) {
+        for (const { startColumn, endColumn, styleIndex } of meta.columnWidths ?? [])
+          if (styleIndex !== undefined && filled[styleIndex])
+            found.push({ startRow: 0, endRow: LAST_ROW, startColumn, endColumn, label: 'private' })
+        found.push(...(await filledCells(client, wb, meta, filled)))
+      }
+      if (found.length > 0) areas.set(meta.name, found)
+    }
+    const names = (wb.definedNames ?? []).map(({ name, formula }) => ({ name, ref: formula }))
+    return areas.size > 0 ? { areas, names } : null
+  })
+}
+
+const LAST_ROW = 1_048_575
+const LAST_COLUMN = 16_383
+
+interface HiddenArea extends CellArea {
+  label: string
+}
+
+/** The rows and the cells of a sheet with a style of those `filled`, a column of them as one area. */
+async function filledCells(
+  client: XlsxSidecarClient,
+  wb: OpenedWorkbook,
+  meta: SheetMeta,
+  filled: readonly boolean[],
+): Promise<HiddenArea[]> {
+  if (meta.rowCount === 0 || meta.columnCount === 0) return []
+  const whole = {
+    startRow: 0,
+    endRow: meta.rowCount - 1,
+    startColumn: 0,
+    endColumn: meta.columnCount - 1,
+  }
+  const out: HiddenArea[] = []
+  for (const band of recalcBands(whole, RANGE_CELL_CAP)) {
+    const { cells, rows } = await readRangeIndexed(client, wb.sessionId, meta.id, band)
+    for (const { row, styleIndex } of rows ?? [])
+      if (styleIndex !== undefined && filled[styleIndex])
+        out.push({
+          startRow: row,
+          endRow: row,
+          startColumn: 0,
+          endColumn: LAST_COLUMN,
+          label: 'private',
+        })
+    const above = new Map<number, HiddenArea>()
+    for (const { row, column, styleIndex } of cells) {
+      if (styleIndex === undefined || !filled[styleIndex]) continue
+      const area = above.get(column)
+      if (area?.endRow === row - 1) area.endRow = row
+      else {
+        const started = {
+          startRow: row,
+          endRow: row,
+          startColumn: column,
+          endColumn: column,
+          label: 'private',
+        }
+        above.set(column, started)
+        out.push(started)
+      }
+    }
+  }
+  return out
 }
 
 export async function readSheet(path: string, opts: ReadOptions): Promise<SheetRead> {
@@ -623,6 +709,7 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
     const formulas: Record<string, string> = {}
     const pending: { row: number; column: number }[] = []
     const hidden = opts.includeHidden ? undefined : await hiddenCells(path, wb, meta)
+    let withheld = false
     const rowStyles = new Map((result.rows ?? []).map((row) => [row.row, row.styleIndex]))
     for (const c of result.cells) {
       const r = c.row - bounds.startRow
@@ -631,6 +718,7 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
       if (!c.formula && (c.value === undefined || c.value === null)) continue
       const marker = hidden?.(c, rowStyles.get(c.row))
       if (marker) {
+        withheld = true
         rows[r]![k] = marker
         continue
       }
@@ -691,6 +779,7 @@ export async function readSheet(path: string, opts: ReadOptions): Promise<SheetR
       rowsTotal,
       ...(keptColumns ? { columns: keptColumns.map(columnLabel) } : {}),
       features: sheetFeatures(wb, meta, result),
+      hidden: withheld,
     }
     if (opts.notes) {
       // without a range the window is the default read's, so a note past the last value still shows

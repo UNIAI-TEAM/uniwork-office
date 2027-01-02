@@ -9,6 +9,7 @@ import { exportViaApp } from '../formats/app-export'
 import { htmlToMarkdown, markdownToDocx, markdownToHtml } from '../formats/markdown'
 import { ROUTES, appTarget, describeRoutes } from '../document-options'
 import { extension, readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
+import { warnHidden } from '../hidden'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT } from '../result'
 
@@ -204,13 +205,6 @@ async function run(
     })
   }
   return { detail: { sheets: r.sheets, cells: r.cells } }
-}
-
-function warnHidden(ctx: CommandContext): void {
-  ctx.warn({
-    code: 'hidden_withheld',
-    message: 'what the file hides from the AI was written as {{label}}',
-  })
 }
 
 async function docxToMarkdown(docx: Uint8Array, ctx: CommandContext): Promise<Produced> {

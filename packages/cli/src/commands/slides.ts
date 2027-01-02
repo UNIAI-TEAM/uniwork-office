@@ -12,7 +12,12 @@ import {
   saveDeck,
 } from '../formats/pptx'
 import { previewChars } from '../preview'
-import { withholdInPptx } from '@genoffice/file-parse/hidden-in-package'
+import {
+  hiddenPassages,
+  lostPassage,
+  withholdInPptx,
+} from '@genoffice/file-parse/hidden-in-package'
+import { assertKept, keepingHidden, warnHidden, type Refused } from '../hidden'
 import { readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
 import { outputDirectory, parseScale, renderToPngs } from '../formats/render'
 import {
@@ -103,7 +108,10 @@ async function read(
 ): Promise<CommandResult> {
   const unit = unitsFlag(args)
   const path = resolveInput(file, ctx)
-  const opened = await openDeck(await withholdInPptx(readInput(path)))
+  const source = readInput(path)
+  const readable = await withholdInPptx(source)
+  if (readable !== source) warnHidden(ctx)
+  const opened = await openDeck(readable)
   const index = slideFlag(args, opened.deck.slides.length)
   const deck = describeDeck(
     opened,
@@ -160,31 +168,53 @@ async function apply(
   const mode = batchMode(args)
   const { text, source } = readOpsInput(args, ctx)
   const ops = inlineLocalFiles(parseOps(text, source), ctx)
-  const opened = await openDeck(readInput(path))
+  const input = readInput(path)
+  const hidden = await hiddenPassages('pptx', input)
   const dryRun = flagBool(args, 'dry-run')
   // One transaction per op, as `create` does: the executor validates a batch
   // against the pre-transaction deck, so a slide added by op 0 would not exist
   // for op 1 in a single transaction. Atomic still means nothing is written
   // unless every op applied; the other modes keep what applied and report the rest.
-  const records: NonNullable<TxnResult['records']> = []
-  const failures: NonNullable<TxnResult['failures']> = []
-  // dry-run plan lines keep the caller's op index, so they line up with failures
-  const plan: string[] = []
-  let applied = 0
-  for (const [index, op] of ops.entries()) {
-    // the op's own isolation mode, so a per_op failure is not worded as an atomic rollback
-    const r = applyOps(opened, [op], { isolation: mode === 'atomic' ? 'atomic' : 'per_op' })
-    if (r.applied) {
-      applied++
-      records.push(...(r.records ?? []))
-      const slide = r.records?.[0]?.slideId
-      plan.push(`${index}: ${op.op}${slide ? ` on ${slide}` : ''}`)
-      continue
+  const attempt = async (refused: Refused, count: number) => {
+    const opened = await openDeck(input)
+    const records: NonNullable<TxnResult['records']> = []
+    const failures: NonNullable<TxnResult['failures']> = []
+    // dry-run plan lines keep the caller's op index, so they line up with failures
+    const plan: string[] = []
+    let applied = 0
+    for (const [index, op] of ops.slice(0, count).entries()) {
+      const refusal = refused.get(index)
+      const r: TxnResult =
+        refusal === undefined
+          ? // the op's own isolation mode, so a per_op failure is not worded as an atomic rollback
+            applyOps(opened, [op], { isolation: mode === 'atomic' ? 'atomic' : 'per_op' })
+          : { applied: false, failures: [{ index: 0, op, error: refusal }] }
+      if (r.applied) {
+        applied++
+        records.push(...(r.records ?? []))
+        const slide = r.records?.[0]?.slideId
+        plan.push(`${index}: ${op.op}${slide ? ` on ${slide}` : ''}`)
+        continue
+      }
+      if (mode === 'atomic') throw failedBatch(txnFailure(r, index), ops.length)
+      failures.push(...(r.failures ?? []).map((f) => ({ ...f, index })))
+      if (mode === 'stop_on_error') break
     }
-    if (mode === 'atomic') throw failedBatch(txnFailure(r, index), ops.length)
-    failures.push(...(r.failures ?? []).map((f) => ({ ...f, index })))
-    if (mode === 'stop_on_error') break
+    const write = applied > 0 && (!dryRun || hidden.length > 0)
+    return {
+      records,
+      failures,
+      plan,
+      applied,
+      ...(write ? { bytes: await saveDeck(opened) } : {}),
+    }
   }
+  const { records, failures, plan, applied, bytes } = await keepingHidden(
+    hidden,
+    'pptx',
+    ops.length,
+    attempt,
+  )
   const r: TxnResult = { applied: records.length > 0, records, failures }
   const counts = batchCounts(ops.length, applied, failures.length)
   const finish = (base: CommandResult): CommandResult => {
@@ -205,7 +235,7 @@ async function apply(
     // in-place edits overwrite by design; --out onto another existing file needs --force
     fresh: flagString(args, 'out') !== undefined,
   })
-  writeOutput(output, await saveDeck(opened))
+  writeOutput(output, bytes!)
   return finish({
     summary: `applied ${applied} of ${ops.length} ops to ${basename(output)}`,
     outputPath: output,
@@ -367,7 +397,9 @@ async function replace(
       reason: 'missing_argument',
     })
   const specPath = resolveInput(specFile, ctx)
-  const opened = await openDeck(readInput(path))
+  const input = readInput(path)
+  const hidden = await hiddenPassages('pptx', input)
+  const opened = await openDeck(input)
   const index = slideFlag(args, opened.deck.slides.length)!
   const explicit = flagString(args, 'outline')
   const stage = stageContext(
@@ -388,7 +420,9 @@ async function replace(
     force: flagBool(args, 'force'),
     fresh: flagString(args, 'out') !== undefined,
   })
-  writeOutput(output, await saveDeck(opened))
+  const bytes = await saveDeck(opened)
+  if (hidden.length > 0) assertKept(lostPassage(hidden, await hiddenPassages('pptx', bytes)))
+  writeOutput(output, bytes)
   return {
     summary: `replaced slide ${index} of ${basename(output)} from ${basename(specPath)}`,
     outputPath: output,

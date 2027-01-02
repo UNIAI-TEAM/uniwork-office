@@ -22,7 +22,8 @@ import {
   saveDocument,
 } from '../formats/docx'
 import { previewChars } from '../preview'
-import { withholdInDocx } from '@genoffice/file-parse/hidden-in-package'
+import { hiddenPassages, withholdInDocx } from '@genoffice/file-parse/hidden-in-package'
+import { keepingHidden, warnHidden, type Refused } from '../hidden'
 import { checkDocument, DOCS_CHECKS } from '../formats/docx-check'
 import { listSections } from '../formats/docx-sections'
 import { readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
@@ -86,7 +87,10 @@ async function read(
   ctx: CommandContext,
 ): Promise<CommandResult> {
   const path = resolveInput(file, ctx)
-  const doc = await openDocument(await withholdInDocx(readInput(path)))
+  const source = readInput(path)
+  const readable = await withholdInDocx(source)
+  if (readable !== source) warnHidden(ctx)
+  const doc = await openDocument(readable)
   try {
     const count = doc.editor.state.doc.childCount
     const range = parseRange(flagString(args, 'range'), count)
@@ -169,61 +173,78 @@ async function apply(
   const dryRun = flagBool(args, 'dry-run')
   const mode = batchMode(args)
   const trackAuthor = trackFlag(args)
-  const doc = await openDocument(readInput(path))
-  try {
-    let outcome: DocOpsOutcome
+  const input = readInput(path)
+  const hidden = await hiddenPassages('docx', input)
+  const attempt = async (refused: Refused, count: number) => {
+    const doc = await openDocument(input)
     try {
-      outcome = await applyDocOps(doc, ops as Record<string, unknown>[], {
-        ctx,
-        mode,
-        baseDir: source === 'stdin' ? undefined : dirname(source),
-        ...(trackAuthor ? { trackAuthor } : {}),
-      })
+      const outcome: DocOpsOutcome = await applyDocOps(
+        doc,
+        (ops as Record<string, unknown>[]).slice(0, count),
+        {
+          ctx,
+          mode,
+          refused,
+          baseDir: source === 'stdin' ? undefined : dirname(source),
+          ...(trackAuthor ? { trackAuthor } : {}),
+        },
+      )
+      const write = outcome.results.length > 0 && (!dryRun || hidden.length > 0)
+      return {
+        ...outcome,
+        blocks: doc.editor.state.doc.childCount,
+        ...(write ? { bytes: await saveDocument(doc) } : {}),
+      }
     } catch (err) {
       throw err instanceof CliError ? failedBatch(err, ops.length) : err
+    } finally {
+      closeDocument(doc)
     }
-    const { results, failures } = outcome
-    const counts = batchCounts(ops.length, results.length, failures.length)
-    if (!results.length) {
-      const first = failures[0]!
-      throw new CliError(
-        EXIT.usage,
-        `no ops were applied: op ${first.index} (${first.op}) rejected: ${first.error}`,
-        { failures, batch: counts },
-        { reason: first.reason, suggestion: opSuggestion(first, 'docs') },
-      )
-    }
-    if (dryRun) {
-      return batchResult(
-        {
-          summary: `dry run: ${results.length} of ${ops.length} ops validated, nothing written`,
-          detail: {
-            plan: results.map((r) => `${r.index}: ${r.op}: ${r.output.split('\n')[0]}`),
-          },
-        },
-        counts,
-        failures,
-      )
-    }
-    const output = resolveOutput(flagString(args, 'out'), ctx, {
-      fallback: path,
-      force: flagBool(args, 'force'),
-      // in-place edits overwrite by design; --out onto another existing file needs --force
-      fresh: flagString(args, 'out') !== undefined,
-    })
-    writeOutput(output, await saveDocument(doc))
+  }
+  const { results, failures, blocks, bytes } = await keepingHidden(
+    hidden,
+    'docx',
+    ops.length,
+    attempt,
+  )
+  const counts = batchCounts(ops.length, results.length, failures.length)
+  if (!results.length) {
+    const first = failures[0]!
+    throw new CliError(
+      EXIT.usage,
+      `no ops were applied: op ${first.index} (${first.op}) rejected: ${first.error}`,
+      { failures, batch: counts },
+      { reason: first.reason, suggestion: opSuggestion(first, 'docs') },
+    )
+  }
+  if (dryRun) {
     return batchResult(
       {
-        summary: `applied ${results.length} of ${ops.length} ops to ${basename(output)}`,
-        outputPath: output,
-        detail: { results, blocks: doc.editor.state.doc.childCount },
+        summary: `dry run: ${results.length} of ${ops.length} ops validated, nothing written`,
+        detail: {
+          plan: results.map((r) => `${r.index}: ${r.op}: ${r.output.split('\n')[0]}`),
+        },
       },
       counts,
       failures,
     )
-  } finally {
-    closeDocument(doc)
   }
+  const output = resolveOutput(flagString(args, 'out'), ctx, {
+    fallback: path,
+    force: flagBool(args, 'force'),
+    // in-place edits overwrite by design; --out onto another existing file needs --force
+    fresh: flagString(args, 'out') !== undefined,
+  })
+  writeOutput(output, bytes!)
+  return batchResult(
+    {
+      summary: `applied ${results.length} of ${ops.length} ops to ${basename(output)}`,
+      outputPath: output,
+      detail: { results, blocks },
+    },
+    counts,
+    failures,
+  )
 }
 
 const COMPARE_GRANULARITIES = ['word', 'char'] as const

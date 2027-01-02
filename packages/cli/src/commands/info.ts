@@ -1,7 +1,8 @@
 import { statSync } from 'node:fs'
 import { flagString } from '../args'
 import { extension, readInput, resolveInput } from '../fs'
-import type { CommandDef } from '../registry'
+import { warnHidden } from '../hidden'
+import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT } from '../result'
 
 const EMU_PER_INCH = 914400
@@ -11,7 +12,7 @@ export const execute: CommandDef['run'] = async (args, ctx) => {
   const ext = extension(path)
   const stat = statSync(path)
   const base = { path, format: ext, size_bytes: stat.size, modified: stat.mtime.toISOString() }
-  const detail = await describe(path, ext, flagString(args, 'password'))
+  const detail = await describe(path, ext, flagString(args, 'password'), ctx)
   return { summary: `${ext} · ${detail.headline}`, detail: { ...base, ...detail.fields } }
 }
 
@@ -20,10 +21,15 @@ interface Description {
   fields: Record<string, unknown>
 }
 
-async function describe(path: string, ext: string, password?: string): Promise<Description> {
+async function describe(
+  path: string,
+  ext: string,
+  password: string | undefined,
+  ctx: CommandContext,
+): Promise<Description> {
   switch (ext) {
     case 'docx':
-      return describeDocx(path)
+      return describeDocx(path, ctx)
     case 'pptx':
       return describePptx(path)
     case 'xlsx':
@@ -49,10 +55,13 @@ async function describe(path: string, ext: string, password?: string): Promise<D
   }
 }
 
-async function describeDocx(path: string): Promise<Description> {
+async function describeDocx(path: string, ctx: CommandContext): Promise<Description> {
   const { parseDocx } = await import('@genoffice/docx-engine')
   const { withholdInDocx } = await import('@genoffice/file-parse/hidden-in-package')
-  const parsed = await parseDocx(await withholdInDocx(readInput(path)))
+  const source = readInput(path)
+  const readable = await withholdInDocx(source)
+  if (readable !== source) warnHidden(ctx)
+  const parsed = await parseDocx(readable)
   const counts: Record<string, number> = {}
   for (const b of parsed.blocks) counts[b.type] = (counts[b.type] ?? 0) + 1
   const headings = parsed.blocks

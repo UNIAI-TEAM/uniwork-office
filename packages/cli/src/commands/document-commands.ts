@@ -28,7 +28,14 @@ export const convertCommand: CommandDef = {
   summary: 'Convert a document to another format using the UniWork Office engines.',
   usage: 'convert <file> --to <format> [--out <path>] [--force] [--password <pw>] [--sheet <name>]',
   options: [
-    { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
+    {
+      name: 'to',
+      value: 'format',
+      description:
+        'target format: ' +
+        describeRoutes() +
+        '. What a file hides from the AI is written as {{label}} in csv, and in md and html made from docx; every other target (pdf, docx, xlsx, pptx, html made from md) and the slide and page pictures keep the whole words',
+    },
     { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
     { name: 'force', description: 'overwrite an existing output file' },
     {

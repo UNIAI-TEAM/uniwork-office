@@ -53,6 +53,7 @@ import { classifyOpError } from '../op-errors'
 import { CliError, EXIT, type ErrorHints, type ErrorReason } from '../result'
 import { didYouMean, sheetNotFoundHints } from '../suggest'
 import { computedValues } from './xlsx'
+import type { HiddenCellGuard } from './xlsx-hidden-guard'
 
 const OP_REJECTED: ErrorHints = {
   reason: 'op_rejected',
@@ -193,7 +194,7 @@ export async function runWorkbookDsl(
   rawOps: unknown[],
   defaultSheet?: string,
   ctx?: PathContext,
-  opts: { sourcePath?: string } = {},
+  opts: { sourcePath?: string; guard?: HiddenCellGuard | null } = {},
 ): Promise<DslOutcome> {
   const imported = await readBasicWorkbook(source)
   const meta = await readWorkbookMeta(source)
@@ -393,6 +394,14 @@ export async function runWorkbookDsl(
         )
       }
     }
+    const refusal = opts.guard?.([normalized], imported.snapshot.sheets)
+    if (refusal)
+      throw new CliError(
+        EXIT.usage,
+        `ops[${index}] (${normalized.op}) rejected: ${refusal}`,
+        pinned(index, normalized.op, refusal),
+        OP_REJECTED,
+      )
   }
   const plan = mergePlans(plans)
   const after = adapter.getSnapshot()
