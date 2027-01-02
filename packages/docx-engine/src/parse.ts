@@ -6,7 +6,7 @@ import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
 import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
-import { parseChartPartXml } from './chart'
+import { chartStageOf, parseChartPartXml } from './chart'
 import { isRebuildableChart } from './chart-rebuild'
 import { findInkRuns, stripInkRuns } from './ink'
 import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './metafile'
@@ -10677,6 +10677,20 @@ async function extractChart(xml: string, ctx: BuildContext): Promise<ChartDispla
     const cy = parseInt(/\bcy\s*=\s*["'](\d+)["']/.exec(extentTag)?.[1] ?? '', 10)
     if (Number.isFinite(cx) && cx > 0) display.widthPx = Math.round(cx / EMU_PER_PX)
     if (Number.isFinite(cy) && cy > 0) display.heightPx = Math.round(cy / EMU_PER_PX)
+    const slash = path.lastIndexOf('/')
+    const relsXml = await ctx.zip
+      .file(`${path.slice(0, slash)}/_rels/${path.slice(slash + 1)}.rels`)
+      ?.async('string')
+    const stage = chartStageOf(
+      partXml,
+      await ctx.zip.file(THEME_PART_PATH)?.async('string'),
+      !!relsXml && /relationships\/chartStyle"/.test(relsXml),
+      display,
+    )
+    if (stage) {
+      display.stage = stage
+      display.stageCategories = [...display.categories]
+    }
   }
   return display
 }

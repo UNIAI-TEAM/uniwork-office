@@ -6438,6 +6438,14 @@ th[data-rev-fmt] {
     color: var(--dk-c) !important;
   }
 
+  /* a 3-D chart's own ink and paper (labels, axis and grid lines, chart and plot area) */
+  :where(.page-dark) .doc-chart-stage [style*='--dk-fill:'] {
+    fill: var(--dk-fill) !important;
+  }
+  :where(.page-dark) .doc-chart-stage [style*='--dk-stroke:'] {
+    stroke: var(--dk-stroke) !important;
+  }
+
   :where(.page-dark) [style*='--dk-bg:']:where(:not(.doc-textbox-filled, .doc-textbox-filled *)) {
     background-color: var(--dk-bg) !important;
   }
