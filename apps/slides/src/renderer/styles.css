@@ -3286,28 +3286,10 @@ body.vib .slide-list {
   min-width: 0;
 }
 
-.thesaurus-search button,
-.thesaurus-footer button {
+/* the field and the buttons are the shared controls (.gs-controls); only their place is set here */
+.thesaurus-search .gs-btn,
+.thesaurus-footer .gs-btn {
   flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.thesaurus-search button {
-  display: flex;
-  align-items: center;
-  padding: 4px 6px;
-}
-
-.thesaurus-footer button:disabled {
-  color: var(--text-dim);
-  cursor: default;
 }
 
 .thesaurus-results {
@@ -4049,6 +4031,60 @@ body.vib .slide-list {
 /* breathing room between stacked rows in one section (fill swatches ↔ 透明度, stroke ↔ 虚线样式) */
 .fp-row + .fp-row {
   margin-top: 10px;
+}
+
+/* A pane's colour button and its list (ColorWell.tsx): the colour in a field like the
+   pane's others. The list is fixed and anchored, so the pane's scrolling does not clip it. */
+.fp-color-well-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  anchor-name: --fp-color-well;
+  anchor-scope: --fp-color-well;
+}
+
+.fp-color-well {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 74px;
+  height: var(--ctl-height, 26px);
+  padding: 0 5px 0 4px;
+  border: 0;
+  border-radius: var(--ctl-radius, 6px);
+  background: var(--dlg-field, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--dlg-field-edge, var(--border-strong));
+  cursor: pointer;
+}
+
+.fp-color-well:focus-visible {
+  outline: 2px solid var(--dlg-input-focus);
+}
+
+.fp-color-well-swatch {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  border: 1px solid var(--slides-swatch-ring);
+  border-radius: 3px;
+}
+
+.fp-color-well-caret {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--text-dim);
+}
+
+.fp-color-pop {
+  position: fixed;
+  position-anchor: --fp-color-well;
+  top: calc(anchor(bottom) + 4px);
+  right: anchor(right);
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  z-index: 80;
 }
 
 .fp-chart-series {
@@ -6964,6 +7000,13 @@ body.show-curtain::after {
 }
 
 /* Rehearsal-timing save confirmation body text */
+/* what a rehearsal or a recording came to (RecordingBar.tsx) */
+.rehearse-summary {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 /* ── Hidden slides (marked in thumbnails/slide sorter) ────────────── */
 
 .thumb.thumb-hidden canvas,
@@ -8367,26 +8410,31 @@ body.show-curtain::after {
   gap: 2px;
 }
 .master-handout-picks button {
-  padding: 0 5px;
-  line-height: 16px;
-  border: 1px solid var(--slides-on-accent-border);
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  white-space: nowrap;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
 }
-.master-handout-picks button.active {
-  background: var(--slides-on-accent-bg);
+/* The bar's check boxes, list and page buttons are the dialogs' (.gs-controls), in a size
+ * that keeps three rows of them in the bar */
+.master-bar.gs-controls {
+  --ctl-height: 22px;
+  --ctl-radius: 6px;
+  --ctl-inset: 6px;
+  --ctl-button-height: 20px;
+  --ctl-button-radius: 6px;
+  --ctl-button-inset: 6px;
+  --ctl-check-top: 0;
+}
+.master-bar.gs-controls .master-handout-picks .gs-btn[aria-checked='true'] {
+  border-color: var(--color-border-strong);
+  background: var(--active-bg);
   font-weight: 600;
 }
-.master-page-setup select {
-  flex: 0 1 auto;
-  min-width: 0;
+/* as heavy as the shared field's own rule, which would stretch the list over its label */
+.master-bar.gs-controls .master-page-setup select.dlg-input {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: 4px;
   font-size: 12px;
 }
 /* marks drawn over the page, which is white in both themes */

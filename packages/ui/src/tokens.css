@@ -181,6 +181,13 @@
   --toolbar-pressed: rgb(0 0 0 / 10%);
   /* the Draw tab pens (ink-pens.css) */
   --toolbar-ink: #5a5c5f;
+  /* the Slides ribbon's captions, field edges, lines and hover */
+  --toolbar-label: var(--text);
+  --toolbar-field-border: var(--color-border-default);
+  --toolbar-hairline: #d8d8d8;
+  --toolbar-divider: rgb(0 0 0 / 12%);
+  --toolbar-hover: rgb(0 0 0 / 6%);
+  --wd-ico-red: #ed3d3b;
   --wd-ico-tan: #f8db8f;
   --wd-ico-paper: #fafafa;
 }
@@ -320,6 +327,12 @@
   --toolbar-pressed: rgb(255 255 255 / 14%);
   /* the Draw tab pens (ink-pens.css) */
   --toolbar-ink: #c2c2c2;
+  --toolbar-label: var(--text);
+  --toolbar-field-border: var(--color-border-default);
+  --toolbar-hairline: #3a3a3a;
+  --toolbar-divider: rgb(255 255 255 / 14%);
+  --toolbar-hover: rgb(255 255 255 / 8%);
+  --wd-ico-red: #de6f6c;
   --wd-ico-tan: #b8955a;
   --wd-ico-paper: #3a3a3a;
 }
@@ -460,6 +473,12 @@
     --toolbar-pressed: rgb(255 255 255 / 14%);
     /* the Draw tab pens (ink-pens.css) */
     --toolbar-ink: #c2c2c2;
+    --toolbar-label: var(--text);
+    --toolbar-field-border: var(--color-border-default);
+    --toolbar-hairline: #3a3a3a;
+    --toolbar-divider: rgb(255 255 255 / 14%);
+    --toolbar-hover: rgb(255 255 255 / 8%);
+    --wd-ico-red: #de6f6c;
     --wd-ico-tan: #b8955a;
     --wd-ico-paper: #3a3a3a;
   }
