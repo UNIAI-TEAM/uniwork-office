@@ -175,6 +175,7 @@ import { ClickClaims } from '../shared/context-menu-claims'
 import { docsMenuAccelerator, type DocsMenuShortcut } from '../shared/docs-shortcuts'
 import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-format'
 import { DOC_OPEN_EXTENSIONS, findDocxPath } from '../shared/open-file'
+import { PICTURE_FILE_MIME, pictureFileMime } from '../shared/picture-files'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   adoptLazyMediaHashes,
@@ -3620,13 +3621,6 @@ async function loadExistingDocx(
 
 // ---- IPC ----
 
-const IMAGE_MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/gif'> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-}
-
 // ---- chat attachments: local files parsed for the agent ----
 
 const {
@@ -5013,16 +5007,15 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
       title: tm('dlgInsertImage'),
-      filters: [{ name: tm('filterImages'), extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
+      filters: [{ name: tm('filterImages'), extensions: Object.keys(PICTURE_FILE_MIME) }],
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
     const filePath = result.filePaths[0]
-    const ext = filePath.split('.').pop()?.toLowerCase() ?? ''
-    const mime = IMAGE_MIME[ext]
-    if (!mime) return null
+    const mime = pictureFileMime(filePath)
     return {
-      base64: readFileSync(filePath).toString('base64'),
+      // a file picked past the filter is not read; the renderer says it is no picture
+      base64: mime ? readFileSync(filePath).toString('base64') : '',
       mime,
       name: basename(filePath),
     }

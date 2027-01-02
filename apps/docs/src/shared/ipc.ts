@@ -1,3 +1,5 @@
+import type { PictureFileMime } from './picture-files'
+
 export interface OpenFileResult {
   /** A template creates a pathless document; the source must never become its save target. */
   template?: boolean
@@ -49,7 +51,8 @@ export type DecryptOpenResult =
 export interface PickImageResult {
   /** raw image bytes, base64 encoded */
   base64: string
-  mime: 'image/png' | 'image/jpeg' | 'image/gif'
+  /** null: the picked file is no picture (its bytes are not read) */
+  mime: PictureFileMime | null
   name: string
 }
 

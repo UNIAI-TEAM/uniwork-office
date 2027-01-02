@@ -21,7 +21,7 @@
  *                      | only its own document) with a temporary         | in CSS instead. Paper size comes from the
  *                      | print sheet + data-theme pinned to light; resolves | print dialog. No cancel/failure signal →
  *                      | on `afterprint`                                 | always { ok: true }.
- * pickImage            | <input type=file accept=png/jpeg/gif>          | same shape ({ base64, mime, name }); cancel is
+ * pickImage            | <input type=file accept=PICTURE_FILE_MIME>     | same shape ({ base64, mime, name }); cancel is
  *                      |                                                | detected via the `cancel` event (+ focus fallback).
  * pickAttachments      | <input type=file multiple>                     | paths are in-memory ids `web-file://<n>/<name>`
  *                      |                                                | backed by the picked File (lost on reload).
@@ -67,6 +67,7 @@ import type {
   PickImageResult,
   UiTheme,
 } from '../../../apps/docs/src/shared/ipc'
+import { PICTURE_FILE_MIME, pictureFileMime } from '../../../apps/docs/src/shared/picture-files'
 
 type DesktopLang = Awaited<ReturnType<DesktopApi['getLanguage']>>
 
@@ -316,12 +317,10 @@ function extOf(name: string): string {
   return name.split('.').pop()?.toLowerCase() ?? ''
 }
 
-const IMAGE_MIME: Record<string, PickImageResult['mime']> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-}
+const PICTURE_ACCEPT = [
+  ...new Set(Object.values(PICTURE_FILE_MIME)),
+  ...Object.keys(PICTURE_FILE_MIME).map((ext) => `.${ext}`),
+].join(',')
 
 // ---- attachments (rules mirror apps/docs/src/main/docs-main.ts) ----
 
@@ -523,11 +522,10 @@ const browser = {
   print: printFrame,
 
   pickImage: async () => {
-    const [file] = await pickFiles('image/png,image/jpeg,image/gif,.png,.jpg,.jpeg,.gif', false)
+    const [file] = await pickFiles(PICTURE_ACCEPT, false)
     if (!file) return null
-    const mime = IMAGE_MIME[extOf(file.name)]
-    if (!mime) return null
-    return { base64: await readAsBase64(file), mime, name: file.name }
+    const mime = pictureFileMime(file.name)
+    return { base64: mime ? await readAsBase64(file) : '', mime, name: file.name }
   },
 
   pickAttachments: async () => {

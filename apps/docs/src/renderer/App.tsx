@@ -11770,9 +11770,7 @@ export function App() {
                   if (source === 'icon') return setReplaceIcon(() => replace)
                   const data =
                     source === 'file'
-                      ? window.desktop
-                          .pickImage()
-                          .then((p) => (p ? `data:${p.mime};base64,${p.base64}` : null))
+                      ? pickStorablePicture().then((p) => p?.dataUrl)
                       : readClipboardPayload().then((p) => p.image && readImageDataUrl(p.image))
                   void data.then((src) => (src ? replace(src) : undefined)).catch(() => undefined)
                 }

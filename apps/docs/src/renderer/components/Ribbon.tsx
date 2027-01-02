@@ -1322,8 +1322,8 @@ function RibbonInner({
   const replacePicture = async () => {
     const replace = selectedPicture()
     if (!replace) return
-    const picked = await window.desktop.pickImage()
-    if (picked) await replace(`data:${picked.mime};base64,${picked.base64}`)
+    const picked = await pickStorablePicture()
+    if (picked) await replace(picked.dataUrl)
   }
 
   /** turn the selected picture by `deltaDeg` clockwise: a block one or one among the text */
