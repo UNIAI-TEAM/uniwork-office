@@ -13,6 +13,7 @@
 import { parseSheetElements, readAttribute } from './xlsx-sheets'
 import { worksheetPartPath, worksheetTargets } from './xlsx-sheet-path'
 import { parseStylesheetFormats } from './xlsx-style-read'
+import { redactionNoteFits, type CrcOf } from './xlsx-redaction-note'
 import {
   hasPlacesUnknownSign,
   parseRedactionPart,
@@ -31,6 +32,8 @@ const STYLES_PATH = 'xl/styles.xml'
 export interface RedactionSource {
   has(path: string): Promise<boolean>
   readText(path: string): Promise<string>
+  /// The CRC-32 in the zip directory. Without it no note can be checked.
+  crcOf?: CrcOf | undefined
 }
 
 /**
@@ -88,8 +91,9 @@ export async function readRedactions(source: RedactionSource): Promise<Redaction
       if (states.length === 0 && part !== null) return { status: 'unreadable', error: part.error }
       if (states.length === 0) return { status: 'absent' }
     }
-    if (!(await placesAreRight(source, workbookXml, states))) return unknown()
-    return { status: 'ok', states, source: part !== null && 'states' in part ? 'part' : 'mirror' }
+    const fromRecord = part !== null && 'states' in part
+    if (!(await placesAreRight(source, workbookXml, states, fromRecord))) return unknown()
+    return { status: 'ok', states, source: fromRecord ? 'part' : 'mirror' }
   } catch (error) {
     return { status: 'unreadable', error: messageOf(error) }
   }
@@ -130,18 +134,21 @@ function pointedAt(
 }
 
 /**
- * Whether the cells `states` names are still the ones the person hid: every one
- * of them has the fill of a withheld cell, in itself or from its row or column.
- * What cannot be judged is not right.
+ * Whether the cells `states` names are still the ones the person hid. Either the
+ * record was written with just these sheets, or every cell it names has the fill
+ * of a withheld one, in itself or from its row or column. What cannot be judged
+ * is not right.
  */
 async function placesAreRight(
   source: RedactionSource,
   workbookXml: string,
   states: readonly SheetRedactionState[],
+  fromRecord: boolean,
 ): Promise<boolean> {
   const marked = states.filter((state) => state.marks.length > 0)
   if (marked.length === 0) return true
   try {
+    if (fromRecord && (await redactionNoteFits(source))) return true
     const formats = parseStylesheetFormats(await source.readText(STYLES_PATH))
     const filled = formats.xfs.map(({ fillId }) => {
       const fill = formats.fills[fillId]

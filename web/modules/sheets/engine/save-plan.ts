@@ -21,6 +21,11 @@ import {
   type ArchiveEntry,
 } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
 import { decodeOoxmlPart } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
+import {
+  crcLookup,
+  savesSameCells,
+  withRedactionNote,
+} from '../../../../packages/xlsx-gateway/src/gateway/xlsx-redaction-note'
 import { MAX_PATCH_ENTRY_BYTES } from '../../../../packages/xlsx-gateway/src/shared/edit-schemas'
 import { rewriteFormulaCachedValues, type CachedEntry } from './stale-values'
 
@@ -170,7 +175,12 @@ export async function saveWorkbookBytes(input: {
   const plan = input.cachedValues
     ? await rewriteCachedValues(planned, source, input.cachedValues)
     : planned
-  return { data: await writePlan(engine, sourcePath, workDir, manifest, plan), plan }
+  const noted = await withRedactionNote(
+    plan,
+    { ...source, crcOf: crcLookup(manifest) },
+    savesSameCells(a.structuralOps, a.sheetPlan),
+  )
+  return { data: await writePlan(engine, sourcePath, workDir, manifest, noted), plan: noted }
 }
 
 /** the workbook at `sourcePath` with only its formula cells' cached values replaced by `cachedValues` */
@@ -193,7 +203,12 @@ export async function writeCachedValues(input: {
   }
   const source = bytesEntrySource(input.sourceBytes, manifest)
   const plan = await rewriteCachedValues(untouched, source, input.cachedValues)
-  return { data: await writePlan(engine, sourcePath, workDir, manifest, plan), plan }
+  const noted = await withRedactionNote(
+    plan,
+    { ...source, crcOf: crcLookup(manifest) },
+    savesSameCells(),
+  )
+  return { data: await writePlan(engine, sourcePath, workDir, manifest, noted), plan: noted }
 }
 
 async function writePlan(

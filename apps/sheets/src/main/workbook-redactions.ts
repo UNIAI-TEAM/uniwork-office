@@ -26,6 +26,7 @@
  */
 import { z } from 'zod'
 
+import { crcLookup } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction-note'
 import {
   readRedactions,
   type RedactionPartRead,
@@ -36,9 +37,11 @@ import {
 } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
 
 /// Only the entry names are needed, so this stays structural rather than
-/// re-validating every CRC and size the save path checks. Shared with the
-/// slicer-state read.
-export const manifestNamesSchema = z.object({ entries: z.array(z.object({ name: z.string() })) })
+/// re-validating every CRC and size the save path checks. The CRC is
+/// what the note in the record is checked against. Shared with the slicer-state read.
+export const manifestNamesSchema = z.object({
+  entries: z.array(z.object({ name: z.string(), crc32: z.number().optional() })),
+})
 
 /**
  * Read the withheld cells out of an open session's snapshot.
@@ -57,5 +60,6 @@ export async function readWorkbookRedactionPart(
   return readRedactions({
     has: async (path) => names.has(path),
     readText: (path) => readArchiveEntryText(client, snapshotPath, path),
+    crcOf: crcLookup(manifest.entries),
   })
 }

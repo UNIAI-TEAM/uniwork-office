@@ -1796,6 +1796,32 @@ describe('readWorkbookRedactions', () => {
     })
   })
 
+  it('believes a record whose note fits the zip directory, with the fill lost', async () => {
+    const entries = {
+      'xl/workbook.xml': WORKBOOK_XML,
+      'xl/worksheets/sheet1.xml': '<worksheet><sheetData/></worksheet>',
+    }
+    const { files } = await JSZip.loadAsync(await buildZip(entries))
+    const parts = Object.fromEntries(
+      Object.keys(entries).map((name) => {
+        const { crc32 } = (files[name] as never as { _data: { crc32: number } })._data
+        return [name, (crc32 >>> 0).toString(16).padStart(8, '0')]
+      }),
+    )
+    const status = async (note: object) => {
+      const record = { version: 1, sheets: [{ name: 'Sheet1', marks: [MARK] }], parts: note }
+      const fileBytes = await buildZip({
+        ...entries,
+        [REDACTION_PART_PATH]: JSON.stringify(record),
+      })
+      const t = setup({ fileBytes })
+      const wb = await t.boot()
+      return (await t.desktop.readWorkbookRedactions({ sessionId: wb.sessionId })).status
+    }
+    expect(await status(parts)).toBe('ok')
+    expect(await status({ ...parts, 'xl/workbook.xml': '00000000' })).toBe('places-unknown')
+  })
+
   it('returns absent (no error bar) when the workbook has neither part nor mirror', async () => {
     const bytes = await buildZip({ 'xl/workbook.xml': WORKBOOK_XML })
     const t = setup({ fileBytes: bytes })

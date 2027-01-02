@@ -20,6 +20,7 @@ import type { SheetFilterState } from './xlsx-filter'
 import type { DefinedNamesState } from './xlsx-defined-names'
 import type { SheetPageSetupState } from './xlsx-page-setup'
 import type { RedactionSave } from './xlsx-redaction'
+import { crcLookup, savesSameCells, withRedactionNote } from './xlsx-redaction-note'
 import type {
   CellEdit,
   BulkConstantFill,
@@ -188,7 +189,7 @@ export async function saveWorkbookViaSidecar(
       await request.client.archiveManifest(request.sourcePath),
     ).entries
     const source = createSidecarEntrySource(request.client, request.sourcePath, manifest, workDir)
-    const plan = await planCellEditsToXlsx(
+    const planned = await planCellEditsToXlsx(
       source,
       request.edits,
       request.structuralOps ?? [],
@@ -220,6 +221,11 @@ export async function saveWorkbookViaSidecar(
       request.redactionStates ?? null,
       request.slicerState ?? null,
       request.externalLinkOps ?? null,
+    )
+    const plan = await withRedactionNote(
+      planned,
+      { ...source, crcOf: crcLookup(manifest) },
+      savesSameCells(request.structuralOps, request.sheetPlan),
     )
 
     const replacements = await writePlanContents(workDir, 'replace', plan.replaced)

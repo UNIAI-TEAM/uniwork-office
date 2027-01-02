@@ -296,6 +296,11 @@ async function readWorkbookRedactionBytes(data: ArrayBuffer): Promise<RedactionP
       if (!file) throw new Error(`Workbook is missing ${path}.`)
       return decodeOoxmlPart(await file.async('uint8array'))
     },
+    // JSZip keeps what it read in the zip directory, but declares no type for it
+    crcOf: (path) => {
+      const { _data } = (zip.file(path) ?? {}) as { _data?: { crc32?: unknown } }
+      return typeof _data?.crc32 === 'number' ? _data.crc32 : undefined
+    },
   })
 }
 

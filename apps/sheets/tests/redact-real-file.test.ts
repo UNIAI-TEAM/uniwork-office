@@ -5,7 +5,7 @@
  * real save down to the package writer, and the saved file read again. Only the
  * answer of a read that fails is made up.
  */
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -489,5 +489,87 @@ describe('a file that points at other cells than the hidden ones', () => {
     vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({ canceled: false, filePath: target })
     expect(await a.save('save-as')).toMatchObject({ ok: true })
     expect(await inFile(target)).toEqual(DOUBTFUL)
+  })
+})
+
+describe('the note of what the record was written with', () => {
+  const SHEET = 'xl/worksheets/sheet1.xml'
+
+  /** The note, and what the zip directory says of the same parts. */
+  async function noteIn(path: string) {
+    const zip = await JSZip.loadAsync(await readFile(path))
+    const { parts } = JSON.parse(await zip.file(REDACTION_PART_PATH)!.async('string')) as {
+      parts?: Record<string, string>
+    }
+    const listed = ['xl/workbook.xml', SHEET, 'xl/worksheets/sheet2.xml'].map((part) => {
+      const { crc32 } = (zip.file(part) as never as { _data: { crc32: number } })._data
+      return [part, (crc32 >>> 0).toString(16).padStart(8, '0')]
+    })
+    return { parts, zip: Object.fromEntries(listed) as Record<string, string> }
+  }
+  const fits = async (path: string) => {
+    const { parts, zip } = await noteIn(path)
+    expect(parts).toEqual(zip)
+    return (await openApp(path)).closed() === false
+  }
+  /** A saved file where a person gave A1 another colour: the colours alone would close it. */
+  async function recoloured() {
+    const path = await fileWithMarks()
+    const a = await openApp(path)
+    a.sheet('Data').getRange('A1').setBackgroundColor('#FF0000')
+    expect(await a.save()).toMatchObject({ ok: true })
+    return { path, a }
+  }
+
+  it('fits after a save, a second save, Save As and in the recovery copy', async () => {
+    const { path, a } = await recoloured()
+    const first = join(place.dir, 'First.xlsx')
+    await copyFile(path, first)
+    a.sheet('Data').getRange('B8').setValue(4711)
+    expect(await a.save('recovery')).toEqual({ ok: true })
+    const copies = join(place.dir, 'userData', 'sheets-autosave')
+    const [name] = (await readdir(copies)).filter((file) => file.endsWith('.xlsx'))
+    const recovery = join(place.dir, 'Recovery.xlsx')
+    await copyFile(join(copies, name!), recovery)
+    expect(await a.save()).toMatchObject({ ok: true })
+
+    const target = join(place.dir, 'Copy.xlsx')
+    vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({ canceled: false, filePath: target })
+    a.sheet('Data').getRange('B8').setValue(4712)
+    expect(await a.save('save-as')).toMatchObject({ ok: true })
+    for (const file of [first, recovery, path, target]) expect(await fits(file)).toBe(true)
+    expect((await readAgain(target)).marks).toEqual(HIDDEN)
+  })
+
+  it('fits after rows were moved, with the places they moved to', async () => {
+    const { path, a } = await recoloured()
+    const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 8 }
+    await a.run('sheet.command.insert-row-by-range', {
+      subUnitId: a.idOf('Data'),
+      range,
+      direction: 0,
+    })
+    expect(a.sheet('Data').getMaxRows()).toBe(21)
+    expect(await a.save()).toMatchObject({ ok: true })
+    expect(await fits(path)).toBe(true)
+    expect((await readAgain(path)).marks).toEqual([
+      { sheetName: 'Data', marks: [{ ...MARK, startRow: 1, endRow: 2 }] },
+    ])
+  })
+
+  it('no longer fits when another program changed a sheet, and our next save does not mend that', async () => {
+    const { path } = await recoloured()
+    const zip = await JSZip.loadAsync(await readFile(path))
+    zip.file(
+      SHEET,
+      (await zip.file(SHEET)!.async('string')).replace('</sheetData>', '</sheetData> '),
+    )
+    await writeFile(path, await zip.generateAsync({ type: 'uint8array' }))
+    const b = await openApp(path)
+    expect(b.closed()).toBe(true)
+    b.sheet('Data').getRange('B8').setValue(4711)
+    expect(await b.save()).toMatchObject({ ok: true })
+    expect((await JSZip.loadAsync(await readFile(path))).file(REDACTION_PART_PATH)).toBeNull()
+    expect((await openApp(path)).closed()).toBe(true)
   })
 })
