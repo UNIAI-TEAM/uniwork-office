@@ -21,7 +21,7 @@
 
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 
-import { parseAddressParts } from '../formula-values'
+import { parseAddressParts } from '../address-parts'
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import {
   placeholderInstruction as buildInstruction,
