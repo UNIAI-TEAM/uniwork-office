@@ -14,7 +14,7 @@ import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
 import { redactDocRange } from './redact-view'
 import { insertPictureAtSelection } from '../editor/insert-picture'
-import { storablePictureUrl, type StoredPictureMime } from '../editor/picture-decode'
+import { storablePicture, type StoredPictureMime } from '../editor/picture-decode'
 import {
   PAGE_SETUP_TOOL,
   SECTION_BREAK_TOOL,
@@ -1151,7 +1151,7 @@ export async function embeddablePicture(
   const mime = sniffImageMime(base64)
   if (!mime) return null
   if (mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/gif') return { base64, mime }
-  const url = await storablePictureUrl(`data:${mime};base64,${base64}`)
+  const url = (await storablePicture(`data:${mime};base64,${base64}`))?.dataUrl
   if (!url) return null
   return { base64: url.slice(url.indexOf(',') + 1), mime: 'image/png' }
 }

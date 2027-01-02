@@ -13,8 +13,9 @@ import type { BlockBox, PageSlice } from '../pagination-types'
 const FAST_BLOCK_TYPES = new Set(['docParagraph', 'docHeading', 'docListItem'])
 
 /** DOM content that feeds pagination beyond the block's own height */
-const GEOMETRY_SELECTOR =
-  'img, .doc-textbox, .doc-img-wrap, .doc-note-ref, .doc-page-br, .doc-field-pagebreak, .doc-col-br, .page-gap-inline, tr'
+const GEOMETRY_CONTENT =
+  'img, .doc-textbox, .doc-img-wrap, .doc-note-ref, .doc-page-br, .doc-field-pagebreak, .doc-col-br, .page-gap-inline'
+const GEOMETRY_SELECTOR = `${GEOMETRY_CONTENT}, tr`
 
 /**
  * Top-level index of the sole paragraph-like block whose inline text a
@@ -52,7 +53,11 @@ export function singleInlineEditIndex(tr: Transaction): number | null {
     index = top
   }
   if (index < 0) return null
-  return FAST_BLOCK_TYPES.has(tr.doc.child(index).type.name) ? index : null
+  const block = tr.doc.child(index)
+  if (FAST_BLOCK_TYPES.has(block.type.name)) return index
+  // text and marks inside one table: it qualifies while it stands whole on
+  // its page at the height it had (blocksKeepSlicing)
+  return block.type.name === 'docTable' ? index : null
 }
 
 function textOnly(content: { forEach(f: (node: { isText: boolean }) => void): void }): boolean {
@@ -63,12 +68,17 @@ function textOnly(content: { forEach(f: (node: { isText: boolean }) => void): vo
   return ok
 }
 
-/** true when a page boundary falls strictly inside the block */
+/** true when a page boundary, or the seam between two columns of a page,
+ *  falls strictly inside the block */
 export function crossesPage(block: BlockBox, slices: PageSlice[]): boolean {
   const top = block.top + 0.5
   const bottom = block.top + block.height - 0.5
   if (bottom <= top) return false
-  for (const s of slices) if (s.start > top && s.start < bottom) return true
+  for (const s of slices) {
+    if (s.start > top && s.start < bottom) return true
+    for (const region of s.regions ?? [])
+      for (const col of region.columns) if (col.start > top && col.start < bottom) return true
+  }
   return false
 }
 
@@ -79,8 +89,9 @@ export interface FastPassBlock {
 
 /**
  * Whether the edited blocks keep the previous slicing: each must still be a
- * single-page block with no geometry-bearing content and the same measured
- * height (0.5 px tolerance, same as the slicing engine's seam tolerance).
+ * block whole inside one page and one column, with no geometry-bearing content
+ * and the same measured height (0.5 px tolerance, same as the slicing engine's
+ * seam tolerance).
  */
 export function blocksKeepSlicing(
   edited: FastPassBlock[],
@@ -89,8 +100,14 @@ export function blocksKeepSlicing(
 ): boolean {
   if (edited.length === 0 || slices.length === 0) return false
   for (const { el, prev } of edited) {
+    // a paragraph cut at a column seam is painted in a box of the height it
+    // had (column-layout's cut shape): a line more in it would not show here
     if (prev.domHeight === undefined || crossesPage(prev, slices)) return false
-    if (el.querySelector(GEOMETRY_SELECTOR)) return false
+    // a table that stands whole on one page at its old height: no row moved,
+    // and nothing asks where its rows are. A floating one is placed, not flowed
+    const table = el.tagName === 'TABLE'
+    if (table && (prev.floated || prev.floatTable || prev.floatFlowed)) return false
+    if (el.querySelector(table ? GEOMETRY_CONTENT : GEOMETRY_SELECTOR)) return false
     // an empty paragraph mark flows but takes no column-balance quota: its
     // first character (or the deletion of its last) changes the slicing at
     // the same height (same test as measureBlocks; images are rejected above)

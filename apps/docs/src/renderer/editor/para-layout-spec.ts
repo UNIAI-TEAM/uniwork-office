@@ -12,11 +12,15 @@ import { textParaLineBox } from '../text-layout/para-line-box'
 import {
   asciiOnlyCjkFace,
   autoSpacingPt,
+  balancedSpaceOffsets,
+  balancedSpaceWideningOn,
   cjkScriptRanges,
   cssExactLineCap,
   cssGridSpacingPt,
   cssLeadTop,
+  cssAutoLineMult,
   cssLineHeight,
+  cssMinorityRunBox,
   emptyEaSlotHangulFactor,
   facesDiffer,
   fontBoxCss,
@@ -29,10 +33,12 @@ import {
   runLatinFactorFaces,
   SPACE_ONLY_RE,
   spaceBeforeProp,
+  styleLiteralSpacing,
   textHasCjk,
   textHasComplexScript,
   textHasHangul,
   textHasLatinInk,
+  fallbackGlyphRanges,
 } from '../line-metrics'
 import {
   cjkDeclaredLineFactor,
@@ -66,15 +72,17 @@ import {
   paraBorderPaddingDecls,
   paraBorderShadowDecls,
 } from './para-border-css'
-import { paraFrameCss } from './para-frame'
+import { paraFrameCss, type FrameTextSide } from './para-frame'
 import { DK_SIDE, dkBackground, dkBorder } from './dark-page'
 import { fillInk } from './shading-ink'
-import { quarterTurnInsetPx } from './image-rotation'
 import { isPlainValue } from './pasted-values'
+import { overhangs, turnOverhangPx } from './image-rotation'
+import { runFaceDecls, SYMBOL_RUN_LINE_FACTOR } from '../text-layout/run-faces'
 
 export type LayoutRunAttrs = {
   font?: string | null
   fontAscii?: string | null
+  metricFace?: string | null
   eastAsiaFont?: string | null
   csFont?: string | null
   cs?: boolean | null
@@ -84,6 +92,7 @@ export type LayoutRunAttrs = {
   rawRPr?: string | null
   /** w:w character scaling, percent */
   charScalePct?: number | null
+  positionHalfPoints?: number | null
 }
 
 /** one inline leaf of a paragraph, in document order */
@@ -218,7 +227,20 @@ export function declaredCjkStrutClass(para: LayoutPara): string | undefined {
     (r) =>
       r.kind === 'text' && textHasCjk(r.text) && facesDiffer(r.attrs?.fontAscii, r.attrs?.font),
   )
-  return twoFaces ? 'doc-grid-strut' : undefined
+  if (twoFaces) return 'doc-grid-strut'
+  // a balanced space is an inline box of its own face, off-centre from any CJK
+  // face: the strut face has to lead it, so the paragraph takes the strut
+  const balanced = balancedSpaceWideningOn() && hasBalancedSpace(para)
+  return balanced && paraStrutEaFace(para) ? 'doc-grid-strut' : undefined
+}
+
+/** true when inlineSegments wraps a space of the paragraph as .doc-balanced-space */
+function hasBalancedSpace(para: LayoutPara): boolean {
+  return para.runs.some(
+    (r, k) =>
+      r.text.includes(' ') &&
+      balancedSpaceOffsets(r.text, para.runs[k - 1]?.text, para.runs[k + 1]?.text).length > 0,
+  )
 }
 
 /** the East Asian face the CJK runs of a .doc-grid-strut paragraph declare (its strut
@@ -327,6 +349,8 @@ const runIsScaled = (r: LayoutRun) => {
   return typeof pct === 'number' && pct > 0 && pct !== 100
 }
 
+const isSymbolFaceRun = (r: LayoutRun) => !!r.attrs?.metricFace && !r.attrs.fontAscii
+
 export function latinParaFactor(para: LayoutPara, scriptVar: string, latinInkOnly = false): string {
   let declaredMax = 0
   let undeclared = false
@@ -335,6 +359,10 @@ export function latinParaFactor(para: LayoutPara, scriptVar: string, latinInkOnl
   let allScaled = true
   for (const r of para.runs) {
     if (r.kind !== 'text' || isWhitespaceRun(r.text)) continue
+    if (isSymbolFaceRun(r)) {
+      declaredMax = Math.max(declaredMax, SYMBOL_RUN_LINE_FACTOR)
+      continue
+    }
     if (latinInkOnly && !textHasLatinInk(r.text)) continue
     // per-line mode lifts an ascii-only CJK face through its own stretches
     if (latinInkOnly && r.attrs && asciiOnlyCjkFace(r.attrs)) continue
@@ -410,9 +438,10 @@ export function paraRunFontFamily(para: LayoutPara): string | null {
     if (r.kind !== 'text' || isWhitespaceRun(r.text)) continue
     const ea = r.attrs?.font ? String(r.attrs.font) : null
     const ascii = r.attrs?.fontAscii ? String(r.attrs.fontAscii) : null
-    if (!ea && !ascii) return null
+    const metric = isSymbolFaceRun(r) ? String(r.attrs?.metricFace) : null
+    if (!ea && !ascii && !metric) return null
     // same chain the run's span renders, so the strut face equals the run face
-    first ??= cssRunFontFamily(ascii, ea)
+    first ??= cssRunFontFamily(ascii ?? metric, ea)
   }
   return first
 }
@@ -492,7 +521,27 @@ export function pictureMarkLineFactor(
   return null
 }
 
+/**
+ * The w:position shift (pt) a paragraph's lines are measured from: the one most
+ * of its ink carries when every inked run is shifted, 0 beside unshifted ink,
+ * null without a shifted run. Whitespace runs do not count (Word probe 2026-12-24).
+ */
+export function paraPositionBasePt(para: LayoutPara): number | null {
+  const ink = new Map<number, number>()
+  for (const r of inkRuns(para)) {
+    const pt = (Number(r.attrs?.positionHalfPoints) || 0) / 2
+    ink.set(pt, (ink.get(pt) ?? 0) + r.text.length)
+  }
+  if (ink.has(0)) return ink.size > 1 ? 0 : null
+  let base: number | null = null
+  let most = 0
+  for (const [pt, n] of ink) if (n > most) [base, most] = [pt, n]
+  return base
+}
+
 export type RunFactorRange = { from: number; to: number; style: string }
+export type PerLineFactors = { strut: string; runs: RunFactorRange[]; face?: string }
+const INHERITED_LATIN_FACE = 'font-family:var(--doc-latin-chain,inherit)'
 
 /**
  * Word sizes every line by the faces actually on it (probe 2026-09-06: a
@@ -506,15 +555,17 @@ export type RunFactorRange = { from: number; to: number; style: string }
 export function perLineFactors(
   node: PmNode,
   para: LayoutPara = layoutParaOf(node),
-): { strut: string; runs: RunFactorRange[] } | null {
+): PerLineFactors | null {
   const text = node.textContent
-  if (node.attrs.lineRule === 'exact' || !textHasCjk(text) || !textHasLatinInk(text)) return null
-  const scriptVar = paraLineFactorCss(text)
+  if (node.attrs.lineRule === 'exact') return null
   const lh = cssLineHeight(
     (node.attrs.lineRule as 'auto' | 'atLeast' | 'exact' | null) ?? undefined,
     node.attrs.lineRawTwips != null ? Number(node.attrs.lineRawTwips) : undefined,
     node.attrs.lineSpacing ? Number(node.attrs.lineSpacing) : undefined,
   )
+  if (!textHasCjk(text)) return latinPerLineFactors(node, para, lh)
+  if (!textHasLatinInk(text)) return null
+  const scriptVar = paraLineFactorCss(text)
   const runs: RunFactorRange[] = []
   let offset = 0
   let cjkOnLatinFace = true
@@ -561,6 +612,119 @@ export function perLineFactors(
   return { strut: cjkOnLatinFace ? `min(${strut}, ${scriptVar})` : strut, runs }
 }
 
+type RunBox = {
+  face: string
+  ascii: string | null
+  own: string
+  half: number | null
+  plain: boolean
+}
+
+/** runs off the majority face take the box that unions with it to Word's line (cssMinorityRunBox) */
+function minorityRunBoxes(
+  node: PmNode,
+  runs: RunFactorRange[],
+  boxes: RunBox[],
+  face: string,
+): RunFactorRange[] {
+  const major = boxes.filter((b) => b.face === face)
+  const half = major[0]?.half
+  const family = major[0]?.ascii
+  const rule = (node.attrs.lineRule as 'auto' | 'atLeast' | 'exact' | null) ?? undefined
+  const raw = node.attrs.lineRawTwips != null ? Number(node.attrs.lineRawTwips) : undefined
+  const direct = rule != null || node.attrs.lineSpacing != null
+  const mult = cssAutoLineMult(
+    rule,
+    raw,
+    node.attrs.lineSpacing ? Number(node.attrs.lineSpacing) : undefined,
+  )
+  if (!half || !family || major.some((b) => b.half !== half || b.ascii !== family)) return runs
+  if ((direct && !mult) || inheritedSlotFace()) return runs
+  const ref = { family, chain: face, sizePt: half / 2 }
+  return runs.map((r, i) => {
+    const b = boxes[i]
+    if (b.face === face || !b.plain) return r
+    const run = b.ascii ? { family: b.ascii, chain: b.face } : null
+    const decls = cssMinorityRunBox(ref, run, b.own, mult ?? 'inherited')
+    if (!decls.length) return r
+    const style = direct
+      ? r.style.replace(/;line-height:[^;]*/, ';line-height:var(--doc-line-max,var(--doc-run-box))')
+      : r.style
+    return { ...r, style: `${style};${decls.join(';')}` }
+  })
+}
+
+/**
+ * Latin paragraph whose runs differ in line factor (a Times New Roman
+ * paragraph with one run left on the Calibri default): Word grows only the
+ * lines such a run lands on (corpus: 14.9pt lines, 15.4 under the stray run),
+ * so the strut takes the smallest factor and every run lays its own box.
+ * A shadowed run adds its growth to the lines it is on the same way.
+ */
+function latinPerLineFactors(
+  node: PmNode,
+  para: LayoutPara,
+  lh: string | null | undefined,
+): PerLineFactors | null {
+  if (textHasComplexScript(para.text)) return null
+  const scriptVar = paraLineFactorCss(para.text)
+  const runs: RunFactorRange[] = []
+  const factors = new Set<string>()
+  const inkByFace = new Map<string, number>()
+  let inked = 0
+  let offset = 0
+  let index = 0
+  const boxes: RunBox[] = []
+  // symbol / emoji fallback glyphs lift their own lines (inline-segments): paragraph factor
+  if (fallbackGlyphRanges(para.text).length > 0) return null
+  node.forEach((child) => {
+    const run = child.isText ? para.runs[index] : undefined
+    index++
+    if (!child.isText) child.descendants(() => void index++)
+    if (run && child.text && !isWhitespaceRun(child.text)) {
+      inked++
+      const own = latinParaFactor({ ...para, text: child.text, runs: [run] }, scriptVar)
+      factors.add(own)
+      const ascii = run.attrs?.fontAscii ? String(run.attrs.fontAscii) : null
+      const ea = run.attrs?.font ? String(run.attrs.font) : null
+      // an eastAsia-only run draws its Latin in the inherited face: it votes with the inheriting runs
+      const symbol = isSymbolFaceRun(run)
+      const face = ascii
+        ? cssRunFontFamily(ascii, ea)
+        : symbol
+          ? (runFaceDecls(run.attrs ?? {}, null).family ?? '')
+          : ''
+      inkByFace.set(face, (inkByFace.get(face) ?? 0) + child.text.length)
+      const style =
+        `--doc-line-factor:${own}${lh ? `;line-height:${lh}` : ''}` +
+        (ascii || ea || symbol ? '' : `;${INHERITED_LATIN_FACE}`)
+      runs.push({ from: offset, to: offset + child.nodeSize, style })
+      boxes.push({
+        face,
+        ascii,
+        own,
+        half: markSizeHalfPoints(run.attrs),
+        plain: !symbol,
+      })
+    }
+    offset += child.nodeSize
+  })
+  // text nested in inline nodes is out of reach of the ranges: keep the paragraph factor
+  if (inked !== inkRuns(para).length) return null
+  if (factors.size < 2) return null
+  const strut = `min(${[...factors].join(', ')})`
+  if (!inkByFace.has('')) return { strut, runs }
+  // the strut stands in the face most of the ink declares: left on the inherited
+  // face, its box sticks out of the declared runs' and lifts every line
+  const [face, ink] = [...inkByFace].reduce((a, b) => (b[0] && b[1] > a[1] ? b : a), ['', 0])
+  if (ink > (inkByFace.get('') ?? 0))
+    return { strut, runs: minorityRunBoxes(node, runs, boxes, face), face }
+  return {
+    strut,
+    runs: runs.map((r) => ({ ...r, style: r.style.replace(`;${INHERITED_LATIN_FACE}`, '') })),
+  }
+}
+
 /**
  * Paragraph FORMATTING attrs that survive the clipboard HTML round-trip
  * (renderHTML emits them as data-para JSON; parseHTML restores them), typed so
@@ -594,6 +758,7 @@ const CLIPBOARD_PARA_ATTR_TYPES: Record<string, 'string' | 'number' | 'boolean'>
   pageBreakBefore: 'boolean',
   bidi: 'boolean',
   bidiInherited: 'boolean',
+  bidiOff: 'boolean',
   bidiInferred: 'boolean',
   autoSpace: 'boolean',
   wordWrap: 'boolean',
@@ -614,6 +779,7 @@ const CLIPBOARD_PARA_ATTR_TYPES: Record<string, 'string' | 'number' | 'boolean'>
   tabStops: 'string',
   dropCap: 'string',
   frame: 'string',
+  frameTextSide: 'string',
   textDirection: 'string',
   // docListItem identity (paragraphs never set them; ProseMirror drops attrs
   // unknown to the parsing node type). numId stays out: a pasted copy pointing
@@ -635,6 +801,7 @@ function clipboardParaPayload(attrs: Record<string, unknown>): string | null {
       (key === 'pageBreakBefore' ||
         key === 'bidi' ||
         key === 'bidiInherited' ||
+        key === 'bidiOff' ||
         key === 'bidiInferred')
     ) {
       continue
@@ -682,16 +849,24 @@ function isPictureOnlyContent(node: {
   return ok
 }
 
+function isRuleOnlyContent(node: { descendants?: PmNode['descendants'] }): boolean {
+  if (!node.descendants) return false
+  let ok = true
+  node.descendants((child) => {
+    if (child.type.name !== 'docInlineImage' || !child.attrs.rule) ok = false
+    return false
+  })
+  return ok
+}
+
 /** wrapTopAndBottom below its anchor paragraph top: rendered as a column-wide
  *  float the host block contains (doc-band-host) */
 export function isBandOffsetPicture(attrs: Record<string, unknown>): boolean {
   if (attrs.wrap !== 'topBottom' || attrs.offsetYEmu == null) return false
   if (attrs.relV === 'page' || attrs.relV === 'margin') return false
   if (Number(attrs.offsetYEmu) <= 0) return false
-  return !quarterTurnInsetPx(
-    Number(attrs.widthPx),
-    Number(attrs.heightPx),
-    attrs.rotDeg as number | null,
+  return !overhangs(
+    turnOverhangPx(Number(attrs.widthPx), Number(attrs.heightPx), attrs.rotDeg as number | null),
   )
 }
 
@@ -817,6 +992,8 @@ export interface LayoutParaFormat {
   emptyRunFont?: string | null
   /** in-flow pictures and nothing else */
   picOnly: boolean
+  /** VML horizontal rules and nothing else */
+  ruleOnly?: boolean
 }
 
 export interface LineBoxSpec {
@@ -954,6 +1131,10 @@ export function lineBoxSpec(
   if (lhCap) styles.push(`--doc-lh-cap:${lhCap}`)
   // a direct atLeast must not cap its runs at an inherited style-level exact rule
   else if (lineRule === 'atLeast') styles.push('--doc-lh-cap:initial')
+  if (fmt.ruleOnly && lineRule === 'atLeast') {
+    classes.push('doc-p-rule-atleast')
+    styles.push(`--doc-rule-floor:${(lineRawTwips ?? 0) / 20}pt`)
+  }
   const leadTop = cssLeadTop(lineRule, lineRawTwips, lineSpacing)
   if (leadTop) styles.push(`--doc-lead-top:${leadTop}`)
   // grid-doc span snapping (doc-style-css): fixed-height lines opt out (atLeast
@@ -1012,16 +1193,21 @@ export function lineBoxSpec(
   // explicit 0 must still emit (w:after="0" overrides the style/docDefaults margin)
   // autospacing replaces the literal with Word's HTML auto value (14pt, measured);
   // the sp-auto-* classes let CSS collapse it to 0 between two list items (Word)
+  // auto turned off without a literal: the style's literal, not its 14pt
   if (fmt.spaceBeforeAuto) {
     styles.push(`${spaceBeforeProp()}:${cssGridSpacingPt(autoSpacingPt())}`)
     classes.push('sp-auto-b')
   } else if (fmt.spaceBefore != null)
     styles.push(`${spaceBeforeProp()}:${cssGridSpacingPt(fmt.spaceBefore / 20)}`)
+  else if (fmt.spaceBeforeAuto === false)
+    styles.push(`${spaceBeforeProp()}:${styleLiteralSpacing('before')}`)
   if (fmt.spaceAfterAuto) {
     styles.push(`margin-bottom:${cssGridSpacingPt(autoSpacingPt())}`)
     classes.push('sp-auto-a')
   } else if (fmt.spaceAfter != null)
     styles.push(`margin-bottom:${cssGridSpacingPt(fmt.spaceAfter / 20)}`)
+  else if (fmt.spaceAfterAuto === false)
+    styles.push(`margin-bottom:${styleLiteralSpacing('after')}`)
   // direct w:contextualSpacing: same-style adjacency suppression / explicit opt-out
   // (the style-level rules live in doc-style-css and honor these classes; they
   // target body p/.doc-li only)
@@ -1068,6 +1254,8 @@ export function layoutParaOfRuns(
           eaSlotEmpty: run.eaSlotEmpty ?? null,
           rawRPr: run.rawRPr ?? null,
           charScalePct: run.charScalePct ?? null,
+          positionHalfPoints: run.positionHalfPoints ?? null,
+          metricFace: run.metricFace ?? null,
         }),
         bare: false,
         bold: !!run.bold,
@@ -1123,6 +1311,7 @@ export function fromRuns(
       ? eff.spacing[k === 'spaceBefore' ? 'before' : 'after']
       : undefined
   const picOnly = !text && !!runs?.some((r) => r.image && !r.image.rule)
+  const ruleOnly = !text && !!runs?.length && runs.every((r) => r.image?.rule)
   return lineBoxSpec(
     layoutParaOfRuns(runs, text, fmt?.lineRule ?? null),
     {
@@ -1142,13 +1331,16 @@ export function fromRuns(
       spaceBefore: fmt?.spaceBefore ?? tableStyle('spaceBefore') ?? null,
       spaceAfter: fmt?.spaceAfter ?? tableStyle('spaceAfter') ?? null,
       spaceBeforeAuto:
-        fmt?.spaceBeforeAuto ?? (fmt?.spaceBefore != null && !!fmt?.effective?.spacing.beforeAuto),
+        fmt?.spaceBeforeAuto ??
+        (fmt?.spaceBefore != null && fmt?.effective?.spacing.beforeAuto ? true : null),
       spaceAfterAuto:
-        fmt?.spaceAfterAuto ?? (fmt?.spaceAfter != null && !!fmt?.effective?.spacing.afterAuto),
+        fmt?.spaceAfterAuto ??
+        (fmt?.spaceAfter != null && fmt?.effective?.spacing.afterAuto ? true : null),
       contextualSpacing: fmt?.contextualSpacing ?? null,
       emptyRunSize: fmt?.emptyRunSizeHalfPoints ?? null,
       emptyRunFont: fmt?.emptyRunFontFamily ?? null,
       picOnly,
+      ruleOnly,
     },
     { kind },
   )
@@ -1187,6 +1379,7 @@ export function hfRunFace(run: Run): {
   eastAsiaFont?: string
   bold?: boolean
   italic?: boolean
+  color?: string
 } {
   const eff = run.effective
   // a w:rtl run of only neutral characters (page number, dashes, spaces) is
@@ -1206,6 +1399,8 @@ export function hfRunFace(run: Run): {
   const eastAsiaFont = run.eastAsiaFont ?? (fromStyle('eastAsia') ? eff?.fonts.eastAsia : undefined)
   const bold = run.bold ?? (fromStyle('bold') ? eff?.bold : undefined)
   const italic = run.italic ?? (fromStyle('italic') ? eff?.italic : undefined)
+  const styled = eff?.source.color === 'paraStyle' || eff?.source.color === 'tableStyle'
+  const color = run.color ?? (styled && eff?.color !== 'auto' ? eff?.color : undefined)
   return {
     ...(sizeHalfPoints ? { sizeHalfPoints } : {}),
     ...(fontAscii ? { fontAscii } : {}),
@@ -1213,6 +1408,7 @@ export function hfRunFace(run: Run): {
     ...(eastAsiaFont ? { eastAsiaFont } : {}),
     ...(bold !== undefined ? { bold } : {}),
     ...(italic !== undefined ? { italic } : {}),
+    ...(color ? { color } : {}),
   }
 }
 
@@ -1268,11 +1464,11 @@ export function fromHfParagraph(
  * 'note'; the row's line height and base size stay with the reservation
  * model (note-dom noteRowMetrics), which the row declares itself.
  */
-export function fromNoteRuns(runs: readonly NoteRun[]): LineBoxSpec {
+export function fromNoteRuns(runs: readonly NoteRun[], bidi = false): LineBoxSpec {
   const text = runs.map((r) => r.text).join('')
   return lineBoxSpec(
     layoutParaOfRuns(runs as Run[], text, null),
-    { picOnly: false },
+    { picOnly: false, bidi },
     { kind: 'note' },
   )
 }
@@ -1325,16 +1521,22 @@ export function fromPmNode(
   // tcMar 40 cell makes a 23.52pt row; a text run beside it adds its descent)
   const picOnly = !node.textContent && (node.childCount ?? 0) > 0 && isPictureOnlyContent(node)
   if (picOnly) classes.push('doc-p-pic')
+  if (picOnly && node.childCount === 1) classes.push('doc-p-pic-one')
   // the picture's containing block is already inset by the start indent, which
   // a column-relative X subtracts again (--anchor-ind / --anchor-pad)
   const anchorHost = hostsColumnAnchoredPicture(node)
   if (anchorHost) classes.push('doc-anchor-host')
   // a band-offset float needs its host to contain it (styles.css flow-root)
   if (hostsBandOffsetPicture(node)) classes.push('doc-band-host')
-  // a column break leading a paragraph with text has no line of its own: Word
-  // opens the next column with the first text line (CSS hides the break)
+  // a column break leading a paragraph has no line of its own in the next
+  // column: Word opens it with the first text line, or with the paragraph
+  // mark when the break is all there is (CSS hides the break)
   const lead = node.firstChild
-  if (lead?.type.name === 'hardBreak' && lead.attrs.colBreak && node.textContent)
+  if (
+    lead?.type.name === 'hardBreak' &&
+    lead.attrs.colBreak &&
+    (node.textContent || node.childCount === 1)
+  )
     classes.push('doc-lead-col-br')
   if (node.attrs.pageBreakBefore) {
     classes.push('page-break-before')
@@ -1361,17 +1563,37 @@ export function fromPmNode(
       indentFirstLineChars: numOrNull(node.attrs.indentFirstLineChars),
       spaceBefore: numOrNull(node.attrs.spaceBefore ?? tbl?.spaceBefore),
       spaceAfter: numOrNull(node.attrs.spaceAfter ?? tbl?.spaceAfter),
-      spaceBeforeAuto: !!(node.attrs.spaceBeforeAuto ?? node.attrs.styleSpaceBeforeAuto),
-      spaceAfterAuto: !!(node.attrs.spaceAfterAuto ?? node.attrs.styleSpaceAfterAuto),
+      spaceBeforeAuto: (node.attrs.spaceBeforeAuto ?? node.attrs.styleSpaceBeforeAuto) as
+        boolean | null,
+      spaceAfterAuto: (node.attrs.spaceAfterAuto ?? node.attrs.styleSpaceAfterAuto) as
+        boolean | null,
       contextualSpacing: node.attrs.contextualSpacing as boolean | null,
       emptyRunSize: numOrNull(node.attrs.emptyRunSize),
       emptyRunFont: node.attrs.emptyRunFont ? String(node.attrs.emptyRunFont) : null,
       picOnly,
+      ruleOnly: !node.textContent && (node.childCount ?? 0) > 0 && isRuleOnlyContent(node),
     },
     { kind: 'body', includeIndent, listGeometry, anchorHost },
   )
   classes.push(...box.classes)
   const styles = box.styles
+  // effectExtent (shadow / glow room) is part of the picture's line in Word
+  if (picOnly && node.childCount === 1) {
+    const picture = node.firstChild!.attrs
+    if (picture.effectTopPx) styles.push(`--doc-pic-effect-t:${Number(picture.effectTopPx)}px`)
+    if (picture.effectBottomPx)
+      styles.push(`--doc-pic-effect-b:${Number(picture.effectBottomPx)}px`)
+    const factor = pictureMarkLineFactor(
+      picture.lineFont ? String(picture.lineFont) : null,
+      picture.lineFontEastAsia ? String(picture.lineFontEastAsia) : null,
+    )
+    if (factor) styles.push(`--doc-line-factor:${factor}`)
+    if (picture.lineSizeHalfPoints)
+      styles.push(`font-size:${Number(picture.lineSizeHalfPoints) / 2}pt`)
+    // a direct multiple also unpins a style-level exact / atLeast (styles.css --doc-pic-mult)
+    if (styles.some((decl) => decl.startsWith('--doc-line-mult:')))
+      styles.push('--doc-line-fixed:0')
+  }
   if (classes.length > 0) attrs['class'] = classes.join(' ')
   const shdBg = node.attrs.shadingDisplay ?? node.attrs.shadingFill
   // authored colors stay the declaration; the --dk-* twins feed the dark page (dark-page.ts)
@@ -1435,7 +1657,15 @@ export function fromPmNode(
     try {
       const frame = JSON.parse(String(node.attrs.frame)) as ParaFrame
       if (frame && frame.wTwips > 0) {
-        const fc = paraFrameCss(frame, node.attrs.textDirection as TextFlowDirection | null)
+        if (frame.pagePositioned) {
+          attrs['data-page-rel-v'] = '1'
+          attrs['data-page-rel-from'] = 'page'
+        }
+        const fc = paraFrameCss(
+          frame,
+          node.attrs.textDirection as TextFlowDirection | null,
+          node.attrs.frameTextSide as FrameTextSide | null,
+        )
         classes.push(...fc.classes)
         attrs['class'] = classes.join(' ')
         styles.push(...fc.styles)

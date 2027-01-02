@@ -5523,6 +5523,36 @@ export function registerDocsIpc(): void {
     },
   )
 
+  // and layout as garbage, which Chromium collects only once the renderer has
+  // idled for seconds: a chunked export piled up 3 GB of it (genoffice#3151)
+  ipcMain.handle('docs:capture-window', async (event) => {
+    try {
+      const image = await event.sender.capturePage()
+      return image.isEmpty()
+        ? null
+        : `data:image/jpeg;base64,${image.toJPEG(80).toString('base64')}`
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle('docs:collect-print-garbage', async (event) => {
+    const wc = event.sender
+    if (wc.isDestroyed() || wc.debugger.isAttached()) return
+    try {
+      wc.debugger.attach('1.3')
+      await wc.debugger.sendCommand('HeapProfiler.collectGarbage')
+    } catch {
+      /* DevTools holds the debugger */
+    } finally {
+      try {
+        if (!wc.isDestroyed() && wc.debugger.isAttached()) wc.debugger.detach()
+      } catch {
+        /* already gone */
+      }
+    }
+  })
+
   // merge grouped PDF fragments into one file in page order (pdf-lib)
   ipcMain.handle(
     'docs:save-merged-pdf',

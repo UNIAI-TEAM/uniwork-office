@@ -83,12 +83,19 @@ export function lineLeadPx(el: HTMLElement): number {
   if (mult <= 1) return 0
   const cs = getComputedStyle(el)
   // typed line grids centre the multiple's extra in the snapped cell (unprobed at
-  // the page bottom): keep charging the full box there
-  if (cs.getPropertyValue('--doc-grid-pitch').trim()) return 0
+  // the page bottom): keep charging the full box there. A paragraph off the grid
+  // (snapToGrid off states a null pitch) is charged like any other
+  const pitch = cs.getPropertyValue('--doc-grid-pitch').trim()
+  if (pitch && !(parseFloat(pitch) < 0.01)) return 0
   // a picture line's extra is the bottom padding past its effectExtent (styles.css --doc-pic-extra)
   if (el.classList.contains('doc-img-para')) {
     const effect = parseFloat(el.style.getPropertyValue('--doc-pic-effect-b')) || 0
     return Math.max(0, (parseFloat(cs.paddingBottom) || 0) - effect)
+  }
+  // a picture alone in its paragraph: the same extra, stated apart from a border's padding
+  if (el.classList.contains('doc-p-pic-one')) {
+    const factor = parseFloat(cs.getPropertyValue('--doc-line-factor')) || 1.2
+    return (mult - 1) * factor * (parseFloat(cs.fontSize) || 0)
   }
   const lh = parseFloat(cs.lineHeight)
   if (!Number.isFinite(lh) || lh <= 0) return 0
@@ -96,6 +103,17 @@ export function lineLeadPx(el: HTMLElement): number {
 }
 
 const ZERO_SLOT_PX = 0.05
+
+/** first text node with ink after `from` inside `el` */
+export function firstInkedText(el: Element, from: Element): Text | null {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  walker.currentNode = from
+  let text = walker.nextNode()
+  // an inline page gap a previous pass put after the break carries header/footer text
+  while (text && (!(text.textContent ?? '').trim() || text.parentElement?.closest('.page-gap')))
+    text = walker.nextNode()
+  return text?.parentElement ? (text as Text) : null
+}
 
 /**
  * Per-top-level-block buckets for the whole-flow scans below: one
@@ -170,16 +188,17 @@ export function alignJoinedParagraphs(
 }
 
 /**
- * A w:position run (text-effects positionDecl) moves its glyphs with
- * position:relative;top while the line box stays put, so the text rects of a
- * raised run no longer overlap the line they belong to: put them back before
- * clustering rects into lines.
+ * A w:position run (text-effects positionDecl) sits above or below the
+ * baseline of its line, so its text rects start off the line's other rects:
+ * put them back before clustering rects into lines.
  */
 export function unshiftRunRect(r: DOMRect, text: Node, zoomFactor: number): DOMRect {
   let dy = 0
   for (let e = text.parentElement; e && !e.matches(RUN_SHIFT_STOP); e = e.parentElement) {
-    if (e.style.top && e.style.position === 'relative')
-      dy += parseFloat(getComputedStyle(e).top) || 0
+    if (!e.style.getPropertyValue('--doc-pos')) continue
+    const cs = getComputedStyle(e)
+    dy +=
+      cs.position === 'relative' ? parseFloat(cs.top) || 0 : -(parseFloat(cs.verticalAlign) || 0)
   }
   return dy ? new DOMRect(r.x, r.y - dy * zoomFactor, r.width, r.height) : r
 }
@@ -343,11 +362,14 @@ export interface GapRect {
   height: number
 }
 
+/** in-block gap boxes, one per page turn (a split row's other cells are peers) */
+export const INLINE_GAP_SEL = '.page-gap-inline:not(.page-gap-peer)'
+
 /** every in-block gap a block's rows / lines / markers must be read net of:
  *  the inline gap widgets' rects plus, for a table, the phantom-row residues */
 export function blockGapRects(el: HTMLElement, inlineGaps?: Iterable<Element>): GapRect[] {
   const out: GapRect[] = []
-  for (const g of inlineGaps ?? el.querySelectorAll('.page-gap-inline'))
+  for (const g of inlineGaps ?? el.querySelectorAll(INLINE_GAP_SEL))
     out.push(g.getBoundingClientRect())
   if (el.tagName === 'TABLE') out.push(...phantomRowResidues(el))
   return out
@@ -382,7 +404,7 @@ export function measureBlocks(
   const showDeleted = !!pm.closest('.rev-display-original')
   const breaksByBlock = bucketByBlock(pm, '.doc-field-pagebreak, .doc-page-br')
   const colBreaksByBlock = bucketByBlock(pm, '.doc-col-br')
-  const gapInlinesByBlock = bucketByBlock(pm, '.page-gap-inline')
+  const gapInlinesByBlock = bucketByBlock(pm, INLINE_GAP_SEL)
   const relImgsByBlock = bucketByBlock(pm, '.doc-inline-img-anchor > img[data-page-rel-v="1"]')
   const relXImgsByBlock = bucketByBlock(
     pm,
@@ -433,12 +455,16 @@ export function measureBlocks(
       if (raw <= lastZeroTop + ZERO_SLOT_PX) nudge = lastZeroTop + ZERO_SLOT_PX - raw
       lastZeroTop = raw + nudge
     }
-    if (el.classList.contains('doc-protected-floating') || el.classList.contains('doc-img-float')) {
+    if (
+      el.classList.contains('doc-protected-floating') ||
+      el.classList.contains('doc-img-float') ||
+      el.classList.contains('doc-frame-anchor')
+    ) {
       const anchorTop = (rect.top - origin - gapAccum) / zoomFactor + nudge
       const pinned = el.classList.contains('doc-protected-pagepinned')
       for (const box of Array.from(
         el.querySelectorAll(
-          ':scope > .doc-textbox, :scope > .box-rotator > .doc-textbox, :scope > .doc-img-wrap',
+          ':scope > .doc-textbox, :scope > .box-rotator > .doc-textbox, :scope > .doc-img-wrap, :scope > .doc-para-frame',
         ),
       )) {
         const b = (box as HTMLElement).getBoundingClientRect()
@@ -541,12 +567,27 @@ export function measureBlocks(
     // DOM holds (the shadow comparison keeps the two in step)
     const planned = plan && plan.breakCount === breakEls.length ? plan : undefined
     const gapAbove = (y: number) => gapRects.reduce((s, g) => (g.top <= y ? s + g.height : s), 0)
-    // Y of the line starting after a break: its ink top, element-relative and
-    // net of inline gaps a previous pass already inserted there
+    // Y of the line starting after a break: the line box top of its first ink
+    // (the ink rect is the content area, half the leading below the line top),
+    // element-relative and net of inline gaps a previous pass already inserted there
     const lineAfter = (r: Range, b: Element): number | undefined => {
+      const visible = (c: DOMRect) => c.height > 0 && c.width > 0
+      const text = firstInkedText(el, b)
+      if (text) r.selectNodeContents(text)
+      const ink = text ? Array.from(r.getClientRects?.() ?? []).find(visible) : undefined
+      if (ink) {
+        // a run on an exact line has no line box of its own (styles.css
+        // .doc-lh-exact): its line is the paragraph's
+        const runLh = parseFloat(getComputedStyle(text!.parentElement!).lineHeight)
+        const lh = runLh > 0 ? runLh : parseFloat(getComputedStyle(el).lineHeight)
+        const inkH = ink.height / zoomFactor
+        const half = Number.isFinite(lh) && lh > inkH ? (lh - inkH) / 2 : 0
+        const top = (ink.top - rect.top - gapAbove(ink.top)) / zoomFactor
+        return Math.max(0, top - half)
+      }
       r.setStartAfter(b)
       r.setEnd(el, el.childNodes.length)
-      const first = Array.from(r.getClientRects?.() ?? []).find((c) => c.height > 0 && c.width > 0)
+      const first = Array.from(r.getClientRects?.() ?? []).find(visible)
       return first ? (first.top - rect.top - gapAbove(first.top)) / zoomFactor : undefined
     }
     // break-only paragraph: marked for dedicated placement — Word pushes it into a
@@ -684,6 +725,7 @@ export function measureBlocks(
     // page bottom keeps its line on that page (Word draws it below the paper
     // edge); only a paragraph with no more than one line below the picture
     let paraFloatBottom: number | undefined
+    let sideFloatBottom: number | undefined
     if (el.tagName === 'P') {
       const img = (imgsByBlock.get(el) ?? []).find((i) =>
         i.matches(
@@ -693,7 +735,10 @@ export function measureBlocks(
         ),
       )
       if (img) {
-        const b = img.getBoundingClientRect()
+        // a picture drawn from the top of its paragraph is out of the flow: the
+        // float that holds its room there stands for it (wrap-obstacles pictureRooms)
+        const float = el.querySelector<HTMLElement>('.doc-pic-room') ?? img
+        const b = float.getBoundingClientRect()
         const lh = parseFloat(getComputedStyle(el).lineHeight) || 0
         if (
           b.height > 0 &&
@@ -701,6 +746,14 @@ export function measureBlocks(
           (rect.bottom - b.bottom) / zoomFactor <= 1.6 * lh
         ) {
           paraFloatBottom = (b.bottom - origin - gapAccum) / zoomFactor
+        }
+        if (
+          b.height > 0 &&
+          b.bottom > rect.bottom + 0.5 * zoomFactor &&
+          getComputedStyle(float).float !== 'none'
+        ) {
+          const distB = Number((float.dataset.wrapDist ?? '').split(' ')[3]) || 0
+          sideFloatBottom = (b.bottom - origin - gapAccum) / zoomFactor + distB
         }
       }
     }
@@ -784,6 +837,7 @@ export function measureBlocks(
       ...(marginBeforePx !== undefined ? { marginBeforePx } : {}),
       ...(plan ? { dropAtPageTop: plan.dropAtPageTop } : {}),
       ...(plan?.forcedLeadSpacePt ? { forcedLeadSpacePx: (plan.forcedLeadSpacePt * 96) / 72 } : {}),
+      ...(plan?.breakLeadSpacePt ? { breakLeadSpacePx: (plan.breakLeadSpacePt * 96) / 72 } : {}),
       ...(plan?.sectionLeadSpacePt !== undefined
         ? { sectionLeadSpacePx: (plan.sectionLeadSpacePt * 96) / 72 }
         : {}),
@@ -796,6 +850,7 @@ export function measureBlocks(
       ...(floatTable ? { floatTable: true } : {}),
       ...plannedFloat,
       ...(bandKeep && keepFloatBottom !== undefined ? { floatBottom: keepFloatBottom } : {}),
+      ...(sideFloatBottom !== undefined ? { sideFloatBottom } : {}),
       ...(keepWhole
         ? {
             floatKeepWhole: true,
@@ -849,6 +904,7 @@ export function measureBlocks(
     // folding it in would cancel the shift on the next pass
     if (blocks[i].pageRelVyPx !== undefined) continue
     const gap = blocks[i + 1].top - (blocks[i].top + blocks[i].height)
+    blocks[i].flowSpaceAfterPx = Math.max(0, gap)
     if (gap > 0.5) {
       blocks[i].spaceAfterPx = (blocks[i].spaceAfterPx ?? 0) + gap
       blocks[i].height += gap
@@ -1026,6 +1082,19 @@ export function appendEndnotesBlock(
       : {}),
   })
   return { totalHeight: top + off, top }
+}
+
+/** where in the flow the end-of-document area starts the entry of endnote `id`; null when it is not listed there */
+export function endnoteFlowTop(
+  blocks: readonly BlockBox[],
+  items: ReadonlyArray<{ id: string }>,
+  id: string,
+): number | null {
+  const area = blocks.find((b) => b.isEndnotes && !b.el)
+  const line = area?.lineBoxes?.[items.findIndex((item) => item.id === id)]
+  if (!area || !line || area.lineBoxes!.length !== items.length) return null
+  // the first entry opens under the separator, on the page that draws both
+  return area.top + line.offsetInBlock
 }
 
 /**

@@ -35,19 +35,21 @@ export const HUGE_DOC_REFUSE_CHARS = HUGE_DOC_REFUSE_WEIGHT * CHARS_PER_BLOCK
  * re-checks whole paragraphs on every edit, which was 40% of the main-thread
  * time of a paragraph split on a 324-page report (weight ~17k) and nothing
  * measurable on an 81-page one (~4k). Review › Spelling turns it back on.
+ * Compared against docTextWeight: the cost follows text, not cell count, so
+ * a few pages of table must not turn spelling off.
  */
 export const LITE_DOC_WEIGHT = 4_000
 
 export type OpenTier = 'normal' | 'lite' | 'readOnly' | 'refuse'
 
-export function openTierFor(weight: number): OpenTier {
+export function openTierFor(weight: number, textWeight = weight): OpenTier {
   if (weight > HUGE_DOC_REFUSE_WEIGHT) return 'refuse'
   if (weight > LARGE_DOC_READ_ONLY_WEIGHT) return 'readOnly'
-  if (weight > LITE_DOC_WEIGHT) return 'lite'
+  if (textWeight > LITE_DOC_WEIGHT) return 'lite'
   return 'normal'
 }
 
-export function docWeight(blocks: Block[]): number {
+export function docTextWeight(blocks: Block[]): number {
   return (
     blocks.length +
     docTableCells(blocks) * CELL_BLOCKS +
@@ -86,6 +88,10 @@ export function refusalMeasureFor(blocks: Block[]): {
     return { kind: 'paragraphs', value: weighed, limit: HUGE_DOC_REFUSE_WEIGHT }
   }
   return { kind: 'characters', value: chars, limit: HUGE_DOC_REFUSE_CHARS }
+}
+
+export function docWeight(blocks: Block[]): number {
+  return docTextWeight(blocks) + docTableCells(blocks) * CELL_BLOCKS
 }
 
 /** characters of body text: paragraph runs and table cell text (nested tables included) */

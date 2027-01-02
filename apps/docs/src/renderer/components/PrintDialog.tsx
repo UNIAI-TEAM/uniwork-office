@@ -14,6 +14,7 @@ import type { PrintDuplex, PrintPaper, PrinterInfo } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
 import { isWebFrame } from '../capabilities'
 import { parsePrintRange } from '../print-range'
+import { planPrintTurns, type SheetPx } from '../print-turn'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
 import './PrintDialog.css'
 
@@ -31,14 +32,11 @@ const pvPages = (): HTMLElement[] => [
   ...document.querySelectorAll<HTMLElement>('.pagination-preview .pv-page'),
 ]
 
-/** Each native job takes one paper size. Use its first selected sheet in
- * document order, even for a mixed range. Layout dimensions ignore preview zoom. */
-function paperOfPage(page: HTMLElement | undefined): PrintPaper | undefined {
-  if (!page) return undefined
-  const w = page.offsetWidth
-  const h = page.offsetHeight
-  if (!(w > 0) || !(h > 0)) return undefined
-  return { widthTwips: Math.round(w * 15), heightTwips: Math.round(h * 15) }
+/** The job's paper in twips, from the preview sheets' layout boxes (96 px per
+ * inch, ignoring the preview's zoom). Undefined when no sheet has a box yet. */
+function paperTwips(paper: SheetPx | undefined): PrintPaper | undefined {
+  if (!paper || !(paper.w > 0) || !(paper.h > 0)) return undefined
+  return { widthTwips: Math.round(paper.w * 15), heightTwips: Math.round(paper.h * 15) }
 }
 
 export function PrintDialog({
@@ -172,18 +170,33 @@ export function PrintDialog({
     const els = pvPages()
     if (!selected || selected.length === 0 || printing) return
     const sel = new Set(selected)
+    const printedEls = els.filter((_, i) => sel.has(i))
+    if (printedEls.length === 0) return
     setPrinting(true)
     // pv-print-skip only takes effect in the print stylesheet: the on-screen
     // (hidden) preview keeps its layout while unselected sheets don't print.
     els.forEach((el, i) => el.classList.toggle('pv-print-skip', !sel.has(i)))
-    const firstSheet = els[selected[0]]
-    const scale = setPrintZoom('printer', selected.length > 1 ? firstSheet : undefined)
+    // One paper per job, from the selected sheets alone: when their orientations
+    // differ, each landscape sheet goes onto the portrait paper turned.
+    const plan = planPrintTurns(printedEls.map((el) => ({ w: el.offsetWidth, h: el.offsetHeight })))
+    printedEls.forEach((el, i) => {
+      const turn = plan?.turns[i] ?? null
+      el.classList.toggle('pv-print-turn', turn !== null)
+      if (turn !== null && turn < 1) el.style.setProperty('--pv-turn-scale', String(turn))
+      if (turn !== null && plan) {
+        const dx = (plan.paper.w - el.offsetHeight * turn) / 2
+        if (dx > 0.01) el.style.setProperty('--pv-turn-dx', `${dx}px`)
+      }
+    })
+    // the sheets that lie as the paper does are fitted to the first of them
+    const fitSheet = printedEls.find((_, i) => (plan?.turns[i] ?? null) === null)
+    const scale = setPrintZoom('printer', selected.length > 1 ? fitSheet : undefined)
     setPrintProblem(null)
     try {
       const r = await window.desktop.print(
         scale,
         systemDialog ? { deviceName: null } : { deviceName, copies, collate, duplex },
-        paperOfPage(firstSheet),
+        paperTwips(plan?.paper),
       )
       if (r.ok) {
         onClose()
@@ -197,7 +210,11 @@ export function PrintDialog({
       // not ok without an error = canceled in the system dialog: keep the dialog open
     } finally {
       clearPrintZoom()
-      els.forEach((el) => el.classList.remove('pv-print-skip'))
+      els.forEach((el) => {
+        el.classList.remove('pv-print-skip', 'pv-print-turn')
+        el.style.removeProperty('--pv-turn-scale')
+        el.style.removeProperty('--pv-turn-dx')
+      })
       setPrinting(false)
     }
   }
