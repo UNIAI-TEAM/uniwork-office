@@ -25,9 +25,9 @@ export const hu = {
   redactMoveLoading:
     'Semmi sem változott: az alkalmazás még olvassa, mely cellák vannak elrejtve a Mind elől. Próbálja újra egy pillanat múlva.',
   redactMoveUnread:
-    'Semmi sem változott: a Mind elől elrejtett cellák listáját nem sikerült beolvasni, ezért a soroknak, oszlopoknak és lapoknak a helyükön kell maradniuk. Próbálja újra. Ha nem segít, mentse és zárja be a fájlt, majd nyissa meg újra. Írni és menteni továbbra is lehet.',
+    'Semmi sem változott: a Mind elől rejtett cellák nem olvashatók. Próbálja újra, vagy mentse és nyissa meg újra a fájlt.',
   redactShowNeedsSave:
-    'Semmi sem lett megjelenítve: az elrejtett cellák közé olyan sor vagy oszlop került, amely még nincs a fájlban, és az is láthatóvá válna. Először mentsen, majd próbálja újra.',
+    'Semmi sem jelent meg: a rejtett cellák közötti új sor vagy oszlop is láthatóvá válna. Előbb mentsen, majd próbálja újra.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',

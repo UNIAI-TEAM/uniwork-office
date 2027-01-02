@@ -27,9 +27,9 @@ export const de = {
   redactMoveLoading:
     'Nichts wurde geändert: Die App liest noch, welche Zellen vor Mind verborgen sind. Bitte gleich noch einmal versuchen.',
   redactMoveUnread:
-    'Nichts wurde geändert: Die Liste der vor Mind verborgenen Zellen ließ sich nicht lesen, deshalb müssen Zeilen, Spalten und Blätter bleiben, wie sie sind. Bitte noch einmal versuchen. Hilft das nicht, die Datei speichern, schließen und neu öffnen. Schreiben und Speichern geht weiterhin.',
+    'Nichts geändert: Die vor Mind verborgenen Zellen sind nicht lesbar. Erneut versuchen oder speichern und neu öffnen.',
   redactShowNeedsSave:
-    'Nichts wurde eingeblendet: Zwischen den verborgenen Zellen wurde eine Zeile oder Spalte eingefügt, die noch nicht in der Datei ist und mit sichtbar würde. Bitte zuerst speichern, dann noch einmal versuchen.',
+    'Nichts eingeblendet: Eine neue Zeile oder Spalte zwischen den verborgenen Zellen würde mit sichtbar. Zuerst speichern.',
   redactRecoveredFromNames:
     'Eine andere App hat diese Datei neu geschrieben und den Eintrag darüber, was ausgeblendet ist, verworfen. Die ausgeblendeten Zellen wurden aus den Namen in der Arbeitsmappe wiederhergestellt; beim Speichern wird der vollständige Eintrag zurückgeschrieben.',
 

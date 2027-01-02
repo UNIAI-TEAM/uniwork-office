@@ -27,9 +27,9 @@ export const pl = {
   redactMoveLoading:
     'Nic nie zmieniono: aplikacja wciąż odczytuje, które komórki są ukryte przed Mind. Spróbuj ponownie za chwilę.',
   redactMoveUnread:
-    'Nic nie zmieniono: nie udało się odczytać listy komórek ukrytych przed Mind, dlatego wiersze, kolumny i arkusze muszą pozostać bez zmian. Spróbuj ponownie. Jeśli to nie pomoże, zapisz i zamknij plik, a potem otwórz go jeszcze raz. Możesz dalej pisać i zapisywać.',
+    'Nic nie zmieniono: nie odczytano komórek ukrytych przed Mind. Spróbuj ponownie albo zapisz plik i otwórz go na nowo.',
   redactShowNeedsSave:
-    'Niczego nie pokazano: między ukryte komórki dodano wiersz lub kolumnę, których nie ma jeszcze w pliku i które też stałyby się widoczne. Najpierw zapisz, a potem spróbuj ponownie.',
+    'Niczego nie pokazano: nowy wiersz lub kolumna między ukrytymi komórkami też byłyby widoczne. Najpierw zapisz.',
   redactRecoveredFromNames:
     'Inna aplikacja zapisała ten plik od nowa i usunęła rejestr tego, co jest ukryte. Ukryte komórki odtworzono z nazw w skoroszycie; zapisanie przywraca pełny rejestr.',
 

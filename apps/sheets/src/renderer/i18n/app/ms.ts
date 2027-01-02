@@ -27,9 +27,9 @@ export const ms = {
   redactMoveLoading:
     'Tiada apa-apa diubah: aplikasi masih membaca sel mana yang disembunyikan daripada Mind. Cuba lagi sebentar lagi.',
   redactMoveUnread:
-    'Tiada apa-apa diubah: senarai sel yang disembunyikan daripada Mind tidak dapat dibaca, jadi baris, lajur dan helaian mesti kekal seperti sedia ada. Cuba lagi. Jika tidak berjaya, simpan, tutup fail dan buka semula. Anda masih boleh menaip dan menyimpan.',
+    'Tiada apa-apa diubah: sel yang disembunyikan daripada Mind tidak dapat dibaca. Cuba lagi, atau simpan dan buka semula fail.',
   redactShowNeedsSave:
-    'Tiada apa-apa dipaparkan: baris atau lajur yang ditambah antara sel tersembunyi belum ada dalam fail dan akan turut kelihatan. Simpan dahulu, kemudian cuba lagi.',
+    'Tiada apa-apa dipaparkan: baris atau lajur baharu antara sel tersembunyi akan turut kelihatan. Simpan dahulu, cuba lagi.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis semula fail ini dan membuang rekod apa yang disembunyikan. Sel yang disembunyikan itu dipulihkan daripada nama yang ada dalam buku kerja; menyimpan akan memulihkan rekod penuh.',
 

@@ -27,9 +27,9 @@ export const nl = {
   redactMoveLoading:
     'Er is niets gewijzigd: de app leest nog welke cellen voor Mind verborgen zijn. Probeer het zo meteen opnieuw.',
   redactMoveUnread:
-    'Er is niets gewijzigd: de lijst met cellen die voor Mind verborgen zijn kon niet worden gelezen, dus rijen, kolommen en bladen moeten blijven zoals ze zijn. Probeer het opnieuw. Helpt dat niet, sla dan op, sluit het bestand en open het weer. Typen en opslaan kan gewoon.',
+    'Niets gewijzigd: de voor Mind verborgen cellen zijn niet leesbaar. Probeer opnieuw, of sla op en open het bestand weer.',
   redactShowNeedsSave:
-    'Er is niets getoond: tussen de verborgen cellen is een rij of kolom toegevoegd die nog niet in het bestand staat en ook zichtbaar zou worden. Sla eerst op en probeer het daarna opnieuw.',
+    'Niets getoond: een nieuwe rij of kolom tussen de verborgen cellen zou ook zichtbaar worden. Sla eerst op, probeer dan opnieuw.',
   redactRecoveredFromNames:
     'Een andere app heeft dit bestand herschreven en het overzicht van wat verborgen is weggegooid. De verborgen cellen zijn teruggevonden in de namen van de werkmap; bij opslaan wordt het volledige overzicht teruggeschreven.',
 

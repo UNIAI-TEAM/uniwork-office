@@ -27,9 +27,9 @@ export const fr = {
   redactMoveLoading:
     "Rien n'a été modifié : l'application lit encore la liste des cellules masquées à Mind. Réessayez dans un instant.",
   redactMoveUnread:
-    "Rien n'a été modifié : la liste des cellules masquées à Mind n'a pas pu être lue, les lignes, colonnes et feuilles doivent donc rester en place. Réessayez. Si cela ne suffit pas, enregistrez, fermez le fichier et rouvrez-le. Vous pouvez continuer à écrire et à enregistrer.",
+    "Rien n'a été modifié : cellules masquées à Mind illisibles. Réessayez, ou enregistrez puis rouvrez le fichier.",
   redactShowNeedsSave:
-    "Rien n'a été affiché : une ligne ou une colonne ajoutée parmi les cellules masquées n'est pas encore dans le fichier et serait affichée aussi. Enregistrez d'abord, puis réessayez.",
+    "Rien n'a été affiché : une nouvelle ligne ou colonne parmi les cellules masquées le serait aussi. Enregistrez d'abord.",
   redactRecoveredFromNames:
     'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
 

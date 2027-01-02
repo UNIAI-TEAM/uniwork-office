@@ -61,9 +61,24 @@ export function installMoveGate(
     }
     return MOVING_MUTATION.test(id) || MOVING_COMMAND.test(id)
   }
+  // The tab bar lets go of its clicks before it asks for the order, and takes them
+  // up again with the next change it hears of: a refusal is none. A name typed on
+  // a tab is in the page already, and no drawing takes it back.
+  const redrawTabs = (): void => {
+    const workbook = runtime.univerAPI.getActiveWorkbook()
+    if (!workbook) return
+    for (const tab of document.querySelectorAll('[data-u-comp=slide-tab-item]')) {
+      const name = workbook.getSheetBySheetId(tab.getAttribute('data-id') ?? '')?.getSheetName()
+      const shown = tab.querySelector('span')
+      if (name !== undefined && shown && shown.textContent !== name) shown.textContent = name
+    }
+    const sheet = { unitId: workbook.getId(), subUnitId: workbook.getActiveSheet().getSheetId() }
+    void commands.executeCommand('sheet.operation.set-worksheet-active', sheet)
+  }
   commands.beforeCommandExecuted((command) => {
     if (marks.known || journalSuppression.active || !moves(command.id)) return
     moveRefusal()
+    if (/set-worksheet-(name|order)$/.test(command.id)) queueMicrotask(redrawTabs)
     vetoUniverCommand(commands, command, 'the hidden cells are not known')
   })
 }

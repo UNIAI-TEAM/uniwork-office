@@ -27,9 +27,9 @@ export const es = {
   redactMoveLoading:
     'No se cambió nada: la aplicación todavía está leyendo qué celdas están ocultas para Mind. Vuelve a intentarlo en un momento.',
   redactMoveUnread:
-    'No se cambió nada: no se pudo leer la lista de celdas ocultas para Mind, así que las filas, columnas y hojas deben quedarse como están. Vuelve a intentarlo. Si no funciona, guarda, cierra el archivo y ábrelo de nuevo. Puedes seguir escribiendo y guardando.',
+    'No se cambió nada: no se pudieron leer las celdas ocultas para Mind. Reinténtalo, o guarda y vuelve a abrir el archivo.',
   redactShowNeedsSave:
-    'No se mostró nada: se añadió entre las celdas ocultas una fila o columna que aún no está en el archivo y que también quedaría a la vista. Guarda primero y vuelve a intentarlo.',
+    'No se mostró nada: también se vería una fila o columna nueva entre las celdas ocultas. Guarda primero y reinténtalo.',
   redactRecoveredFromNames:
     'Otra aplicación reescribió este archivo y descartó el registro de lo que está oculto. Las celdas ocultas se recuperaron de los nombres del libro; al guardar se restaura el registro completo.',
 

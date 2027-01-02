@@ -12,7 +12,6 @@ import '@univerjs/sheets/facade'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import { handleCreateSubtotal } from '../src/renderer/data-tools-actions'
 import { createEditJournal } from '../src/renderer/edit-journal'
 import { t } from '../src/renderer/i18n/locale'
@@ -148,7 +147,8 @@ function setup() {
 }
 type App = ReturnType<typeof setup>
 
-const op = (operation: object) => ({ structuralChanges: [{ op: operation as WorkbookOperation }] })
+const op = (operation: object) =>
+  ({ structuralChanges: [{ op: operation }] }) as unknown as Partial<ChangePlan>
 
 /** how it is done, and what has to be there before */
 const WAYS: [string, (app: App) => unknown, ((app: App) => unknown)?][] = [
@@ -240,6 +240,29 @@ describe('rows, columns and sheets while the hidden cells are not known', () => 
       expect(a.told).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('a refused drag of a tab lets the tab bar draw itself again, or it takes no more clicks', async () => {
+    const a = setup()
+    a.openWith(UNREAD)
+    await a.marks.ready()
+    const heard: string[] = []
+    a.univerAPI.addEvent(a.univerAPI.Event.CommandExecuted, ({ id }) => void heard.push(id))
+    await a.run('sheet.command.set-worksheet-order', { order: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(heard).toContain('sheet.operation.set-worksheet-active')
+  })
+
+  it('a refused new name does not stay on the tab', async () => {
+    const a = setup()
+    a.openWith(UNREAD)
+    await a.marks.ready()
+    const tab = document.body.appendChild(document.createElement('div'))
+    tab.innerHTML = '<div data-u-comp="slide-tab-item" data-id="s1"><span>New</span></div>'
+    await a.run('sheet.command.set-worksheet-name', { name: 'New' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(tab.textContent).toBe('Data')
+    tab.remove()
+  })
 
   it('typing, and the undo of it, go on', async () => {
     const a = setup()

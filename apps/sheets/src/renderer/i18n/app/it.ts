@@ -26,9 +26,9 @@ export const it = {
   redactMoveLoading:
     "Non è stato cambiato nulla: l'app sta ancora leggendo quali celle sono nascoste a Mind. Riprova tra un momento.",
   redactMoveUnread:
-    "Non è stato cambiato nulla: non è stato possibile leggere l'elenco delle celle nascoste a Mind, quindi righe, colonne e fogli devono restare come sono. Riprova. Se non basta, salva, chiudi il file e riaprilo. Puoi continuare a scrivere e salvare.",
+    'Nessuna modifica: impossibile leggere le celle nascoste a Mind. Riprova, oppure salva e riapri il file.',
   redactShowNeedsSave:
-    "Non è stato mostrato nulla: tra le celle nascoste è stata aggiunta una riga o una colonna che non è ancora nel file e che diventerebbe visibile anch'essa. Salva prima, poi riprova.",
+    'Non è stato mostrato nulla: si vedrebbe anche una nuova riga o colonna tra le celle nascoste. Salva prima, poi riprova.',
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
 

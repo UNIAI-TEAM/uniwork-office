@@ -27,9 +27,9 @@ export const pt = {
   redactMoveLoading:
     'Nada foi alterado: o aplicativo ainda está lendo quais células estão ocultas do Mind. Tente de novo em instantes.',
   redactMoveUnread:
-    'Nada foi alterado: não foi possível ler a lista de células ocultas do Mind, por isso linhas, colunas e planilhas precisam ficar como estão. Tente de novo. Se não adiantar, salve, feche o arquivo e abra-o outra vez. Você pode continuar digitando e salvando.',
+    'Nada foi alterado: não foi possível ler as células ocultas do Mind. Tente de novo, ou salve e reabra o arquivo.',
   redactShowNeedsSave:
-    'Nada foi mostrado: uma linha ou coluna adicionada entre as células ocultas ainda não está no arquivo e também ficaria visível. Salve primeiro e tente de novo.',
+    'Nada foi mostrado: uma nova linha ou coluna entre as células ocultas também ficaria visível. Salve primeiro e tente de novo.',
   redactRecoveredFromNames:
     'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
 

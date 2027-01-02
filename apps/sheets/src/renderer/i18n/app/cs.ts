@@ -26,9 +26,9 @@ export const cs = {
   redactMoveLoading:
     'Nic se nezměnilo: aplikace ještě načítá, které buňky jsou skryté před Mind. Zkuste to za chvíli znovu.',
   redactMoveUnread:
-    'Nic se nezměnilo: seznam buněk skrytých před Mind se nepodařilo načíst, proto musí řádky, sloupce a listy zůstat, jak jsou. Zkuste to znovu. Pokud to nepomůže, soubor uložte, zavřete a znovu otevřete. Psát a ukládat můžete dál.',
+    'Nic se nezměnilo: buňky skryté před Mind nelze načíst. Zkuste to znovu, nebo soubor uložte a znovu otevřete. Psát lze dál.',
   redactShowNeedsSave:
-    'Nic se neodkrylo: mezi skryté buňky byl přidán řádek nebo sloupec, který ještě není v souboru, a odkryl by se také. Nejprve uložte, pak to zkuste znovu.',
+    'Nic se neodkrylo: nový řádek nebo sloupec mezi skrytými buňkami by se odkryl také. Nejprve uložte, pak to zkuste znovu.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 
