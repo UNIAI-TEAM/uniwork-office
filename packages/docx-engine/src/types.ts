@@ -4,6 +4,7 @@ import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from '.
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
 import type { PictureHyperlink } from './picture-hyperlink'
+import type { WithheldWords } from './withheld'
 
 /** Picture watermark found in a header part (VML picture frame behind the body). */
 export interface PictureWatermarkInfo {
@@ -498,6 +499,8 @@ export interface CommentInfo {
   date?: string
   /** plain text, paragraphs joined with \n */
   text: string
+  /** words in it that are withheld from the AI */
+  withheld?: WithheldWords[]
   /** the picture the comment carries; absent for a text-only comment */
   image?: CommentImage
   /** Reply: the parent comment's w:id (resolved via the paraId relation in commentsExtended) */
@@ -1431,6 +1434,8 @@ export interface NoteRun {
   ins?: RevisionInfo
   /** run is inside a w:del (tracked deletion; text came from w:delText) */
   del?: RevisionInfo
+  /** the run's properties, kept only on words withheld from the AI: they carry the label */
+  rawRPr?: string
   /** w:vertAlign through the run's whole chain (a "(1)" mark's brackets wear the reference style) */
   vertAlign?: 'superscript' | 'subscript'
   /** stands for the note's own number where the file puts it after other text (text is '') */
@@ -3321,5 +3326,7 @@ export interface ParsedDoc {
     bodyInnerEnd: number
     bodyContentStart: number
     bodyContentEnd: number
+    /** marks were found by their border alone: a save writes them again, also when nothing else changed */
+    lostRedactMarks?: boolean
   }
 }

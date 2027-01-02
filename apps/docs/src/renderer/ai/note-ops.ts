@@ -3,6 +3,8 @@ import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import type { NoteInfo, NoteRun } from '@genoffice/docx-engine'
+import { shownRunsText } from '../editor/redact-rpr'
+import { hiddenPassages } from './redact-guard'
 import { posAfterText } from './after-text'
 import { indexSectionEnds } from '../section-boundaries'
 import { lowerForSourceOffsets } from '../editor/find'
@@ -259,6 +261,12 @@ export function protectedNoteMarkBlock(
 
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 
+/** the note's text with its withheld words as their labels; only the runs know where they are */
+const noteModelText = (note: NoteInfo): string =>
+  note.richParas && hiddenPassages(note.richParas).length > 0
+    ? note.richParas.map((runs) => shownRunsText(runs.filter((r) => !r.del))).join('\n')
+    : note.text
+
 /** model-facing list: one line per note with id, number, anchored block and text */
 export function buildNotesContext(
   doc: PmNode,
@@ -279,7 +287,9 @@ export function buildNotesContext(
         : locked !== null && locked !== undefined
           ? `mark in protected block ${locked}, cannot be deleted here`
           : 'no reference mark in the text'
-      lines.push(`- id ${note.id} (${where}): ${clip(note.text.replace(/\s+/g, ' ').trim(), 300)}`)
+      lines.push(
+        `- id ${note.id} (${where}): ${clip(noteModelText(note).replace(/\s+/g, ' ').trim(), 300)}`,
+      )
     }
   }
   section('footnote', footnotes)

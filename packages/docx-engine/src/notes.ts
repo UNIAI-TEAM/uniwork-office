@@ -1,8 +1,10 @@
 import { applyLinkFieldEdits, blockLinkFields } from './link-fields'
 import { decodeEntities } from './parse-xml-text'
 import { applyRevisionResolutions } from './revision-xml'
+import { redactProps } from './redact-marks'
 import { patchParagraphTexts } from './text-patch'
 import type { NoteInfo, NoteParaFormat, NoteRun, NoteSeparator } from './types'
+import { withheldLabelOf } from './withheld'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 
 /**
@@ -250,7 +252,9 @@ function noteRunXml(run: NoteRun): string {
   if (run.sizeHalfPoints) {
     props.push(`<w:sz w:val="${run.sizeHalfPoints}"/><w:szCs w:val="${run.sizeHalfPoints}"/>`)
   }
-  const rPr = props.length > 0 ? `<w:rPr>${props.join('')}</w:rPr>` : ''
+  const label = withheldLabelOf(run.rawRPr)
+  if (label !== null) props.push(redactProps(label))
+  const rPr = props.join('') ? `<w:rPr>${props.join('')}</w:rPr>` : ''
   const textTag = run.del ? 'w:delText' : 'w:t'
   return `<w:r>${rPr}<${textTag} xml:space="preserve">${escapeXmlText(run.text)}</${textTag}></w:r>`
 }
@@ -372,6 +376,11 @@ export function buildNotesXml(
       if (orig.text === n.text) return orig.xml
       const patched = patchParagraphTexts(orig.xml, n.text, {
         stripFirstParaLeadingSpace: true,
+        runs: n.richParas?.map((runs) =>
+          runs
+            .filter((r) => !r.del && !r.refMark)
+            .map((r) => ({ text: r.text, withheld: withheldLabelOf(r.rawRPr) !== null })),
+        ),
       })
       return patched ?? noteEntryXml(kind, n, revAttrs)
     })

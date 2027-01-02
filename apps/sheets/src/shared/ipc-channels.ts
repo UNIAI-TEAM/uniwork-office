@@ -205,7 +205,7 @@ export function hasWorkbookSaveChanges(request: WorkbookSaveRequest): boolean {
     request.pivotAdditions.length > 0 ||
     (request.sparklineAdditions?.length ?? 0) > 0 ||
     request.slicerState != null ||
-    (request.redactionStates?.length ?? 0) > 0 ||
+    (Array.isArray(request.redactionStates) && request.redactionStates.length > 0) ||
     (request.externalLinkOps?.broken.length ?? 0) > 0 ||
     (request.externalLinkOps?.retargets.length ?? 0) > 0
   )

@@ -1,4 +1,5 @@
 import { modelTextOf, redactJson, redactDocRange } from '../editor/redact'
+import { redactGuardForChange } from '../editor/redact-guard'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import {
@@ -571,6 +572,10 @@ async function writeDocument(
     (position.kind === 'whole' || !insertInsideFence(editor, position.index))
   )
     return fail(FENCE_REFUSAL, label)
+  if (position.kind === 'whole') {
+    const refusal = redactGuardForChange(call.name, doc, doc.type.create())
+    if (refusal) return fail(refusal, t('aiToolWriteDocFailed'))
+  }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
   const draft = new DraftLanding(editor, position)
   let result: DocWriteResult

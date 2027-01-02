@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const nl = {
   redactMenuLabel: 'Selectie verbergen voor Mind',
+  redactShowLabel: 'Selectie opnieuw aan Mind tonen',
   redactDialogDesc:
     'De woorden blijven in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
   redactDialogScope:

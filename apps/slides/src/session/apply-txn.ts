@@ -12,7 +12,7 @@ import {
   rebuildSlideWithReparse,
   syncAutofitScale,
 } from './render'
-import { markMetaDirty, pushHistory, type Session } from './state'
+import { markMetaDirty, withModelHistory, type Session } from './state'
 import { journaledTxn } from './txn'
 
 /**
@@ -50,12 +50,11 @@ export function applySessionTxn(session: Session, req: ApplyTxnOp): ApplyTxnResu
   if (isolation === 'atomic' ? invalid > 0 : invalid >= ops.length) {
     return { applied: false, failures: compact(plan.failures) }
   }
-  pushHistory(session)
-  const r = journaledTxn(session, 'batch', { ops, isolation })
-  if (!r.applied) {
-    session.undoStack.pop()
-    return { applied: false, failures: compact(r.failures) }
-  }
+  const keepWithheld = req.keepWithheld === true
+  const r = withModelHistory(session, () =>
+    journaledTxn(session, 'batch', { ops, isolation, keepWithheld }),
+  )
+  if (!r.applied) return { applied: false, failures: compact(r.failures) }
   // Some ops change only package state (setNotes, a theme commit) and leave no
   // element dirty, so without this the session would still look clean and a
   // close could discard the edit. Element-level ops set their own flags; this

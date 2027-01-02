@@ -1,7 +1,8 @@
 import { Mark, type Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
-import { REDACT_MARK } from '../ai/redact'
-import { REDACT_BDR, REDACT_RPR_RE, redactLabelIn, redactRPrOf } from './redact-rpr'
+import { redactProps } from '@genoffice/docx-engine'
+import { REDACT_MARK, sanitizeLabel } from '../ai/redact'
+import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
 import { modelAttrs } from './pasted-values'
 
 declare module '@tiptap/core' {
@@ -14,8 +15,6 @@ declare module '@tiptap/core' {
     }
   }
 }
-
-export { REDACT_BDR }
 
 /**
  * A mark over the real words, so the reader keeps their data and only the
@@ -30,7 +29,8 @@ export { REDACT_BDR }
  * compares each modelled group against the original bytes and writes back what
  * it does not manage, so an element the model never mentions survives
  * untouched. A comment in marks.ts already relies on the same property for
- * `w:em` and `w:textOutline`.
+ * `w:em` and `w:textOutline`. Word drops the element when it saves and keeps the
+ * border, so the engine takes a run with exactly this border as marked too.
  *
  * `inclusive: false` stops the mark from swallowing what the reader types at
  * its edge, which would silently withhold their next word.
@@ -48,11 +48,17 @@ export const DocRedaction = Mark.create({
 
   addAttributes() {
     return modelAttrs({
-      label: { default: 'private' },
+      // read from a paste: words hidden here stay hidden under their name
+      label: {
+        default: 'private',
+        parseHTML: (element: HTMLElement) =>
+          sanitizeLabel(element.getAttribute('data-label') ?? '') || 'private',
+      },
       /**
        * The complete run properties: the w:bdr Word draws plus the custom
        * element carrying the label. The save path writes this back verbatim,
-       * so the mark needs no separate modelling.
+       * so the mark needs no separate modelling. Pasted words come without it
+       * and the save builds it from the label.
        */
       rawRPr: { default: null as string | null, rendered: false, parseHTML: () => null },
     })
@@ -90,7 +96,7 @@ export const DocRedaction = Mark.create({
               this.type.create({
                 label: clean,
                 // the label has to live in the file, not only in the editor
-                rawRPr: redactRPrOf(clean),
+                rawRPr: redactRPr(clean),
               }),
             )
             dispatch(tr)
@@ -145,6 +151,11 @@ export function hasRedactionIn(editor: Editor, from: number, to: number): boolea
   const type = editor.state.schema.marks[REDACT_MARK]
   if (!type) return false
   return editor.state.doc.rangeHasMark(from, to, type)
+}
+
+/** The run properties that hide a run under `label`, as the file stores them. */
+export function redactRPr(label: string): string {
+  return `<w:rPr>${redactProps(label)}</w:rPr>`
 }
 
 /**

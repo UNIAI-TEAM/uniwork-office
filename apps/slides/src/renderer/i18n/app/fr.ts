@@ -7,6 +7,7 @@ export const fr = {
   appImageFitWindow: 'Ajuster à la fenêtre',
   appImageCloseEsc: 'Fermer (Échap)',
   redactMenuLabel: 'Masquer la sélection à Mind',
+  redactShowLabel: 'Réafficher la sélection à Mind',
   redactDialogDesc:
     'La sélection reste dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
   redactDialogScope:

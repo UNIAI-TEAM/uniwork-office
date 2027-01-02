@@ -1,8 +1,16 @@
 import JSZip from 'jszip'
-import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
+import {
+  assertZipInflatesWithinLimits,
+  assertZipWithinLimits,
+  restoreRedactMarks,
+} from '@genoffice/docx-engine'
+import { REDACT_EL } from '@genoffice/agent-core/redact-range'
+import { placeholderSource } from '@genoffice/agent-core/redact-core'
+import { decodeEntities } from './xml-entities'
 import { mainPartPath, readRelationships, resolveTarget } from './opc'
+import type { HiddenTextOptions } from './hidden-text'
 
-export interface DocxTextOptions {
+export interface DocxTextOptions extends HiddenTextOptions {
   /** stop once this many characters have been collected (the caller slices anyway) */
   maxChars?: number
 }
@@ -42,7 +50,8 @@ export async function docxToText(bytes: Uint8Array, opts: DocxTextOptions = {}):
   }
   const styleFacts = paragraphStyleFacts(await zip.file(parts.get('styles')!)?.async('string'))
   const out = new TextSink(opts.maxChars ?? Infinity)
-  scanBody(documentXml, styleFacts, out)
+  const { includeHidden } = opts
+  scanBody(documentXml, styleFacts, out, { includeHidden })
   for (const [part, title] of [
     ['footnotes', 'Footnotes'],
     ['endnotes', 'Endnotes'],
@@ -51,7 +60,7 @@ export async function docxToText(bytes: Uint8Array, opts: DocxTextOptions = {}):
     const xml = await zip.file(parts.get(part)!)?.async('string')
     if (!xml) continue
     const notes = new TextSink(Infinity)
-    scanBody(xml, styleFacts, notes, { notes: true })
+    scanBody(xml, styleFacts, notes, { notes: true, includeHidden })
     if (notes.lines.length > 0) {
       out.push(`## ${title}`)
       for (const line of notes.lines) out.push(line)
@@ -133,6 +142,8 @@ interface Para {
   text: string
   heading: number
   list: boolean
+  /** the marker the text ends with: the runs of one hidden span give it once */
+  marker?: string | undefined
 }
 
 interface Cell {
@@ -177,14 +188,17 @@ function scanBody(
   xml: string,
   styleFacts: Map<string, StyleFacts>,
   out: TextSink,
-  options: { notes?: boolean } = {},
+  options: HiddenTextOptions & { notes?: boolean } = {},
 ): void {
+  // Word keeps the border of a hidden run and drops our mark
+  if (!options.includeHidden) xml = restoreRedactMarks(xml)
   const paras: Para[] = []
   const tables: Table[] = []
   let skip: { name: string; depth: number } | null = null
   let depth = 0
   let inText = false
-  let runHidden = false
+  /** the open runs; a text box sits in a run and has runs of its own */
+  const runs: { vanished: boolean; marker?: string }[] = []
   let noteSeparator = false
   let noteLines: string[] = []
 
@@ -216,7 +230,11 @@ function scanBody(
   }
   const appendText = (text: string): void => {
     const p = paras.at(-1)
-    if (p) p.text += text
+    if (!p || runs.at(-1)?.vanished) return
+    const marker = runs.find((run) => run.marker !== undefined)?.marker
+    if (marker === undefined) p.text += text
+    else if (marker !== p.marker) p.text += marker
+    p.marker = marker
   }
 
   TOKEN.lastIndex = 0
@@ -225,7 +243,7 @@ function scanBody(
     if (out.full) return
     const [, close, name, attrs, selfClose, text] = m
     if (text !== undefined) {
-      if (inText && !skip && !runHidden) appendText(decodeEntities(text))
+      if (inText && !skip) appendText(decodeEntities(text))
       continue
     }
     const opening = !close
@@ -233,6 +251,11 @@ function scanBody(
     // a self-closing element opens and ends in one token
     const ending = closing || !!selfClose
     if (opening && !selfClose) depth++
+    if (opening && name === REDACT_EL && !options.includeHidden && runs.length > 0) {
+      // also in the run's former properties, a subtree this scan skips
+      const label = /\bw:label="([^"]*)"/.exec(attrs!)?.[1] ?? ''
+      runs.at(-1)!.marker = placeholderSource(decodeEntities(label))
+    }
     if (skip) {
       if (closing) {
         depth--
@@ -284,28 +307,30 @@ function scanBody(
         }
         break
       case 'w:r':
-        if (opening) runHidden = false
+        if (opening) runs.push({ vanished: false })
+        if (ending) runs.pop()
         break
       case 'w:vanish':
-        if (opening && !/w:val="(0|false|off)"/.test(attrs!)) runHidden = true
+        if (opening && runs.length > 0 && !/w:val="(0|false|off)"/.test(attrs!))
+          runs.at(-1)!.vanished = true
         break
       case 'w:t':
         inText = opening && !selfClose
         break
       case 'w:tab':
       case 'w:ptab':
-        if (opening && !runHidden) appendText('\t')
+        if (opening) appendText('\t')
         break
       case 'w:br':
       case 'w:cr':
         // page and column breaks are layout, not text (a heading that opens a column must stay one line)
-        if (opening && !runHidden && !/w:type="(page|column)"/.test(attrs!)) appendText('\n')
+        if (opening && !/w:type="(page|column)"/.test(attrs!)) appendText('\n')
         break
       case 'w:noBreakHyphen':
-        if (opening && !runHidden) appendText('-')
+        if (opening) appendText('-')
         break
       case 'w:sym':
-        if (opening && !runHidden) {
+        if (opening) {
           const code = /w:char="([0-9A-Fa-f]{4})"/.exec(attrs!)?.[1]
           if (code) appendText(String.fromCharCode(parseInt(code, 16)))
         }
@@ -353,18 +378,4 @@ function scanBody(
     }
     if (closing) depth--
   }
-}
-
-function decodeEntities(text: string): string {
-  if (text.indexOf('&') < 0) return text
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, e: string) => {
-    if (e[0] === '#') {
-      const code =
-        e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-      // a reference beyond the Unicode range makes fromCodePoint throw, which would
-      // fail the whole extraction — skip it, like every other malformed fragment here
-      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : ''
-    }
-    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e] ?? ''
-  })
 }

@@ -7,6 +7,7 @@ export const th = {
   appImageFitWindow: 'พอดีกับหน้าต่าง',
   appImageCloseEsc: 'ปิด (Esc)',
   redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก Mind',
+  redactShowLabel: 'แสดงส่วนที่เลือกให้ Mind เห็นอีกครั้ง',
   redactDialogDesc:
     'เนื้อหาที่เลือกยังอยู่ในเอกสารและไฟล์ แต่ Mind จะเห็นเพียงตัวแทนด้านล่าง ตั้งชื่อเพื่อให้ Mind รู้ว่าแทนอะไร',
   redactDialogScope:

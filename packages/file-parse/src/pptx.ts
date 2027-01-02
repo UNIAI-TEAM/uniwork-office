@@ -1,5 +1,8 @@
 import JSZip from 'jszip'
+import { placeholderSource } from '@genoffice/agent-core/redact-core'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
+import { REDACT_EXT_URI } from '@genoffice/pptx-engine/redaction-xml'
+import type { HiddenTextOptions } from './hidden-text'
 import {
   asArray,
   mainPartPath,
@@ -16,14 +19,6 @@ import {
 // preserveOrder keeps <a:br> and <a:fld> in sequence with the <a:r> runs around them; grouped by
 // tag name they lose that position, and a deck's soft breaks and field text land in the wrong place.
 const parser = officeXmlParser({
-  ignoreAttributes: true,
-  trimValues: false,
-  parseTagValue: false,
-  preserveOrder: true,
-  removeNSPrefix: true,
-})
-
-const notesParser = officeXmlParser({
   ignoreAttributes: false,
   trimValues: false,
   parseTagValue: false,
@@ -91,26 +86,64 @@ async function notesXmlForSlide(zip: JSZip, slidePath: string): Promise<string |
   return undefined
 }
 
+type Node = Record<string, unknown>
+
+const child = (nodes: readonly Node[], name: string): Node[] =>
+  (nodes.find((node) => Array.isArray(node[name]))?.[name] as Node[] | undefined) ?? []
+
+/** What stands for the words hidden by a mark in these properties; undefined without one. */
+function markerIn(properties: readonly Node[]): string | undefined {
+  for (const ext of child(properties, 'extLst')) {
+    const uri = (ext[':@'] as Record<string, string> | undefined)?.['@_uri']
+    if (uri?.toUpperCase() !== REDACT_EXT_URI || !Array.isArray(ext.ext)) continue
+    const mark = (ext.ext as Node[]).find((node) => Array.isArray(node.redact))
+    return placeholderSource(
+      (mark?.[':@'] as Record<string, string> | undefined)?.['@_label'] ?? '',
+    )
+  }
+  return undefined
+}
+
+/** The same for a mark on a whole element: a shape, a group, a picture. */
+function elementMarker(children: readonly Node[]): string | undefined {
+  for (const node of children) {
+    for (const [key, value] of Object.entries(node)) {
+      if (!Array.isArray(value)) continue
+      const marker = /^(sp|grpSp)Pr$/.test(key)
+        ? markerIn(value)
+        : /^nv\w*Pr$/.test(key)
+          ? markerIn(child(value, 'nvPr'))
+          : undefined
+      if (marker !== undefined) return marker
+    }
+  }
+  return undefined
+}
+
+const holdsMark = (branch: readonly unknown[]): boolean =>
+  JSON.stringify(branch).toUpperCase().includes(REDACT_EXT_URI)
+
 /** body placeholder only: the notes page's slide-number field would read as a stray digit */
-function notesParagraphs(notesXml: string): string[] {
+function notesParagraphs(notesXml: string, hide: boolean): string[] {
   const out: string[] = []
-  type Node = Record<string, unknown>
-  const child = (nodes: Node[], name: string): Node[] =>
-    (nodes.find((node) => Array.isArray(node[name]))?.[name] as Node[] | undefined) ?? []
-  const tree = notesParser.parse(notesXml) as Node[]
+  const tree = parser.parse(notesXml) as Node[]
   const shapes = child(child(child(tree, 'notes'), 'cSld'), 'spTree')
   const walkShapes = (nodes: Node[]): void => {
     for (const shape of nodes) {
       if (Array.isArray(shape.grpSp)) walkShapes(shape.grpSp as Node[])
       if (Array.isArray(shape.AlternateContent))
-        walkShapes(mcBranch(shape.AlternateContent) as Node[])
+        walkShapes(mcBranch(shape.AlternateContent, hide) as Node[])
       if (!Array.isArray(shape.sp)) continue
       const children = shape.sp as Node[]
       const properties = child(child(children, 'nvSpPr'), 'nvPr')
       const placeholder = properties.find((node) => Array.isArray(node.ph))
       const attributes = placeholder?.[':@'] as Record<string, string> | undefined
       if (attributes?.['@_type'] !== 'body') continue
-      collectParagraphs(child(children, 'txBody'), out)
+      const text: string[] = []
+      collectParagraphs(child(children, 'txBody'), text, hide)
+      const marker = hide ? elementMarker(children) : undefined
+      if (marker === undefined) out.push(...text)
+      else if (text.length > 0) out.push(marker)
     }
   }
   walkShapes(shapes)
@@ -122,17 +155,20 @@ function notesParagraphs(notesXml: string): string[] {
  * producer wrote one, else the first Choice. Reading both branches would duplicate
  * every run and every picture the element carries. The parser strips namespace
  * prefixes, so the branches arrive as AlternateContent / Choice / Fallback.
+ * A Choice with a hidden part goes before a Fallback that has lost the mark.
  */
-function mcBranch(value: readonly unknown[]): readonly unknown[] {
+function mcBranch(value: readonly unknown[], hide: boolean): readonly unknown[] {
   let choice: readonly unknown[] | undefined
+  let fallback: readonly unknown[] | undefined
   for (const entry of value) {
     if (entry == null || typeof entry !== 'object') continue
     for (const [key, branch] of Object.entries(entry)) {
-      if (key === 'Fallback') return Array.isArray(branch) ? branch : []
+      if (key === 'Fallback') fallback ??= Array.isArray(branch) ? branch : []
       if (key === 'Choice' && !choice && Array.isArray(branch)) choice = branch
     }
   }
-  return choice ?? []
+  if (hide && choice && fallback && holdsMark(choice) && !holdsMark(fallback)) return choice
+  return fallback ?? choice ?? []
 }
 
 /**
@@ -140,37 +176,51 @@ function mcBranch(value: readonly unknown[]): readonly unknown[] {
  * whitespace laying out any other element is a value too. <a:br> is a soft line break, <a:tab>
  * is a tab stop between runs, and <a:fld> (slide number, date) contributes its own a:t where it sits.
  */
-function collectText(nodes: readonly unknown[], out: string[], isText = false): void {
+function collectText(
+  nodes: readonly unknown[],
+  out: string[],
+  hide: boolean,
+  isText = false,
+): void {
   for (const node of nodes) {
     if (node == null || typeof node !== 'object') continue
     for (const [key, value] of Object.entries(node)) {
-      if (key === '#text') {
+      const marker = hide && Array.isArray(value) ? markerIn(child(value, 'rPr')) : undefined
+      if (marker !== undefined) {
+        const hidden: string[] = []
+        collectText([{ [key]: value }], hidden, false)
+        // the runs of one hidden span give its marker once
+        if (hidden.length > 0 && out.at(-1) !== marker) out.push(marker)
+      } else if (key === '#text') {
         if (isText) out.push(String(value))
       } else if (key === 'br') {
         out.push('\n')
       } else if (key === 'tab') {
         out.push('\t')
       } else if (Array.isArray(value)) {
-        if (key === 'AlternateContent') collectText(mcBranch(value), out)
-        else collectText(value, out, key === 't')
+        if (key === 'AlternateContent') collectText(mcBranch(value, hide), out, hide)
+        else collectText(value, out, hide, key === 't')
       }
     }
   }
 }
 
 /** walk the slide tree; each a:p paragraph becomes one output entry (a:br splits it further) */
-function collectParagraphs(nodes: readonly unknown[], out: string[]): void {
+function collectParagraphs(nodes: readonly unknown[], out: string[], hide: boolean): void {
   for (const node of nodes) {
     if (node == null || typeof node !== 'object') continue
     for (const [key, value] of Object.entries(node)) {
       if (!Array.isArray(value)) continue
       if (key === 'p') {
         const texts: string[] = []
-        collectText(value, texts)
+        collectText(value, texts, hide)
         const line = texts.join('')
         if (line.trim()) out.push(line)
       } else {
-        collectParagraphs(key === 'AlternateContent' ? mcBranch(value) : value, out)
+        const marker = hide ? elementMarker(value) : undefined
+        const text = marker === undefined ? out : []
+        collectParagraphs(key === 'AlternateContent' ? mcBranch(value, hide) : value, text, hide)
+        if (marker !== undefined && text.length > 0) out.push(marker)
       }
     }
   }
@@ -183,7 +233,7 @@ function countPictures(nodes: readonly unknown[]): number {
     for (const [key, value] of Object.entries(node)) {
       if (key === 'pic') count += 1
       else if (Array.isArray(value))
-        count += countPictures(key === 'AlternateContent' ? mcBranch(value) : value)
+        count += countPictures(key === 'AlternateContent' ? mcBranch(value, false) : value)
     }
   }
   return count
@@ -200,11 +250,16 @@ interface SlideSection {
   pictures: number
 }
 
-function slideSection(heading: string, xml: string, notesXml?: string): SlideSection {
+function slideSection(
+  heading: string,
+  xml: string,
+  notesXml: string | undefined,
+  hide: boolean,
+): SlideSection {
   const tree = parser.parse(xml)
   const paras: string[] = []
-  collectParagraphs(tree, paras)
-  const notes = notesXml ? notesParagraphs(notesXml) : []
+  collectParagraphs(tree, paras, hide)
+  const notes = notesXml ? notesParagraphs(notesXml, hide) : []
   const notesBlock = notes.length > 0 ? ['### Notes', ...notes] : []
   if (paras.length > 0)
     return {
@@ -226,7 +281,8 @@ function joinSections(sections: SlideSection[]): string {
 }
 
 /** extract slide text from a pptx: one "## Slide N" section per slide, a line per paragraph */
-export async function pptxToText(bytes: Uint8Array): Promise<string> {
+export async function pptxToText(bytes: Uint8Array, opts: HiddenTextOptions = {}): Promise<string> {
+  const hide = !opts.includeHidden
   // The declared-size pass below is advisory; this metered gate is the one that
   // holds when a part lies about its size (GH #759).
   await assertZipInflatesWithinLimits(bytes)
@@ -239,7 +295,9 @@ export async function pptxToText(bytes: Uint8Array): Promise<string> {
       if (path === null) continue
       const xml = await zipText(zip, path)
       if (!xml) continue
-      sections.push(slideSection(`## Slide ${index + 1}`, xml, await notesXmlForSlide(zip, path)))
+      sections.push(
+        slideSection(`## Slide ${index + 1}`, xml, await notesXmlForSlide(zip, path), hide),
+      )
     }
     return joinSections(sections)
   }
@@ -247,7 +305,7 @@ export async function pptxToText(bytes: Uint8Array): Promise<string> {
     const xml = await zipText(zip, path)
     if (!xml) continue
     sections.push(
-      slideSection(`## Slide ${slideNumber(path)}`, xml, await notesXmlForSlide(zip, path)),
+      slideSection(`## Slide ${slideNumber(path)}`, xml, await notesXmlForSlide(zip, path), hide),
     )
   }
   return joinSections(sections)

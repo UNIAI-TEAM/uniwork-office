@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ar = {
   redactMenuLabel: 'إخفاء التحديد عن Mind',
+  redactShowLabel: 'إظهار التحديد لـ Mind مرة أخرى',
   redactDialogDesc:
     'تبقى الكلمات في المستند وفي الملف؛ يرى النموذج العلامة أدناه. سمِّها ليعرف ما تمثّله.',
   redactDialogScope:

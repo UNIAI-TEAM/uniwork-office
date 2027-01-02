@@ -31,19 +31,30 @@ const tabIdAt = (target: EventTarget | null): string | null => {
 /// dialogs). Rename-on-double-click and tab dragging stay Univer's.
 /// Ctrl/Cmd+click and Shift+click group tabs like Excel; Delete / Hide /
 /// Tab Color then apply to the whole group.
+/// The group, the menu and its dialogs are of one workbook: ids are alike in
+/// every file, so they start anew when another `workbook` is opened.
 export function SheetTabContextMenu({
-  actions,
-  getSheetProtected,
-  getWorkbookLocked,
-  onProtectSheet,
-}: {
+  workbook,
+  ...props
+}: SheetTabMenuProps & { readonly workbook: number }): React.JSX.Element {
+  return <SheetTabMenu key={workbook} {...props} />
+}
+
+interface SheetTabMenuProps {
   readonly actions: SheetTabActions | null
   /// Sampled when the menu opens, for the sheet that was just activated.
   readonly getSheetProtected: () => boolean | null
   /// Workbook structure lock: Excel greys every structural tab command.
   readonly getWorkbookLocked: () => boolean | null
   readonly onProtectSheet: () => void
-}): React.JSX.Element | null {
+}
+
+function SheetTabMenu({
+  actions,
+  getSheetProtected,
+  getWorkbookLocked,
+  onProtectSheet,
+}: SheetTabMenuProps): React.JSX.Element | null {
   const { t } = useI18n()
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [group, setGroup] = useState<readonly string[]>([])

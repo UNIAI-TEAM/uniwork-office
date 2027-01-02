@@ -8,6 +8,8 @@
  * holds a field, a picture, a hyperlink or a content control and differs is
  * left as the revised document has it and counted in `skipped`.
  */
+import { redactProps } from './redact-marks'
+import { withheldLabelOf } from './withheld'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 
 /** a piece of a compared text: kept, deleted (a range of the original) or inserted (a range of the revised) */
@@ -807,15 +809,20 @@ const quiet = (ctx: StoryDiffContext): StoryDiffContext => ({
   fragments: undefined,
 })
 
-/** a paragraph that is more than text runs, as the text it reads as */
-const flatParagraph = (p: Element, markup: boolean): SimpleParagraph => ({
-  open: '<w:p>',
-  pPr: '',
-  pieces: [{ rPr: '', text: flatText(p.xml, markup) }],
-  bookmarkStarts: '',
-  bookmarkEnds: '',
-  text: flatText(p.xml, markup),
-})
+/** a paragraph that is more than text runs, as the text it reads as: hidden from Mind when any of it was */
+const flatParagraph = (p: Element, markup: boolean): SimpleParagraph => {
+  const label = withheldLabelOf(p.xml)
+  const rPr = label === null ? '' : `<w:rPr>${redactProps(label)}</w:rPr>`
+  const text = flatText(p.xml, markup)
+  return {
+    open: '<w:p>',
+    pPr: '',
+    pieces: [{ rPr, text }],
+    bookmarkStarts: '',
+    bookmarkEnds: '',
+    text,
+  }
+}
 
 /** a row only the original has: every paragraph deleted and the row marked deleted */
 function goneRow(row: TableRow, ctx: StoryDiffContext): string {

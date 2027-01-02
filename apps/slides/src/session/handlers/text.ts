@@ -17,7 +17,7 @@ import type {
 import { applySessionTxn } from '../apply-txn'
 import type { HandlerContext } from '../host-io'
 import { applyAutofitResize, buildSlideUpdate, rebuildSlide, syncAutofitScale } from '../render'
-import { pushHistory, sessions } from '../state'
+import { pushHistory, sessions, withModelHistory } from '../state'
 import { journaledTxn, sessionTxn } from '../txn'
 
 export const textHandlers = {
@@ -289,12 +289,11 @@ export const textHandlers = {
     if (ops.length === 0) return null
     const plan = runTxn(session.opened, { ops, dryRun: true })
     if (plan.failures?.length) return { error: plan.failures[0]!.error }
-    pushHistory(session)
-    const r = journaledTxn(session, 'script', { ops })
-    if (!r.applied) {
-      session.undoStack.pop()
+    const r = withModelHistory(session, () =>
+      journaledTxn(session, 'script', { ops, keepWithheld: true }),
+    )
+    if (!r.applied)
       return { error: r.failures?.[0]?.error ?? 'the transaction could not be applied' }
-    }
     let rendered = rebuildSlide(session, op.slideIndex)
     for (const rec of r.records ?? []) {
       const o = rec.op

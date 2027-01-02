@@ -6,6 +6,7 @@ import type { MarkdownManager } from '@tiptap/markdown'
 import { t } from '../i18n/locale'
 import { decodeEntities } from './inlineTokens'
 import { REDACT_MARK } from './redact'
+import { RAW_HTML_BLOCK, RAW_HTML_INLINE } from './redact-html'
 
 /**
  * Byte-faithful raw HTML in the markdown body (comments, <div> wrappers,
@@ -29,8 +30,7 @@ import { REDACT_MARK } from './redact'
  * the schema like before — see `degradeRawHtml`.
  */
 
-export const RAW_HTML_BLOCK = 'rawHtmlBlock'
-export const RAW_HTML_INLINE = 'rawHtmlInline'
+export { RAW_HTML_BLOCK, RAW_HTML_INLINE }
 
 const ATTR = `\\s+[a-zA-Z_:][\\w.:-]*(?:\\s*=\\s*(?:[^\\s"'=<>\`]+|'[^']*'|"[^"]*"))?`
 const OPEN_TAG_RE = new RegExp(`^<([a-zA-Z][a-zA-Z0-9-]*)(?:${ATTR})*\\s*(/?)>`)

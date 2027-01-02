@@ -202,7 +202,7 @@ describe('withholding a text selection: the DOM → EditRun.redact hand-off', ()
         }),
       )
     })
-    act(() => redactActions.openTextRedaction(ctx))
+    act(() => redactActions.hideText(ctx))
     act(() => void redactActions.applyRedaction(ctx, label))
     // leaving the editor is what has always committed an edit
     act(() => {
@@ -239,7 +239,7 @@ describe('withholding a text selection: the DOM → EditRun.redact hand-off', ()
     expect(rebuilt[0]!.runs.map((r) => r.text).join('')).toBe(`Call ${SECRET} now`)
   })
 
-  it('offers to stop withholding an already-marked selection, on the same gesture', () => {
+  it('shows an already-marked selection again, with a command of its own', () => {
     const onCommit = vi.fn()
     const container = mount(
       createElement(TextEditOverlay, {
@@ -254,8 +254,11 @@ describe('withholding a text selection: the DOM → EditRun.redact hand-off', ()
     const ctx = actionCtx()
     selectText(editor, SECRET)
     rightClick(editor)
-    // the mark came back with the run, so the same gesture now clears it
-    act(() => redactActions.openTextRedaction(ctx))
+    // hiding it once more does nothing, and never shows it
+    act(() => redactActions.hideText(ctx))
+    expect(ctx.redactDialog).toBeNull()
+    expect(editor.querySelectorAll('[data-redact]')).toHaveLength(1)
+    act(() => redactActions.showText(ctx))
     // an edit elsewhere in the box, so the session is a change and commits
     typeInto(editor, 'now', 'today')
     act(() => {
@@ -283,6 +286,49 @@ describe('withholding a text selection: the DOM → EditRun.redact hand-off', ()
     )
     expect(rebuilt[0]!.runs.every((r) => r.redact == null)).toBe(true)
     expect(rebuilt[0]!.runs.map((r) => r.text).join('')).toBe(`Call ${SECRET} today`)
+  })
+
+  it('a word hidden and shown in the same edit is open again', () => {
+    const onCommit = vi.fn()
+    const container = mount(
+      createElement(TextEditOverlay, {
+        node: textNode(BODY),
+        scale: 1,
+        onCommit,
+        onCancel: vi.fn(),
+        onContextMenu: vi.fn(),
+      }),
+    )
+    const editor = makeSelectable(container.querySelector('.slide-text-editor') as HTMLElement)
+    const words = editor.textContent
+    const marks = () => editor.querySelectorAll('[data-redact]').length
+    for (const word of ['Call', SECRET]) {
+      const ctx = actionCtx()
+      selectText(editor, word)
+      rightClick(editor)
+      act(() => redactActions.hideText(ctx))
+      act(() => void redactActions.applyRedaction(ctx, LABEL))
+      expect(marks()).toBe(1)
+      selectText(editor, word)
+      rightClick(editor)
+      act(() => redactActions.showText(ctx))
+      expect(marks()).toBe(0)
+      expect(editor.textContent).toBe(words)
+    }
+    // a word, then the sentence around it: shown together, both marks go
+    for (const label of ['name', 'rest']) {
+      const ctx = actionCtx()
+      if (label === 'name') selectText(editor, 'Call')
+      else window.getSelection()!.selectAllChildren(editor)
+      rightClick(editor)
+      act(() => redactActions.hideText(ctx))
+      act(() => void redactActions.applyRedaction(ctx, label))
+    }
+    window.getSelection()!.selectAllChildren(editor)
+    rightClick(editor)
+    act(() => redactActions.showText(actionCtx()))
+    expect(marks()).toBe(0)
+    expect(editor.textContent).toBe(words)
   })
 
   it('a marked run survives being reopened and edited: the model keeps the mark', () => {
@@ -333,7 +379,7 @@ describe('withholding a text selection: the DOM → EditRun.redact hand-off', ()
     const editor = makeSelectable(container.querySelector('.slide-text-editor') as HTMLElement)
     selectText(editor, SECRET)
     rightClick(editor)
-    act(() => redactActions.openTextRedaction(ctx))
+    act(() => redactActions.hideText(ctx))
     act(() => void redactActions.applyRedaction(ctx, LABEL))
     act(() => {
       editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -398,6 +444,9 @@ describe('the two context-menu items', () => {
       hasClipboard: false,
       canPasteSlide: false,
       setRedactDialog: vi.fn(),
+      findNodeCtx: (id: string) => ({
+        node: nodes.find((node) => (node as { sourceId?: string }).sourceId === id),
+      }),
     } as unknown as ActionCtx
   }
 
@@ -432,6 +481,82 @@ describe('the two context-menu items', () => {
     )
     expect(single?.disabled).toBeFalsy()
     expect(many?.disabled).toBe(true)
+  })
+
+  const redactItems = (items: Array<CtxItem | null>) =>
+    items.filter((i) => [t('redactMenuLabel'), t('redactShowLabel')].includes(i?.label ?? ''))
+
+  it('a text selection: "show" when all of it is hidden, otherwise "hide", which never shows', () => {
+    const container = mount(
+      createElement(TextEditOverlay, {
+        node: textNode(MARKED_BODY),
+        scale: 1,
+        onCommit: vi.fn(),
+        onCancel: vi.fn(),
+        onContextMenu: vi.fn(),
+      }),
+    )
+    const editor = makeSelectable(container.querySelector('.slide-text-editor') as HTMLElement)
+    const marks = () => editor.querySelectorAll('[data-redact]').length
+    const open = (from: string, to = from) => {
+      selectText(editor, from)
+      const range = window.getSelection()!.getRangeAt(0).cloneRange()
+      if (to !== from) {
+        selectText(editor, to)
+        const end = window.getSelection()!.getRangeAt(0)
+        range.setEnd(end.endContainer, end.endOffset)
+        window.getSelection()!.removeAllRanges()
+        window.getSelection()!.addRange(range)
+      }
+      rightClick(editor)
+      const ctx = {
+        ...ctxFor({ kind: 'text', x: 0, y: 0, collapsed: false }, [textNode(MARKED_BODY)], []),
+        editing: 's1',
+      } as unknown as ActionCtx
+      const items = redactItems(buildCtxItems(ctx))
+      expect(items).toHaveLength(1)
+      return { ctx, item: items[0]! }
+    }
+    // hidden only in part, from either side
+    for (const [from, to] of [
+      ['Call', SECRET],
+      [SECRET, 'now'],
+    ] as const) {
+      const { ctx, item } = open(from, to)
+      expect(item.label).toBe(t('redactMenuLabel'))
+      act(() => item.onClick!())
+      expect(ctx.setRedactDialog).toHaveBeenCalledTimes(1)
+      expect(marks()).toBe(1)
+    }
+    const { item } = open(SECRET)
+    expect(item.label).toBe(t('redactShowLabel'))
+    act(() => item.onClick!())
+    expect(marks()).toBe(0)
+    expect(open(SECRET).item.label).toBe(t('redactMenuLabel'))
+  })
+
+  it('a picture: "show" when it is hidden, otherwise "hide", which never shows', () => {
+    const applyTxn = vi.fn(async () => ({ applied: true }))
+    vi.stubGlobal('slidesApi', { applyTxn })
+    const menu = { kind: 'element', x: 0, y: 0, targetId: 'p1' } as const
+    const ctxOf = (redact?: string) => ctxFor(menu, [picture(redact)], ['p1'])
+    const [open, hidden] = [ctxOf(), ctxOf(LABEL)]
+    const [hide, ...more] = redactItems(buildCtxItems(open))
+    const [show, ...others] = redactItems(buildCtxItems(hidden))
+    expect([hide?.label, show?.label, more.length + others.length]).toEqual([
+      t('redactMenuLabel'),
+      t('redactShowLabel'),
+      0,
+    ])
+    hide!.onClick!()
+    expect(open.setRedactDialog).toHaveBeenCalledTimes(1)
+    redactActions.hideElement(hidden, 'p1')
+    expect(hidden.setRedactDialog).not.toHaveBeenCalled()
+    expect(applyTxn).not.toHaveBeenCalled()
+    show!.onClick!()
+    expect(applyTxn).toHaveBeenCalledWith({
+      ops: [{ op: 'setRedaction', target: { slide: 0, el: 'p1' }, label: null }],
+    })
   })
 
   it('leaves a shape with no picture in it alone', () => {
@@ -515,7 +640,7 @@ describe('hiding under the default name', () => {
   function hideAsOffered(ctx: ActionCtx, editor: HTMLElement, words: string): string {
     selectText(editor, words)
     rightClick(editor)
-    act(() => redactActions.openTextRedaction(ctx))
+    act(() => redactActions.hideText(ctx))
     const { selection, usedLabels } = ctx.redactDialog!
     expect(selection).toBe(words)
     const dialog = mount(
@@ -578,7 +703,7 @@ describe('hiding under the default name', () => {
       slides,
       findNodeCtx: () => ({ node: slides[0]!.nodes[0]! }),
     } as unknown as Partial<ActionCtx>)
-    void redactActions.toggleElementRedaction(ctx, 'p1')
+    redactActions.hideElement(ctx, 'p1')
     const { selection, usedLabels } = ctx.redactDialog!
     expect(selection).toBe(`Card ${SECRET}`)
     const dialog = mount(

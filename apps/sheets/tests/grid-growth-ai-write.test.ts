@@ -491,6 +491,35 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
   })
 
   it.each([
+    ['the lock arrived', 'locked'],
+    ['a cell of it was hidden', 'hidden'],
+  ])('sorts nothing once %s after its last chunk was read', async (_, what) => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(3000, 26)
+    worksheet.getRange('A1:A3').setValues([[3], [1], [2]])
+    const proposed = proposeOnly([
+      { op: 'sort_range', sheetId: SHEET_ID, range: 'A1:A3000', byColumn: 'A', order: 'asc' },
+    ])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let now = ''
+    streamed.chunks = async (apply, bounds) => {
+      apply(bounds)
+      await Promise.resolve()
+      now = what
+    }
+
+    const outcome = await applyChangePlan(
+      proposed.plan,
+      { ...execCtx, locked: () => now === 'locked' },
+      { refusal: () => (now === 'hidden' ? 'hidden from Mind' : null) },
+    )
+    streamed.chunks = null
+
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('A1:A3').getValues()).toEqual([[3], [1], [2]])
+  })
+
+  it.each([
     ['the first chunk', 0, [1, 2]],
     ['a later chunk', 1, [null, 2]],
   ])('clears no more once the lock arrived while %s loaded', async (_, at, kept) => {

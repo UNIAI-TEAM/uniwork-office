@@ -1,6 +1,7 @@
 import type { AgentSkill } from '@genoffice/agent-core'
 import { cap } from '../capabilities'
 import basePrompt from './prompts/base.md?raw'
+import { t } from '../i18n/locale'
 import { verifySheetsResponse } from './response-verify'
 import { placeholderInstruction } from './redact'
 import {
@@ -34,6 +35,8 @@ const READING_TOOLS = new Set([
   'trace_precedents',
   'trace_dependents',
 ])
+/** The tools that touch no cell of the workbook. */
+const OTHER_TOOLS = new Set(['get_workbook_context', 'load_guide', 'ask_clarification'])
 const READING_ATTEMPTS = 4
 const CHANGED_MEANWHILE: ToolExecution = {
   output:
@@ -41,6 +44,11 @@ const CHANGED_MEANWHILE: ToolExecution = {
   isError: true,
   mutated: false,
   summary: '',
+}
+
+function closedWorkbook(): ToolExecution {
+  const output = t('redactPlacesUnknownForMind')
+  return { output, isError: true, mutated: false, summary: output }
 }
 
 function hidesNothing(deps: SheetsSkillDeps): boolean {
@@ -84,10 +92,14 @@ export function createWorkbookSkill(deps: SheetsSkillDeps): AgentSkill {
     get tools() {
       return workbookToolsFor(createDocument())
     },
-    buildContext: () => buildWorkbookContext(deps),
+    buildContext: () => {
+      const context = buildWorkbookContext(deps)
+      return deps.redactions?.().closed ? `${context}\n${t('redactPlacesUnknownForMind')}` : context
+    },
     executeTool: async (call) => {
       for (let attempt = 1; ; attempt += 1) {
         await deps.redactionsReady?.()
+        if (deps.redactions?.().closed && !OTHER_TOOLS.has(call.name)) return closedWorkbook()
         const basis = deps.readingBasis?.() ?? []
         const result = await executeWorkbookTool(call, deps)
         if (result.mutated || !READING_TOOLS.has(call.name)) return result

@@ -15,7 +15,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { buildRedactionIndex, NO_REDACTIONS, type RedactionIndex } from '../src/renderer/ai/redact'
-import { redactGuardForOps } from '../src/renderer/ai/redact-guard'
+import { redactGuardForOps, redactGuardForWorkbook } from '../src/renderer/ai/redact-guard'
 import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 
 const SHEETS = [
@@ -374,6 +374,35 @@ describe('propose_operations refuses the batch before anything is applied', () =
     expect((result as { isError?: boolean }).isError).toBeFalsy()
   })
 
+  it('refuses a formula over a name through propose_operations', async () => {
+    const propose = vi.fn(() => ({ ok: true, plan }))
+    const send = (formula: string) =>
+      executeWorkbookTool(
+        {
+          id: 'call-name',
+          name: 'propose_operations',
+          input: {
+            summary: 'total',
+            operations: [{ op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }],
+          },
+        },
+        deps({
+          redactions: () => INDEX,
+          definedNames: () => [
+            { name: 'X', ref: 'Customers!$B$2' },
+            { name: 'Alias', ref: '=X' },
+            { name: 'Free', ref: 'Customers!$A$1' },
+          ],
+          proposeOperations: propose as never,
+        }),
+      )
+    const refused = (await send('=SUM(Alias)')) as { output: string }
+    expect(refused.output).toContain('Customers!B2')
+    expect(propose).not.toHaveBeenCalled()
+    await send('=Free')
+    expect(propose).toHaveBeenCalled()
+  })
+
   it('treats a session whose part could not be read as fully withheld', () => {
     // The load side installs the withhold-everything index on an unreadable
     // part; without it the guard would wave every write through on a workbook
@@ -403,5 +432,83 @@ describe('propose_operations refuses the batch before anything is applied', () =
     )
     expect(propose).not.toHaveBeenCalled()
     expect((result as { output: string }).output).toContain('{{private}}')
+  })
+})
+
+describe('a withheld cell reached by another way', () => {
+  const NAMES = [
+    { name: 'X', ref: 'Customers!$B$2' },
+    { name: 'Alias', ref: '=X' },
+    { name: 'Free', ref: 'Customers!$A$1' },
+    { name: 'Round', ref: 'Round' },
+  ]
+  const named = (ops: unknown[]) => redactGuardForWorkbook(ops, INDEX, SHEETS, NAMES)
+
+  it('refuses a pivot over it, and allows one beside it', () => {
+    const pivot = { op: 'add_pivot', sheetId: 'sh1', targetCell: 'H1', rowFields: ['a'] }
+    expect(named([{ ...pivot, sourceRange: 'A1:C9' }])?.where).toBe('Customers!B2')
+    expect(named([{ ...pivot, sourceRange: 'C1:D9' }])).toBeNull()
+  })
+
+  it.each(['=X', '=x+1', '=SUM(Alias)', '=Customers!X'])('follows a name in %s', (formula) => {
+    expect(named([{ op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }])?.where).toBe(
+      'Customers!B2',
+    )
+  })
+
+  it.each(['=Free', '=Round', '="X"', '=X1', '=X(1)', '=MyX'])('allows %s', (formula) => {
+    expect(named([{ op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }])).toBeNull()
+  })
+
+  it.each(['Customers!$B$2', '=Customers!$A$1:$C$5', '$B$2', 'Alias'])(
+    'refuses a new name for it: %s',
+    (ref) => {
+      expect(named([{ op: 'add_defined_name', name: 'Y', ref }])?.where).toBe('Customers!B2')
+    },
+  )
+
+  it('follows many names that share one in a moment', () => {
+    const many = Array.from({ length: 24 }, (_, i) => ({
+      name: `N_${i}`,
+      ref:
+        i === 23
+          ? 'Free'
+          : `N_${i + 1}+${Array(20)
+              .fill(`N_${i + 1}`)
+              .join('+')}`,
+    }))
+    const wide = Array.from({ length: 20 }, (_, i) => ({
+      name: `W_${i}`,
+      ref: Array.from({ length: 20 }, (_, k) => `W_${k}`).join('+') + '+Alias',
+    }))
+    const formula = `=${wide.map(({ name }) => name).join('+')}`
+    const op = (text: string) => [
+      { op: 'set_formula', sheetId: 'sh2', address: 'A1', formula: text },
+    ]
+    const started = performance.now()
+    expect(redactGuardForWorkbook(op('=N_0'), INDEX, SHEETS, [...NAMES, ...many])).toBeNull()
+    expect(redactGuardForWorkbook(op(formula), INDEX, SHEETS, [...NAMES, ...wide])?.where).toBe(
+      'Customers!B2',
+    )
+    expect(performance.now() - started).toBeLessThan(1_000)
+  })
+
+  it('sees the whole block a copy writes from a corner', () => {
+    const copy = { op: 'copy_range', sheetId: 'sh1', source: 'F1:G3' }
+    expect(named([{ ...copy, target: 'A1' }])?.where).toBe('Customers!B2')
+    expect(named([{ ...copy, target: 'H1' }])).toBeNull()
+  })
+
+  it('follows a name after the batch has moved the hidden cell', () => {
+    const row = { op: 'delete_rows', sheetId: 'sh1', row: 1, count: 1 }
+    const read = (formula: string) =>
+      named([row, { op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }])
+    expect(read('=Alias')).not.toBeNull()
+    expect(read('=Customers!B1')).not.toBeNull()
+    expect(read('=Customers!B2')).toBeNull()
+  })
+
+  it('allows a name for other cells', () => {
+    expect(named([{ op: 'add_defined_name', name: 'Y', ref: 'Orders!$B$2' }])).toBeNull()
   })
 })

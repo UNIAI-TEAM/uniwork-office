@@ -6,6 +6,7 @@ import {
   WrapStrategy,
 } from '@univerjs/core'
 
+import { normalizeHexColor } from '@genoffice/xlsx-gateway/domain/mark-fill'
 import { CENTER_ACROSS_ALIGN } from './center-across'
 import { isAccountingPattern } from './numfmt-dialog'
 import { isCurrencyLiteral } from './regional-format'
@@ -51,22 +52,7 @@ export interface SelectionFormat {
   readonly link: string | null
 }
 
-/// Univer colors arrive as #RRGGBB, #RRGGBBAA, or rgb()/rgba() strings; the
-/// echo needs the plain 6-digit hex that color inputs accept.
-export function normalizeHexColor(color: string | null | undefined): string | null {
-  if (!color) return null
-  const value = color.trim()
-  if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) {
-    return value.slice(0, 7).toUpperCase()
-  }
-  const rgb = /^rgba?\(\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)/.exec(value)
-  if (!rgb) return null
-  const hex = rgb
-    .slice(1, 4)
-    .map((channel) => Math.min(255, Number(channel)).toString(16).padStart(2, '0'))
-    .join('')
-  return `#${hex}`.toUpperCase()
-}
+export { normalizeHexColor }
 
 const HORIZONTAL_NAMES: Record<number, string> = {
   1: 'left',

@@ -17,6 +17,10 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/table-grid.ts',
   ),
+  '@genoffice/pptx-engine/redaction-xml': resolve(
+    here,
+    '../../packages/pptx-engine/src/redaction-xml.ts',
+  ),
   '@genoffice/pptx-engine/identity': resolve(here, '../../packages/pptx-engine/src/identity.ts'),
   '@genoffice/pptx-engine/named-action': resolve(
     here,

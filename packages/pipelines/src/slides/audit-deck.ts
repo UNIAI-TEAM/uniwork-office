@@ -1,4 +1,4 @@
-import { elementDurableId, openPptx, slideDurableId } from '@genoffice/pptx-engine'
+import { elementDurableId, openPptx, REDACT_EXT_URI, slideDurableId } from '@genoffice/pptx-engine'
 import {
   buildRenderSlide,
   EMU_PER_PX_96,
@@ -52,12 +52,18 @@ export async function auditDeck(
     for (const el of slide.elements) {
       if (el.type === 'picture' && !el.tile) pictures.set(el.id, el.mediaRef)
     }
+    const hidden = new Set(
+      slide.elements
+        .filter((el) => el.anchor?.originalXml.includes(REDACT_EXT_URI))
+        .map((el) => el.id),
+    )
     const pictureSize = (id: string) => {
       const ref = pictures.get(id)
       return ref ? sizeOf(ref) : undefined
     }
     const findings = auditSlideFindings(rendered, (id) => ids.get(id) ?? id, {
       pictureSize,
+      isHidden: (id) => hidden.has(id),
     }).map((f) =>
       f.suggest
         ? { ...f, suggest: { ...f.suggest, target: { slide: slideId, el: f.suggest.target.el } } }

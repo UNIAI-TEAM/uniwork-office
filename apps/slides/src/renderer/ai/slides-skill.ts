@@ -27,7 +27,7 @@ import { writerRefusalIsFinal } from './llm-request'
 import systemPrompt from './prompts/system.md?raw'
 import { placeholderInstruction } from './redact'
 import { textForModel, redactLabelsOf } from './redact-view'
-import { redactGuardFor } from './redact-guard'
+import { redactGuardFor, withheldPagesRefusal } from './redact-guard'
 
 /**
  * Slides capability as an AgentSkill: deck outline context + three tools (read structure /
@@ -1760,6 +1760,11 @@ async function executeTool(
           t(failKey),
           `Element ${sourceId} is inside a group; this tool only supports top-level pictures — ungroup it first (apply_ops ungroupElement)`,
         )
+      if (target.node.redact)
+        return fail(
+          t(failKey),
+          `This picture is withheld from the model ({{${target.node.redact}}}). Nothing was changed. Edit around it, or leave this change to the user.`,
+        )
 
       const url = String(call.input.url ?? '')
       const attachmentName = attachmentRefName(url)
@@ -1867,6 +1872,8 @@ async function executeTool(
       const idx = Number(call.input.slideIndex)
       if (!slides[idx])
         return fail(t('aiFailRegen'), `slideIndex out of range (0-${slides.length - 1})`)
+      const refusal = withheldPagesRefusal([slides[idx]])
+      if (refusal) return fail(t('aiFailRegen'), refusal)
       const regenUseCloud =
         !!access.generatePageCloud && !!(await access.isCloudPageGenEnabled?.().catch(() => false))
       if (!access.regenerateSlide || (!regenUseCloud && !access.generatePageLocal))
@@ -1994,6 +2001,10 @@ async function executeTool(
       const canvasH = 720
       const insertMode: 'replace' | 'append' =
         call.input.insert_mode === 'append' ? 'append' : 'replace'
+      if (insertMode === 'replace') {
+        const refusal = withheldPagesRefusal(slides)
+        if (refusal) return fail(t('aiFailGenDeck'), refusal)
+      }
       const PLAN_BATCH = 12 // Per-batch planning cap (kept slightly conservative against truncation)
       const GEN_BATCH = 2 // Per-page generation concurrency (opus large output + proxy concurrent streams time out easily; lowered to 2, stability first)
       const BACKOFF_MS = access.retryBackoffMs ?? 2000 // Retry backoff base (rate limits/overload are mostly transient; immediate retries would hit them again)
@@ -2707,6 +2718,7 @@ async function executeTool(
       if (!('ops' in pre)) return pre
       const r = await window.slidesApi.applyTxn?.({
         ops: pre.ops,
+        keepWithheld: true,
         ...(call.input.dry_run === true ? { dryRun: true } : {}),
         ...(call.input.isolation === 'per_op' ? { isolation: 'per_op' as const } : {}),
       })

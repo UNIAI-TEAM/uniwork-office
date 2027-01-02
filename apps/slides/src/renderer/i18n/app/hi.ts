@@ -7,6 +7,7 @@ export const hi = {
   appImageFitWindow: 'विंडो में फ़िट करें',
   appImageCloseEsc: 'बंद करें (Esc)',
   redactMenuLabel: 'चयन को Mind से छिपाएँ',
+  redactShowLabel: 'चयन को Mind को फिर से दिखाएँ',
   redactDialogDesc:
     'चुनी हुई सामग्री दस्तावेज़ और फ़ाइल में बनी रहती है; मॉडल को केवल नीचे वाला प्लेसहोल्डर दिखता है। नाम दें ताकि उसे पता चले कि यह किसका स्थान है।',
   redactDialogScope:

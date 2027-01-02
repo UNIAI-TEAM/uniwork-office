@@ -35,6 +35,8 @@ export const rels = (body: string): string =>
 export async function richSheetWorkbook(
   options: {
     mirrorOnly?: boolean
+    /** the withheld cell lost its fill, as when another program moved it away */
+    moved?: boolean
     extraSheetRelationship?: string
     queryTable?: boolean
     extraDrawingRelationship?: string
@@ -93,13 +95,22 @@ export async function richSheetWorkbook(
           : ''),
     ),
   )
-  file('xl/styles.xml', MINIMAL_STYLESHEET_XML)
+  file(
+    'xl/styles.xml',
+    MINIMAL_STYLESHEET_XML.replace(
+      '</fills>',
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFE8E1F5"/></patternFill></fill></fills>',
+    ).replace(
+      '</cellXfs>',
+      '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0"/></cellXfs>',
+    ),
+  )
   file(
     'xl/worksheets/sheet1.xml',
     `<worksheet xmlns="${NS}" xmlns:r="${REL}">` +
       '<dimension ref="A1:D3"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews><sheetData>' +
       '<row r="1"><c r="A1" t="inlineStr"><is><t>Amount</t></is></c><c r="C1" t="inlineStr"><is><t>Rate</t></is></c></row>' +
-      '<row r="2"><c r="A2"><v>10</v></c><c r="B2"><f>SUM(Sales[Amount])+SUM(Rates[Rate])</f><v>32</v></c><c r="C2"><v>1</v></c></row>' +
+      `<row r="2"><c r="A2"${options.moved ? '' : ' s="1"'}><v>10</v></c><c r="B2"><f>SUM(Sales[Amount])+SUM(Rates[Rate])</f><v>32</v></c><c r="C2"><v>1</v></c></row>` +
       '<row r="3"><c r="A3"><v>20</v></c><c r="C3"><v>1</v></c></row></sheetData>' +
       '<drawing r:id="rId1"/><legacyDrawing r:id="rId3"/>' +
       '<tableParts count="2"><tablePart r:id="rId5"/><tablePart r:id="rId6"/></tableParts></worksheet>',

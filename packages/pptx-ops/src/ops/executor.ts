@@ -44,6 +44,7 @@ import {
   type OpContext,
 } from './registry'
 import { normalizeLengthUnits } from './units'
+import { withheldIn, withheldRefusal } from './withheld'
 
 /** Resolve the slide the op is about to act on and stamp its durable id onto the
     record. Pre-apply resolution against the live mid-txn state is the truth; a
@@ -76,6 +77,8 @@ export interface TxnRequest {
   isolation?: 'atomic' | 'per_op'
   /** Validate and return the plan without touching the deck. */
   dryRun?: boolean
+  /** An edit of the model: an op that loses a withheld word, picture or mark fails. */
+  keepWithheld?: boolean
   /**
    * Live parsed parts keyed by part path: part-addressed ops mutate THESE
    * objects (parse-time ids stay stable for the caller's render state) and
@@ -340,14 +343,25 @@ export function runTxn(opened: OpenedPptx, req: TxnRequest): TxnResult {
   // Parts resolved during validation were not mutated; only apply-phase
   // resolutions may dirty them, so the flush set starts clean here.
   ctx.touchedParts.clear()
+  let withheld = req.keepWithheld ? withheldIn(opened) : []
+  const applyKeeping = (op: Op): OpRecord => {
+    const rec = applyStamped(op, ctx)
+    hardenTargetIdentity(op, ctx)
+    if (withheld.length > 0) {
+      const after = withheldIn(opened)
+      const refusal = withheldRefusal(withheld, after)
+      if (refusal) throw new GuidedError(`op "${op.op}": ${refusal}`)
+      withheld = after
+    }
+    return rec
+  }
   const origins = lockedPathOrigins(opened.deck.slides)
   if (isolation === 'atomic') {
     const snap = takeSnapshot(opened)
     const records: OpRecord[] = []
     for (const [i, op] of req.ops.entries()) {
       try {
-        records.push(applyStamped(op, ctx))
-        hardenTargetIdentity(op, ctx)
+        records.push(applyKeeping(op))
       } catch (e) {
         restoreSnapshot(opened, snap)
         return {
@@ -379,8 +393,7 @@ export function runTxn(opened: OpenedPptx, req: TxnRequest): TxnResult {
     if (failedIdx.has(i)) continue
     const checkpoint = takeCheckpoint(opened, ctx, seeded, op)
     try {
-      records.push(applyStamped(op, ctx))
-      hardenTargetIdentity(op, ctx)
+      records.push(applyKeeping(op))
     } catch (e) {
       restoreCheckpoint(opened, ctx, seeded, checkpoint)
       failures.push({ index: i, op, error: withUsage(op, message(e)) })

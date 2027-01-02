@@ -62,6 +62,13 @@ const PAGE_DELETE_OPS = new Set(['deleteSlide'])
  * or ungrouping it would take its withheld descendants with it.
  */
 function labelOf(node: RenderNode): string | null {
+  if (node.type === 'table') {
+    for (const cell of node.cells) {
+      for (const line of cell.text?.lines ?? [])
+        for (const run of line.runs) if (run.redact) return run.redact
+    }
+    return null
+  }
   if (node.type === 'picture') return node.redact ?? null
   if (node.type === 'group') {
     for (const child of node.children) {
@@ -115,6 +122,15 @@ function withheldOnSlide(slide: RenderSlide | undefined): string | null {
   return walk(slide.nodes)
 }
 
+/** Why Mind may not write these pages anew, asked before a writer is paid for; null when it may. */
+export function withheldPagesRefusal(slides: RenderSlide[]): string | null {
+  const label = slides.map(withheldOnSlide).find((l) => l)
+  return label
+    ? `something on ${slides.length === 1 ? 'this page' : 'these pages'} is withheld from the model ({{${label}}}) and would be lost. ` +
+        'Nothing was changed. Edit around it, or leave this change to the user.'
+    : null
+}
+
 function pageOf(slideIndex: unknown, slides: RenderSlide[]): RenderSlide | undefined {
   if (typeof slideIndex === 'number') return slides[slideIndex]
   return undefined
@@ -136,6 +152,8 @@ export function redactGuardFor(
 
   if (name === 'findReplace') {
     if (!find) return null
+    // held to a page, an element or the first hit: the executor sees what it really changes
+    if (op.slideIndex !== undefined || op.elementId !== undefined || op.firstOnly) return null
     // The haystack keeps its case when the search does, so the needle must too.
     // Lowercasing it unconditionally made a case-sensitive search unable to match
     // anything with a capital letter — which silently under-refuses.
@@ -149,7 +167,6 @@ export function redactGuardFor(
           if (hit) return hit
           continue
         }
-        if (n.type === 'picture' && n.redact) return n.redact
         if (n.type !== 'shape' && n.type !== 'text') continue
         for (const line of n.text?.lines ?? []) {
           for (const run of line.runs) {

@@ -9,6 +9,9 @@ const shape = (id: string, extra: object = {}) =>
 const words = { text: { lines: [{ runs: [{ text: 'a' }] }] } }
 const nodes: Record<string, { node: RenderNode; groupId?: string }> = {
   a: { node: shape('a', words) },
+  hidden: {
+    node: shape('hidden', { text: { lines: [{ runs: [{ text: 'a', redact: 'X_1' }] }] } }),
+  },
   blank: { node: shape('blank', { text: { lines: [{ runs: [{ text: ' ' }] }] } }) },
   bare: { node: shape('bare') },
   line: { node: shape('line', { ...words, line: { points: [0, 0, 1, 1] } }) },
@@ -28,7 +31,7 @@ const sel = (selectedIds: string[], extra: object = {}) => ({
 describe('Convert to SmartArt', () => {
   it('takes the one selected top-level shape that holds text', () => {
     expect(convertSource(sel(['a']))).toBe('a')
-    for (const id of ['blank', 'bare', 'line', 'locked', 'pic', 'inner', 'g']) {
+    for (const id of ['hidden', 'blank', 'bare', 'line', 'locked', 'pic', 'inner', 'g']) {
       expect(convertSource(sel([id])), id).toBeNull()
     }
     expect(convertSource(sel(['a', 'bare']))).toBeNull()

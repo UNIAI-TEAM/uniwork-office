@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { indexCommentReplies } from '../comment-threads'
-import { REDACT_MARK } from './redact'
+import { REDACT_MARK, placeholderSource } from './redact'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import {
@@ -9,6 +9,8 @@ import {
   type CommentInfo,
   type TableCell,
   type TableModel,
+  withholdWords,
+  type WithheldPart,
 } from '@genoffice/docx-engine'
 import { pmTableToModel, tableModelToPmNode, type PmMark, type PmNode } from '../editor/convert'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
@@ -28,6 +30,7 @@ import {
   projectedNodeText,
   redactNode,
   redactDocRange,
+  withheldInAtom,
   type RedactableNode,
 } from './redact-view'
 import { opSignatures } from './ops'
@@ -359,6 +362,9 @@ function inlineAtomToHtml(node: PmNode, image?: ImageSrcMapper, refs?: ImageRefs
   // an export writes the note too (withFootnotes); the model is not shown the mark
   if (node.type === 'docNoteRef')
     return image ? `<sup data-note="${node.attrs?.kind}:${node.attrs?.id}"></sup>` : ''
+  // withheld inside the formula or the phonetic guide itself: no mark can sit there
+  const withheld = withheldInAtom(node)
+  if (withheld) return escapeHtml(withheld.words.map((w) => placeholderSource(w.label)).join(''))
   if (node.type === 'docInlineMath') {
     // editor-created formulas round-trip as LaTeX; parsed-from-docx ones
     // degrade to the flat token strip (structure lost if the model rewrites)
@@ -640,7 +646,10 @@ export function serializeRangeToHtml(
       parts.push(image ? tableToHtmlWithImages(node, image) : tableToHtml(pmTableToModel(node)))
     } else {
       flushList()
-      const formula = node.attrs?.formulaDisplay as { tokens?: string[]; latex?: string } | null
+      const withheld = node.attrs?.withheld as WithheldPart | null | undefined
+      const formula = withheld
+        ? null
+        : (node.attrs?.formulaDisplay as { tokens?: string[]; latex?: string } | null)
       if (formula?.latex) {
         // full LaTeX recovered: the model can rewrite the formula losslessly
         parts.push(`<formula>${escapeHtml(formula.latex)}</formula>`)
@@ -651,7 +660,7 @@ export function serializeRangeToHtml(
       } else {
         const label = String(node.attrs?.label ?? node.attrs?.blockType ?? 'content')
         // fields (TOC lines, page numbers, dates…) expose their visible result text
-        const preview = String(node.attrs?.previewText ?? '')
+        const preview = String(withheld?.shown ?? node.attrs?.previewText ?? '')
           .replace(/\s+/g, ' ')
           .trim()
         parts.push(
@@ -756,7 +765,8 @@ export function buildDocumentContext(
       // protected blocks can only be block-level deletions (blockRevision)
       deleted = isTrackedDeleted(node)
       type = String(node.attrs.label || node.attrs.blockType || 'protected')
-      preview = String(node.attrs.previewText ?? '')
+      const withheld = node.attrs.withheld as WithheldPart | null
+      preview = String(withheld?.shown ?? node.attrs.previewText ?? '')
       // A picture carries no text of its own: an empty preview reads as "this
       // content is invisible to me", so name the way to actually see it.
       if (node.attrs.blockType === 'image' && !preview) {
@@ -993,9 +1003,13 @@ export function buildCommentsContext(editor: Editor, comments: CommentInfo[], al
       ? `block ${anchor.blockIndex}, anchored text "${anchor.excerpt}"`
       : 'anchor missing'
     const state = all && root.done === true ? ' [resolved]' : ''
-    lines.push(`- id ${root.id} by ${root.author} (${where})${state}: ${clip(root.text, 300)}`)
+    lines.push(
+      `- id ${root.id} by ${root.author} (${where})${state}: ${clip(withholdWords(root.text, root.withheld), 300)}`,
+    )
     for (const reply of repliesOf(root.id)) {
-      lines.push(`  - reply id ${reply.id} by ${reply.author}: ${clip(reply.text, 300)}`)
+      lines.push(
+        `  - reply id ${reply.id} by ${reply.author}: ${clip(withholdWords(reply.text, reply.withheld), 300)}`,
+      )
     }
   }
   if (!all && roots.length > shown.length) {

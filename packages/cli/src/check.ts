@@ -25,6 +25,9 @@ export type IssueDraft = Omit<CheckIssue, 'id'>
 /** Text an agent left behind: template keys, TODO markers, dummy text. */
 export const PLACEHOLDER = /\{\{[^}]*\}\}|\bXX+%?\b|\blorem ipsum\b|\bTBD\b|\bTODO\b|\[insert\b/i
 
+/** What a finding says in the place of words the file hides from the AI; not a placeholder itself. */
+export const WITHHELD = '[withheld]'
+
 export const MAX_ISSUES = 200
 
 const LEVEL_ORDER: Record<IssueLevel, number> = { error: 0, warning: 1, info: 2 }

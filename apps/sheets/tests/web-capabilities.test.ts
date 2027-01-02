@@ -152,6 +152,7 @@ describe('ExcelShell view-only ribbon (UNI-1876 SVF-1)', () => {
     onProtectSheet: async () => null,
     onUnprotectSheet: async () => null,
     sheetTabActions: null,
+    workbookTurn: 0,
     onGetWorkbookProtection: () => null,
     passwordProtected: false,
     formulaBarVisible: true,

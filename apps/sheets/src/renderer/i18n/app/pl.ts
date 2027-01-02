@@ -30,6 +30,16 @@ export const pl = {
     'Nic nie zmieniono: nie odczytano komórek ukrytych przed Mind. Spróbuj ponownie albo zapisz plik i otwórz go na nowo.',
   redactShowNeedsSave:
     'Niczego nie pokazano: nowy wiersz lub kolumna między ukrytymi komórkami też byłyby widoczne. Najpierw zapisz.',
+  redactShowAgain: 'Pokaż zaznaczenie Mind ponownie',
+  redactPlacesUnknown:
+    'Ukryte komórki mogły się przesunąć, więc Mind na razie nie czyta tego pliku. Stare znaczniki są na {cells}. Najpierw ukryj właściwe komórki, potem zaznacz {cells} i wybierz „Pokaż zaznaczenie Mind ponownie”. Komórki ukryte przez Ciebie pozostaną ukryte.',
+  redactPlacesUnknownNowhere:
+    'Ukryte komórki mogły się przesunąć, więc Mind na razie nie czyta tego pliku. Najpierw ukryj właściwe komórki, potem zaznacz dowolną komórkę i wybierz „Pokaż zaznaczenie Mind ponownie”. Ukryte komórki pozostaną ukryte.',
+  redactPlacesKnownAgain: 'Mind znów widzi ten plik, oprócz ukrytych komórek.',
+  redactPlacesUnknownForMind:
+    'Mind nie może zobaczyć ani zmienić tego pliku, bo ukryte przed nim komórki mogły się przesunąć. Najpierw ukryj właściwe komórki. Potem zaznacz komórki ze starymi znacznikami, kliknij prawym przyciskiem i wybierz „Pokaż zaznaczenie Mind ponownie”.',
+  redactMergeLosesLabels:
+    'Nie scalono żadnego skoroszytu: nie wiadomo, które komórki pliku „{file}” są ukryte przed Mind, a scalenie usunęłoby etykiety komórek ukrytych w tym skoroszycie.',
   redactRecoveredFromNames:
     'Inna aplikacja zapisała ten plik od nowa i usunęła rejestr tego, co jest ukryte. Ukryte komórki odtworzono z nazw w skoroszycie; zapisanie przywraca pełny rejestr.',
 

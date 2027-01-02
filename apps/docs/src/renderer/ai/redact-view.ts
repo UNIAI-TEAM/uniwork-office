@@ -4,6 +4,7 @@ import {
   type WithheldNode,
 } from '@genoffice/agent-core/redact-range'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { withheldInXml, type WithheldPart } from '@genoffice/docx-engine'
 import { REDACT_MARK, placeholderSource } from './redact'
 
 /**
@@ -44,6 +45,21 @@ function redactionMarkOf(node: RedactableNode): RedactableMark | undefined {
 
 function isWithheld(node: RedactableNode): boolean {
   return redactionMarkOf(node) !== undefined
+}
+
+/** What a phonetic guide or a formula withholds in its own XML, where no mark can sit. */
+export function withheldInAtom(node: {
+  type?: string | { name?: string }
+  attrs?: Record<string, unknown>
+}): WithheldPart | null {
+  const name = typeof node.type === 'string' ? node.type : node.type?.name
+  const xml =
+    name === 'docRuby'
+      ? node.attrs?.xml
+      : name === 'docInlineMath'
+        ? (node.attrs?.omml ?? node.attrs?.oleXml)
+        : null
+  return typeof xml === 'string' ? withheldInXml(xml) : null
 }
 
 function labelOf(node: RedactableNode): string {

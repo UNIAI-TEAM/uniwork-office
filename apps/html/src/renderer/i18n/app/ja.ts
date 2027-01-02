@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ja = {
   redactMenuLabel: '選択範囲をMindから隠す',
+  redactShowLabel: '選択範囲をMindにもう一度見せる',
   redactDialogDesc:
     '文章はドキュメントとファイルに残り、Mind には下のマーカーしか見えません。名前をつけると、何を表すかMindが理解できます。',
   redactDialogScope:

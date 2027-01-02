@@ -7,7 +7,12 @@ import type { WorkbookSaveRequest } from '../../../../apps/sheets/src/shared/des
 import { tableFilterState } from '../../../../apps/sheets/src/renderer/table-filter-state'
 import { buildEditFixture } from '../../../../apps/sheets/tests/fixture-builder'
 import type { ArchiveEntry } from '../../../../packages/xlsx-gateway/src/gateway/xlsx-archive-manifest'
-import { resolveSaveRequest, saveWorkbookBytes, type ArchiveEngine } from './save-plan'
+import {
+  resolveSaveRequest,
+  saveWorkbookBytes,
+  writeCachedValues,
+  type ArchiveEngine,
+} from './save-plan'
 
 /// 1x1 PNG; the save copies the bytes, so the payload only has to decode.
 const PNG_BASE64 =
@@ -44,6 +49,10 @@ const request = (over: Record<string, unknown>): WorkbookSaveRequest =>
     ...over,
   }) as unknown as WorkbookSaveRequest
 
+/** what the zip directory says; JSZip has it, its types do not */
+const crcIn = (entry: JSZip.JSZipObject | null): number =>
+  (entry as never as { _data: { crc32: number } })._data.crc32 >>> 0
+
 /** the engine's archive operations over memory: only what saveWorkbookBytes asks for */
 function memoryEngine(source: Uint8Array): {
   engine: ArchiveEngine
@@ -56,7 +65,12 @@ function memoryEngine(source: Uint8Array): {
       const zip = await JSZip.loadAsync(source)
       before = Object.values(zip.files)
         .filter((entry) => !entry.dir)
-        .map((entry) => ({ name: entry.name, crc32: 1, compressedSize: 1, uncompressedSize: 1 }))
+        .map((entry) => ({
+          name: entry.name,
+          crc32: crcIn(entry),
+          compressedSize: 1,
+          uncompressedSize: 1,
+        }))
       return before
     },
     writeFile: async (path, data) => void files.set(path, data),
@@ -198,6 +212,42 @@ describe('save-plan: cell pictures', () => {
     })
     const workbookXml = await saved.file('xl/workbook.xml')!.async('text')
     expect(workbookXml).toContain('_gxRedaction_1')
+
+    // the note fits the file of this save, of the next one, and of the one that only brings values
+    const fits = async (bytes: Uint8Array) => {
+      const zip = await JSZip.loadAsync(bytes)
+      const { parts } = JSON.parse(await zip.file('xl/gxRedactions.json')!.async('text'))
+      const listed = Object.keys(zip.files).filter((name) =>
+        /^xl\/(workbook|worksheets\/[^/]+)\.xml$/.test(name),
+      )
+      expect(parts).toEqual(
+        Object.fromEntries(
+          listed.map((name) => [name, crcIn(zip.file(name)).toString(16).padStart(8, '0')]),
+        ),
+      )
+      return zip
+    }
+    await fits(data)
+    const next = { sourcePath: '/work/Edit.xlsx', sourceBytes: data, workDir: '/tmp/save' }
+    const second = await saveWorkbookBytes({
+      ...next,
+      engine: memoryEngine(data).engine,
+      save: resolveSaveRequest(
+        new Map([['sheet-1', 'Data']]),
+        request({
+          edits: [{ sheetId: 'sheet-1', row: 7, column: 1, writeValue: true, value: 4711 }],
+        }),
+      ),
+    })
+    expect(
+      await (await fits(second.data)).file('xl/worksheets/sheet1.xml')!.async('text'),
+    ).toContain('4711')
+    const values = await writeCachedValues({
+      ...next,
+      engine: memoryEngine(data).engine,
+      cachedValues: new Map(),
+    })
+    await fits(values.data)
   })
 
   it('passes duplicate-sheet additions through so the duplicated sheet keeps its redaction marks', async () => {

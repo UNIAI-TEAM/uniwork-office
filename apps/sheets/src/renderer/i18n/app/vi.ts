@@ -29,6 +29,16 @@ export const vi = {
     'Chưa thay đổi gì: không đọc được danh sách ô ẩn với Mind. Hãy thử lại, hoặc lưu rồi mở lại tệp. Bạn vẫn nhập được.',
   redactShowNeedsSave:
     'Chưa hiện ô nào: hàng hoặc cột mới thêm giữa các ô đang ẩn sẽ bị hiện theo. Hãy lưu trước, rồi thử lại.',
+  redactShowAgain: 'Hiện lại phần đã chọn với Mind',
+  redactPlacesUnknown:
+    'Ô ẩn có thể đã bị dời chỗ nên Mind tạm không đọc tệp này. Dấu ẩn cũ đang nằm ở {cells}. Hãy ẩn đúng ô cần giấu trước, rồi chọn {cells} và bấm “Hiện lại phần đã chọn với Mind”. Ô bạn đã ẩn đúng vẫn ẩn.',
+  redactPlacesUnknownNowhere:
+    'Ô ẩn có thể đã bị dời chỗ nên Mind tạm không đọc tệp này. Hãy ẩn đúng ô cần giấu trước, rồi chọn một ô bất kỳ và bấm “Hiện lại phần đã chọn với Mind”. Ô đang ẩn vẫn ẩn.',
+  redactPlacesKnownAgain: 'Mind đã thấy lại tệp này, trừ các ô đang ẩn.',
+  redactPlacesUnknownForMind:
+    'Mind không xem và không sửa được tệp này, vì các ô ẩn có thể đã đổi chỗ. Hãy ẩn đúng ô cần giấu trước. Sau đó chọn vùng đang mang dấu ẩn cũ, nhấp chuột phải rồi chọn “Hiện lại phần đã chọn với Mind”.',
+  redactMergeLosesLabels:
+    'Chưa hợp nhất tệp nào: không rõ những ô nào của “{file}” đang ẩn với Mind, và hợp nhất tệp đó sẽ làm mất nhãn của các ô đang ẩn trong sổ làm việc này.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 

@@ -118,13 +118,18 @@ export function resolveStyleColor(
 /// negative, on the HLS luminance channel. Channels truncate on the way back,
 /// which lands on Office's palette swatches within one step per channel.
 /// Malformed hex falls back to black, matching the missing-palette fallback
-/// in resolveStyleColor, so NaN channels never leak into outputs.
-export function applyTint(hex: string, tint: number): string {
+/// in resolveStyleColor, so NaN channels never leak into outputs. The native
+/// engine rounds the channels instead (`toByte`).
+export function applyTint(
+  hex: string,
+  tint: number,
+  toByte: (value: number) => number = (value) => Math.floor(value + 1e-9),
+): string {
   if (!isValidHexColor(hex)) return '#000000'
   if (tint === 0) return hex.toUpperCase()
   const [h, l, s] = rgbToHls(hex)
   const lum = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint
-  return hlsToRgb(h, Math.min(1, Math.max(0, lum)), s)
+  return hlsToRgb(h, Math.min(1, Math.max(0, lum)), s, toByte)
 }
 
 function isValidHexColor(hex: string): boolean {
@@ -149,7 +154,7 @@ function rgbToHls(hex: string): [number, number, number] {
   return [h / 6, l, s]
 }
 
-function hlsToRgb(h: number, l: number, s: number): string {
+function hlsToRgb(h: number, l: number, s: number, toByte: (value: number) => number): string {
   const channel = (t: number): number => {
     const q = l < 0.5 ? l * (1 + s) : l + s - l * s
     const p = 2 * l - q
@@ -162,7 +167,7 @@ function hlsToRgb(h: number, l: number, s: number): string {
     return p
   }
   const toHex = (v: number): string =>
-    Math.min(255, Math.floor(v * 255 + 1e-9))
+    Math.min(255, toByte(v * 255))
       .toString(16)
       .padStart(2, '0')
       .toUpperCase()

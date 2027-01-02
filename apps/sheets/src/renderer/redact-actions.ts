@@ -20,7 +20,7 @@ import {
   type RedactionIndex,
   type SheetRefLike,
 } from './ai/redact'
-import type { SelectionRequest } from './redact-menu'
+import type { RedactItems, SelectionRequest } from './redact-menu'
 
 /** The open question the dialog is asking. */
 export interface RedactDialogState {
@@ -36,11 +36,10 @@ export interface RedactDialogState {
   readonly selection: string
 }
 
-/** What the right-click should do, before any label exists. */
+/** What hiding a selection should do, before any label exists. */
 export type RedactIntent =
   | { readonly kind: 'ask'; readonly dialog: RedactDialogState }
-  | { readonly kind: 'clear' }
-  /** The click named a sheet this workbook does not have open. */
+  /** Nothing to do: the sheet is not open, or the selection is hidden already. */
   | { readonly kind: 'ignore' }
 
 /** Identifies one mark without its label, so a re-mark can replace it. */
@@ -152,20 +151,47 @@ export function fillsToPutBack(
 }
 
 /**
- * Decide what a right-click means.
- *
- * A selection that is withheld from edge to edge, by marks or by `looks` (the
- * cells with the fill of a hidden one), is shown again; anything else asks.
+ * Whether there is nothing left to hide in a selection: marks or `looks` (the
+ * cells with the fill of a hidden one) withhold it from edge to edge. While the
+ * places are not known, a cell with the fill alone can still get a label.
  */
+function isHidden(
+  request: SelectionRequest,
+  index: RedactionIndex,
+  looks: readonly MarkKey[],
+  placesUnknown: boolean,
+): boolean {
+  const marks = index.marksFor(request.sheetId)
+  return isCovered(request, placesUnknown ? marks : [...marks, ...looks])
+}
+
+/**
+ * Which of the two menu items a selection gets: "show" when all of it is hidden,
+ * otherwise "hide". While the places are not known any cells can be shown, and
+ * hiding must stay possible too.
+ */
+export function redactItemsFor(
+  request: SelectionRequest,
+  index: RedactionIndex,
+  looks: readonly MarkKey[],
+  placesUnknown: boolean,
+): RedactItems {
+  if (placesUnknown) return { hide: true, show: true }
+  const hidden = isHidden(request, index, looks, false)
+  return { hide: !hidden, show: hidden }
+}
+
+/** What "hide" does: it asks for a label, or nothing. It never shows a cell. */
 export function redactIntentFor(
   request: SelectionRequest,
   index: RedactionIndex,
   sheetNameOf: (sheetId: string) => string | undefined,
   looks: readonly MarkKey[] = [],
+  placesUnknown = false,
 ): RedactIntent {
   const sheetName = sheetNameOf(request.sheetId)
   if (sheetName === undefined) return { kind: 'ignore' }
-  if (isCovered(request, [...index.marksFor(request.sheetId), ...looks])) return { kind: 'clear' }
+  if (isHidden(request, index, looks, placesUnknown)) return { kind: 'ignore' }
   return {
     kind: 'ask',
     dialog: {

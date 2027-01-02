@@ -5020,6 +5020,9 @@ export function applyJournalOverlay(
         cellRange.setValues([[{ p: toRichTextDocument(entry.value, [...entry.rich], baseFont()) }]])
       } else if (typeof entry.value === 'string' && entry.value.includes('\n')) {
         cellRange.setValues([[{ p: toRichTextDocument(entry.value, [], baseFont()) }]])
+      } else if (typeof entry.value === 'string') {
+        // as a load does: without a type the grid makes a number of 0123
+        cellRange.setValues([[{ v: entry.value, t: CellValueType.STRING }]])
       } else cellRange.setValues([[{ v: entry.value }]])
     }
     // The engine drops the formula of a cell that is written without it.

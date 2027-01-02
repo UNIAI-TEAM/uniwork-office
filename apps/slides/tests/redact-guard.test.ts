@@ -88,12 +88,12 @@ describe('an op that would rewrite withheld words', () => {
     expect(redactGuardFor({ op: 'findReplace', find: '1380013' }, withSecret)).not.toBeNull()
   })
 
-  it('refuses a findReplace scoped to a different page, because it scans the deck', () => {
+  it('leaves a findReplace held to one page to the executor, which sees what it changes', () => {
     const two = deck(
       SP(2, '3000000', run(RPR, 'nothing')),
       SP(3, '3000000', run(MARKED, `Call ${SECRET}`)),
     )
-    expect(redactGuardFor({ op: 'findReplace', find: SECRET, slideIndex: 0 }, two)).not.toBeNull()
+    expect(redactGuardFor({ op: 'findReplace', find: SECRET, slideIndex: 0 }, two)).toBeNull()
   })
 
   it('refuses a wholesale text replacement on a withheld shape', () => {

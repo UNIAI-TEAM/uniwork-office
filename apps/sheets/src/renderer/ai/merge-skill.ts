@@ -11,6 +11,7 @@ import type { AttachmentMeta } from '../../shared/desktop-api'
 import type { AiChatMessage } from './AiChatPanel'
 import { sheetsHint } from '../sheets-keymap'
 import type { MergeSourcesResult } from '../merge-workbooks'
+import { stripIpcErrorWrapper } from '../error-text'
 
 export const SPREADSHEET_ATTACHMENT_EXTS = new Set(['xlsx', 'xlsm', 'xls', 'csv', 'tsv'])
 
@@ -134,7 +135,7 @@ export function createMergeSkill(deps: MergeSkillDeps): AgentSkill {
         }
       } catch (error: unknown) {
         return {
-          output: `Merge failed: ${error instanceof Error ? error.message : String(error)}`,
+          output: `Merge failed: ${stripIpcErrorWrapper(error instanceof Error ? error.message : String(error))}`,
           isError: true,
           summary: 'merge failed',
         }

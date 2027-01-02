@@ -1,6 +1,15 @@
 import { listSlideLayouts, type OpenedPptx } from '@genoffice/pptx-engine'
 import type { TxnRequest } from '@genoffice/pptx-ops'
-import { outlineLayoutPath, outlinePlaceholders, type OutlineSlide } from '../shared/outline-import'
+import { docxToText } from '@genoffice/file-parse'
+import { withholdInText } from '@genoffice/file-parse/hidden-markup'
+import { decodeTextBytes, UTF32_UNSUPPORTED } from '@genoffice/file-parse/text-bytes'
+import {
+  outlineKindFor,
+  outlineLayoutPath,
+  outlinePlaceholders,
+  parseOutline,
+  type OutlineSlide,
+} from '../shared/outline-import'
 
 /**
  * One title-and-content slide per outline item, from `first` on. Where the
@@ -74,4 +83,15 @@ function textBoxes(
       })),
     })
   return ops
+}
+
+/** The slides an outline file asks for; words hidden from the model come as `{{label}}`, as a slide has no mark for them. */
+export async function readOutline(raw: Buffer, ext: string): Promise<OutlineSlide[]> {
+  const kind = outlineKindFor(ext)
+  if (ext === 'docx') return parseOutline(await docxToText(new Uint8Array(raw)), kind)
+  if (kind !== 'markdown')
+    return parseOutline(raw.toString(ext === 'rtf' ? 'latin1' : 'utf8'), kind)
+  const source = decodeTextBytes(raw)
+  if (source === null) throw new Error(UTF32_UNSUPPORTED)
+  return parseOutline(withholdInText(ext, source), kind)
 }
