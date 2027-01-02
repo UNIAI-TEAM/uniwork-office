@@ -238,6 +238,9 @@ describe('docs check', () => {
             '<w:r><w:instrText xml:space="preserve">split_target \\h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
             '<w:r><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
             '<w:p><w:fldSimple w:instr=" REF &quot;quoted_target&quot; \\h "><w:r><w:t>4</w:t></w:r></w:fldSimple></w:p>' +
+            '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>REF Q1</w:instrText></w:r>' +
+            '<w:r><w:instrText>Budget</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+            '<w:r><w:t>5</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>' +
             '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
             '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:sectPr',
         ),
@@ -266,6 +269,9 @@ describe('docs check', () => {
     )
     expect(issues.map((i) => i.message)).toContain(
       'REF points at bookmark "quoted_target", which does not exist',
+    )
+    expect(issues.map((i) => i.message)).toContain(
+      'REF points at bookmark "Q1Budget", which does not exist',
     )
     const empty = issues.filter((i) => i.message.includes('has no cached result'))
     expect(empty.map((i) => i.message)).toEqual([

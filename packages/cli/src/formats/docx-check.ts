@@ -258,21 +258,12 @@ function checkRefs(
   parsed.forEach((block, docxIndex) => {
     const xml = block.originalXml
     if (!xml) return
-    const targets: { kind: string; name: string }[] = []
-    for (const instr of fieldInstructions(xml)) {
-      const ref = /^(REF|PAGEREF|NOTEREF)\s+"?([^\s"\\]+)/i.exec(instr)
-      if (ref) targets.push({ kind: ref[1]!.toUpperCase(), name: ref[2]! })
-      const link = /^HYPERLINK\b[\s\S]*?\\l\s+"?([^\s"\\]+)/i.exec(instr)
-      if (link) targets.push({ kind: 'HYPERLINK', name: link[1]! })
-    }
-    for (const m of xml.matchAll(/<w:hyperlink\b[^>]*\bw:anchor="([^"]+)"/g)) {
-      targets.push({ kind: 'hyperlink', name: m[1]! })
-    }
-    for (const t of targets) {
+    const shown = new Set(refTargets(readable[docxIndex]?.originalXml ?? '').map((t) => t.name))
+    for (const t of refTargets(xml)) {
       if (bookmarks.has(t.name) || seen.has(t.name)) continue
       seen.add(t.name)
       const index = at(docxIndex)
-      const name = readable[docxIndex]?.originalXml?.includes(t.name) ? t.name : WITHHELD
+      const name = shown.has(t.name) ? t.name : WITHHELD
       issues.push({
         code: 'broken_ref',
         level: 'error',
@@ -282,6 +273,21 @@ function checkRefs(
       })
     }
   })
+}
+
+/** The bookmarks the fields and links of a block point at. */
+function refTargets(xml: string): { kind: string; name: string }[] {
+  const targets: { kind: string; name: string }[] = []
+  for (const instr of fieldInstructions(xml)) {
+    const ref = /^(REF|PAGEREF|NOTEREF)\s+"?([^\s"\\]+)/i.exec(instr)
+    if (ref) targets.push({ kind: ref[1]!.toUpperCase(), name: ref[2]! })
+    const link = /^HYPERLINK\b[\s\S]*?\\l\s+"?([^\s"\\]+)/i.exec(instr)
+    if (link) targets.push({ kind: 'HYPERLINK', name: link[1]! })
+  }
+  for (const m of xml.matchAll(/<w:hyperlink\b[^>]*\bw:anchor="([^"]+)"/g)) {
+    targets.push({ kind: 'hyperlink', name: m[1]! })
+  }
+  return targets
 }
 
 /** Field codes, one string per field: Word splits an instruction over several instrText runs. */

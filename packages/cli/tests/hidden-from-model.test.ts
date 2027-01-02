@@ -330,10 +330,16 @@ describe('a document with hidden words', () => {
           heading(0, `${say('A ')}${hidden(SECRET)}`) +
           heading(2, `${say('B ')}${hidden(SECRET)}`) +
           `<w:p>${hidden('lorem ipsum')}</w:p>` +
-          `<w:p>${hidden(SECRET)
-            .replace(/<w:t>.*<\/w:t>/, `<w:instrText>REF ${SECRET}</w:instrText>`)
-            .replace('<w:instrText>', '<w:fldChar w:fldCharType="begin"/><w:instrText>')
-            .replace('</w:instrText>', '</w:instrText><w:fldChar w:fldCharType="end"/>')}</w:p>`,
+          // "preserve" also stands in the XML around the hidden name, as an attribute value
+          [SECRET, 'preserve']
+            .map((name) =>
+              hidden(name).replace(
+                /<w:t>.*<\/w:t>/,
+                `<w:fldChar w:fldCharType="begin"/><w:instrText>REF ${name}</w:instrText><w:fldChar w:fldCharType="end"/>`,
+              ),
+            )
+            .map((ref) => `<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r>${ref}</w:p>`)
+            .join(''),
       ),
     )
     const result = await run(['docs', 'check', path, '--json'])
@@ -345,7 +351,10 @@ describe('a document with hidden words', () => {
     expect(quoted('placeholder_left')!.context).toBe('#0 "TODO: [withheld] now"')
     expect(quoted('heading_skip')!.context).toBe('B [withheld]')
     expect(JSON.stringify(quoted('toc_stale'))).toContain('A [withheld]')
-    expect(JSON.stringify(quoted('broken_ref'))).toContain('[withheld]')
+    const refs = found.filter((issue) => issue.code === 'broken_ref')
+    expect(refs).toHaveLength(2)
+    for (const ref of refs)
+      expect(ref).toMatchObject({ message: expect.stringContaining('bookmark "[withheld]"') })
   })
 
   const apply = async (path: string, ops: unknown[], ...more: string[]) => {
