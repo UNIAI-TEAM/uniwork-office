@@ -1680,6 +1680,7 @@ export default function App() {
   const loadsInFlightRef = useRef(0)
   const staleReloadRef = useRef<{
     doc: PDFDocumentProxy | null
+    untouched: () => boolean
     idle: () => boolean
     run: () => Promise<void>
   } | null>(null)
@@ -1689,6 +1690,8 @@ export default function App() {
       previous: PDFDocumentProxy | null,
       saved?: SavedSnapshot,
       waitForPageNos: number[] = [],
+      /** asked right before the document is adopted: true leaves the one on screen in place */
+      superseded?: () => boolean,
     ) => {
       if (!saved) {
         setFormCatalog(null)
@@ -1847,6 +1850,10 @@ export default function App() {
       // steps that are not raced against it may have been under way when it went
       // stale; nothing below waits, so the geometry is only ever set with its document
       if (source.stale) throw new StaleSourceError()
+      if (superseded?.()) {
+        void loaded.loadingTask.destroy()
+        return 0
+      }
       setSizes(all)
       setPageOrigins(origins)
       setPageUserUnits(userUnits)
@@ -9663,14 +9670,19 @@ export default function App() {
     setCertSignDlg(true)
   }
 
+  // nothing here would be lost to a reload: no pending edit, no typed open box, no write
+  const untouched = () => !dirty && !openBoxesDirty && saveInFlightRef.current === null
   // Our own writes reload the document themselves and pending edits wait for
   // their save; what is left is another program having rewritten the file.
   const staleReload = {
     doc,
-    idle: () => !dirty && saveInFlightRef.current === null && loadsInFlightRef.current === 0,
+    untouched,
+    idle: () => untouched() && loadsInFlightRef.current === 0,
     run: async () => {
       try {
-        await loadDoc(filePath, doc)
+        // asked again once the file is read: an edit may have begun meanwhile
+        const superseded = () => staleReloadRef.current?.untouched() === false
+        if ((await loadDoc(filePath, doc, undefined, [], superseded)) === 0) return
         // read now, not before the load: the reader may have scrolled meanwhile
         const scrollTop = scrollRef.current?.scrollTop ?? 0
         searchIndexCache.clear()
