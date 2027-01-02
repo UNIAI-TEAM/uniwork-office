@@ -138,6 +138,62 @@ describe('mind document panel', () => {
     },
   )
 
+  it('sends a question asked while the mode is being saved only once it is saved', async () => {
+    const { host, view } = fakeHost(AUTO, [answer('Đã sửa.')])
+    const save = gate()
+    host.saveMode.mockImplementation(async () => {
+      await save.promise
+      view.mode = { mode: 'ask', ceiling: 'auto' }
+    })
+    panel = await mountPanel({ host, editor: editor(true) })
+    await act(async () => void panel.session().saveMode('ask'))
+
+    await panel.say('Sửa tiêu đề')
+    expect(host.routes.starts).toHaveLength(0)
+
+    save.open()
+    await panel.settle()
+    expect(host.routes.starts).toHaveLength(1)
+    expect(panel.session().actions?.mode).toBe('ask')
+  })
+
+  it('sends nothing when that save fails, and keeps the words', async () => {
+    const { host } = fakeHost(AUTO, [answer('Đã sửa.')])
+    let fail = (): void => {}
+    host.saveMode.mockImplementation(
+      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('offline')))),
+    )
+    panel = await mountPanel({ host, editor: editor(true) })
+    await act(async () => void panel.session().saveMode('ask'))
+    await panel.say('Sửa tiêu đề')
+
+    await act(async () => fail())
+    await panel.settle()
+
+    expect(host.routes.starts).toHaveLength(0)
+    expect(panel.box()!.value).toBe('Sửa tiêu đề')
+    expect(panel.session().actions?.mode).toBe('auto')
+  })
+
+  it('sends nothing before the mode has been read for the first time', async () => {
+    const { host, view } = fakeHost(AUTO, [answer('Đã sửa.')])
+    const read = gate()
+    host.open.mockImplementation(async () => {
+      await read.promise
+      return structuredClone(view)
+    })
+    panel = await mountPanel({ host, editor: editor(true) })
+    // there is no box to type into yet; a question from the editor's ribbon waits
+    expect(panel.box()).toBeNull()
+    await act(async () => void panel.session().request('Sửa tiêu đề'))
+    await panel.settle()
+    expect(host.routes.starts).toHaveLength(0)
+
+    read.open()
+    await panel.settle()
+    expect(host.routes.starts).toHaveLength(1)
+  })
+
   it('offers the undo only as long as the editor can take the turn back', async () => {
     const { host } = fakeHost({}, [
       { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },

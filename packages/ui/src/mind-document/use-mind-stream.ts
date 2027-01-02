@@ -5,6 +5,7 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
+  MindRouteError,
   MindTurn,
   type AgentTokenUsage,
   type MindEditorPort,
@@ -141,7 +142,12 @@ export interface MindStreamOptions<S> {
   model?: (() => { model: string; effort: string }) | undefined
   /** taken as a question is asked; answers, right before it is sent, whether it still may go */
   permit?: (() => () => boolean) | undefined
+  /** the mode save under way, if one is: false when what it saved does not hold */
+  saving?: (() => Promise<boolean> | null) | undefined
 }
+
+/** the failure of a question held for a mode save that failed: it was never asked */
+export const MIND_MODE_NOT_SAVED = 'mind_mode_not_saved'
 
 /**
  * How following a turn ended: `over` for sure; `error` may be a refused follow of a turn that still
@@ -466,6 +472,8 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     (question: string, key: string, pending: boolean, prepare?: MindSendOptions['prepare']) => {
       if (held()) return
       live.current.last = { question, key, pending, prepare }
+      // a mode save under way at the press: the question goes after it, in the mode it saved
+      const saving = latest.current.saving?.()
       // the question on screen names the skills it went with
       const named: MindSendOptions['prepare'] =
         prepare &&
@@ -486,16 +494,23 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             }
           )
         })
+      const waiting: MindSendOptions['prepare'] = saving
+        ? async (requestKey) => {
+            if (!(await saving)) throw new MindRouteError(MIND_MODE_NOT_SAVED)
+            return named?.(requestKey)
+          }
+        : named
       const permitted = latest.current.permit?.()
       const may = permitted ? { permitted } : {}
+      const prepared = waiting ? { prepare: waiting } : {}
       begin(question, () =>
         pending
-          ? turn.runPending('', { requestKey: key, ...may })
+          ? turn.runPending('', { requestKey: key, ...may, ...prepared })
           : turn.send(question, {
               ...may,
               requestKey: key,
               fresh: live.current.fresh,
-              ...(named ? { prepare: named } : {}),
+              ...prepared,
             }),
       )
     },
