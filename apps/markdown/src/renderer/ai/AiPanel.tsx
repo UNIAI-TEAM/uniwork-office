@@ -68,7 +68,9 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
+  useSendLeftBehind,
   useUniworkNotice,
+  type PendingSend,
   belowDraft,
   useHandedQuestion,
   type HandedQuestions,
@@ -977,7 +979,8 @@ export function AiPanel({
   }
 
   /** the send being prepared: no other one starts until it starts or ends without a run */
-  const sendRef = useRef<{ readonly end: (failure?: string) => void } | null>(null)
+  const sendRef = useRef<PendingSend | null>(null)
+  useSendLeftBehind(sendRef)
 
   /** what goes with a conversation; the last `keep` entries stay */
   const leaveConversation = (keep: number) => {
@@ -1093,7 +1096,7 @@ export function AiPanel({
       const words = fence ? display : instruction
       setPrompt((draft) => belowDraft(draft, words))
     }
-    const sending = { end }
+    const sending: PendingSend = { end, permit, keep: () => joinConversation(display, scope) }
     sendRef.current = sending
     // stopped, a new chat, or the panel went (another account)
     const gone = () => !mountedRef.current || sendRef.current !== sending

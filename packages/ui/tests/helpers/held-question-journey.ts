@@ -20,6 +20,8 @@ interface SavedMessage {
   text: string
   attachments?: object[]
   askedFor?: { account: string; org: string }
+  /** the file whose chat it is in */
+  file?: string
 }
 
 /** the shell, whose answer about the open file comes when the test says so */
@@ -44,11 +46,15 @@ export function heldWorld() {
   let nextFile = 'a.png'
   /** the chat the shell saved for the file, shared by every panel mounted in this world */
   const saved: SavedMessage[] = []
+  const files: string[] = []
   const store = {
-    resolveChat: async () => ({ projectId: 'p', chatId: 'c' }),
+    resolveChat: async ({ filePath }: { filePath?: string | null }) => {
+      files.push(filePath ?? 'c')
+      return { projectId: 'p', chatId: filePath ?? 'c' }
+    },
     rebindChat: async () => ({ projectId: 'p', chatId: 'c' }),
-    appendChat: async ({ projectId: _p, chatId: _c, ...message }: Record<string, unknown>) => {
-      saved.push(message as unknown as SavedMessage)
+    appendChat: async ({ projectId: _p, chatId: file, ...message }: Record<string, unknown>) => {
+      saved.push({ ...message, file } as unknown as SavedMessage)
     },
     loadChat: async () => saved.map((message) => ({ ...message })),
   }
@@ -106,6 +112,8 @@ export function heldWorld() {
       ;(window as unknown as { projectApi: unknown }).projectApi = store
       return saved
     },
+    /** the files whose chats were asked for, in order */
+    chatFiles: () => files,
     organization: (orgId: string) => push({ orgId }),
     /** the shell cannot name the signed-in person for a moment, then can again */
     identityUnread: () => push({ accountId: null, orgId: null }),
@@ -356,19 +364,24 @@ export function heldQuestionScenarios(
 export function queuedMessageScenarios(
   mount: (
     world: ReturnType<typeof heldWorld>,
-  ) => Promise<Pick<HeldEditor, 'fire' | 'runs' | 'box' | 'unmount'>>,
+  ) => Promise<
+    Pick<HeldEditor, 'fire' | 'runs' | 'box' | 'unmount'> & Partial<Pick<HeldEditor, 'openOther'>>
+  >,
   {
     attaches = false,
     regenerates = false,
     restoresFiles = false,
     startCanFail = false,
     stopGivesBack = true,
+    panelCloses = true,
   }: {
     attaches?: boolean
     regenerates?: boolean
     restoresFiles?: boolean
     startCanFail?: boolean
     stopGivesBack?: boolean
+    /** false where the panel lives as long as its window */
+    panelCloses?: boolean
   } = {},
 ): void {
   const strip = () => document.querySelector('.ai-queue-strip')
@@ -558,6 +571,74 @@ export function queuedMessageScenarios(
         expect(editor.runs()).toEqual(['this one'])
         if (attaches) expect(agentFiles[0]).not.toContain('a.png')
       }))
+
+  /** a question is being prepared, and the chat of its file is saved */
+  const preparing = (
+    scenario: (
+      editor: Awaited<ReturnType<typeof mount>>,
+      world: ReturnType<typeof heldWorld>,
+      saved: SavedMessage[],
+      open: () => Promise<unknown>,
+    ) => Promise<void>,
+  ) =>
+    windows(async (open, world) => {
+      const saved = world.savedChat()
+      const editor = await open()
+      if (attaches) await attach()
+      world.holdRun()
+      await ask('question one')
+      await scenario(editor, world, saved, open)
+      await world.releaseRun()
+      expect(editor.runs(), 'it never runs afterwards').toEqual([])
+    })
+
+  it.runIf(panelCloses)('a panel closed while a question is prepared has it when it is back', () =>
+    preparing(async (editor, world, saved, open) => {
+      await open()
+      await world.releaseRun()
+      expect(saved.map((message) => message.text)).toEqual(['question one'])
+      expect(saved[0]!.askedFor).toEqual({ account: 'acct-1', org: 'org-1' })
+      const bubbles = [...document.querySelectorAll('.ai-msg-user')]
+      expect(bubbles.map((bubble) => bubble.textContent)).toEqual([
+        expect.stringContaining('question one'),
+      ])
+      expect(editor.runs()).toEqual([])
+    }),
+  )
+
+  it.runIf(panelCloses)('a panel closed by another account leaves nothing of it behind', () =>
+    preparing(async (editor, world, saved) => {
+      world.switchAccount()
+      await heldSettle()
+      expect(saved).toEqual([])
+      expect(onScreen()).not.toContain('question one')
+      expect(editor.box()).toBe('')
+    }),
+  )
+
+  it.runIf(panelCloses).each([
+    ['signed out', (world: ReturnType<typeof heldWorld>) => world.signOut()],
+    [
+      'in another organization',
+      (world: ReturnType<typeof heldWorld>) => world.organization('org-2'),
+    ],
+  ])('a panel closed while %s saves nothing of a question prepared before', (_case, leave) =>
+    preparing(async (_editor, world, saved, open) => {
+      await leave(world)
+      await open()
+      expect(saved).toEqual([])
+    }),
+  )
+
+  it.runIf(panelCloses)('a question prepared for a file stays with that file', () =>
+    preparing(async (editor, world, saved) => {
+      const file = world.chatFiles()[0]
+      await editor.openOther!()
+      await world.releaseRun()
+      expect(saved.map((message) => message.text).join() || editor.box()).toBe('question one')
+      expect(saved.filter((message) => message.file !== file)).toEqual([])
+    }),
+  )
 
   it.runIf(attaches)('a file still in the box is not read by what runs without it', () =>
     on(['org-1'], async (runs) => {

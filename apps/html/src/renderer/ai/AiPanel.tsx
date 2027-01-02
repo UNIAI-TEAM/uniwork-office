@@ -75,7 +75,9 @@ import {
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
+  useSendLeftBehind,
   useUniworkNotice,
+  type PendingSend,
   belowDraft,
   useHandedQuestion,
   type HandedQuestions,
@@ -451,7 +453,8 @@ export const AiPanel = memo(function AiPanel({
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
   /** the send being prepared: no other one starts until it starts or ends without a run */
-  const sendRef = useRef<{ readonly end: (failure?: string) => void } | null>(null)
+  const sendRef = useRef<PendingSend | null>(null)
+  useSendLeftBehind(sendRef)
   const [attachNotice, setAttachNotice] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const attachmentPreviews = useAttachmentPreviews({
@@ -1223,7 +1226,7 @@ export const AiPanel = memo(function AiPanel({
       giveBack()
       patchLast({ streaming: false, text: failure, isError: true })
     }
-    const sending = { end }
+    const sending: PendingSend = { end, permit, keep: () => joinConversation(turn) }
     sendRef.current = sending
     // stopped, a new chat, or the panel went (another account): asked after every await
     const gone = () => !mountedRef.current || sendRef.current !== sending

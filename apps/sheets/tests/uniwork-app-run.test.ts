@@ -157,7 +157,7 @@ describe('a message queued in Sheets', () => {
       const app = await sheets(world, world.files)
       return { fire: app.hand, runs: () => agentRuns, box: app.box, unmount: app.unmount }
     },
-    { attaches: true },
+    { attaches: true, panelCloses: false },
   )
 })
 

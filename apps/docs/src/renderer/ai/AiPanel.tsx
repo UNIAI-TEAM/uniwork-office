@@ -38,7 +38,9 @@ import {
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
+  useSendLeftBehind,
   useUniworkNotice,
+  type PendingSend,
   belowDraft,
   useHandedQuestion,
   type HandedQuestions,
@@ -469,7 +471,8 @@ export function AiPanel({
   /** Wall-clock start of the current run, drives the elapsed badge */
   const runStartedAtRef = useRef(0)
   /** the send being prepared: no other one starts until it starts or ends without a run */
-  const pendingSendRef = useRef<{ readonly end: () => void } | null>(null)
+  const pendingSendRef = useRef<PendingSend | null>(null)
+  useSendLeftBehind(pendingSendRef)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** the ask-before-saving card of the last run (a never-saved document it changed); one per run */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -1417,7 +1420,11 @@ export function AiPanel({
           ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
         ])
     }
-    const pending = { end }
+    const pending: PendingSend = {
+      end,
+      permit,
+      keep: () => joinConversation(instruction, sentAtts, scope),
+    }
     pendingSendRef.current = pending
     // a rejected image read must not strand the run (busy would stay true forever): degrade to a no-image send
     void collectImageAttachments(sentAtts)

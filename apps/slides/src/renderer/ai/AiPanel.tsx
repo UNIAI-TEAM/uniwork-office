@@ -18,7 +18,9 @@ import {
   type AiModelPickerBridge,
   UniAiMark,
   composerNoteFor,
+  useSendLeftBehind,
   useUniworkNotice,
+  type PendingSend,
   belowDraft,
   useHandedQuestion,
   useUniworkSendGate,
@@ -1702,7 +1704,8 @@ export function AiPanel({
   /** what the box held for the last turn that started */
   const sentWordsRef = useRef<Turn['box']>({ words: '', template: null })
   /** the send being prepared, which Stop ends; New chat forgets it */
-  const sendRef = useRef<{ readonly end: () => void } | null>(null)
+  const sendRef = useRef<PendingSend | null>(null)
+  useSendLeftBehind(sendRef)
   /** a question was not answered: its words, and the template they were for, go back */
   const giveBackWords = (
     into: (draft: string, words: string) => string,
@@ -1826,7 +1829,14 @@ export function AiPanel({
       } else setChat((prev) => prev.slice(0, -2))
       if (given !== 'stranger') giveBack()
     }
-    const send = { end }
+    const send: PendingSend = {
+      end,
+      permit,
+      keep: () => {
+        beginConversation()
+        turn.save()
+      },
+    }
     sendRef.current = send
     // stopped, a new chat, or the panel went (another account): asked after every await
     const gone = () => !mountedRef.current || sendRef.current !== send
@@ -1892,7 +1902,8 @@ export function AiPanel({
         sendRef.current = null
         setChat((prev) => prev.slice(0, save ? -2 : -1))
       }
-      const send = { end }
+      // no `keep`: a panel that goes finds the page in its queue again
+      const send: PendingSend = { end, permit }
       sendRef.current = send
       const gone = () => !mountedRef.current || sendRef.current !== send
       lastTurnToolsRef.current = []
