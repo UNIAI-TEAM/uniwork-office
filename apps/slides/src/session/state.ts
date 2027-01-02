@@ -31,6 +31,8 @@ export interface Session {
     /** the newest step there was when it began; by identity, as a full stack keeps its length */
     top: HistorySnapshot | undefined
     before: HistorySnapshot
+    /** the steps this held run was closed into by an Undo or Redo made while it worked */
+    own: Set<number>
   }
   /** Rollback points for the AI panel's Snapshots list, keyed by id (one per AI run that edited the deck). */
   aiSnapshots?: Map<number, HistorySnapshot>
@@ -396,6 +398,7 @@ export function beginHistoryBatch(session: Session, held = false): void {
     held,
     top: session.undoStack.at(-1),
     before: takeSnapshot(session),
+    own: new Set(),
   }
 }
 
@@ -488,9 +491,11 @@ export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
  * and undo/redo — which refuse to run mid-batch — would silently do nothing for
  * the rest of the session. Collapsing here keeps the run's edits as one step.
  */
-export function settleStaleHistoryBatch(session: Session): void {
+export function settleStaleHistoryBatch(session: Session): number | undefined {
+  let id: number | undefined
   while (session.historyBatch) {
     const collapsed = endHistoryBatch(session)
-    if (collapsed) registerAiSnapshot(session, collapsed)
+    if (collapsed) id = registerAiSnapshot(session, collapsed)
   }
+  return id
 }

@@ -1559,6 +1559,8 @@ export function createWebSlidesApi(
           fitWidthPx,
           mode,
           atIndex,
+          undefined,
+          () => !viewOnly(),
         ),
       )
     },

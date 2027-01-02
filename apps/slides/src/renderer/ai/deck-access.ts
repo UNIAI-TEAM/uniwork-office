@@ -211,6 +211,8 @@ export function createDeckAccess(env: DeckAccessEnv): DeckAccess {
       insertAt?: number,
     ) => {
       const landed = env.landing?.()
+      // asked again here: the pages took a while to write, and an edit lock may have arrived
+      if (env.readOnly()) return { ok: false, error: tGlobal('aiViewOnlyNotice') }
       try {
         const res = await env.intoDeck(
           window.slidesApi.landGeneratedPages(
@@ -266,6 +268,7 @@ export function createDeckAccess(env: DeckAccessEnv): DeckAccess {
     },
     regenerateSlide: async (slideIndex: number, marker: string) => {
       const landed = env.landing?.()
+      if (env.readOnly()) return { ok: false, error: tGlobal('aiViewOnlyNotice') }
       try {
         const res = await env.intoDeck(
           window.slidesApi.landGeneratedPages([marker], env.fitWidthPx, 'replace_at', slideIndex),

@@ -100,6 +100,13 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
   /** set while the context is built: the selection is then the one the question was asked with */
   const readingRef = useRef(false)
   const turnRef = useRef<string | undefined>(undefined)
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
+    }
+  }, [])
 
   const [clarify, setClarify] = useState<ClarifyQuestion[] | null>(null)
   const clarifyRef = useRef<((r: { answers: string; cancelled?: boolean }) => void) | null>(null)
@@ -183,7 +190,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       mindTurn: () => turnRef.current,
       settings: () => live.current.settings,
       signedIn: () => signedIn.loggedInRef.current,
-      readOnly: () => live.current.readOnly ?? false,
+      // a panel that is gone writes nothing more: its deck may have made way for another
+      readOnly: () => goneRef.current || (live.current.readOnly ?? false),
       slides: () => live.current.slides,
       current: () => held()?.current ?? live.current.current,
       selectedIds: () => [...(held()?.ids ?? live.current.selectedIds)],
@@ -220,8 +228,9 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       ? `${t('aiScopeSlide', { n: current + 1 })} · ${t('aiScopeSelection', { count })}`
       : undefined
 
-  /** what a preset being asked now takes along */
+  /** what a preset being asked now takes along, and whether more than its words goes with it */
   const presetRef = useRef<MindBoxContents | null>(null)
+  const detailRef = useRef(false)
   const hold = (
     files: AttachmentMeta[],
     picked: string | null,
@@ -267,7 +276,10 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
     notice,
     onLeaveChat: () => dropHanded.current(),
     box: {
-      empty: () => attachmentsRef.current.length === 0 && !templateRef.current,
+      // a preset whose instruction stands beside its words is not given up to the box while Mind
+      // is busy: it waits in the queue, whole
+      empty: () =>
+        attachmentsRef.current.length === 0 && !templateRef.current && !detailRef.current,
       // a preset's selection is that of the moment it is asked for, whenever it goes out
       preset: () => presetRef.current ?? hold([], null),
       take: () => {
@@ -351,8 +363,10 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
         return
       }
       presetRef.current = hold([], null, shown === preset.text ? undefined : preset.text)
+      detailRef.current = shown !== preset.text
       request(shown)
       presetRef.current = null
+      detailRef.current = false
     },
   })
   dropHanded.current = () => dropHandedQuestions()

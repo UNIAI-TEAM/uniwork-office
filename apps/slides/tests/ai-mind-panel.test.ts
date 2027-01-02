@@ -59,6 +59,8 @@ import { buildPagePptx, parsePageSpec } from '@genoffice/pipelines/slides/page-s
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 import { answer, clientTools, fakeHost, gate } from '../../../packages/ui/tests/mind-document-kit'
+import { AI_QUEUE_LABELS } from '../../../packages/ui/src/strings-ai-queue'
+import { done as done_, runFrame } from '../../../packages/agent-core/tests/mind-fake-server'
 import type { Follow } from '../../../packages/agent-core/tests/mind-fake-server'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
@@ -437,6 +439,109 @@ describe('PowerPoint’s Mind dock', () => {
 
     expect(session.opened.deck.slides).toHaveLength(2)
     expect(host.routes.sent[1]!.results[0]!.content).toMatch(/^Error:/)
+  })
+
+  it('pages that arrive after the lock did are not put into the deck', async () => {
+    const before = deckState()
+    const page = gate()
+    await mount(turn([[pages('Risks')]]))
+    writing = page.promise
+    await ask()
+    await until(() => writerCalls.length > 0)
+    await act(async () => {
+      props = { readOnly: true }
+      redraw()
+    })
+    page.open()
+    await until(done)
+
+    expect(deckState()).toBe(before)
+  })
+
+  it.each(['replace', 'append'])(
+    'pages written for one deck never land in the deck opened meanwhile (%s)',
+    async (mode) => {
+      const parsed = parsePageSpec(PAGE)
+      if (!parsed.ok) throw new Error(parsed.error)
+      const made = await buildPagePptx(parsed.spec, { fetchImage: async () => null })
+      const arrives = gate()
+      const landing = landGeneratedPagesInSession(
+        WC,
+        ['one'],
+        { take: () => arrives.promise.then(() => made.bytes) },
+        1280,
+        mode as 'replace' | 'append',
+      )
+      const other: Session = {
+        path: '/d/other.pptx',
+        fitWidthPx: 1280,
+        undoStack: [],
+        redoStack: [],
+        opened: await openPptx(await createBlankPptx()),
+      }
+      sessions.set(WC, other)
+      const before = deckState()
+      arrives.open()
+
+      expect(await landing).toHaveProperty('error')
+      expect(sessions.get(WC)).toBe(other)
+      expect(deckState()).toBe(before)
+    },
+  )
+
+  it('Undo then Redo while Mind works still leaves one step', async () => {
+    const before = deckState()
+    const held = gate()
+    await mount(turn([[addSlide], [addSlide]], [undefined, held.promise]))
+    await ask()
+    await until(() => deck().deck.slides.length === 2)
+    await act(async () => {
+      ipc('slides:redo') // nothing to redo
+      ipc('slides:undo')
+      ipc('slides:redo')
+    })
+    held.open()
+    await until(done)
+    await until(() => undoLine().includes('Z'))
+
+    expect(deck().deck.slides).toHaveLength(3)
+    expect(undoLine()).not.toMatch(/\d/)
+    ipc('slides:undo')
+    expect(deckState()).toBe(before)
+  })
+
+  it('an edit sent from the selection while Mind answers waits with its instruction', async () => {
+    const first = gate()
+    const { host } = fakeHost({}, [
+      { frames: [runFrame(1), done_(2, 'Done.')], after: first.promise },
+      answer('Again.'),
+    ])
+    await mount(host)
+    await ask()
+    await act(async () => {
+      props = {
+        preset: {
+          text: 'Shorten exactly element A on page 1',
+          displayText: 'shorten',
+          autoRun: true,
+          nonce: 1,
+        },
+      }
+      redraw()
+    })
+    await settle()
+    first.open()
+    await until(() => shown().includes('Done.'))
+    expect(host.routes.starts).toHaveLength(1)
+    await act(async () =>
+      el
+        .querySelector<HTMLButtonElement>(`[aria-label="${AI_QUEUE_LABELS.zh.resumeTitle}"]`)!
+        .click(),
+    )
+    await until(() => host.routes.starts.length === 2)
+
+    expect(host.routes.starts[1]!.question).toBe('shorten')
+    expect(host.routes.starts[1]!.context).toContain('Shorten exactly element A')
   })
 
   it('a deck resumes at the part it stopped, and Undo takes back that part alone', async () => {
