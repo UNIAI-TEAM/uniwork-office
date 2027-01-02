@@ -417,7 +417,10 @@ interface ExcelShellProps {
    * null while the frame does not know yet, absent otherwise
    */
   readonly mind?:
-    | Omit<SheetsMindPanelProps, 'notice' | 'isOpen' | 'hideRail' | 'onExpand' | 'onCollapse'>
+    | Omit<
+        SheetsMindPanelProps,
+        'notice' | 'onLeaveChat' | 'isOpen' | 'hideRail' | 'onExpand' | 'onCollapse'
+      >
     | null
     | undefined
   /// Non-null while a floating chart is selected in the grid.
@@ -829,7 +832,7 @@ export function ExcelShell({
   const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.desktopApi, askUniBindingKey)
   const promptRef = useRef(prompt)
   promptRef.current = prompt
-  useHandedQuestion({
+  const dropHandedQuestions = useHandedQuestion({
     question: aiPreset?.text ? aiPreset : null,
     store: line,
     notice,
@@ -1349,6 +1352,7 @@ export function ExcelShell({
           <SheetsMindPanel
             {...mind}
             notice={notice}
+            onLeaveChat={() => dropHandedQuestions()}
             isOpen={isCopilotOpen}
             hideRail={!aiSidebarEnabled}
             onExpand={() => setIsCopilotOpen(true)}

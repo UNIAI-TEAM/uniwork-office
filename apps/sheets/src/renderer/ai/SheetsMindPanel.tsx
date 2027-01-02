@@ -33,6 +33,8 @@ export interface SheetsMindPanelProps {
   readonly port: MindEditorPort<SheetsPoint>
   /** the window's Mind notice: what its card says and whether Send is held */
   readonly notice: UniworkNotice
+  /** another chat is started or picked: the shell drops what it still holds for this one */
+  readonly onLeaveChat?: () => void
   /** the open workbook's name */
   readonly documentName: string
   readonly isOpen: boolean
@@ -88,6 +90,7 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
     editor: props.port,
     lang,
     notice: props.notice,
+    onLeaveChat: props.onLeaveChat,
     box: {
       empty: () => true,
       // a question is about the selection it was typed with, however long it waits in the queue,
