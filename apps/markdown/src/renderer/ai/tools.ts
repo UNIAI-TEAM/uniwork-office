@@ -566,7 +566,7 @@ async function writeDocument(
     return fail(FENCE_REFUSAL, label)
   if (position.kind === 'whole') {
     const refusal = redactGuardForChange(call.name, doc, doc.type.create())
-    if (refusal) return fail(refusal, label)
+    if (refusal) return fail(refusal, t('aiToolWriteDocFailed'))
   }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
   const draft = new DraftLanding(editor, position)

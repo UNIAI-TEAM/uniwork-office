@@ -1467,7 +1467,7 @@ export function executeTool(
   const { result, refusal } = writeKeepingHidden(editor, call.name, () =>
     executeSyncTool(editor, call, numIds, track, scope, comments, hf, pageSetup, extras, notes),
   )
-  return settle(refusal ? fail(result.summary, refusal.reason) : result)
+  return settle(refusal ? fail(t('aiSumWriteDocumentFailed'), refusal.reason) : result)
 }
 
 async function writeDocument(
@@ -1501,7 +1501,7 @@ async function writeDocument(
   const original = editor.state.doc
   if (position.kind === 'whole') {
     const refusal = redactGuardForChange(call.name, original, original.type.create())
-    if (refusal) return fail(summary, refusal.reason)
+    if (refusal) return fail(t('aiSumWriteDocumentFailed'), refusal.reason)
   }
   const draft = new DraftLanding(editor, numIds, position)
   let result: DocWriteResult
@@ -1951,7 +1951,7 @@ function executeSyncTool(
       const sel = validateSelector(call.input)
       if ('error' in sel) return fail(summary, sel.error)
       const r = applyRevisionSelection(editor, sel, mode, extras?.storyRevisions)
-      if ('error' in r) return fail(summary, r.error)
+      if ('error' in r) return fail(r.refused ? t('aiSumWriteDocumentFailed') : summary, r.error)
       const left = listRevisionEntries(editor.state.doc, extras?.storyRevisions?.list())
       const verb = mode === 'accept' ? 'Accepted' : 'Rejected'
       return {
@@ -2085,7 +2085,7 @@ function executeSyncTool(
       }
       const note = notes.list(kind).find((n) => n.id === id)
       const refusal = redactGuardForPart(call.name, `${kind} ${id}`, note, null)
-      if (refusal) return fail(summary, refusal.reason)
+      if (refusal) return fail(t('aiSumWriteDocumentFailed'), refusal.reason)
       const before = editor.state.doc
       const removed = removeNoteRefs(editor, kind, id)
       // refused: a note without its mark must not go
@@ -2132,7 +2132,7 @@ function executeSyncTool(
           `${kind} ${id} does not contain "${clipExcerpt(find)}"; the note was left as is`,
         )
       const refusal = redactGuardForPart(call.name, `${kind} ${id}`, note, edited.note)
-      if (refusal) return fail(summary, refusal.reason)
+      if (refusal) return fail(t('aiSumWriteDocumentFailed'), refusal.reason)
       notes.replace(kind, id, edited.note)
       return {
         output: `Edited ${kind} ${id}: ${edited.count} occurrence${edited.count === 1 ? '' : 's'} of "${clipExcerpt(find)}" replaced.`,
@@ -2231,7 +2231,7 @@ function executeSyncTool(
         if (c.withheld?.length) {
           const { label } = c.withheld[0]!
           return fail(
-            t('aiSumDeleteComment'),
+            t('aiSumWriteDocumentFailed'),
             refusalAt(call.name, label, `comment ${c.id}`).reason,
           )
         }
@@ -2265,7 +2265,7 @@ function executeSyncTool(
         return fail(summaryOf(), 'text is too long for a header/footer (2000 characters max)')
       }
       const error = hf.set(kind, view, text)
-      if (error) return fail(summaryOf(), error)
+      if (error) return fail(t('aiSumWriteDocumentFailed'), error)
       return {
         output: `Updated the ${kind}${view !== 'default' ? ` (${view}-page variant)` : ''}.`,
         mutated: true, // header part state, saved with the document; the run rollback restores it

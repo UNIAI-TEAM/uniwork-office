@@ -5,6 +5,7 @@ import { NodeSelection } from '@tiptap/pm/state'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { uiOp } from '../src/renderer/editor/ops'
 import { buildDocContext, executeTool, markDocSeen } from '../src/renderer/ai/tools'
+import { t } from '../src/renderer/i18n/locale'
 
 /**
  * The model reads a withheld word as `{{label}}`. Written back, that label
@@ -54,6 +55,9 @@ const tool = async (
 ) => executeTool(editor, { id: '1', name, input } as never, undefined, undefined, writer as never)
 const ops = (editor: Editor, ...list: unknown[]) => tool(editor, 'apply_ops', { ops: list })
 
+/** the sentences that say a write was done */
+const DONE = (['aiToolWriteDoc'] as const).map((key) => t(key))
+
 /** runs a write that must be turned away, and checks that nothing moved */
 async function refused(
   editor: Editor,
@@ -64,6 +68,8 @@ async function refused(
   const out = await write()
   expect(out.isError, out.output).toBe(true)
   expect(out.mutated).toBeFalsy()
+  // what the person reads must not say it was done
+  expect(DONE).not.toContain(out.summary)
   expect(out.output).toContain('words withheld from the model')
   expect(out.output).toContain(`(${where}, private placeholder ${MARKER})`)
   expect(out.output).not.toContain(SECRET)
