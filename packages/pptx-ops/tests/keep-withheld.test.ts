@@ -182,6 +182,8 @@ describe('keepWithheld', () => {
         { op: 'setTableCell', target: table, row: 1, col: 0, paragraphs },
         { op: 'tableStructure', target: table, kind: 'insert-row', index: 0 },
         { op: 'tableStructure', target: table, kind: 'delete-row', index: 0 },
+        // the joined cell takes the hidden word over, marked
+        { op: 'tableMerge', target: table, kind: 'merge-range', row: 0, col: 1, row2: 1, col2: 1 },
         { op: 'ungroupElement', target: named('group') },
         { op: 'duplicateSlide', target: { slide: 0 } },
         { op: 'moveSlide', target: { slide: 0 }, to: 2 },
