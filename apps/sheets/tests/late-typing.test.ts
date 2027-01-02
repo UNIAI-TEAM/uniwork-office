@@ -3,7 +3,7 @@
  * person types meanwhile is newer than the command: the command leaves it alone, and
  * so does its undo. On the real grid engine, with a file that answers when it is told to.
  */
-import { IUniverInstanceService, LocaleType, LogLevel, Univer } from '@univerjs/core'
+import { CellValueType, IUniverInstanceService, LocaleType, LogLevel, Univer } from '@univerjs/core'
 import { FUniver } from '@univerjs/core/lib/facade'
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
@@ -502,6 +502,34 @@ it('formatted text goes through a sort, its undo and its redo', async () => {
   expect([0, 1].map((row) => kept(row, 1))).toEqual(['formatted', 'name 1'])
   await answer(univerAPI.executeCommand('univer.command.redo'))
   expect([0, 1].map((row) => kept(row, 1))).toEqual(['name 1', 'formatted'])
+})
+
+it('digits written as formatted text stay text through sorts, undo and redo', async () => {
+  const inFile: FileValue = (row, column) =>
+    column === 0 ? (row < 2 ? 2 - row : row + 1) : `name ${row}`
+  const { univerAPI, worksheet, begin, answer, kept, undo } = boot(ROWS, inFile)
+  await answer((await begin({ ...source, op: 'clear_range', range: 'C1:C3000' } as never)).done)
+  const rich = univerAPI.newRichText().insertText('0123').setStyle(0, 1, { bl: 1 })
+  worksheet.getRange('B1').setRichTextValueForCell(rich)
+  const sort = async (order: string) => {
+    const op = { ...source, op: 'sort_range', range: 'A1:B3000', byColumn: 'A', order }
+    expect(await answer((await begin(op as never, false)).done)).toMatchObject({ ok: true })
+  }
+  const at = (row: number) => {
+    const cell = worksheet.getRange(row, 1).getCellDatas()[0]![0]
+    const text = cell?.t === CellValueType.STRING || cell?.t === CellValueType.FORCE_STRING
+    return { grid: cell?.v, text, kept: kept(row, 1) }
+  }
+  const text = { grid: '0123', text: true, kept: '0123' }
+  await sort('asc')
+  expect(at(1)).toEqual(text)
+  await undo()
+  expect(kept(0, 1)).toBe('0123')
+  await answer(univerAPI.executeCommand('univer.command.redo'))
+  expect(at(1)).toEqual(text)
+  await sort('desc')
+  // 3000 rows, the last but one of them
+  expect(at(ROWS - 2)).toEqual(text)
 })
 
 describe('a sort of more rows than are loaded at once', () => {

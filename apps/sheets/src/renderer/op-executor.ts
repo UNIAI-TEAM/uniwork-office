@@ -12,7 +12,7 @@ import {
   parseAddress,
   parseRange,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { IRange, IUndoRedoItem } from '@univerjs/core'
+import { CellValueType, type IRange, type IUndoRedoItem } from '@univerjs/core'
 import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
@@ -1740,7 +1740,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             const text = richCellText(raw)
             sortCells[row - bounds.startRow]![column - bounds.startColumn] = {
               v: text ?? (raw?.v as string | number | boolean | null | undefined) ?? null,
-              t: text === null ? (raw?.t ?? null) : null,
+              // it stays text where it lands: without a type 0123 would become 123
+              t: text === null ? (raw?.t ?? null) : CellValueType.FORCE_STRING,
               p: raw?.p ?? null,
             }
           }
