@@ -135,6 +135,56 @@ describe('ai:stream uniwork runner: one-shot writers on the writer route', () =>
     expect(r.chunks.at(-1)).toMatchObject({ type: 'done' })
   })
 
+  it('of a local file, a Mind turn sends no path (UNI-3062)', async () => {
+    const r = rig(() => sse([delta('x'), finish]), {
+      scope: () => ({ ok: true, scope: orgScope, orgId: ORG }),
+    })
+    await r.write({
+      writer: {
+        kind: 'doc_draft',
+        mindTurn: 't1',
+        input: { instruction: 'rewrite C:\\Users\\an\\Acme\\a.docx and/or this' },
+      },
+    } as Partial<AiStreamRequest>)
+    expect(r.calls[0]!.url).toBe(`${ORIGIN}/api/v1/orgs/${ORG}/ai/uniwork/write`)
+    expect(r.calls[0]!.init.headers).toMatchObject({ 'X-UniWork-Mind-Turn': 't1' })
+    expect(JSON.parse(String(r.calls[0]!.init.body)).input).toEqual({
+      instruction: expect.stringMatching(/^rewrite \[path-[0-9a-f]{8}\] and\/or this$/),
+    })
+  })
+
+  it('of a local file, what the writer writes gets its paths back (UNI-3062)', async () => {
+    const path = 'C:\\tools\\bin'
+    const sent: string[] = []
+    const local = () => ({ ok: true as const, scope: orgScope, orgId: ORG })
+    /** answers with the token it was sent, cut in the middle, and with a bracket left open */
+    const echo = (before: string, after: string) => () => {
+      const token = /\[path-[0-9a-f]{8}\]/.exec(String(r.calls.at(-1)!.init.body))![0]
+      sent.push(token)
+      return sse([
+        delta(before + token.slice(0, 3)),
+        delta(token.slice(3, 9)),
+        delta(token.slice(9) + after),
+        finish,
+      ])
+    }
+    let answer = echo('Add ', ' to PATH [pa')
+    const r = rig(() => answer(), { scope: local })
+    const written = async (kind: WriterCall['kind']) => {
+      r.chunks.length = 0
+      await r.write({
+        writer: { kind, mindTurn: 't1', input: { instruction: `keep ${path} as it is` } },
+      } as Partial<AiStreamRequest>)
+      expect(String(r.calls.at(-1)!.init.body)).not.toContain('tools')
+      return r.chunks.map((c) => (c.type === 'delta' ? c.text : '')).join('')
+    }
+    await expect(written('docs.write_document')).resolves.toBe(`Add ${path} to PATH [pa`)
+    answer = echo('{"step":"', '"}')
+    expect(JSON.parse(await written('html.brief'))).toEqual({ step: path })
+    // one path, one token, for as long as the app runs
+    expect(sent[1]).toBe(sent[0])
+  })
+
   it('without the run of an open turn it refuses with unsupported and sends nothing', async () => {
     uniworkConversations.update('sess-1', { conversationId: 'c1' })
     const r = rig(() => sse([finish]))

@@ -4195,6 +4195,7 @@ function afterFileMoved(oldPath: string, newPath: string): void {
   if (!legacyOpener.fileMoved(oldPath, newPath)) forgetConvertedDocument(oldPath)
   replaceRecentFile(oldPath, newPath)
   projectFileRenamed(oldPath, newPath)
+  uniworkDocs?.mindFileMoved(oldPath, newPath)
   if (/\.pptx$/i.test(newPath)) void replaceSlidesRecentFile(oldPath, newPath)
   const affected = tabManager?.renameTabFile(oldPath, newPath) ?? []
   const detachedAffected = detachedRenameFile(oldPath, newPath)
@@ -4267,6 +4268,8 @@ function fileTargetSources(): FileTargetSources {
 
 /** a folder moved/renamed: re-key every tracked file that lived under it */
 function afterFolderMoved(oldDir: string, newDir: string, filesBefore: readonly string[]): void {
+  // every local file's Mind chat under the folder, not only the tracked files'
+  uniworkDocs?.mindFileMoved(oldDir, newDir)
   for (const file of filesBefore) afterFileMoved(file, rebasePath(file, oldDir, newDir))
 }
 
@@ -4770,6 +4773,7 @@ function createShellWindow(): void {
     detachedSetFileFor(wc.id, newPath)
     replaceRecentFile(oldPath, newPath)
     projectFileRenamed(oldPath, newPath)
+    uniworkDocs?.mindFileMoved(oldPath, newPath)
   })
   // markdown "convert & open in Docs" → route the fresh .docx to a docs tab
   setMarkdownDocxExportedHook((path) => {
@@ -5145,6 +5149,9 @@ function uniworkDocsWiring() {
     commentsTarget: (path: string) => webContentsForPath(path)?.webContents,
     // G8-08/R1-2: the path the invoking editor window shows, so its held
     // reveal is pulled for exactly that path and no other editor's
+    // UNI-3062: Mind also works on a file that is not saved yet, which has no path
+    editorViewFor: (sender: { id: number }) =>
+      tabManager?.describeWebContents(sender.id) ?? describeDetached(sender.id),
     commentsPathFor: (sender: { id: number }) => {
       for (const path of openPaths()) {
         const target = webContentsForPath(path)
@@ -6813,6 +6820,8 @@ function registerHomeIpc(): void {
               removeRecentFiles(files)
               removeStarredFiles(files)
               for (const file of files) projectFileRenamed(file, rebasePath(file, path, parked))
+              // what stood here is replaced: its Mind chat does not pass to the incoming file
+              uniworkDocs?.mindFileMoved(path, parked)
             },
             rollback: () => renameSync(parked, path),
           }

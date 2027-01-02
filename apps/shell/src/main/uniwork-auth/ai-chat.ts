@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { extname } from 'node:path'
 import { getUiLang } from '@genoffice/i18n'
 import {
@@ -19,6 +20,13 @@ import {
   type UniworkTurnRequest,
 } from '@genoffice/ai-provider'
 import type { TabKind } from '../../shared/tabs-api'
+import { scrubValue } from '../uniwork-askuni/mind-local-scrub'
+import {
+  pathToken,
+  restoreJsonPaths,
+  restorePaths,
+  restoringText,
+} from '../uniwork-askuni/mind-local-tokens'
 import type { CapabilityRead, OfficeCapabilities } from '../uniwork-sync/capability/cache'
 import { cloudChatEnabled } from './cloud'
 import { isAllowedOrigin, type DeploymentProfile } from './deployment'
@@ -329,6 +337,13 @@ const ACTIVITY_PING_MS = 5_000
  */
 const FALLBACK_TEXT = 'Mind could not finish this turn.'
 
+/** the writers whose text is JSON: a path put back into one is written as JSON writes it */
+const JSON_WRITERS: ReadonlySet<string> = new Set([
+  'html.brief',
+  'slides.deck_outline',
+  'slides.page',
+])
+
 interface UniworkFailure {
   code: string
   retryAfterSec?: number
@@ -439,16 +454,37 @@ export function createUniworkAiStreams(deps: UniworkAiStreamDeps): UniworkAiStre
         const write = transport.write
         // a transport without the writer route sends nothing, as a turn without an open run
         if (!write) throw new UniworkError('unsupported')
-        const written = await streamUniworkWriter(
-          {
-            post: (body, headers, signal) =>
-              write({ scope: resolved.scope, headers, body, signal }),
-            lang: getUiLang(),
-            signal: controller.signal,
-          },
-          { sessionId: request.sessionId, writer },
-          { onDelta: (text) => send({ type: 'delta', text }), onActivity: ping },
-        )
+        // UNI-3062: of a local file, no path goes to Mind (a document's scope is not one);
+        // each goes as a token, which the written text gets back
+        const local = writer.mindTurn !== undefined && resolved.scope.kind === 'org'
+        const sent = local
+          ? {
+              ...writer,
+              input: scrubValue(writer.input, [homedir()], pathToken) as typeof writer.input,
+            }
+          : writer
+        const delta = (text: string): void => send({ type: 'delta', text })
+        const back = local
+          ? restoringText(
+              JSON_WRITERS.has(writer.kind) ? restoreJsonPaths : (text) => restorePaths(text),
+              delta,
+            )
+          : null
+        let written
+        try {
+          written = await streamUniworkWriter(
+            {
+              post: (body, headers, signal) =>
+                write({ scope: resolved.scope, headers, body, signal }),
+              lang: getUiLang(),
+              signal: controller.signal,
+            },
+            { sessionId: request.sessionId, writer: sent },
+            { onDelta: back ? back.push : delta, onActivity: ping },
+          )
+        } finally {
+          back?.end()
+        }
         send({ type: 'done', ...(written.stopReason ? { stopReason: written.stopReason } : {}) })
         return
       }

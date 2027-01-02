@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import type { IpcMain } from 'electron'
 import type { DeploymentProfile } from '../uniwork-auth/deployment'
 import {
@@ -15,6 +16,8 @@ import { createAskUniLookupClient, type AskUniLookupClient } from './lookup-clie
 import { createMindDocumentWire } from './mind-document-client'
 import { createMindDocumentService, registerMindDocumentIpc } from './mind-document-service'
 import { documentMindTarget, mindServerRefusal, type MindDocBinding } from './mind-document-target'
+import { createMindLocalStore } from './mind-local-store'
+import { createMindLocal, type MindLocal, type MindLocalView } from './mind-local-target'
 import { createAskUniProposalClient, type AskUniProposalClient } from './proposal-client'
 import { createAskUniProposalService, registerAskUniProposalIpc } from './proposal-service'
 import { createAskUniRestClient, type AskUniRestClient } from './rest-client'
@@ -59,6 +62,14 @@ export interface UniworkAskUniWiring {
   mindBinding?(path: string): MindDocBinding
   /** deployment + account, whatever org is selected; absent = signed out for Mind */
   accountKey?(): string | null
+  /** UNI-3062, Mind on a local file: what an editor view shows, saved or not */
+  editorView?(sender: { id: number }): MindLocalView | null
+  /** where this computer keeps which chat each local file holds; absent = no Mind on local files */
+  mindLocalFile?(): string
+  /** more folders whose names must not reach Mind */
+  mindFolders?(): readonly string[]
+  /** told the local files' side once it exists: renames and uploads are reported to it */
+  onMindLocal?(local: Pick<MindLocal, 'fileMoved' | 'uploaded'>): void
   /** test seam: the streaming fake's tick (default 80 ms) */
   fakeStreamDelayMs?: number
 }
@@ -88,8 +99,11 @@ async function readMindFlag(
   })
 }
 
-/** `uniwork:askuni-doc:mind-*`: the editors' document Mind, on the device session */
-function documentMind(wiring: UniworkAskUniWiring) {
+/**
+ * `uniwork:askuni-doc:mind-*`: the editors' Mind, on the device session. A bound file has its
+ * document's; any other has the one of the workspace chosen in the app (`mind-local-target.ts`).
+ */
+function documentMind(wiring: UniworkAskUniWiring, askUni: Pick<AskUniService, 'context'>) {
   const wire = createMindDocumentWire(() => {
     const profile = wiring.profile()
     return profile
@@ -101,18 +115,42 @@ function documentMind(wiring: UniworkAskUniWiring) {
       : null
   })
   const account = (): string | null => wiring.accountKey?.() ?? null
+  const { mindLocalFile } = wiring
+  const local = mindLocalFile
+    ? createMindLocal({
+        account,
+        chosen: () => ({
+          orgId: wiring.selectedOrgId(),
+          workspaceId: wiring.activeWorkspaceId(),
+        }),
+        workspaces: async () => (await askUni.context()).workspaces,
+        view: (sender) => wiring.editorView?.(sender) ?? null,
+        store: createMindLocalStore(mindLocalFile),
+        wire,
+        folders: () => [dirname(mindLocalFile()), ...(wiring.mindFolders?.() ?? [])],
+      })
+    : null
+  if (local) wiring.onMindLocal?.(local)
+  const bound = (sender: { id: number }): MindDocBinding => {
+    const path = wiring.editorPath?.(sender) ?? null
+    return path ? (wiring.mindBinding?.(path) ?? null) : null
+  }
   return createMindDocumentService({
     isSignedIn: () => wiring.isSignedIn() && wiring.profile() !== null,
     account,
+    prepare: async (sender) => (local && bound(sender) === null ? local.prepare(sender) : null),
     target(sender) {
-      const path = wiring.editorPath?.(sender) ?? null
-      const binding = path ? (wiring.mindBinding?.(path) ?? null) : null
-      if (binding === null) return { code: 'local_file' }
+      const binding = bound(sender)
+      if (binding === null) return local ? local.target(sender) : { code: 'local_file' }
       if (binding === 'hidden') return { code: 'forbidden' }
       const asked = account()
-      return documentMindTarget(binding, () =>
-        mindServerRefusal(wire, binding.orgId, () => account() === asked),
-      )
+      const holds = (): boolean => account() === asked
+      return documentMindTarget(binding, async () => {
+        const refused = await mindServerRefusal(wire, binding.orgId, holds)
+        // the file was uploaded here: its chat comes along before the panel opens
+        if (refused === null) await local?.moveInto(binding.documentId, holds)
+        return refused
+      })
     },
     wire,
   })
@@ -292,7 +330,7 @@ export function registerUniworkAskUni(
       flags,
     }),
   })
-  registerMindDocumentIpc(ipcMain, { mind: documentMind(wiring) })
+  registerMindDocumentIpc(ipcMain, { mind: documentMind(wiring, service) })
   registerAskUniOpenIpc(
     ipcMain,
     createAskUniOpener({

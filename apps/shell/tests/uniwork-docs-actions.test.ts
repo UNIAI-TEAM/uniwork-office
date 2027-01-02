@@ -1164,7 +1164,10 @@ function setup(
           : null,
     })
   }
+  /** UNI-3062: what the service reports as uploaded, for the Mind chat of the local file */
+  const uploads: string[][] = []
   const service = new UniworkDocsService({
+    uploaded: (owner, path, documentId) => uploads.push([owner.accountId, path, documentId]),
     userDataDir: dir,
     appVersion: () => '0.0.0',
     profile: () => profile,
@@ -1230,6 +1233,7 @@ function setup(
   })
   asPressed(service)
   return {
+    uploads,
     service,
     ui,
     statuses,
@@ -2747,6 +2751,7 @@ describe('upload a file', () => {
     expect(body.title).toBe('Q3 report.docx')
     expect(body.parent_id).toBe('fold_1')
     expect(body.name).toBe('Q3 report.docx')
+    expect(ctx.uploads).toEqual([[expect.any(String), picked!.path, id]])
 
     const opened = await ctx.service.openDocument(id)
     expect(opened.ok).toBe(true)
@@ -4463,6 +4468,8 @@ describe('first save of a converted legacy document', () => {
       expect(ctx.pathRenames).toHaveLength(1)
       expect(basename(ctx.pathRenames[0]!.newPath)).toMatch(/\.xlsx$/)
       expect(ctx.service.isBound(ctx.pathRenames[0]!.newPath)).toBe(true)
+      // told of the file it was, not of the copy the tab moved to
+      expect(ctx.uploads).toEqual([[expect.any(String), tempPath, saved.ok ? saved.value.id : '']])
     } finally {
       forgetConvertedDocument(tempPath)
     }

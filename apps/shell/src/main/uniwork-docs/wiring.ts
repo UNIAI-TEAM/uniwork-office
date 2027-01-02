@@ -72,6 +72,7 @@ import {
 import type { AskUniFlagsReader } from '../uniwork-askuni/stream-service'
 import { registerUniworkAskUni } from '../uniwork-askuni'
 import { askUniDocBinding, mindDocBinding } from '../uniwork-askuni/doc-binding'
+import type { MindLocal, MindLocalView } from '../uniwork-askuni/mind-local-target'
 import {
   createUniworkComments,
   type DiscussionPushTarget,
@@ -196,6 +197,8 @@ export interface UniworkDocsWiring {
    * pulled for exactly that path; undefined when nothing shows one.
    */
   commentsPathFor?(sender: { id: number }): string | undefined
+  /** UNI-3062, Mind on a local file: what an editor view shows, saved or not */
+  editorViewFor?(sender: { id: number }): MindLocalView | null
   /**
    * G8-11: the file paths open as tabs of the window whose shell webContents
    * is `sender`; null for any other sender (the discussion bridge is refused).
@@ -529,6 +532,8 @@ export interface UniworkDocsHandle {
   aiBinding(path: string): { documentId: string; orgId: string } | 'hidden' | null
   /** G6-05: the per-org capability read (shared cache, TTL rule) UniWork AI availability uses */
   capabilityRead(orgId: string): Promise<CapabilityRead>
+  /** UNI-3062: a file or folder got another name; the Mind chats of local files follow */
+  mindFileMoved(from: string, to: string): void
   /** G5-05u: the offline library (S3 tab, the tab menu's pin/unpin, S11 refusals) */
   offline: OfflineLibraryApi
   mayRevealDownload(sender: WebContents, path: string): boolean
@@ -925,6 +930,8 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   // UNI-1993: the draft-preview root is emptied ONCE per start; the sync center's
   // draft previews and the view-only source files both wait for this same promise
   const previewStartupSweep = startPreviewStartupSweep(app.getPath('userData'))
+  /** UNI-3062: the Mind chats of local files, once Ask UNI is registered below */
+  let mindLocal: Pick<MindLocal, 'fileMoved' | 'uploaded'> | null = null
   const service = new UniworkDocsService({
     userDataDir: app.getPath('userData'),
     syncStore,
@@ -987,6 +994,8 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     // renderer actually hears about them
     pushTreeChanged: (event) => treeChanged.notify(event.workspaceId),
     notifyPathRenamed: (oldPath, newPath) => wiring.notifyPathRenamed(oldPath, newPath),
+    uploaded: (owner, path, documentId) =>
+      mindLocal?.uploaded(`${owner.deploymentId}:${owner.accountId}`, path, documentId),
     notifyTitleRenamed: (path, title) => wiring.notifyTitleRenamed?.(path, title),
     ui: conflictUi(wiring),
     pushStatus: (status) => push(UNIWORK_DOC_CHANNELS.docStatusEvent, status),
@@ -1209,6 +1218,10 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     editorPath: (sender) => wiring.commentsPathFor?.(sender) ?? null,
     docBinding: (path) => askUniDocBinding(service, path),
     mindBinding: (path) => mindDocBinding(service, path),
+    editorView: (sender) => wiring.editorViewFor?.(sender) ?? null,
+    mindLocalFile: () => join(app.getPath('userData'), 'uniwork-mind-local.json'),
+    mindFolders: () => [wiring.defaultSaveDir()],
+    onMindLocal: (local) => (mindLocal = local),
     accountKey: () => {
       const identity = uniworkSessionIdentity()
       return identity ? `${identity.deploymentId}:${identity.accountId}` : null
@@ -1689,6 +1702,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       (await mindFlags?.flags())?.streamEnabled === true &&
       (await askUni.checkWorkspace(workspaceId)) === null,
     aiBinding: (path) => uniworkAiBinding(service, path),
+    mindFileMoved: (from, to) => mindLocal?.fileMoved(from, to),
     capabilityRead: (orgId) => runtime.capabilityRead(orgId),
     offline: offlineApi,
     mayRevealDownload: (sender, path) => downloads.get(sender)?.has(path) ?? false,

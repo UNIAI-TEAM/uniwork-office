@@ -8,6 +8,7 @@ import {
   type MindDocStreamEvent,
 } from '@genoffice/ai-provider/askuni'
 import type { MindDocumentWire } from './mind-document-client'
+import { restoringFrames } from './mind-local-tokens'
 
 /**
  * The document Mind of an editor (`uniwork:askuni-doc:mind-*`, ADR 0114). What a view may reach is
@@ -18,7 +19,9 @@ import type { MindDocumentWire } from './mind-document-client'
  * - only the routes of `parseMindCall` exist, with ids that cannot leave their path segment, and
  *   of each body only the fields of that route go out;
  * - a view holds a grant of {account, file}. Every call carries it and is refused once the account
- *   or the file is another, also when that happens during a renewal of the sign-in or a stream;
+ *   or the file is another, also when that happens during a renewal of the sign-in or a stream.
+ *   A file on this computer counts its chosen workspace with it; only a turn it left running may
+ *   still be stopped, by the same account;
  * - events go to the asking view only.
  */
 
@@ -62,10 +65,18 @@ export interface MindTarget {
   readonly key: string
   /** the call as it goes to the server */
   outgoing(call: MindCall): { route: string; body?: string }
-  /** sees a server answer before the editor does */
+  /** sees a server answer before the editor does, also one nobody waits for any more */
   incoming?(call: MindCall, answer: { status: number; body: string }): void
+  /** true when the answer made the target change its call, which then goes out once more */
+  retry?(call: MindCall, answer: { status: number; body: string }): boolean
+  /** puts back into a server's JSON (an answer, frames of a stream) what `outgoing` took out */
+  restore?(json: string): string
+  /** a call that may still go out here once the view is on another file or workspace */
+  outlives?(call: MindCall): boolean
   /** why the panel may not open on this server; null when it may */
   refusal(): Promise<string | null>
+  /** for a file on this computer: the workspace Mind reads in, which the panel names */
+  readonly workspace?: { id: string; name: string }
 }
 
 export interface MindDocumentServiceDeps {
@@ -74,6 +85,8 @@ export interface MindDocumentServiceDeps {
   account(): string | null
   /** the file of the view as it is shown now, or the code it is refused with */
   target(sender: { id: number }): MindTarget | { code: string }
+  /** what `target` needs read first, before a panel opens; the code it is refused with, or null */
+  prepare?(sender: { id: number }): Promise<string | null>
   wire: MindDocumentWire
   newGrant?(): string
   scopeCheckMs?: number
@@ -184,7 +197,7 @@ const STALE: MindDocResponse = { ok: false, code: 'mind_turn_over' }
 interface Held {
   sender: MindDocSender
   /** grant -> what it was made for */
-  grants: Map<string, { account: string; key: string }>
+  grants: Map<string, { account: string; key: string; target: MindTarget }>
   streams: Map<string, { controller: AbortController; grant: string }>
   /** the chat place the view's panel holds, as the server last gave it */
   place?: { account: string; target: MindTarget; key: string; epoch: number }
@@ -280,6 +293,13 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
     return 'code' in target || target.key !== made.key ? null : target
   }
 
+  /** the file a grant was made for, when the view has left it but the account has not */
+  const leftBy = (sender: MindDocSender, grant: unknown, call: MindCall): MindTarget | null => {
+    const made = typeof grant === 'string' ? views.get(sender.id)?.grants.get(grant) : undefined
+    if (!made?.target.outlives?.(call)) return null
+    return deps.isSignedIn() && deps.account() === made.account ? made.target : null
+  }
+
   /** streams whose grant no longer holds are ended; the timer runs only while one is open */
   const watch = (): void => {
     for (const held of views.values()) {
@@ -306,6 +326,8 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
       if (!deps.isSignedIn()) return { ok: false, code: 'signed_out' }
       const account = deps.account()
       if (account === null) return { ok: false, code: 'signed_out' }
+      const unready = (await deps.prepare?.(sender)) ?? null
+      if (unready !== null) return { ok: false, code: unready }
       const target = deps.target(sender)
       if ('code' in target) return { ok: false, code: target.code }
       const code = await target.refusal()
@@ -316,10 +338,15 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
         return { ok: false, code: 'mind_turn_over' }
       }
       const held = heldOf(sender)
-      const grant = newGrant()
-      held.grants.set(grant, { account, key: target.key })
+      // one grant for an account and a file, however often the panel asks
+      const same = [...held.grants].find(
+        ([, made]) => made.account === account && made.key === target.key,
+      )
+      const grant = same?.[0] ?? newGrant()
+      held.grants.set(grant, { account, key: target.key, target: now })
       if (held.grants.size > MAX_GRANTS) held.grants.delete(held.grants.keys().next().value!)
-      return { ok: true, grant, account }
+      const { workspace } = now
+      return { ok: true, grant, account, ...(workspace ? { workspace } : {}) }
     },
 
     async request(sender, input) {
@@ -327,23 +354,31 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
       if (!r) return INVALID
       const call = parseMindCall(r.method, r.path, r.body)
       if (!call || call.kind === 'events') return INVALID
-      const target = targetOf(sender, r.grant)
+      const here = targetOf(sender, r.grant)
+      const target = here ?? leftBy(sender, r.grant, call)
       if (!target) return STALE
-      const out = target.outgoing(call)
-      const answer = await deps.wire.send({
-        method: call.method,
-        route: out.route,
-        ...(out.body !== undefined ? { body: out.body } : {}),
-        holds: () => targetOf(sender, r.grant) !== null,
-      })
-      // an answer for an account or a file this view has left goes nowhere
-      if (!targetOf(sender, r.grant)) return STALE
-      if (answer.ok) {
-        target.incoming?.(call, answer)
-        const held = views.get(sender.id)
-        if (held && answer.status < 300) notePlace(held, target, call, answer.body)
+      const holds = (): boolean =>
+        (here ? targetOf(sender, r.grant) : leftBy(sender, r.grant, call)) !== null
+      const send = (): Promise<MindDocResponse> => {
+        const out = target.outgoing(call)
+        return deps.wire.send({
+          method: call.method,
+          route: out.route,
+          ...(out.body !== undefined ? { body: out.body } : {}),
+          holds,
+        })
       }
-      return answer
+      let answer = await send()
+      if (answer.ok && target.retry?.(call, answer)) answer = await send()
+      // what was sent went out for that account and file: its answer is theirs to keep
+      if (answer.ok) target.incoming?.(call, answer)
+      // an answer for an account or a file this view has left goes nowhere
+      if (!holds()) return STALE
+      const held = views.get(sender.id)
+      if (here && held && answer.ok && answer.status < 300) {
+        notePlace(held, target, call, answer.body)
+      }
+      return answer.ok && target.restore ? { ...answer, body: target.restore(answer.body) } : answer
     },
 
     stream(sender, input) {
@@ -370,6 +405,9 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
       held.streams.set(streamId, { controller, grant })
       settle()
       let opened = false
+      const hand = (text: string): void => tell(sender, { streamId, type: 'data', text })
+      // what is put back is put back in whole frames: a network chunk may cut a token in two
+      const frames = target.restore && restoringFrames(target.restore, hand)
       void deps.wire
         .follow({
           route: target.outgoing(call).route,
@@ -384,7 +422,8 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
           text: (text) => {
             if (controller.signal.aborted) return
             if (!targetOf(sender, grant)) return controller.abort()
-            tell(sender, { streamId, type: 'data', text })
+            if (frames) frames.push(text)
+            else hand(text)
           },
         })
         .then(({ failed }) => {
@@ -397,6 +436,7 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
               else refuse(STALE)
             }
           } else if (opened) {
+            if (targetOf(sender, grant)) frames?.end()
             tell(sender, { streamId, type: 'end', failed })
           }
         })

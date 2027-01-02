@@ -428,6 +428,11 @@ export interface UniworkDocsServiceDeps {
    */
   notifyPathRenamed?(oldPath: string, newPath: string): void
   /**
+   * UNI-3062: the local file at `path` became the document `documentId` of `owner`, by an upload
+   * or a first save, so that its Mind chat can follow. Told before the tab moves to its copy.
+   */
+  uploaded?(owner: SessionIdentity, path: string, documentId: string): void
+  /**
    * S18: the file of an open working copy keeps its name while an editor holds
    * it (a rename under an open handle is refused on Windows), so the new title
    * is carried to the shell directly: the open tab/window is re-titled by its
@@ -5611,6 +5616,7 @@ export class UniworkDocsService {
         })
         // FD-11: the uploaded document is a new row in its folder
         this.pushTreeChangedFor(session, target.workspaceId)
+        this.noteUploaded(session.identity, input.path, created.id)
         return created
       } finally {
         // a newer upload with the same id (never minted twice) keeps its controller
@@ -6527,6 +6533,7 @@ export class UniworkDocsService {
       // notification whose failure is logged, never a retryable answer - a
       // retry of this path is refused by firstSaveDone above.
       this.firstSaveDone.add(`${owner}${key}`)
+      this.noteUploaded(session.identity, tabPath, documentId)
       await input.onSettled()
       // S01-R2-4: the same fact, durably: a restart refuses the original too
       await this.saveFirstSaveRecord(input.attempt, {
@@ -6941,6 +6948,15 @@ export class UniworkDocsService {
       }
     } catch {
       // bookkeeping only: a stale record is dropped by the next reconcile
+    }
+  }
+
+  /** the upload is done whatever becomes of this */
+  private noteUploaded(owner: SessionIdentity, path: string, documentId: string): void {
+    try {
+      this.deps.uploaded?.(owner, path, documentId)
+    } catch {
+      console.warn('uniwork docs: the Mind chat of an uploaded file was not noted')
     }
   }
 
