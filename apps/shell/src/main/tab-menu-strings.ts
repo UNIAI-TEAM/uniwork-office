@@ -25,6 +25,8 @@ const tabMenuStrings = defineStrings({
     menuTabPin: '固定标签页（不休眠）',
     menuTabUnpin: '取消固定标签页',
     menuTabReopen: '重新打开关闭的标签页',
+    /** said on the tab's hover card, not in the menu */
+    cardTabSleeping: '已休眠',
   },
   en: {
     menuTabSave: 'Save',
@@ -45,6 +47,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Pin tab (keep loaded)',
     menuTabUnpin: 'Unpin tab',
     menuTabReopen: 'Reopen closed tab',
+    cardTabSleeping: 'Sleeping',
   },
   hu: {
     menuTabSave: 'Mentés',
@@ -65,6 +68,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Lap rögzítése (betöltve marad)',
     menuTabUnpin: 'Lap rögzítésének feloldása',
     menuTabReopen: 'Bezárt lap újranyitása',
+    cardTabSleeping: 'Alvó',
   },
   vi: {
     menuTabSave: 'Lưu',
@@ -85,6 +89,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Ghim thẻ (luôn tải)',
     menuTabUnpin: 'Bỏ ghim thẻ',
     menuTabReopen: 'Mở lại thẻ vừa đóng',
+    cardTabSleeping: 'Đang ngủ',
   },
   ja: {
     menuTabSave: '保存',
@@ -105,6 +110,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'タブをピン留め（スリープしない）',
     menuTabUnpin: 'タブのピン留めを解除',
     menuTabReopen: '閉じたタブを再度開く',
+    cardTabSleeping: 'スリープ中',
   },
   ko: {
     menuTabSave: '저장',
@@ -125,6 +131,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: '탭 고정(절전 안 함)',
     menuTabUnpin: '탭 고정 해제',
     menuTabReopen: '닫힌 탭 다시 열기',
+    cardTabSleeping: '절전 중',
   },
   fr: {
     menuTabSave: 'Enregistrer',
@@ -145,6 +152,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Épingler l’onglet (garder chargé)',
     menuTabUnpin: 'Désépingler l’onglet',
     menuTabReopen: "Rouvrir l'onglet fermé",
+    cardTabSleeping: 'En veille',
   },
   de: {
     menuTabSave: 'Speichern',
@@ -165,6 +173,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Tab anheften (geladen lassen)',
     menuTabUnpin: 'Tab lösen',
     menuTabReopen: 'Geschlossenen Tab wieder öffnen',
+    cardTabSleeping: 'Schläft',
   },
   es: {
     menuTabSave: 'Guardar',
@@ -185,6 +194,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Fijar pestaña (mantener cargada)',
     menuTabUnpin: 'Desfijar pestaña',
     menuTabReopen: 'Reabrir pestaña cerrada',
+    cardTabSleeping: 'Suspendida',
   },
   th: {
     menuTabSave: 'บันทึก',
@@ -205,6 +215,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'ปักหมุดแท็บ (ไม่พักการทำงาน)',
     menuTabUnpin: 'เลิกปักหมุดแท็บ',
     menuTabReopen: 'เปิดแท็บที่ปิดไปอีกครั้ง',
+    cardTabSleeping: 'พักอยู่',
   },
   id: {
     menuTabSave: 'Simpan',
@@ -225,6 +236,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Sematkan tab (tetap dimuat)',
     menuTabUnpin: 'Lepas sematan tab',
     menuTabReopen: 'Buka kembali tab tertutup',
+    cardTabSleeping: 'Tidur',
   },
   ru: {
     menuTabSave: 'Сохранить',
@@ -245,6 +257,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Закрепить вкладку (не усыплять)',
     menuTabUnpin: 'Открепить вкладку',
     menuTabReopen: 'Открыть закрытую вкладку',
+    cardTabSleeping: 'Спит',
   },
   ar: {
     menuTabSave: 'حفظ',
@@ -265,6 +278,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'تثبيت علامة التبويب (إبقاؤها محمّلة)',
     menuTabUnpin: 'إلغاء تثبيت علامة التبويب',
     menuTabReopen: 'إعادة فتح علامة التبويب المغلقة',
+    cardTabSleeping: 'في وضع الإسبات',
   },
   pt: {
     menuTabSave: 'Salvar',
@@ -285,6 +299,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Fixar guia (manter carregado)',
     menuTabUnpin: 'Desafixar guia',
     menuTabReopen: 'Reabrir aba fechada',
+    cardTabSleeping: 'Suspenso',
   },
   it: {
     menuTabSave: 'Salva',
@@ -305,6 +320,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Fissa scheda (mantieni caricata)',
     menuTabUnpin: 'Sblocca scheda',
     menuTabReopen: 'Riapri scheda chiusa',
+    cardTabSleeping: 'Sospesa',
   },
   pl: {
     menuTabSave: 'Zapisz',
@@ -325,6 +341,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Przypnij kartę (nie usypiaj)',
     menuTabUnpin: 'Odepnij kartę',
     menuTabReopen: 'Otwórz ponownie zamkniętą kartę',
+    cardTabSleeping: 'Uśpiona',
   },
   cs: {
     menuTabSave: 'Uložit',
@@ -345,6 +362,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Připnout kartu (neuspávat)',
     menuTabUnpin: 'Odepnout kartu',
     menuTabReopen: 'Znovu otevřít zavřenou kartu',
+    cardTabSleeping: 'Uspaná',
   },
   nl: {
     menuTabSave: 'Opslaan',
@@ -365,6 +383,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Tabblad vastmaken (geladen houden)',
     menuTabUnpin: 'Tabblad losmaken',
     menuTabReopen: 'Gesloten tabblad opnieuw openen',
+    cardTabSleeping: 'Slaapt',
   },
   ms: {
     menuTabSave: 'Simpan',
@@ -385,6 +404,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'Semat tab (kekal dimuat)',
     menuTabUnpin: 'Nyahsemat tab',
     menuTabReopen: 'Buka semula tab yang ditutup',
+    cardTabSleeping: 'Tidur',
   },
   he: {
     menuTabSave: 'שמירה',
@@ -405,6 +425,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'הצמד כרטיסייה (השאר טעונה)',
     menuTabUnpin: 'בטל הצמדת כרטיסייה',
     menuTabReopen: 'פתיחה מחדש של הכרטיסייה שנסגרה',
+    cardTabSleeping: 'מושהית',
   },
   hi: {
     menuTabSave: 'सहेजें',
@@ -425,6 +446,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: 'टैब पिन करें (लोड रखें)',
     menuTabUnpin: 'टैब अनपिन करें',
     menuTabReopen: 'बंद किया गया टैब फिर से खोलें',
+    cardTabSleeping: 'सो रहा है',
   },
   'zh-TW': {
     menuTabSave: '儲存',
@@ -445,6 +467,7 @@ const tabMenuStrings = defineStrings({
     menuTabPin: '釘選標籤頁（不休眠）',
     menuTabUnpin: '取消釘選標籤頁',
     menuTabReopen: '重新開啟已關閉的分頁',
+    cardTabSleeping: '已休眠',
   },
 })
 

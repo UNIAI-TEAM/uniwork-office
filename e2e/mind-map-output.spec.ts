@@ -78,7 +78,8 @@ for (const module of ['docs', 'markdown'] as const) {
       expect(svg).toContain('Publish')
       if (docs) {
         await card.getByRole('button', { name: 'Insert into document' }).click()
-        await expect(page.locator('.doc-page img').first()).toBeVisible()
+        // in the line of text, among the editor's own zero-size images
+        await expect(page.locator('.doc-page img.doc-inline-img')).toBeVisible()
         await launched.app.evaluate(({ webContents }) =>
           webContents
             .getAllWebContents()
