@@ -395,6 +395,17 @@
   width: 304px;
 }
 
+/* the smallest window: the preview gives way so that its hint is not cut */
+@media (max-width: 760px) {
+  .pb-dialog.pg-dlg .pb-preview-col {
+    width: 272px;
+  }
+
+  .pb-dialog.pg-dlg .pb-columns {
+    grid-template-columns: max-content minmax(170px, 1fr) max-content;
+  }
+}
+
 .pb-dialog.pg-dlg .modal-desc {
   color: var(--text-dim);
   line-height: 1.4;

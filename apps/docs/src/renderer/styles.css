@@ -13467,6 +13467,7 @@ body.docs-crop-active
 
 .print-options .print-field span {
   flex: 1;
+  white-space: nowrap;
 }
 
 .print-options .print-field .print-select {
@@ -15510,6 +15511,15 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 .font-dialog-row > label {
   flex: 1;
   min-width: 0;
+}
+
+/* Paragraph: "body text" is the longest choice of its first row */
+.modal:has(.para-outline) {
+  width: 480px;
+}
+
+.font-dialog-row > label.para-outline {
+  flex: 1.4;
 }
 
 .font-check {
@@ -17583,6 +17593,16 @@ tr > .page-gap-cut {
   gap: 6px;
 }
 
+/* a checkbox stays beside its text, not above it */
+.table-properties-inline > label.table-dialog-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 .table-properties-inline input[type='number'] {
   width: 76px;
 }
@@ -18382,7 +18402,7 @@ tr > .page-gap-cut {
 
 /* AutoCorrect options, correction controls, and completion hints. */
 .modal.autocorrect-dialog {
-  width: 560px;
+  width: 640px;
 }
 
 .modal.autocorrect-dialog.ac-exceptions {
