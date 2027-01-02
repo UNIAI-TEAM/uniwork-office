@@ -6,8 +6,13 @@ import { LengthInput } from './LengthInput'
 import { PaperSizeDialog } from './PaperSizeDialog'
 import { insertColumnBreak, insertTextWrappingBreak } from '../editor/page-break'
 import { selectedParagraphRanges, type MultiSelectRange } from '../editor/multi-select'
-import { setFloatingWrap, shapeWrapOf } from '../editor/floating-z-order'
-import { arrangeStateOf, positionSelectedPicture } from '../editor/arrange-target'
+import { shapeWrapOf } from '../editor/floating-z-order'
+import {
+  arrangeStateOf,
+  positionSelectedPicture,
+  pickWrap,
+  wrapModeOf,
+} from '../editor/arrange-target'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
 import { useMeasurement } from '../use-measurement'
@@ -223,7 +228,7 @@ export function LayoutTab({
       : ((protAttrs?.imageWrap as string | null) ?? null)
 
   const applyWrap = (value: string | null) => {
-    setFloatingWrap(editor, value)
+    pickWrap(editor, value)
     setDropdown(() => null)
   }
 
@@ -687,7 +692,8 @@ export function LayoutTab({
                 {WRAP_OPTIONS.map((opt) => (
                   <button
                     key={String(opt.value)}
-                    className={currentWrap === opt.value ? 'active' : ''}
+                    className={wrapModeOf(currentWrap) === opt.value ? 'active' : ''}
+                    disabled={!!opt.picturesOnly && arrange.kind !== 'runPicture' && !isImage}
                     onClick={() => applyWrap(opt.value)}
                   >
                     <b>{t(opt.labelKey)}</b>

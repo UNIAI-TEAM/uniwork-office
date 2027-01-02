@@ -81,13 +81,8 @@ import {
   setParagraphDirection,
   setSelectionAlign,
 } from '../editor/direction'
-import {
-  bringForward,
-  bringToFront,
-  sendBackward,
-  sendToBack,
-  setFloatingWrap,
-} from '../editor/floating-z-order'
+import { bringForward, bringToFront, sendBackward, sendToBack } from '../editor/floating-z-order'
+import { pickWrap, wrapModeOf } from '../editor/arrange-target'
 import { selectedBoxIndex } from '../editor/selected-box'
 import { setInactiveSelectionShown } from '../editor/inactive-selection'
 import { stepParagraphIndent } from '../editor/indent'
@@ -1088,14 +1083,14 @@ function RibbonInner({
           className="rb-wrap-dd"
           disabled={!canEdit}
           tip={t('ribbonWrapText')}
-          value={fs.imageWrap ?? ''}
-          options={WRAP_OPTIONS.map((opt) => ({
+          value={wrapModeOf(fs.imageWrap) ?? ''}
+          options={WRAP_OPTIONS.filter((opt) => !opt.picturesOnly).map((opt) => ({
             value: opt.value ?? '',
             label: t(opt.labelKey),
           }))}
           onPick={(v) => {
             if (!canEdit) return
-            setFloatingWrap(editor, v || null)
+            pickWrap(editor, v || null)
           }}
         />
       </div>
@@ -2897,19 +2892,12 @@ function RibbonInner({
                       className="rb-wrap-dd"
                       disabled={!canEdit}
                       tip={t('ribbonWrapText')}
-                      value={fs.imageWrap ?? ''}
+                      value={wrapModeOf(fs.imageWrap) ?? ''}
                       options={WRAP_OPTIONS.map((opt) => ({
                         value: opt.value ?? '',
                         label: t(opt.labelKey),
                       }))}
-                      onPick={(v) => {
-                        if (!canEdit) return
-                        editor
-                          .chain()
-                          .focus()
-                          .updateAttributes('docProtected', { imageWrap: v || null })
-                          .run()
-                      }}
+                      onPick={(v) => canEdit && pickWrap(editor, v || null)}
                     />
                   </div>
                   <div className="table-tool-row">
@@ -2982,12 +2970,12 @@ function RibbonInner({
                       className="rb-wrap-dd"
                       disabled={!canEdit}
                       tip={t('ribbonWrapText')}
-                      value={fs.imageWrap ?? ''}
+                      value={wrapModeOf(fs.imageWrap) ?? ''}
                       options={WRAP_OPTIONS.map((opt) => ({
                         value: opt.value ?? '',
                         label: t(opt.labelKey),
                       }))}
-                      onPick={(v) => canEdit && setFloatingWrap(ed, v || null)}
+                      onPick={(v) => canEdit && pickWrap(ed, v || null)}
                     />
                   </div>
                   <div className="ribbon-group-label">{t('ribbonGroupArrange')}</div>

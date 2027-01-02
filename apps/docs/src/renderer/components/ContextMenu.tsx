@@ -23,9 +23,9 @@ import {
   bringToFront,
   sendBackward,
   sendToBack,
-  setFloatingWrap,
   shapeWrapOf,
 } from '../editor/floating-z-order'
+import { pickWrap, wrapModeOf } from '../editor/arrange-target'
 import { pasteFromClipboard } from '../editor/paste-actions'
 import { setTableAutoFit } from '../editor/table-properties'
 import { distributeSelectedColumns } from '../editor/table-sizing'
@@ -1025,10 +1025,11 @@ export function EditorContextMenu({
                   <button
                     key={String(opt.value)}
                     className="ctx-item"
-                    onClick={run(() => setFloatingWrap(editor, opt.value))}
+                    disabled={!!opt.picturesOnly && !!boxes?.length}
+                    onClick={run(() => pickWrap(editor, opt.value))}
                   >
                     <span className="ctx-label">
-                      {currentWrap === opt.value ? '✓ ' : ''}
+                      {wrapModeOf(currentWrap) === opt.value ? '✓ ' : ''}
                       {t(opt.labelKey)}
                     </span>
                   </button>
@@ -1115,10 +1116,19 @@ export function EditorContextMenu({
 }
 
 /** Wrap options from Word's image context menu (inline/square/top-bottom/behind text/in front of text); shared with the Picture Format tab */
-export const WRAP_OPTIONS: Array<{ labelKey: StringKey; value: string | null }> = [
+export interface WrapOption {
+  labelKey: StringKey
+  value: string | null
+  /** a shape's box has no outline to wrap along: Word's Tight and Through stay with pictures */
+  picturesOnly?: boolean
+}
+
+/** Wrap options in the order of Word's Wrap Text menu; shared with the Picture Format tab */
+export const WRAP_OPTIONS: WrapOption[] = [
   { labelKey: 'appWrapInline', value: null },
-  { labelKey: 'appWrapSquareLeft', value: 'square-left' },
-  { labelKey: 'appWrapSquareRight', value: 'square-right' },
+  { labelKey: 'appWrapSquare', value: 'square' },
+  { labelKey: 'appWrapTight', value: 'tight', picturesOnly: true },
+  { labelKey: 'appWrapThrough', value: 'through', picturesOnly: true },
   { labelKey: 'appWrapTopBottom', value: 'topBottom' },
   { labelKey: 'appWrapBehind', value: 'behind' },
   { labelKey: 'appWrapFront', value: 'front' },
