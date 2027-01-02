@@ -7,6 +7,7 @@ import {
   needsOoxmlNormalization,
   normalizeOoxmlXml,
 } from './ooxml-normalize'
+import { restoreRedactMarks } from './redact-marks'
 
 // Re-exported for the engine's public API (index.ts) and the CLI's pre-open
 // check: the implementations live in @genoffice/zip-gate so the pptx engine
@@ -123,9 +124,16 @@ async function normalizeOoxmlParts(zip: JSZip): Promise<void> {
       xml = normalizeOoxmlXml(xml)
     }
     if (story && hasDuplicateStyleRefs(xml)) xml = dedupeStyleRefs(xml)
+    const restored = restoreRedactMarks(xml)
+    if (restored !== xml) remarked.add(zip)
+    xml = restored
     if (xml !== original) zip.file(file.name, xml)
   }
 }
+
+/** packages in which marks of withheld words were known by their border alone */
+const remarked = new WeakSet<JSZip>()
+export const hadLostRedactMarks = (zip: JSZip): boolean => remarked.has(zip)
 
 /** Load a docx/zip resolving part names the way Word does. */
 export async function loadDocxZip(bytes: Uint8Array): Promise<JSZip> {

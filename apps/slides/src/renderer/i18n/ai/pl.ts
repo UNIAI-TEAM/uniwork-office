@@ -50,6 +50,10 @@ export const pl = {
   aiRegenerate: 'Wygeneruj ponownie',
   aiScopeSelection: 'Zaznaczono elementy: {count}',
   aiScopeSlide: 'Slajd {n}',
+  aiScopeClearTitle: 'Usuń zakres zaznaczenia',
+  aiEditsPaused:
+    'Mind pracuje nad tym dokumentem. Twoje zmiany są wstrzymane; zatrzymaj Mind, aby kontynuować.',
+  aiMindNoPictures: 'Mind nie potrafi jeszcze czytać obrazów dołączonych do pytania.',
   aiAskBtn: 'Zapytaj Mind',
   aiAskTitle: 'Co zmienić w tym elemencie ({label})?',
   aiAskTitleMulti: 'Co zmienić w tych {count} elementach?',

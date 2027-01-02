@@ -179,7 +179,8 @@ import {
   scatterSubKind,
 } from './chart-subkind'
 import { bubbleSizeHeaderRefs, workbookCellTexts } from './chart-workbook-read'
-import { buildChartexPartXml } from './chartex-build'
+import { buildChartexPartXml, retitleChartexPartXml } from './chartex-build'
+import { parseChartExXml } from './chartex'
 import { parseLayoutPlaceholders, placeholderSpXml, prepareInsertSlideWithLayout } from './layout'
 import {
   chooseLayout,
@@ -1404,7 +1405,8 @@ export function bakePendingEdits(opened: OpenedPptx): void {
  */
 const COMPRESSED_EXTENSIONS = new Set(['xml', 'rels'])
 
-function slideIsDirty(s: Slide): boolean {
+/** Whether a save has anything of this slide to write */
+export function slideIsDirty(s: Slide): boolean {
   return (
     !!s.structureDirty ||
     s.elements.some(
@@ -4601,9 +4603,22 @@ export function editChartElement(
   // can change; a change to or from a classic kind would need another part type
   const chartex = isChartexFrame(opened, slide, found.xml)
   if (chartex !== isChartexKind(kind)) return false
-  // the model holds one series of most of these kinds: rebuilding would drop the others
-  if (chartex && countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length)
-    return false
+  // a new title alone is written into the part as it stands, whatever else it holds
+  if (chartex && patch.title !== undefined && Object.keys(patch).every((k) => k === 'title')) {
+    const owned = ensureOwnedChartPart(opened, slide, found)
+    if (!owned) return false
+    const next = retitleChartexPartXml(archive.readText(owned) ?? '', patch.title)
+    archive.entries.set(owned, Buffer.from(next, 'utf8'))
+    slide.structureDirty = true
+    return true
+  }
+  // Anything else rebuilds the part from its data: refuse where it holds more than the
+  // builder writes, or where the edit brings a series the layout would not read back
+  if (chartex) {
+    const standing = parseChartExXml(archive.readText(sourcePath) ?? '')
+    if (!standing || standing.holdsMore || (kind !== 'boxWhisker' && series.length > 1))
+      return false
+  }
   const chartPath = ensureOwnedChartPart(opened, slide, found)
   if (!chartPath) return false
   if (isChartexKind(kind)) {
@@ -4872,12 +4887,6 @@ function isChartexFrame(opened: OpenedPptx, slide: Slide, frameXml: string): boo
   const rId = new RegExp(chartRefPattern('[^"\'<>]+')).exec(frameXml)?.[3]
   return !!rId && !!opened.archive.readRels(slide.path).get(rId)?.type.endsWith('/chartEx')
 }
-
-/** The series of a ChartEx part that carry data of their own (a Pareto's line does not). */
-const countDrawnSeries = (xml: string): number =>
-  (xml.match(/<cx:series\b[^>]*>/g) ?? []).filter(
-    (tag) => !/\blayoutId\s*=\s*["']paretoLine["']/.test(tag),
-  ).length
 
 const chartRefPattern = (rid: string): string =>
   `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])(${rid})\\2`

@@ -28,6 +28,16 @@ export const hu = {
     'Semmi sem változott: a Mind elől rejtett cellák nem olvashatók. Próbálja újra, vagy mentse és nyissa meg újra a fájlt.',
   redactShowNeedsSave:
     'Semmi sem jelent meg: a rejtett cellák közötti új sor vagy oszlop is láthatóvá válna. Előbb mentsen, majd próbálja újra.',
+  redactShowAgain: 'Kijelölés megmutatása újra a Mindnak',
+  redactPlacesUnknown:
+    'A rejtett cellák elmozdulhattak, ezért a Mind egyelőre nem olvassa ezt a fájlt. A régi jelölések helye: {cells}. Előbb rejtse el a megfelelő cellákat, majd jelölje ki ezt: {cells}, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget. Az Ön által elrejtett cellák rejtve maradnak.',
+  redactPlacesUnknownNowhere:
+    'A rejtett cellák elmozdulhattak, ezért a Mind egyelőre nem olvassa ezt a fájlt. Előbb rejtse el a megfelelő cellákat, majd jelöljön ki egy tetszőleges cellát, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget. A rejtett cellák rejtve maradnak.',
+  redactPlacesKnownAgain: 'A Mind újra látja ezt a fájlt, a rejtett cellák kivételével.',
+  redactPlacesUnknownForMind:
+    'A Mind nem láthatja és nem módosíthatja ezt a fájlt, mert az előle rejtett cellák elmozdulhattak. Előbb rejtse el a megfelelő cellákat. Ezután jelölje ki a régi jelölést viselő cellákat, kattintson a jobb gombbal, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget.',
+  redactMergeLosesLabels:
+    'Egyetlen munkafüzet sem lett egyesítve: nem egyértelmű, hogy a(z) „{file}” mely cellái vannak elrejtve a Mind elől, és az egyesítéssel elvesznének az ebben a munkafüzetben rejtett cellák címkéi.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',
@@ -1674,6 +1684,7 @@ export const hu = {
   appObjectNotOpened: 'Ez az objektum itt nem nyitható meg',
   appCtxFloatCellPicture: 'Átalakítás lebegő képpé',
   appCellPictureFloatFailed: 'Nem sikerült a cellában lévő képet lebegő képpé alakítani.',
+  appCutCellPicture: 'Képet tartalmazó cella nem vágható ki. Előbb alakítsa a képet lebegő képpé.',
   appSpellChange: 'Módosítás',
   appSpellSuggestions: 'Javaslatok',
   appSpellChangeTo: 'Módosítás erre',

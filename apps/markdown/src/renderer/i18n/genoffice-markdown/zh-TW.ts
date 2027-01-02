@@ -23,4 +23,5 @@ export const zhTW = {
   diskReload: '重新載入',
   diskKeepMine: '保留我的',
   diskOverwrite: '仍然覆寫',
+  aiEditsPaused: 'Mind 正在處理此文件，您的編輯已暫停；停止 Mind 後即可繼續。',
 } satisfies Record<keyof typeof zh, string>

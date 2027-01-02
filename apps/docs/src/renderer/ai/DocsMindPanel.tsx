@@ -4,7 +4,7 @@
  * while the dock is collapsed, so a turn goes on and what was typed is kept.
  */
 import { useEffect, useRef, useState } from 'react'
-import { composeSkills, createImageUrlRegistry } from '@genoffice/agent-core'
+import { composeSkills, IMAGE_URL_REFUSAL, type ImageUrlRegistry } from '@genoffice/agent-core'
 import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-provider/browser'
 import {
   AiPanelSideButton,
@@ -12,7 +12,9 @@ import {
   belowDraft,
   ClarifyCard,
   formatAttachmentSize,
+  MindMapCard,
   MindPanel,
+  MindTrackGlyph,
   truncateCardName,
   UniAiMark,
   useCloudSignedIn,
@@ -33,21 +35,23 @@ import { currentDocGeneration } from '../file-actions'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { waitForFullContent } from '../phased-content'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
-import type { AiPanelProps } from './AiPanel'
+import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { DRAFT_STARTER_PROMPTS, EDIT_STARTER_PROMPTS, READ_ONLY_STARTER_PROMPTS } from './starters'
 import { clearAiMarks } from './clear-marks'
+import { navigateToBlock } from './doc-nav'
 import { streamDocDraft } from './doc-draft'
 import { createDocsSkill } from './docs-skill'
 import { buildQueueInstruction, liveItems, resolveQueue } from './edit-queue'
 import { EditQueueCard } from './EditQueueCard'
 import { createFilesSkill } from './files-skill'
+import { insertMindMapPicture } from './insert-mind-map'
 import { createDocsMindPort, type DocsMindHost, type DocsMindPort } from './mind-port'
 import { PartialDraftCard } from './PartialDraftCard'
 import { countWords, findNumId, getSelectionScope, selectionOnlySpan } from './protocol'
 import { redactDocRange } from './redact-view'
 import { AI_REVISION_AUTHOR } from './revision-author'
 import type { AskClarification, ClarifyQuestion } from './tools'
-import { aiTrackFor, aiTracksChanges, TRACK_CHANGES_KEY } from './track-policy'
+import { aiTrackFor, aiTracksChanges, aiTrackSwitchable, TRACK_CHANGES_KEY } from './track-policy'
 import { TrackPill } from './TrackPill'
 import { createElectronTransport } from './transport'
 import { usePanelWidth } from './use-panel-width'
@@ -100,6 +104,18 @@ interface HeldSelection {
 const LOST_SELECTION = { from: 0, to: 0, lost: true }
 
 const NOTICE_MS = 5000
+
+/**
+ * The pictures a Mind turn may put in: the ones it was handed, as their own bytes. The search and
+ * the picture maker run on the server, which hands over the picture itself; an address the model
+ * wrote is refused and nothing is loaded from it.
+ */
+const HANDED_PICTURES: ImageUrlRegistry = {
+  beginRun: () => {},
+  register: () => {},
+  isAllowed: (url) => url.startsWith('data:image/'),
+  check: (url) => (url.startsWith('data:image/') ? null : IMAGE_URL_REFUSAL),
+}
 
 export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | null {
   const { t, lang } = useI18n()
@@ -217,10 +233,6 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   hostRef.current = {
     editor: () => live.current.editor,
     side: () => live.current.sideState,
-    outside: () => [
-      live.current.notesAccess?.list('footnote'),
-      live.current.notesAccess?.list('endnote'),
-    ],
     async ready() {
       const generation = currentDocGeneration()
       await waitForFullContent()
@@ -258,74 +270,67 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   }
 
   const portRef = useRef<DocsMindPort | null>(null)
-  portRef.current ??= createDocsMindPort(
-    composeSkills('docs+files', '', [
-      createDocsSkill(
-        () => live.current.editor,
-        () => ({
-          bullet:
-            findNumId(live.current.blocks, 'bullet') ?? live.current.numIdFallback?.bullet ?? null,
-          ordered:
-            findNumId(live.current.blocks, 'ordered') ??
-            live.current.numIdFallback?.ordered ??
-            null,
-        }),
-        () => aiTrackFor(trackRef.current, live.current.protection ?? 'none', AI_REVISION_AUTHOR),
-        () => live.current.commentsAccess,
-        () => live.current.hfAccess,
-        () => imageGenerationAvailable(live.current.settings, signedIn.loggedInRef.current),
-        () => ({
-          write: (spec, onProgress, signal) =>
-            streamDocDraft(
-              transportRef.current!,
-              { ...spec, instruction: questionRef.current, mindTurn: turnRef.current },
-              onProgress,
-              signal,
-              {
-                onBlocks: setWriting,
-                askKeep: (blocks) =>
-                  new Promise<boolean>((resolve) => {
-                    partialRef.current = resolve
-                    setPartial(blocks)
-                  }),
-                isStale: () => goneRef.current,
-              },
-              // the progress line is the writer's: a card of a later tool stands without it
-            ).finally(() => setWriting(null)),
-        }),
-        () => live.current.pageSetupAccess,
-        () => live.current.docExtras,
-        () => live.current.notesAccess,
-        () => mediaAnalysisAvailable(live.current.settings, signedIn.loggedInRef.current),
-        () => live.current.readOnly ?? false,
-        () => docsUniworkBoundForAi(live.current.bound ?? false),
-        () => askClarification,
-        () => live.current.protection ?? 'none',
-        createImageUrlRegistry({
-          enforce: () => true,
-          attachments: () =>
-            askedFilesRef.current
-              .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-              .map((a) => a.path),
-        }),
-        () => {
-          const held = heldRef.current
-          // a preset is asked without the box: the toggle then limits it to the live selection
-          if (!held) return selectionOnlyRef.current ? true : null
-          if (!held.only) return null
-          return keptAiScope(live.current.editor, held.id ?? undefined) ?? LOST_SELECTION
-        },
-        () => {
-          const held = heldRef.current
-          if (!held?.id) return null
-          // the passage the question was asked about: gone is not "whatever is selected now"
-          return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
-        },
-      ),
-      createFilesSkill(chatFiles),
-    ]),
-    () => hostRef.current,
-  )
+  if (!portRef.current) {
+    const docs = createDocsSkill(
+      () => live.current.editor,
+      () => ({
+        bullet:
+          findNumId(live.current.blocks, 'bullet') ?? live.current.numIdFallback?.bullet ?? null,
+        ordered:
+          findNumId(live.current.blocks, 'ordered') ?? live.current.numIdFallback?.ordered ?? null,
+      }),
+      () => aiTrackFor(trackRef.current, live.current.protection ?? 'none', AI_REVISION_AUTHOR),
+      () => live.current.commentsAccess,
+      () => live.current.hfAccess,
+      () => imageGenerationAvailable(live.current.settings, signedIn.loggedInRef.current),
+      () => ({
+        write: (spec, onProgress, signal) =>
+          streamDocDraft(
+            transportRef.current!,
+            { ...spec, instruction: questionRef.current, mindTurn: turnRef.current },
+            onProgress,
+            signal,
+            {
+              onBlocks: setWriting,
+              askKeep: (blocks) =>
+                new Promise<boolean>((resolve) => {
+                  partialRef.current = resolve
+                  setPartial(blocks)
+                }),
+              isStale: () => goneRef.current,
+            },
+            // the progress line is the writer's: a card of a later tool stands without it
+          ).finally(() => setWriting(null)),
+      }),
+      () => live.current.pageSetupAccess,
+      () => live.current.docExtras,
+      () => live.current.notesAccess,
+      () => mediaAnalysisAvailable(live.current.settings, signedIn.loggedInRef.current),
+      () => live.current.readOnly ?? false,
+      () => docsUniworkBoundForAi(live.current.bound ?? false),
+      () => askClarification,
+      () => live.current.protection ?? 'none',
+      HANDED_PICTURES,
+      () => {
+        const held = heldRef.current
+        // a preset is asked without the box: the toggle then limits it to the live selection
+        if (!held) return selectionOnlyRef.current ? true : null
+        if (!held.only) return null
+        return keptAiScope(live.current.editor, held.id ?? undefined) ?? LOST_SELECTION
+      },
+      () => {
+        const held = heldRef.current
+        if (!held?.id) return null
+        // the passage the question was asked about: gone is not "whatever is selected now"
+        return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
+      },
+    )
+    portRef.current = createDocsMindPort(
+      composeSkills('docs+files', '', [docs, createFilesSkill(chatFiles)]),
+      () => hostRef.current,
+      docs,
+    )
+  }
 
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
@@ -485,8 +490,15 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
 
   const trackForced = protection === 'trackedChanges'
   const trackShown = aiTracksChanges(trackChanges, protection)
+  const trackSwitchable = aiTrackSwitchable(protection)
+  /** a picture may go in: not view-only, and no protection that forbids one */
+  const mayInsert = () => {
+    const now = live.current
+    const protection = now.protection ?? 'none'
+    return !now.readOnly && (protection === 'none' || protection === 'trackedChanges')
+  }
   const toggleTrackChanges = () => {
-    if (trackForced) return
+    if (!trackSwitchable) return
     const next = !trackChanges
     setTrackChanges(next)
     localStorage.setItem(TRACK_CHANGES_KEY, next ? '1' : '0')
@@ -590,6 +602,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       <MindPanel
         session={session}
         documentName={props.documentName}
+        modelBridge={MODEL_BRIDGE}
+        editsDirectly={!readOnly}
         headerExtra={
           <>
             <AiPanelSideButton
@@ -668,13 +682,48 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           ) : undefined
         }
         control={
-          readOnly ? undefined : (
-            <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
-          )
+          !readOnly && (trackSwitchable || trackForced) ? (
+            <TrackPill
+              on={trackShown}
+              forced={trackForced}
+              onToggle={toggleTrackChanges}
+              mark={<MindTrackGlyph />}
+            />
+          ) : undefined
         }
         onAddFile={() => void pickFiles()}
         onPasteFiles={(files) => void takeFiles(files)}
         onDropFiles={(files) => void takeFiles(files)}
+        mindMapCard={(tree) => (
+          <MindMapCard
+            t={t}
+            wheelZoom="always"
+            tree={tree}
+            onAsk={(label) =>
+              compose(belowDraft(session.value, t('aiMindMapAskPrompt', { label })))
+            }
+            onJumpBlock={(index) => navigateToBlock(live.current.editor, index)}
+            // a turn holds the page: nothing is put in while one runs
+            onInsert={
+              mayInsert() && session.stream.state.status !== 'streaming' && !session.joined
+                ? (svg, size) =>
+                    void insertMindMapPicture(
+                      live.current.editor,
+                      svg,
+                      size,
+                      t('aiMindMapTitle'),
+                      () =>
+                        aiTrackFor(
+                          trackRef.current,
+                          live.current.protection ?? 'none',
+                          AI_REVISION_AUTHOR,
+                        ),
+                      mayInsert,
+                    )
+                : undefined
+            }
+          />
+        )}
         below={
           <>
             {notice && <div className="ai-attach-notice">{notice}</div>}

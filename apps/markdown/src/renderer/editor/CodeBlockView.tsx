@@ -44,6 +44,16 @@ const RERENDER_DEBOUNCE_MS = 300
 
 export function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const [copied, setCopied] = useState(false)
+  // a Mind turn locks the page and lets it go again while this view stays up
+  const [editable, setEditable] = useState(editor.isEditable)
+  useEffect(() => {
+    const sync = () => setEditable(editor.isEditable)
+    sync()
+    editor.on?.('transaction', sync)
+    return () => {
+      editor.off?.('transaction', sync)
+    }
+  }, [editor])
   const copyTimerRef = useRef<number | null>(null)
   const mountedRef = useRef(true)
   const language = String(node.attrs.language ?? '') || 'plaintext'
@@ -148,7 +158,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeVi
         <Dropdown
           className="md-codeblock-lang"
           value={LANGUAGES.includes(language) ? language : 'plaintext'}
-          disabled={!editor.isEditable}
+          disabled={!editable}
           options={LANGUAGES.map((lang) => ({ value: lang, label: lang }))}
           onPick={(lang) => updateAttributes({ language: lang === 'plaintext' ? null : lang })}
         />

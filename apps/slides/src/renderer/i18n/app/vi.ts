@@ -7,6 +7,7 @@ export const vi = {
   appImageFitWindow: 'Vừa với cửa sổ',
   appImageCloseEsc: 'Đóng (Esc)',
   redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
+  redactShowLabel: 'Hiển thị lại phần đã chọn cho Mind',
   redactDialogDesc:
     'Nội dung đã chọn vẫn còn trong tài liệu và tệp; Mind chỉ thấy tên thay thế bên dưới. Đặt tên để Mind biết phần ẩn là gì.',
   redactDialogScope:
@@ -194,6 +195,8 @@ export const vi = {
   appStatusClipboardNoPicture: 'Không có ảnh nào trên Bảng tạm',
   appStatusPicturesCompressed: 'Đã nén {n} ảnh (giảm {size})',
   appStatusPicturesCompressNone: 'Không có ảnh nào cần nén',
+  appStatusChartKeepsData:
+    'Thao tác này sẽ làm mất một phần dữ liệu của biểu đồ nên biểu đồ được giữ nguyên',
   appStatusTransparentPick: 'Bấm vào màu trong ảnh để làm trong suốt',
   appStatusTransparentNone: 'Điểm đó không có màu để làm trong suốt',
   appStatusCutoutMediaUnsupported: 'Không hỗ trợ xóa nền cho khung áp phích âm thanh/video',

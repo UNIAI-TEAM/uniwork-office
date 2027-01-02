@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const nl = {
   redactMenuLabel: 'Selectie verbergen voor Mind',
+  redactShowLabel: 'Selectie opnieuw aan Mind tonen',
   redactDialogDesc:
     'De woorden blijven in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
   redactDialogScope:
@@ -80,6 +81,9 @@ export const nl = {
   fmtBold: 'Vet',
   fmtItalic: 'Cursief',
   openExternal: 'Link geopend in de browser',
+  webBlockedNote: 'Afbeeldingen van het web worden niet geladen in het voorbeeld',
+  webBlockedAllow: 'Laden toestaan',
+  webLinkBlocked: 'Link niet geopend: dit bestand is van het web afgesloten',
   insertLink: 'Hyperlink invoegen',
   linkPlaceholder: 'Plak of typ het linkadres',
   linkInvalid: 'Dit adres kan niet als link worden gebruikt',

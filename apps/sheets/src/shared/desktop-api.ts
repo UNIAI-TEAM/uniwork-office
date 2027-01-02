@@ -2367,6 +2367,12 @@ export const redactionStatesSchema = z
   )
   .max(1_000)
 
+/** In a save: the marks, or only what the file points at while the places are not known. */
+const redactionSaveSchema = z.union([
+  redactionStatesSchema,
+  z.object({ placesUnknown: redactionStatesSchema }).strict(),
+])
+
 /// Breaks and source retargets of the workbook's external links, applied by
 /// the save planner on the final entry contents. Indexes are the stored `[n]`
 /// positions in `<externalReferences>`; a break also needs the affected cells
@@ -2693,7 +2699,7 @@ const workbookSavePayloadSchema = z
      * session loaded onto the name the file ends up with. Main passes them
      * through without a translation step.
      */
-    redactionStates: redactionStatesSchema.nullable().default(null),
+    redactionStates: redactionSaveSchema.nullable().default(null),
     externalLinkOps: externalLinkOpsSchema.nullable().default(null),
   })
   .strict()
@@ -2916,7 +2922,7 @@ export const workbookRedactionsRequestSchema = z
   .strict()
 
 /**
- * The redaction part read at open, in three states rather than two.
+ * The redaction part read at open: what it says, or why it does not say it.
  *
  * `absent` and `unreadable` must stay distinguishable: the first is the common
  * case of a workbook that withholds nothing, the second is a part this version
@@ -2937,6 +2943,8 @@ export const workbookRedactionsResultSchema = z.discriminatedUnion('status', [
       source: z.enum(['part', 'mirror']),
     })
     .strict(),
+  /// Cells are withheld, but nobody knows which: `states` is where the file points.
+  z.object({ status: z.literal('places-unknown'), states: redactionStatesSchema }).strict(),
   z.object({ status: z.literal('unreadable'), error: z.string().min(1).max(4_000) }).strict(),
 ])
 

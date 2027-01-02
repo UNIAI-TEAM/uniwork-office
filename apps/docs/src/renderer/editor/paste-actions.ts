@@ -6,6 +6,8 @@
  */
 import type { Editor } from '@tiptap/core'
 import { currentDocGeneration } from '../file-actions'
+import { holdsHidden } from '../../shared/hidden-copy'
+import { pasteHiddenAsText, refuseUnmarkedPaste } from './paste-hidden'
 import { clipboardPicture } from './paste-picture'
 import { readImageDataUrl } from './persistable-image'
 import { insertImageFromDataUrl } from '../components/ribbon-tabs'
@@ -120,6 +122,8 @@ export async function pastePayload(
 ): Promise<boolean> {
   if (!canPaste(editor, generation)) return false
   const { html, text, image } = payload
+  // a picture of hidden words is one Mind could look at
+  if (mode === 'picture' && holdsHidden(html)) return false
   if (mode === 'picture' || (image && !html && !text.trim() && mode !== 'text')) {
     if (!image && !html.trim() && !text.trim()) return false
     const picture = image
@@ -130,6 +134,8 @@ export async function pastePayload(
       : false
   }
   if (html) {
+    // before a paste mode is armed, which a refused paste would leave behind
+    if (mode !== 'text' && refuseUnmarkedPaste(html)) return false
     // Only the document editor installs the transformPasted / handlePaste
     // lanes that consume the mode handshake; text-box and header/footer
     // sub-editors must not arm it (the mode would leak into the next paste)
@@ -149,6 +155,11 @@ export async function pastePayload(
       : !consumes && isForeignPasteHtml(html) && defaultPasteMode() === 'text'
     // our own clipboard HTML keeps its exact runs; Keep Text Only still
     // strips them like Word does for an in-document copy
+    if (textOnly && holdsHidden(html)) {
+      const pasted = pasteHiddenAsText(editor.view, html)
+      editor.commands.focus()
+      return pasted
+    }
     if (!textOnly) {
       editor.view.pasteHTML(html, clipboardEvent(html, text))
       editor.commands.focus()

@@ -1236,7 +1236,7 @@ export const id = {
   ribbonCmpDlgLabelReason: 'Setiap perbedaan memakai nama di sisi dokumen yang direvisi',
   ribbonCmpDlgNewDoc: 'Dokumen baru',
   ribbonCmpDlgNewOnlyReason:
-    'Komentar, header dan footer, serta catatan hanya dibandingkan saat perubahan ditampilkan di dokumen baru.',
+    'Komentar, header dan footer, catatan, kotak teks, serta bidang hanya dibandingkan saat perubahan ditampilkan di dokumen baru.',
   ribbonCmpDlgNotes: 'Catatan kaki dan catatan akhir',
   ribbonCmpDlgOriginal: 'Dokumen asli',
   ribbonCmpDlgOriginalLabelHint:

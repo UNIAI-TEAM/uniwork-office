@@ -14,7 +14,7 @@ import type { CtxItem } from './components/ContextMenu'
 import { cap } from './capabilities'
 import { slidesAria, slidesHint } from './shortcuts'
 import { isEditableText } from './konva-adapter'
-import { restoreEditSelection } from './TextEditOverlay'
+import { restoreEditSelection, selectionHidden } from './TextEditOverlay'
 import * as clipboardActions from './clipboard-actions'
 import * as slideActions from './slide-actions'
 import * as showActions from './show-actions'
@@ -399,10 +399,17 @@ export function buildCtxItems(
             {
               // Withhold the selection from the model. Disabled on a bare caret, like Cut/Copy above:
               // there is nothing there to hide, but the row stays so the menu does not reflow.
-              // A selection that is already withheld clears the mark instead of asking again.
-              label: t('redactMenuLabel'),
+              // A selection that is already withheld offers to show it instead.
+              ...(selectionHidden()
+                ? {
+                    label: t('redactShowLabel'),
+                    onClick: onSel(() => redactActions.showText(ctx)),
+                  }
+                : {
+                    label: t('redactMenuLabel'),
+                    onClick: onSel(() => redactActions.hideText(ctx)),
+                  }),
               disabled: ctxMenu.collapsed,
-              onClick: onSel(() => redactActions.openTextRedaction(ctx)),
             } as CtxItem,
           ]
         : []),
@@ -762,9 +769,16 @@ export function buildCtxItems(
           ...(cap('ai')
             ? [
                 {
-                  label: t('redactMenuLabel'),
+                  ...(redactActions.elementHidden(ctx, ctxMenu.targetId)
+                    ? {
+                        label: t('redactShowLabel'),
+                        onClick: () => void redactActions.showElement(ctx, ctxMenu.targetId),
+                      }
+                    : {
+                        label: t('redactMenuLabel'),
+                        onClick: () => redactActions.hideElement(ctx, ctxMenu.targetId),
+                      }),
                   disabled: !single,
-                  onClick: () => void redactActions.toggleElementRedaction(ctx, ctxMenu.targetId),
                 } as CtxItem,
               ]
             : []),

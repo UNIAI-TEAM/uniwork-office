@@ -81,6 +81,8 @@ export const de = {
   aiToolWritePageFailed: 'Seitenerstellung fehlgeschlagen',
   aiToolWritePagePartial: 'Seite teilweise erstellt',
   aiWritingPage: 'Seite wird geschrieben · {lines} Zeilen',
+  aiMindNoPictures: 'Mind kann an eine Frage angehängte Bilder noch nicht lesen.',
+  aiMindNoFiles: 'Dieses Feld nimmt keine Dateien an.',
   aiPartialTitle: 'Die Seite wurde nur teilweise erstellt',
   aiPartialBody:
     '{lines} Zeilen kamen an, bevor die Erstellung abbrach. Diesen Teil behalten oder verwerfen?',

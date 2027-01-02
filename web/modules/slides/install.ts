@@ -41,6 +41,8 @@ export const bridge = audienceShow
         exportPdf: true,
         images: true,
         desktopOpen: true,
+        // the slides renderer has the Mind panel
+        mindDocument: true,
       },
       capabilities: { defaults: SLIDES_WEB_CAPABILITIES, grants: slidesHostGrants },
       globals: {

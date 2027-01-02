@@ -7,6 +7,7 @@ import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { createSheetsMindPort, type SheetsMindHost } from '../src/renderer/ai/mind-port'
 import { holdFrameRun, withFrameRun, withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
 import { planChanges, previewCall } from '../src/renderer/ai/mind-preview'
+import { translateFor } from '../src/renderer/i18n/locale'
 import type { SheetsSkillDeps } from '../src/renderer/ai/tools'
 
 const t = ((key: string, params?: Record<string, unknown>) =>
@@ -79,6 +80,45 @@ describe('what a plan says it would change', () => {
     expect(where({ op: 'copy_range', sourceSheetId: 's2', sheetId: 's2' })).toBe(
       'aiChangeStructure · Đích',
     )
+  })
+
+  it('writes a Vietnamese card with no English name of an action', () => {
+    const op = (fields: object) => ({ op: fields as never, label: 'Delete sheet s2' })
+    const lines = planChanges(
+      plan({
+        structuralChanges: [
+          op({ op: 'delete_sheet', sheetId: 's2' }),
+          op({ op: 'delete_rows', sheetId: 's2', row: 3, count: 2 }),
+          op({ op: 'delete_table', sheetId: 's2', tableName: 'Orders' }),
+          op({ op: 'sort_range', sheetId: 's2', range: 'A1:B4', byColumn: 'B', order: 'asc' }),
+          // a chart, a picture or a drawn shape: the id alone does not say which
+          op({ op: 'delete_visual', sheetId: 's2', visualId: 'shape-1' }),
+        ],
+        formatChanges: [
+          {
+            sheetId: 's2',
+            range: 'A1',
+            format: { bold: true, horizontalAlign: 'center', border: { type: 'all' } },
+            label: 'A1: bold, align center, border all',
+          },
+        ],
+        warnings: ['Formulas reference deleted targets and will break (#REF!): C1'],
+      }),
+      () => 'Kế hoạch',
+      translateFor('vi'),
+    )
+
+    expect(lines.map((line) => line.after)).toEqual([
+      'Xóa trang tính Kế hoạch',
+      'Xóa các hàng 3–4',
+      'Xóa bảng “Orders”',
+      'Sắp xếp A1:B4 theo B, tăng dần',
+      'Xóa đối tượng shape-1',
+      'A1: in đậm, căn ngang giữa, đường viền mọi cạnh',
+      'Công thức trỏ tới ô đã xóa và sẽ hiện #REF!: C1',
+    ])
+    // a language without these sentences reads the English, as elsewhere in the sheet
+    expect(translateFor('ja')('cardDeleteSheet', { sheet: 'S' })).toBe('Delete sheet S')
   })
 
   it('counts the cells it does not list', () => {
@@ -165,8 +205,16 @@ describe('the sheet as the Mind sees it', () => {
     const stack: object[] = [{ by: 'opening' }]
     const undone: number[] = []
     const wrote: unknown[] = []
+    const redo: object[] = []
+    let heard = () => {}
     const made: SheetsMindHost = {
       undoSteps: () => [...stack],
+      redoSteps: () => [...redo],
+      watchHistory: (listener) => {
+        heard = listener
+        return () => {}
+      },
+      /** the workbook’s own Undo, pressed by the person */
       undo: async (steps) => {
         undone.push(steps)
         stack.length -= steps
@@ -202,7 +250,16 @@ describe('the sheet as the Mind sees it', () => {
     }
     const type = () => stack.push({ by: 'person' })
     const lock = () => (readOnly = true)
-    return { port, stack, undone, wrote, call, apply, type, lock }
+    const pressUndo = () => {
+      redo.push(stack.pop()!)
+      heard()
+    }
+    /** an edit of the person's after an undo: redo lets go of what it held */
+    const editAfterUndo = () => {
+      redo.length = 0
+      type()
+    }
+    return { port, stack, undone, wrote, call, apply, type, lock, pressUndo, editAfterUndo }
   }
 
   it('takes back the applies of a turn, and of the turns after it', async () => {
@@ -298,6 +355,37 @@ describe('the sheet as the Mind sees it', () => {
     expect(port.undoable!(point)).toBe(false)
   })
 
+  it('stops naming an undo for what the workbook’s own undo has taken back', async () => {
+    const s = sheet()
+    const port = withoutUndoButton(s.port)
+    const point = port.captureSnapshot!()
+    await s.apply()
+    await s.apply()
+    expect(port.undoKeys!(point)).toMatchObject({ presses: 2 })
+
+    s.pressUndo()
+    expect(port.undoable!(point)).toBe(false)
+    expect(port.undoKeys!(point)).toMatchObject({ presses: 1 })
+
+    // all of it is back: nothing of the turn is left that could not be undone
+    s.pressUndo()
+    expect(port.undoable!(point)).toBeUndefined()
+  })
+
+  it('stays silent about a turn taken back once redo has let go of it', async () => {
+    const s = sheet()
+    const port = withoutUndoButton(s.port)
+    const point = port.captureSnapshot!()
+    await s.apply()
+    await s.apply()
+    // nothing is drawn between the two presses and the edit
+    s.pressUndo()
+    s.pressUndo()
+    s.editAfterUndo()
+
+    expect(port.undoable!(point)).toBeUndefined()
+  })
+
   it('does not keep the cells of a step the stack let go of', async () => {
     const s = sheet()
     setFlagsFromString('--expose-gc')
@@ -339,6 +427,8 @@ describe('a Mind turn as an AI run of the frame', () => {
           tools: [],
           executeTool: () => held.then(() => ({ output: '', summary: '' })),
         },
+        preview: () => [],
+        revision: () => '',
       },
       () => {},
     )

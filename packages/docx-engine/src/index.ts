@@ -1,5 +1,13 @@
 // one definition, in the package both carriers and both apps can reach
 export { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
+export {
+  DEFAULT_REDACT_LABEL,
+  isRedactBorder,
+  isRedactBorderTag,
+  redactProps,
+  REDACT_BDR,
+  restoreRedactMarks,
+} from './redact-marks'
 export * from './types'
 export {
   listStylesXml,
@@ -25,6 +33,7 @@ export {
   sfntLineMetrics,
 } from './font-table'
 export { decodeEntities } from './parse-xml-text'
+export { withheldInXml, withholdWords, type WithheldPart, type WithheldWords } from './withheld'
 export { UNDRAWABLE_FRAME_COLOR } from './parse-vml'
 export { sdtCheckboxGlyphs, sdtCheckboxIsChecked } from './checkbox-control'
 export {
@@ -73,7 +82,12 @@ export {
   type MergeFieldSwitches,
   type MergeRecord,
 } from './mail-merge'
-export { assertZipInflatesWithinLimits, assertZipWithinLimits, DOCX_ZIP_LIMITS } from './zip-load'
+export {
+  assertZipInflatesWithinLimits,
+  assertZipWithinLimits,
+  DOCX_ZIP_LIMITS,
+  loadDocxZip,
+} from './zip-load'
 export { LAZY_MEDIA_SCHEME, isLazyMediaPart, lazyMediaUrl, parseLazyMediaUrl } from './lazy-media'
 export { tiffToDataUrlAsync } from './tiff'
 export { pictureCropOf, type PictureCrop } from './picture-crop'
@@ -523,6 +537,7 @@ export {
 export { hfLineSlots } from './hf-source'
 export {
   groupAnchoredDrawings,
+  hasOwnTextOrLink,
   maxDrawingId,
   regroupDrawings,
   splitGroupParagraph,

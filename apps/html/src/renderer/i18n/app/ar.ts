@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ar = {
   redactMenuLabel: 'إخفاء التحديد عن Mind',
+  redactShowLabel: 'إظهار التحديد لـ Mind مرة أخرى',
   redactDialogDesc:
     'تبقى الكلمات في المستند وفي الملف؛ يرى النموذج العلامة أدناه. سمِّها ليعرف ما تمثّله.',
   redactDialogScope:
@@ -75,6 +76,9 @@ export const ar = {
   fmtBold: 'غامق',
   fmtItalic: 'مائل',
   openExternal: 'تم فتح الرابط في المتصفح',
+  webBlockedNote: 'لا تُحمَّل الصور من الويب في المعاينة',
+  webBlockedAllow: 'السماح بالتحميل',
+  webLinkBlocked: 'لم يُفتح الرابط: هذا الملف محجوب عن الويب',
   insertLink: 'إدراج ارتباط تشعبي',
   linkPlaceholder: 'الصق عنوان الرابط أو اكتبه',
   linkInvalid: 'لا يمكن استخدام هذا العنوان كرابط',

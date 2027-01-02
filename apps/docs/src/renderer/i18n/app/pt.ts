@@ -628,6 +628,8 @@ export const pt = {
   appCopySaved: 'Sua versão foi salva como um novo documento: {title}.',
   appCopySaveFailed:
     'Não foi possível criar a cópia. Suas alterações continuam seguras; tente novamente.',
+  appPasteHiddenRefused:
+    'As palavras ocultas deixariam de estar ocultas, por isso nada foi colado. Se você as recortou, use Desfazer para recuperá-las.',
   appMergeSourceLoaded: '{name} carregado ({n} registros)',
   appMergeWritten: '{n} documentos gravados',
   appMergeWrittenOne: '{n} documento gravado',

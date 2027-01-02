@@ -4,7 +4,7 @@
  * earlier panel.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentSkill } from '@genoffice/agent-core'
+import { IMAGE_URL_REFUSAL, type AgentSkill, type ImageUrlRegistry } from '@genoffice/agent-core'
 import type { MindDocumentHost } from '@genoffice/ui'
 
 import type { ApplyFootprint } from './apply-footprint'
@@ -87,10 +87,29 @@ export type SheetsMindShared = Pick<
   'host' | 'port' | 'documentName' | 'draft' | 'onDraftTaken' | 'footprint' | 'askRef' | 'stopRef'
 >
 
+/**
+ * The workbook's list of picture addresses, as the panel of now keeps it. A Mind turn's search and
+ * picture maker run on the server, which hands over the picture itself: its own bytes pass, an
+ * address the model wrote is refused and nothing is loaded from it.
+ */
+export function mindImageUrls(chat: ImageUrlRegistry, mindPanel: () => unknown): ImageUrlRegistry {
+  return {
+    ...chat,
+    check: (url) => {
+      if (mindPanel() === undefined) return chat.check(url)
+      return url.startsWith('data:image/') ? null : IMAGE_URL_REFUSAL
+    },
+  }
+}
+
 /** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
 export function withoutUndoButton(port: SheetsMindPort): SheetsMindPort {
   // `undo` stays: the panel says a turn cannot be taken back only of an editor that has one
-  return { ...port, undoable: () => false }
+  return {
+    ...port,
+    // undefined says there is nothing left to take back: no line of undo at all
+    undoable: (point) => (port.undoable!(point) === undefined ? undefined : false),
+  }
 }
 
 export function useSheetsMind(options: SheetsMindOptions): {

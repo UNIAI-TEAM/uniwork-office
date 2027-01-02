@@ -10,19 +10,17 @@ import {
 } from 'node:fs'
 import { chmod, link, mkdtemp, open, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { copyFileExclusive, copyFileFresh, copyFileInPlace } from './copy-file'
+import {
+  copyFileExclusive,
+  copyFileFresh,
+  copyFileInPlace,
+  TOLERATED_SYNC_CODES,
+} from './copy-file'
 import { onlyTheFileTakesWrites, writeInPlaceFromAway } from './in-place-save'
 
 /** Transient Windows codes: antivirus/indexer briefly locks the rename target. */
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 const RENAME_RETRY_DELAYS_MS = [50, 100, 200, 400]
-
-/**
- * Codes a refused fsync may surface with inside cloud-sync folders, under AV
- * locks or on filesystems without fsync. The bytes are already written, so a
- * refused flush only weakens power-loss durability and must not fail the save.
- */
-const TOLERATED_SYNC_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'EINVAL', 'ENOSYS'])
 
 const HARDLINK_UNSUPPORTED_CODES: Record<string, true> = {
   EPERM: true,

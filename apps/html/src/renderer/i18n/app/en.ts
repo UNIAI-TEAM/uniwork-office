@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const en = {
   redactMenuLabel: 'Hide the selection from Mind',
+  redactShowLabel: 'Show the selection to Mind again',
   redactDialogDesc:
     'The words stay in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
   redactDialogScope:
@@ -77,6 +78,9 @@ export const en = {
   fmtBold: 'Bold',
   fmtItalic: 'Italic',
   openExternal: 'Link opened in your browser',
+  webBlockedNote: 'Pictures from the web are not loaded in the preview',
+  webBlockedAllow: 'Load them',
+  webLinkBlocked: 'Link not opened: this file is kept off the web',
   insertLink: 'Insert hyperlink',
   linkPlaceholder: 'Paste or type a link address',
   linkInvalid: 'This address can’t be used as a link',

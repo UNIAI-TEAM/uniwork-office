@@ -5,6 +5,7 @@
  * {NUMPAGES} / {SECTIONPAGES} tokens. Layout-table rows (cells), text boxes and
  * images stay out of the text flow and keep their original content.
  */
+import { shownRunsText } from './redact-rpr'
 import {
   BUILT_IN_HF_TAB_STOPS,
   PAGE_MARK,
@@ -100,11 +101,13 @@ export function hfTextLines(paras: readonly HfParagraph[]): HfParagraph[] {
   return paras.filter((p) => !p.cells && !shownOnly(p))
 }
 
-const lineText = (p: HfParagraph) =>
+type LineText = (p: HfParagraph) => string
+const lineText: LineText = (p) =>
   p.runs
     .filter((r) => !r.del)
     .map((r) => r.text)
     .join('')
+const modelLineText: LineText = (p) => shownRunsText(p.runs.filter((r) => !r.del))
 
 const withTokens = (text: string) =>
   text
@@ -113,11 +116,11 @@ const withTokens = (text: string) =>
     .replaceAll(SECTION_PAGES_MARK, SECTION_TOKEN)
 
 /** the text the part shows and hfEditText leaves out: of its text boxes and bound controls */
-export function hfShownOnlyText(value: HeaderFooter): string {
+export function hfShownOnlyText(value: HeaderFooter, textOf: LineText = lineText): string {
   return withTokens(
     hfParasOf(value)
       .filter((p) => !p.cells && shownOnly(p))
-      .map(lineText)
+      .map(textOf)
       .join('\n'),
   )
 }
@@ -137,6 +140,29 @@ export function hfDetached(value: HeaderFooter): HeaderFooter {
 /** editable text of the part: one line per paragraph, field sentinels as tokens */
 export function hfEditText(value: HeaderFooter): string {
   return withTokens(hfTextLines(hfParasOf(value)).map(lineText).join('\n'))
+}
+
+/** hfEditText and hfShownOnlyText as the model may read them: withheld words as `{{label}}` */
+export function hfModelText(value: HeaderFooter): { editable: string; shownOnly: string } {
+  return {
+    editable: withTokens(hfTextLines(hfParasOf(value)).map(modelLineText).join('\n')),
+    shownOnly: hfShownOnlyText(value, modelLineText),
+  }
+}
+
+/** Lines the model sent back as it read them are the lines as they are, so the others can change. */
+export function hfTextFromModel(value: HeaderFooter | null, text: string): string {
+  if (!value) return text
+  const own = hfTextLines(hfParasOf(value))
+    .map((p) => ({ read: withTokens(modelLineText(p)), is: withTokens(lineText(p)) }))
+    .filter(({ read, is }) => read !== is)
+  return text
+    .split('\n')
+    .map((line) => {
+      const at = own.findIndex(({ read }) => read === line)
+      return at < 0 ? line : own.splice(at, 1)[0]!.is
+    })
+    .join('\n')
 }
 
 const hasPageMark = (paras: readonly HfParagraph[]) =>

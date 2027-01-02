@@ -16,11 +16,28 @@ export interface RunUndoDeps {
   runUndoState?(runId: string): RunUndoState
   /** undo exactly that run; false when it is not the latest step any more */
   undoRun?(runId: string): boolean
+  /** the undo steps, oldest first, by identity: where a run stands among them */
+  undoSteps?(): readonly unknown[]
+  /** counts the reads of the file from disk, each of which ends the history */
+  historyReloads?(): number
 }
 
 /** a bucket the run did not touch keeps its reference, so reference equality is "unchanged" */
 export function sameEditSnapshot(a: EditSnapshot, b: EditSnapshot): boolean {
   return (Object.keys(a) as Array<keyof EditSnapshot>).every((key) => Object.is(a[key], b[key]))
+}
+
+/**
+ * The marks on the page as a history step has them: those an AI run queued (`from`) give way to
+ * the step's (`to`), and every other mark stays as it is
+ */
+export function swapQueuedMarks<M extends { id: unknown }>(
+  marks: readonly M[],
+  from: readonly M[],
+  to: readonly M[],
+): M[] {
+  const queued = new Set(from.map((mark) => mark.id))
+  return [...marks.filter((mark) => !queued.has(mark.id)), ...to]
 }
 
 const DEFAULT_LIMIT = 50

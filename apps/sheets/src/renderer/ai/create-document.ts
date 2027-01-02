@@ -12,11 +12,13 @@ import {
 } from '../csv-export'
 import { settleFormulas } from '../formula-settle'
 import type { LazyWorkbookState, UniverRuntime } from '../univer-state'
+import type { RedactionIndex } from './redact'
 import type { CreateDocumentToolOutcome, CreateDocumentToolRequest } from './tools'
 
 export interface AiCreateDocumentContext {
   univerRef: { readonly current: UniverRuntime | null }
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
+  redactionIndexRef: { readonly current: RedactionIndex }
 }
 
 export async function createAiDocument(
@@ -65,6 +67,15 @@ export async function createAiDocument(
   await settleFormulas(runtime)
   if (ctx.lazyWorkbookRef.current !== state) {
     return { ok: false, error: 'The workbook changed while its formulas were computing — retry.' }
+  }
+  // The new file has no marks: a value that is hidden here would be open there.
+  if (ctx.redactionIndexRef.current.marksFor(sheet.getSheetId()).length > 0) {
+    return {
+      ok: false,
+      error:
+        'This worksheet has cells the reader has hidden from you, and a copy would lay them open. ' +
+        'The reader can make the copy with Save As, or you can copy the other cells into a new sheet and export that.',
+    }
   }
   const content = serializeActiveSheetCsv(
     sheet,

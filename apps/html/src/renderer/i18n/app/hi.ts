@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const hi = {
   redactMenuLabel: 'चयन को Mind से छिपाएँ',
+  redactShowLabel: 'चयन को Mind को फिर से दिखाएँ',
   redactDialogDesc:
     'शब्द दस्तावेज़ और फ़ाइल में बने रहते हैं; मॉडल को केवल नीचे वाला प्लेसहोल्डर दिखता है। नाम दें ताकि उसे पता चले कि यह किसका स्थान है।',
   redactDialogScope:
@@ -78,6 +79,9 @@ export const hi = {
   fmtBold: 'बोल्ड',
   fmtItalic: 'इटैलिक',
   openExternal: 'लिंक ब्राउज़र में खोला गया',
+  webBlockedNote: 'पूर्वावलोकन में वेब की तस्वीरें लोड नहीं होतीं',
+  webBlockedAllow: 'लोड होने दें',
+  webLinkBlocked: 'लिंक नहीं खोला गया: यह फ़ाइल वेब से अलग रखी गई है',
   insertLink: 'हाइपरलिंक डालें',
   linkPlaceholder: 'लिंक का पता चिपकाएँ या लिखें',
   linkInvalid: 'इस पते को लिंक के रूप में उपयोग नहीं किया जा सकता',

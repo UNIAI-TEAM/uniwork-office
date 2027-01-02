@@ -4,7 +4,7 @@
  * an apply waits for those before it in `inBatchTurn`, an action on rows, columns or tables is
  * refused while `changeRunning`.
  */
-import { ICommandService, IUndoRedoService } from '@univerjs/core'
+import { ICommandService, IUndoRedoService, type ICellData, type Nullable } from '@univerjs/core'
 import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 
@@ -34,9 +34,9 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
-  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`, with how many of
-   * their writes stand: the batch's later writes leave them */
-  readonly typed: ReadonlyMap<string, number>
+  /** the cells the person gave a content to meanwhile, as `sheetId:row:column`, with the contents
+   * that stand, the last one on top: the batch's later writes leave them */
+  readonly typed: ReadonlyMap<string, readonly string[]>
   /** `serverAnchorStore.removals` when the batch began */
   readonly removals: number
   /** the one entry that holds this batch alone, while nothing lies on top of it */
@@ -46,8 +46,19 @@ export interface UndoBatch {
 
 let open: UndoBatch | null = null
 
+/** what a cell holds, to tell an undo that changes it from one that only names it again */
+function contentIn({ v, f, p, t }: ICellData): string {
+  if (f) return `f${f}`
+  if (p) return `p${JSON.stringify(p)}`
+  return v == null ? '' : JSON.stringify([v, t])
+}
+
 /** the cells a write of the person's gave a content to; their undo takes them out again */
-function noteTyped(typed: Map<string, number>, params: ISetRangeValuesMutationParams): void {
+function noteTyped(
+  typed: Map<string, readonly string[]>,
+  params: ISetRangeValuesMutationParams,
+  held: (row: number, column: number) => Nullable<ICellData>,
+): void {
   const undone = (params as { trigger?: string }).trigger === UNDO_COMMAND
   for (const [row, columns] of Object.entries(params.cellValue ?? {})) {
     for (const [column, cell] of Object.entries(columns ?? {})) {
@@ -55,11 +66,40 @@ function noteTyped(typed: Map<string, number>, params: ISetRangeValuesMutationPa
       if (typeof cell !== 'object' || cell === null) continue
       if (!('v' in cell || 'f' in cell || 'p' in cell)) continue
       const key = `${params.subUnitId}:${row}:${column}`
-      const stand = (typed.get(key) ?? 0) + (undone ? -1 : 1)
-      if (stand > 0) typed.set(key, stand)
+      const stand = typed.get(key) ?? []
+      // from the grid, which keeps a typed 1.0 as 1
+      const now = contentIn(held(Number(row), Number(column)) ?? {})
+      // an undo names the whole cell, also that of a colour: what it holds then stays typed
+      const left = undone ? stand.slice(0, stand.lastIndexOf(now) + 1) : [...stand, now]
+      if (left.length > 0) typed.set(key, left)
       else typed.delete(key)
     }
   }
+}
+
+/** What the person gives a content to from now on, as `UndoBatch.typed` keeps it. A command that
+ * waits for its turn, or for a check before its batch, starts this when it is given. */
+export interface TypedWatch {
+  readonly typed: ReadonlyMap<string, readonly string[]>
+  dispose(): void
+}
+
+export function watchTyped(runtime: UniverRuntime): TypedWatch {
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const unitId = workbook?.getId()
+  const typed = new Map<string, readonly string[]>()
+  const commands = unitId ? runtime.univer.__getInjector().get(ICommandService) : undefined
+  const listening = commands?.onCommandExecuted((command, options) => {
+    // a write that is no batch's own, no load and no recalculation is the person's
+    if (insideBatch() || journalSuppression.active || command.id !== SetRangeValuesMutation.id)
+      return
+    if ((options as { fromFormula?: boolean } | undefined)?.fromFormula) return
+    const params = command.params as ISetRangeValuesMutationParams
+    if (params.unitId !== unitId) return
+    const sheet = workbook?.getSheetBySheetId(params.subUnitId)?.getSheet()
+    noteTyped(typed, params, (row, column) => sheet?.getCellRaw(row, column))
+  })
+  return { typed, dispose: () => listening?.dispose() }
 }
 
 export function openUndoBatch(): UndoBatch | null {
@@ -70,26 +110,23 @@ export function openUndoBatch(): UndoBatch | null {
  * All commands until `settle` merge into a single undo entry. Refuses, with nothing touched, while
  * another batch is open.
  */
-export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
-  if (open) throw new Error('Another change is still being made.')
+export function beginUndoBatch(
+  runtime: UniverRuntime,
+  watch: TypedWatch = watchTyped(runtime),
+): UndoBatch {
+  if (open) {
+    watch.dispose()
+    throw new Error('Another change is still being made.')
+  }
   const unitId = runtime.univerAPI.getActiveWorkbook()?.getId() ?? null
   const service = unitId
     ? (runtime.univer.__getInjector().get(IUndoRedoService) as unknown as UndoService)
     : null
   const batching = unitId ? service?.__tempBatchingUndoRedo(unitId) : undefined
   let waiting = false
-  const typed = new Map<string, number>()
-  const commands = unitId ? runtime.univer.__getInjector().get(ICommandService) : undefined
-  const listening = commands?.onCommandExecuted((command, options) => {
-    // while it waits, a write that is no load and no recalculation is the person's
-    if (!waiting || journalSuppression.active || command.id !== SetRangeValuesMutation.id) return
-    if ((options as { fromFormula?: boolean } | undefined)?.fromFormula) return
-    const params = command.params as ISetRangeValuesMutationParams
-    if (params.unitId === unitId) noteTyped(typed, params)
-  })
   const batch: UndoBatch = {
     unitId,
-    typed,
+    typed: watch.typed,
     entries: [],
     cells: 0,
     dropped: false,
@@ -115,7 +152,7 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     settle() {
       if (open !== batch) return
       open = null
-      listening?.dispose()
+      watch.dispose()
       batching?.dispose()
     },
   }

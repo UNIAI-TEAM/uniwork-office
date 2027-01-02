@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const cs = {
   redactMenuLabel: 'Skrýt výběr před Mind',
+  redactShowLabel: 'Znovu zobrazit výběr Mind',
   redactDialogDesc:
     'Slova zůstanou v dokumentu i v souboru; model uvidí jen zástupný symbol. Pojmenujte ho, aby věděl, co zastupuje.',
   redactDialogScope:
@@ -62,6 +63,9 @@ export const cs = {
   fmtBold: 'Tučné',
   fmtItalic: 'Kurzíva',
   openExternal: 'Odkaz byl otevřen v prohlížeči',
+  webBlockedNote: 'Obrázky z webu se v náhledu nenačítají',
+  webBlockedAllow: 'Povolit načtení',
+  webLinkBlocked: 'Odkaz nebyl otevřen: tento soubor je odříznut od webu',
   insertLink: 'Vložit hypertextový odkaz',
   linkPlaceholder: 'Vložte nebo zadejte adresu odkazu',
   linkInvalid: 'Tuto adresu nelze použít jako odkaz',

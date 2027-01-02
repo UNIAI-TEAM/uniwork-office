@@ -64,8 +64,8 @@ describe.skipIf(!existsSync(wasm))('web worksheet copy with the existing WASM en
       const saved = await transport.serialize(request)
       const zip = await JSZip.loadAsync(saved.data)
       const text = (path: string) => zip.file(path)!.async('text')
-      expect(await text('xl/worksheets/sheet1.xml')).toContain('<c r="A2"><v>10</v></c>')
-      expect(await text('xl/worksheets/sheet2.xml')).toContain('<c r="A2"><v>99</v></c>')
+      expect(await text('xl/worksheets/sheet1.xml')).toContain('<c r="A2" s="1"><v>10</v></c>')
+      expect(await text('xl/worksheets/sheet2.xml')).toContain('<c r="A2" s="1"><v>99</v></c>')
       expect(await text('xl/worksheets/sheet2.xml')).toContain(
         'SUM(Sales_2[Amount])+SUM(Rates_2[Rate])',
       )

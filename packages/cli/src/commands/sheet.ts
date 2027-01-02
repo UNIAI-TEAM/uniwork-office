@@ -20,6 +20,9 @@ import {
 import { checkWorkbook, SHEET_CHECKS } from '../formats/xlsx-check'
 import { runWorkbookDsl, SUPPORTED_DSL_OPS, type DslOutcome } from '../formats/xlsx-dsl'
 import { hasGatewayPayloads, type GatewayPayloads } from '../formats/xlsx-gateway-ops'
+import { toA1Address } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { hiddenCellGuard } from '../formats/xlsx-hidden-guard'
+import { warnHidden } from '../hidden'
 import { assertLocalLinkPath, readInput, resolveInput, resolveOutput } from '../fs'
 import type { CommandContext, CommandDef } from '../registry'
 import { checkResult } from '../check'
@@ -73,7 +76,8 @@ type Args = Parameters<CommandDef['run']>[0]
 /** Findings never fail the command: the exit code is 0 and the agent decides what to fix. */
 async function check(file: string | undefined, ctx: CommandContext): Promise<CommandResult> {
   const path = resolveInput(file, ctx)
-  const { issues } = await checkWorkbook(readInput(path))
+  const { issues, hidden } = await checkWorkbook(readInput(path))
+  if (hidden) warnHidden(ctx)
   return checkResult(
     path,
     issues,
@@ -141,7 +145,7 @@ async function read(
   const path = resolveInput(file, ctx)
   const where = readWhere(flagString(args, 'where'))
   const stats = flagBool(args, 'stats')
-  const { rows, formulas, ...data } = await readSheet(path, {
+  const { rows, formulas, hidden, ...data } = await readSheet(path, {
     sheet: flagString(args, 'sheet'),
     range: flagString(args, 'range'),
     formats: flagBool(args, 'formats'),
@@ -152,6 +156,7 @@ async function read(
     where,
     stats,
   })
+  if (hidden) warnHidden(ctx)
   const filled = rows.filter((r) => r.some((v) => v !== null)).length
   const head = `${basename(path)} · ${data.sheet}!${data.range}`
   const summary = data.stats
@@ -415,6 +420,7 @@ async function runBatch(
   sourcePath: string,
 ): Promise<{ outcome: DslOutcome; failures: OpFailure[]; applied: number }> {
   const failures: OpFailure[] = []
+  const guard = await hiddenCellGuard(sourcePath)
   // the DSL's own error per dropped op: its detail (sheets, supported, …) and hints are the contract
   const dropped: CliError[] = []
   let pending = ops.map((op, index) => ({ op, index }))
@@ -425,7 +431,7 @@ async function runBatch(
         pending.map((p) => p.op),
         flagString(args, 'sheet'),
         ctx,
-        { sourcePath },
+        { sourcePath, guard },
       )
       return { outcome, failures, applied: pending.length }
     } catch (err) {
@@ -519,6 +525,21 @@ async function applyCells(
       sheetNotFoundHints(unknown.sheetName, [...known]),
     )
   }
+  const refusal = (await hiddenCellGuard(path))?.(
+    edits.map(({ sheetName, row, column, writeValue, cell, style }) => ({
+      op: !writeValue ? 'format_range' : cell.formula ? 'set_formula' : 'set_cell',
+      sheetId: sheetName,
+      address: toA1Address(row, column),
+      range: toA1Address(row, column),
+      formula: cell.formula,
+      format: style ?? {},
+    })),
+    [...known].map((name) => ({ id: name, name })),
+  )
+  if (refusal)
+    throw new CliError(EXIT.usage, `nothing was written: ${refusal}`, undefined, {
+      reason: 'op_rejected',
+    })
   if (output === undefined) {
     return {
       summary: `dry run: ${edits.length} cell edit(s) validated, nothing written`,

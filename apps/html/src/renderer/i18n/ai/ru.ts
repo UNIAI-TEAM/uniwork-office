@@ -80,6 +80,8 @@ export const ru = {
   aiToolWritePageFailed: 'Не удалось создать страницу',
   aiToolWritePagePartial: 'Страница создана частично',
   aiWritingPage: 'Пишу страницу · {lines} строк',
+  aiMindNoPictures: 'Mind пока не умеет читать изображения, приложенные к вопросу.',
+  aiMindNoFiles: 'Это поле не принимает файлы.',
   aiPartialTitle: 'Страница создана лишь частично',
   aiPartialBody:
     'Получено {lines} строк, затем генерация прервалась. Оставить эту часть или отменить?',

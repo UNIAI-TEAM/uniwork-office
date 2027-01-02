@@ -1,3 +1,4 @@
+import { undoDepth } from '@tiptap/pm/history'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { buildExtensions } from '../src/renderer/editor/extensions'
@@ -67,6 +68,7 @@ describe('markdown apply_ops is atomic', () => {
   it('a rolled-back batch leaves no undo step that re-applies part of it', () => {
     const editor = createEditor('one\n\ntwo')
     const before = editor.state.doc
+    const depth = undoDepth(editor.state)
     executeTool(
       editor,
       ops(
@@ -76,11 +78,8 @@ describe('markdown apply_ops is atomic', () => {
       ),
     )
     expect(editor.state.doc.eq(before)).toBe(true)
-    // the batch's own history event undoes to nothing; further undos only reach the
-    // test's setContent, never a partial state of the batch
-    editor.commands.undo()
-    expect(editor.state.doc.eq(before)).toBe(true)
-    for (let i = 0; i < 2; i++) {
+    expect(undoDepth(editor.state)).toBe(depth)
+    for (let i = 0; i < 3; i++) {
       editor.commands.undo()
       expect(editor.getMarkdown()).not.toContain('added')
       expect(editor.getMarkdown()).not.toContain('1')

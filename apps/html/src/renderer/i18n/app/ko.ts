@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ko = {
   redactMenuLabel: '선택한 부분을 Mind에서 숨기기',
+  redactShowLabel: '선택 영역을 Mind에 다시 표시',
   redactDialogDesc:
     '문서는 그대로 두고 Mind에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 Mind가 무엇을 뜻하는지 알 수 있습니다.',
   redactDialogScope:
@@ -77,6 +78,9 @@ export const ko = {
   fmtBold: '굵게',
   fmtItalic: '기울임',
   openExternal: '브라우저에서 링크를 열었습니다',
+  webBlockedNote: '미리 보기에서는 웹의 이미지를 불러오지 않습니다',
+  webBlockedAllow: '불러오기 허용',
+  webLinkBlocked: '링크를 열지 않았습니다: 이 파일은 웹 연결이 차단되어 있습니다',
   insertLink: '하이퍼링크 삽입',
   linkPlaceholder: '링크 주소를 붙여넣거나 입력하세요',
   linkInvalid: '이 주소는 링크로 사용할 수 없습니다',

@@ -2,7 +2,7 @@ name: CI
 
 # A pull request into develop, and develop after a merge, run the `check` job alone:
 # changed-file formatting, the repository rules, lint and typecheck across all
-# workspaces. A pull request from develop into main also runs every test: `test` (the
+# workspaces. A pull request into main also runs every test: `test` (the
 # unit suites, the Rust xlsx-sidecar tests with them), `web-e2e` and `e2e`. So does a
 # run started by hand, on any branch. Packaging/signing is handled by separate release
 # automation — this workflow never builds installers.

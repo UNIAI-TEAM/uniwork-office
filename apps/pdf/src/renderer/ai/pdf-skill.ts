@@ -1,5 +1,5 @@
 import type { AgentSkill } from '@genoffice/agent-core'
-import { AGENT_TOOLS, executePdfTool } from './tools'
+import { AGENT_TOOLS, executePdfTool, scanReadNote } from './tools'
 import type { PdfAiDeps } from './tools'
 import { pagesPhrase, SCOPE_OFF_TOOLS, scopeRefusal, selectionPages } from './selection-scope'
 
@@ -96,7 +96,7 @@ const IMAGE_EDIT_TOOLS: readonly string[] = [
 ]
 
 /** tools that save the file and rewrite it on disk / on the server: never on a UniWork-bound document (policy Q3, Q4) */
-const FILE_LEVEL_TOOLS: readonly string[] = [
+export const FILE_LEVEL_TOOLS: readonly string[] = [
   'set_page_size',
   'crop_pages',
   'replace_pages',
@@ -137,7 +137,12 @@ const hasScope = (sel: PdfSelection | null): sel is PdfSelection =>
   !!sel && (sel.text.trim().length > 0 || !!sel.region)
 
 /** where the selection is, and what it holds, as the context states it */
-function selectionLines(sel: PdfSelection, pictureSent: boolean): string[] {
+function selectionLines(
+  sel: PdfSelection,
+  pictureSent: boolean,
+  // asked only for a marked place with no text
+  serverRef: () => string | null,
+): string[] {
   const where = `on ${pagesPhrase(selectionPages(sel))}`
   const text =
     sel.text.length > SELECTION_CONTEXT_CHARS
@@ -149,13 +154,65 @@ function selectionLines(sel: PdfSelection, pictureSent: boolean): string[] {
   const lines = [`The user marked a region ${where} (${box}).`]
   if (text.trim()) lines.push(`Text inside the region:\n"""\n${text}\n"""`)
   if (r.picture) {
+    const ref = pictureSent ? null : serverRef()
     lines.push(
       pictureSent
         ? 'The region has no extractable text (a scanned area or a picture); a picture of it is attached to this message.'
-        : 'The region has no extractable text (a scanned area or a picture), and the current model cannot see pictures: say so if the request needs what it shows.',
+        : ref
+          ? `The region has no extractable text here ${scanReadNote(ref, selectionPages(sel)[0]!)}`
+          : 'The region has no extractable text (a scanned area or a picture), and the current model cannot see pictures: say so if the request needs what it shows.',
     )
   }
   return lines
+}
+
+/** every dependency that writes: none of them acts once the person has stopped the turn */
+const WRITING_DEPS = [
+  'addRedactions',
+  'addMarkup',
+  'insertBlankPage',
+  'setPageSize',
+  'cropPages',
+  'replacePages',
+  'extractPages',
+  'splitPdf',
+  'splitPages',
+  'mergePages',
+  'setStamps',
+  'addNote',
+  'replyToThread',
+  'editNote',
+  'deleteMarkups',
+  'deleteNoteThread',
+  'editText',
+  'moveTextBlock',
+  'insertText',
+  'addFormMark',
+  'updateTextInsert',
+  'moveTextInsert',
+  'deleteTextInsert',
+  'applyOps',
+  'insertImage',
+  'transformImage',
+  'replaceImage',
+  'deleteImage',
+  'createDocument',
+  'draftServerComment',
+] as const satisfies readonly (keyof PdfAiDeps)[]
+
+/** `deps` as a tool of the turn `signal` belongs to may use them: a late one writes nothing */
+function untilStopped(deps: PdfAiDeps, signal: AbortSignal | undefined): PdfAiDeps {
+  if (!signal) return deps
+  const gated: Record<string, unknown> = { ...deps }
+  for (const name of WRITING_DEPS) {
+    const write = deps[name] as ((...args: unknown[]) => unknown) | undefined
+    if (!write) continue
+    gated[name] = (...args: unknown[]) => {
+      if (signal.aborted) throw new Error('stopped by the user; nothing was changed')
+      return write(...args)
+    }
+  }
+  return gated as unknown as PdfAiDeps
 }
 
 export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
@@ -190,6 +247,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       deps.imageUrls?.beginRun()
       const sel = deps.selection()
       const pictureSent = !!sel?.region && deps.regionPictureSent?.() === true
+      const serverRef = () => deps.serverPageRef?.(sel?.region?.load) ?? null
       scope = hasScope(sel) && deps.selectionOnly?.() === true ? selectionPages(sel) : null
       // "Selection only": the selection and where it is, nothing about the rest of the document
       if (scope && sel) {
@@ -198,7 +256,8 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
           ...(deps.readOnly()
             ? ['The document is encrypted and read-only; it cannot be modified.']
             : []),
-          ...selectionLines(sel, pictureSent),
+          // the server's read takes whole pages: nothing of it under "Selection only"
+          ...selectionLines(sel, pictureSent, () => null),
         ].join('\n')
       }
       const parts = [
@@ -223,7 +282,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       if (annots) parts.push(annots)
       const pending = deps.pendingSummary()
       if (pending) parts.push(pending)
-      if (hasScope(sel)) parts.push(...selectionLines(sel, pictureSent))
+      if (hasScope(sel)) parts.push(...selectionLines(sel, pictureSent, serverRef))
       return parts.join('\n')
     },
     executeTool: (call, signal) => {
@@ -250,7 +309,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
         }
       }
       const refused = scope ? scopeRefusal(call, scope) : null
-      return refused ?? executePdfTool(deps, call, signal)
+      return refused ?? executePdfTool(untilStopped(deps, signal), call, signal)
     },
   }
 }

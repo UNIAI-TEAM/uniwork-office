@@ -1,6 +1,7 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   redactMenuLabel: '把选中的内容对 Mind 隐藏',
+  redactShowLabel: '把选中的内容重新对 Mind 显示',
   redactDialogDesc:
     '这段文字会留在文档和文件里，Mind 读到的却是下面的标记。给它起个名字，Mind 才知道它是什么。',
   redactDialogScope:
@@ -72,6 +73,9 @@ export const zh = {
   fmtBold: '粗体',
   fmtItalic: '斜体',
   openExternal: '已在浏览器中打开链接',
+  webBlockedNote: '预览时不加载来自网络的图片',
+  webBlockedAllow: '允许加载',
+  webLinkBlocked: '未打开链接：此文件已禁止访问网络',
   insertLink: '插入超链接',
   linkPlaceholder: '粘贴或输入链接地址',
   linkInvalid: '此地址不能用作链接',

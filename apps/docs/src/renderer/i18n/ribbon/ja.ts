@@ -1248,7 +1248,7 @@ export const ja = {
   ribbonCmpDlgLabelReason: 'すべての相違点には変更された文書側の名前が付きます',
   ribbonCmpDlgNewDoc: '新規文書',
   ribbonCmpDlgNewOnlyReason:
-    'コメント、ヘッダーとフッター、脚注と文末脚注は、変更箇所を新規文書に表示する場合にのみ比較されます。',
+    'コメント、ヘッダーとフッター、脚注と文末脚注、テキスト ボックス、フィールドは、変更箇所を新規文書に表示する場合にのみ比較されます。',
   ribbonCmpDlgNotes: '脚注と文末脚注',
   ribbonCmpDlgOriginal: '元の文書',
   ribbonCmpDlgOriginalLabelHint: '元の文書にある作成者名のない変更履歴にこの名前が付きます',

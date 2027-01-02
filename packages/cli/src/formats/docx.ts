@@ -1,6 +1,5 @@
 import { clipText } from '../preview'
 import type { Editor } from '@tiptap/core'
-import JSZip from 'jszip'
 import {
   applyTrackedChangesXml,
   BLANK_BULLET_NUM_ID,
@@ -43,8 +42,10 @@ import {
   type PictureWatermarkSpec,
   type WatermarkSpec,
   isContentControlLock,
+  loadDocxZip,
   type ContentControlSpec,
 } from '@genoffice/docx-engine'
+import type { Refused } from '../hidden'
 import type { FloatSpec } from '../../../../apps/docs/src/renderer/ai/floating-ops'
 import type { AiNotesAccess, NoteKind } from '../../../../apps/docs/src/renderer/ai/note-ops'
 import type { AiCommentsAccess } from '../../../../apps/docs/src/renderer/ai/tools'
@@ -65,6 +66,7 @@ import { readImageSource } from './image-source'
 import { imageSize } from './image-size'
 import { applySectionEdits, pageSetupAccess } from './docx-sections'
 import { COMMENTS_PART, findReplaceInStories, storyEditClash, storyScopes } from './docx-story-text'
+import { lostInParts, type XmlPartChange } from './docx-hidden'
 
 /**
  * The Word editing surface lives in the docs renderer (Tiptap document,
@@ -88,6 +90,7 @@ async function docsModules() {
     revisions,
     pageSetup,
     revisionOps,
+    redactGuard,
     floating,
     noteOps,
     tableOps,
@@ -106,6 +109,7 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/editor/revisions'),
     import('../../../../apps/docs/src/renderer/ai/page-setup'),
     import('../../../../apps/docs/src/renderer/ai/revision-ops'),
+    import('../../../../apps/docs/src/renderer/ai/redact-guard'),
     import('../../../../apps/docs/src/renderer/ai/floating-ops'),
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
@@ -125,6 +129,7 @@ async function docsModules() {
     revisions,
     pageSetup,
     revisionOps,
+    redactGuard,
     floating,
     noteOps,
     tableOps,
@@ -345,7 +350,7 @@ const REVISION_PART_RE = /^word\/(?:header\d*|footer\d*|footnotes|endnotes)\.xml
 
 export async function revisionParts(doc: OpenDocument): Promise<Map<string, string>> {
   if (doc.side.revisionParts) return doc.side.revisionParts
-  const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+  const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
   const parts = new Map<string, string>()
   for (const [name, entry] of Object.entries(zip.files)) {
     if (REVISION_PART_RE.test(name) && !entry.dir) parts.set(name, await entry.async('string'))
@@ -364,7 +369,7 @@ export async function countRevisionsElsewhere(doc: OpenDocument): Promise<number
 /** orphan move-range markers (unpaired starts / ends) in the body and the story parts; the save drops them */
 async function countOrphanMoveRangeMarkers(doc: OpenDocument): Promise<number> {
   let n = 0
-  const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+  const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
   const body = zip.file('word/document.xml')
   if (body) n += cleanMoveRangeMarkers(await body.async('string')).removed
   for (const xml of (await revisionParts(doc)).values()) n += cleanMoveRangeMarkers(xml).removed
@@ -472,7 +477,7 @@ async function applyRevisionOp(
   const sel = ops.validateSelector(input)
   if ('error' in sel) return { error: sel.error }
   const bodyOnly = !!sel.ids || sel.blockIndex !== undefined || !!sel.blockRange
-  const body = ops.applyRevisionSelection(doc.editor, sel, mode)
+  const changed: XmlPartChange[] = []
   let elsewhere = 0
   if (!bodyOnly) {
     const filter: RevisionXmlFilter = {
@@ -484,9 +489,17 @@ async function applyRevisionOp(
       const r = applyTrackedChangesXml(xml, mode, filter)
       if (r.xml === xml) continue
       elsewhere += r.applied
-      doc.side.revisionParts!.set(path, r.xml)
-      doc.side.revisionPartsDirty.add(path)
+      changed.push({ path, before: xml, after: r.xml })
     }
+  }
+  // one answer for all of it: nothing is written before the body and the parts have both passed
+  const refusal = lostInParts(doc, `${mode}_changes`, changed)
+  if (refusal) return { error: refusal }
+  const body = ops.applyRevisionSelection(doc.editor, sel, mode)
+  if ('error' in body && body.refused) return { error: body.error }
+  for (const { path, after } of changed) {
+    doc.side.revisionParts!.set(path, after)
+    doc.side.revisionPartsDirty.add(path)
   }
   if ('error' in body && elsewhere === 0) {
     // A file whose only tracked-change markup is orphan move-range markers
@@ -967,6 +980,8 @@ export interface ApplyOptions {
   /** record content edits as tracked changes by this author */
   trackAuthor?: string
   mode?: BatchMode
+  /** ops to reject without running them, each with the reason */
+  refused?: Refused
 }
 
 /**
@@ -1024,16 +1039,21 @@ export async function applyDocOps(
       return true
     }
     let failed = false
+    const refusal = opts.refused?.get(index)
     const story = storyScopes(op)
     const clash = storyEditClash(doc, name)
-    if (clash) {
+    if (refusal !== undefined) {
+      failed = rejected(refusal)
+    } else if (clash) {
       failed = rejected(clash)
     } else if (story) {
       const r = story.scopes
         ? await findReplaceInStories(doc, op, story.scopes, {
             tracked: !!opts.trackAuthor,
             validate: (bodyOp) => {
-              const check = doc.mods.ops.executeOps(doc.editor, [bodyOp], { dryRun: true })
+              const check = doc.mods.ops.executeOps(doc.editor, [bodyOp], {
+                validateOnly: true,
+              })
               return check.ok ? null : (check.error ?? 'invalid op')
             },
             runBody: async (bodyOp) => {
@@ -1677,14 +1697,14 @@ function sectionHfText(
   variant: HfView,
 ): string {
   const value = resolveSectionHf(doc, sections, si, kind, variant)
-  return value ? doc.mods.hfText.hfEditText(value) : ''
+  return value ? doc.mods.hfText.hfModelText(value).editable : ''
 }
 
 export function headerFooterState(doc: OpenDocument): HeaderFooterState {
   const { side } = doc
   const textOf = (slot: HfSlot) => {
     const v = side.hf[slot]
-    return v ? doc.mods.hfText.hfEditText(v) : ''
+    return v ? doc.mods.hfText.hfModelText(v).editable : ''
   }
   const parsedSections = readSections(doc.parsed)
   const pageSetup = pageSetupAccess(doc)
@@ -1700,7 +1720,7 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
   ): { readOnly?: HeaderFooterReadOnly } => {
     const readOnly: HeaderFooterReadOnly = {}
     for (const [slot, value] of values) {
-      const text = value ? doc.mods.hfText.hfShownOnlyText(value) : ''
+      const text = value ? doc.mods.hfText.hfModelText(value).shownOnly : ''
       if (text) readOnly[slot] = text
     }
     return Object.keys(readOnly).length > 0 ? { readOnly } : {}
@@ -1749,6 +1769,19 @@ export function headerFooterState(doc: OpenDocument): HeaderFooterState {
   }
 }
 
+/** set_header_footer on one part: what comes out, or why withheld words in it stop that */
+function headerFooterWith(
+  doc: OpenDocument,
+  kind: 'header' | 'footer',
+  value: HeaderFooter | null,
+  given: string,
+): { next: HeaderFooter } | { error: string } {
+  const { hfText, redactGuard } = doc.mods
+  const next = hfText.applyHfText(value, hfText.hfTextFromModel(value, given))
+  const refusal = redactGuard.redactGuardForPart('set_header_footer', kind, value, next)
+  return refusal ? { error: refusal.reason } : { next }
+}
+
 /** The default variant is written to the trailing section's part, as the app does for single-section documents. */
 function headerFooterAccess(doc: OpenDocument): {
   read(): HeaderFooterState
@@ -1760,6 +1793,9 @@ function headerFooterAccess(doc: OpenDocument): {
     set: (kind, view, text) => {
       const sections = readSections(doc.parsed)
       const last = sections.length - 1
+      const value = resolveSectionHf(doc, sections, last, kind, view)
+      const written = headerFooterWith(doc, kind, value, text)
+      if ('error' in written) return written.error
       if (view === 'first' && !pageSetupAccess(doc).current(last)?.titlePg) {
         side.titlePg = true
         side.titlePgDirty = true
@@ -1769,10 +1805,7 @@ function headerFooterAccess(doc: OpenDocument): {
         side.evenOddHfDirty = true
       }
       const slot = slotOf(kind, view)
-      side.hf[slot] = doc.mods.hfText.applyHfText(
-        resolveSectionHf(doc, sections, last, kind, view),
-        text,
-      )
+      side.hf[slot] = written.next
       side.hfDirty.add(slot)
       return null
     },
@@ -1821,14 +1854,14 @@ function setSectionHeaderFooter(
       error:
         'set_header_footer{section} addresses the saved sections; apply the section break in its own `genoffice docs apply` first, then edit the header/footer',
     }
+  const value = resolveSectionHf(doc, sections, section, kind, view)
+  const written = headerFooterWith(doc, kind, value, text)
+  if ('error' in written) return written
+  const { next } = written
   if (view === 'even' && !side.evenOddHf) {
     side.evenOddHf = true
     side.evenOddHfDirty = true
   }
-  const next = doc.mods.hfText.applyHfText(
-    resolveSectionHf(doc, sections, section, kind, view),
-    text,
-  )
   const slot = slotOf(kind, view)
   if (section === sections.length - 1) {
     if (view === 'first' && !pageSetup.current(section)?.titlePg) {

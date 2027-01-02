@@ -422,6 +422,51 @@ describe('the chip offers the priced models', () => {
     expect(host.querySelector('.ai-model-effort')?.classList.contains('is-right')).toBe(false)
   })
 
+  it('puts the effort list inside the menu where neither side of it has room', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(390)
+    const m = await mount({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL],
+      uniworkEfforts: ['medium'],
+    })
+    const chip = host.querySelector<HTMLButtonElement>('.ai-model-chip')!
+    vi.spyOn(chip, 'getBoundingClientRect').mockReturnValue(new DOMRect(240, 600, 96, 24))
+    await m.open()
+    expect(host.querySelector('.ai-model-effort')?.classList.contains('is-below')).toBe(true)
+  })
+
+  it('moves no model under the pointer where the list stands inside the menu', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(390)
+    const m = await mount({
+      ...defaultAiSettings(),
+      uniworkModel: SOL,
+      uniworkModels: [SOL, CLAUDE],
+      uniworkEfforts: ['medium'],
+    })
+    const chip = host.querySelector<HTMLButtonElement>('.ai-model-chip')!
+    vi.spyOn(chip, 'getBoundingClientRect').mockReturnValue(new DOMRect(240, 600, 96, 24))
+    await m.open()
+    const under = (): string | null | undefined =>
+      host
+        .querySelector('.ai-model-effort')
+        ?.closest('.ai-model-option-wrap')
+        ?.querySelector('[data-uniwork-model]')
+        ?.getAttribute('data-uniwork-model')
+    const other = host.querySelector(`[data-uniwork-model="${CLAUDE}"]`)!
+    const before = under()
+
+    await act(async () => {
+      other
+        .closest('.ai-model-option-wrap')!
+        .dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))
+    })
+    expect(under()).toBe(before)
+
+    await act(async () => (other as HTMLButtonElement).click())
+    expect(under()).toBe(CLAUDE)
+  })
+
   it('defaults the effort to medium when low is absent', async () => {
     const seen: unknown[] = []
     ;(window as unknown as { uniworkTurnChoice: { set: (v: unknown) => void } }).uniworkTurnChoice =

@@ -295,13 +295,14 @@ import {
 import { ToastHost } from './components/toast'
 import { toastBottomPx } from './toast-offset'
 import { showToast } from './components/toast-bus'
+import { refusedEdit, refusedWhileHeld, whenPersonDone } from './ai/mind-lock'
 import { t, useI18n } from './i18n/locale'
 import { canExportVideo, cap, isViewOnly, isWeb } from './capabilities'
 import { transitionPlay, type TransitionPlay } from './transition-options'
 import { TransitionCanvas, type StageShot } from './components/TransitionCanvas'
 import { WHOLE_PAGE } from './video-export/transitions'
 import { ChartDataDialog } from './components/ChartDataDialog'
-import { readsColumnsByPosition } from './components/ChartTypeDialog'
+import { readsColumnsByPosition, readsOneSeries } from './components/ChartTypeDialog'
 import type { BrushFormat } from './format-brush'
 import { isTextUndoTarget, shouldRouteHistoryToDeck } from './undo-routing'
 import type {
@@ -340,6 +341,7 @@ import {
   trackInlineCommit,
 } from './active-edit'
 import * as fileActions from './file-actions'
+import { useMindHost } from './ai/use-mind-host'
 import {
   captureHistorySelection,
   restoreHistorySelection,
@@ -402,7 +404,7 @@ import type { NotesMath } from '../shared/notes-math'
 import { buildCtxItems } from './context-menu-items'
 
 // The AI panel (agent, providers, skills) is its own chunk: the web frame (cap 'ai' off) never loads it
-const AiPanel = lazy(() => import('./ai/AiPanel').then((m) => ({ default: m.AiPanel })))
+const AiDockPanel = lazy(() => import('./ai/AiDockPanel').then((m) => ({ default: m.AiDockPanel })))
 import { isMac, nextSelection } from './platform-modifiers'
 import * as placeholderNav from './placeholder-nav'
 
@@ -719,6 +721,8 @@ export function App() {
   // view-only document opens in Reading view with Save disabled. Re-queried per path
   // (open, Save As, rename); the stored AutoSave preference itself is left untouched.
   const uniwork = useSlidesUniworkState(window.slidesApi as SlidesUniworkSeam, path)
+  // the document's Mind, where this frame has it; else the AI dock keeps the earlier panel
+  const mindHost = useMindHost(path)
   const uniworkRef = useRef(uniwork)
   uniworkRef.current = uniwork
   const [commentsContext, setCommentsContext] = useState<SlidesCommentsContext | null>(null)
@@ -1135,6 +1139,17 @@ export function App() {
     const maths = notesMathOf(await window.slidesApi.getNotesEquations(pending.index))
     if (notesLoadedRef.current?.index === pending.index) setNotesMaths(maths)
   }, [])
+
+  /** what the person began is in the deck before a turn of Mind's takes its step */
+  const flushTyped = useCallback(async () => {
+    await whenPersonDone()
+    await flushActiveEdit(ctxRef.current)
+    // a field still focused writes as it is left: a section name, notes, a line of SmartArt text
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && !focused.closest('.ai-dock')) focused.blur()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await flushNotes()
+  }, [flushNotes])
 
   // Uncapped proportional fit ratio from the stage container's measured size
   // (fall back to a window estimate before mount)
@@ -2478,6 +2493,8 @@ export function App() {
           : choice === 'other'
             ? await window.slidesApi.pickSoundFile(t('ribbonTransSoundOther').replace(/…$/, ''))
             : choice
+      // picked while a turn of Mind's began: not into its step
+      if (choice === 'other' && refusedEdit()) return
       const op = typeof choice === 'object' ? choice : sound ? { sound } : null
       if (!op || !(await window.slidesApi.setTransitionSound({ slideIndex, ...op }))) return
       setDirty(true)
@@ -4973,9 +4990,10 @@ export function App() {
   }
   useEffect(
     () =>
-      window.slidesApi.onMenuCommand((cmd, payload, viaKey) =>
-        runMenuCommand(cmd, ctxRef.current, commandHostRef.current, payload, viaKey),
-      ),
+      window.slidesApi.onMenuCommand((cmd, payload, viaKey) => {
+        if (refusedWhileHeld(cmd)) return
+        runMenuCommand(cmd, ctxRef.current, commandHostRef.current, payload, viaKey)
+      }),
     [],
   )
 
@@ -4988,7 +5006,11 @@ export function App() {
             await new Promise((resolve) => setTimeout(resolve, 50))
           }
           const ctx = ctxRef.current
-          return canEditDeck(ctx) && (await insertActions.insertFittedPicture(ctx, request))
+          return (
+            !refusedEdit() &&
+            canEditDeck(ctx) &&
+            (await insertActions.insertFittedPicture(ctx, request))
+          )
         })()
           .catch(() => false)
           .then((ok) => window.slidesApi.reportExternalPicture(request.requestId, ok))
@@ -5138,6 +5160,7 @@ export function App() {
         autoSave={autoSave}
         onAutoSaveChange={setAutoSave}
         uniworkBound={uniwork.bound}
+        hasPath={!!path}
         uniworkReadOnly={uniwork.readOnly}
         imageGenerationOffered={imageGenerationOffered}
         onOpen={() => void openDialog()}
@@ -5502,6 +5525,7 @@ export function App() {
               ...(source ? { source } : {}),
             })
             if (r) applySlide(current, r)
+            else refusedEdit()
           })()
         })}
         contextShapeFill={
@@ -5633,8 +5657,11 @@ export function App() {
                 in-flight runs */}
             {aiSettings ? (
               <Suspense fallback={null}>
-                <AiPanel
+                <AiDockPanel
                   key={`${aiPanelKey}:${accountCut}`}
+                  mind={mindHost}
+                  documentName={path?.split(/[\\/]/).pop() ?? ''}
+                  onClearSelection={() => setSelectedIds([])}
                   restoreHistory={accountCut === 0}
                   slides={slides}
                   current={current}
@@ -5657,7 +5684,7 @@ export function App() {
                     setPath(p)
                     setDirty(false)
                   }}
-                  onBeforeRun={flushNotes}
+                  onBeforeRun={mindHost ? flushTyped : flushNotes}
                   currentFilePath={path}
                   editQueue={editQueue}
                   readOnly={uniwork.readOnly}
@@ -6628,7 +6655,7 @@ export function App() {
                           targets: [{ sourceId: id }],
                           mode: 'stretch',
                         })
-                        .then((r) => r && applySlide(current, r))
+                        .then((r) => (r ? applySlide(current, r) : void refusedEdit()))
                     }
                     onTextAnchor={(id, anchor) => {
                       const groupId = groupIdOf(id)
@@ -6838,7 +6865,10 @@ export function App() {
       {chartDataDialogOpen && chartDataDialogInit && (
         <ChartDataDialog
           init={chartDataDialogInit}
-          fixedSeries={readsColumnsByPosition(contextChartStyle?.presetKind)}
+          fixedSeries={
+            readsColumnsByPosition(contextChartStyle?.presetKind) ||
+            readsOneSeries(contextChartStyle?.kind)
+          }
           onClose={() => setChartDataDialogOpen(false)}
           onConfirm={(categories, series) => {
             setChartDataDialogOpen(false)

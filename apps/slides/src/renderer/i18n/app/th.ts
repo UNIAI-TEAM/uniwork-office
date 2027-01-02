@@ -7,6 +7,7 @@ export const th = {
   appImageFitWindow: 'พอดีกับหน้าต่าง',
   appImageCloseEsc: 'ปิด (Esc)',
   redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก Mind',
+  redactShowLabel: 'แสดงส่วนที่เลือกให้ Mind เห็นอีกครั้ง',
   redactDialogDesc:
     'เนื้อหาที่เลือกยังอยู่ในเอกสารและไฟล์ แต่ Mind จะเห็นเพียงตัวแทนด้านล่าง ตั้งชื่อเพื่อให้ Mind รู้ว่าแทนอะไร',
   redactDialogScope:
@@ -190,6 +191,8 @@ export const th = {
   appStatusClipboardNoPicture: 'ไม่มีรูปภาพบนคลิปบอร์ด',
   appStatusPicturesCompressed: 'บีบอัดรูปภาพแล้ว {n} รูป (เล็กลง {size})',
   appStatusPicturesCompressNone: 'ไม่มีรูปภาพที่ต้องบีบอัด',
+  appStatusChartKeepsData:
+    'การดำเนินการนี้จะทำให้ข้อมูลบางส่วนของแผนภูมิหายไป จึงไม่ได้เปลี่ยนแผนภูมิ',
   appStatusTransparentPick: 'คลิกสีในรูปภาพที่ต้องการทำให้โปร่งใส',
   appStatusTransparentNone: 'จุดนั้นไม่มีสีที่จะทำให้โปร่งใส',
   appStatusCutoutMediaUnsupported: 'ไม่รองรับการเอาพื้นหลังออกสำหรับภาพหน้าปกของเสียง/วิดีโอ',

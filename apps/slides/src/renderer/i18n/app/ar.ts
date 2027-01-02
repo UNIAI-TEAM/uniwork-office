@@ -7,6 +7,7 @@ export const ar = {
   appImageFitWindow: 'ملاءمة النافذة',
   appImageCloseEsc: 'إغلاق (Esc)',
   redactMenuLabel: 'إخفاء التحديد عن Mind',
+  redactShowLabel: 'إظهار التحديد لـ Mind مرة أخرى',
   redactDialogDesc:
     'يبقى ما تختاره في المستند وفي الملف؛ يرى النموذج العلامة أدناه. سمِّها ليعرف ما تمثّله.',
   redactDialogScope:
@@ -192,6 +193,7 @@ export const ar = {
   appStatusClipboardNoPicture: 'لا توجد صورة في الحافظة',
   appStatusPicturesCompressed: 'تم ضغط {n} من الصور (أصغر بمقدار {size})',
   appStatusPicturesCompressNone: 'لم تكن أي صورة بحاجة إلى ضغط',
+  appStatusChartKeepsData: 'سيؤدي هذا إلى فقدان بعض بيانات المخطط، لذا لم يتم تغيير المخطط',
   appStatusTransparentPick: 'انقر فوق اللون المراد جعله شفافًا في الصورة',
   appStatusTransparentNone: 'لا يوجد في هذا الموضع لون لجعله شفافًا',
   appStatusCutoutMediaUnsupported: 'إزالة الخلفية غير مدعومة لإطارات الملصق الخاصة بالصوت/الفيديو',

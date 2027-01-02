@@ -79,6 +79,8 @@ export const th = {
   aiToolWritePageFailed: 'สร้างหน้าไม่สำเร็จ',
   aiToolWritePagePartial: 'สร้างหน้าได้บางส่วน',
   aiWritingPage: 'กำลังเขียนหน้า · {lines} บรรทัด',
+  aiMindNoPictures: 'Mind ยังอ่านรูปภาพที่แนบมากับคำถามไม่ได้',
+  aiMindNoFiles: 'ช่องนี้ไม่รับไฟล์',
   aiPartialTitle: 'สร้างหน้าได้เพียงบางส่วน',
   aiPartialBody: 'ได้รับ {lines} บรรทัดก่อนที่การสร้างจะหยุดลง ต้องการเก็บส่วนนี้ไว้หรือทิ้ง?',
   aiPartialAdopt: 'เก็บไว้',

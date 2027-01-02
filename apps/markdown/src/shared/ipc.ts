@@ -394,6 +394,13 @@ export interface ImageData {
 import type { MarkdownTheme, UserMarkdownTheme, UserMarkdownThemeInfo } from './markdown-theme'
 import type { MarkdownPageSize } from './markdown-page'
 export interface MarkdownApi {
+  /** the document's Mind for the file at `path`; resolves null where this host keeps the earlier
+   *  panel for it. Absent where the host has none */
+  mindHost?(path: string | null): Promise<unknown>
+  /** which file `path` is, whatever it is named now */
+  mindKey?(path: string): string | null
+  /** a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
+  mindRun?(running: boolean, stop?: () => void): void
   /** Take the md path pending for this view (queued at tab creation); null = new untitled document */
   consumePending(): Promise<string | null>
   /** Web frame only (UNI-1865): the renderer reports that the opened document finished

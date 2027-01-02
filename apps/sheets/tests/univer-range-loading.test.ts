@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  CellValueType,
   FOCUSING_COMMON_DRAWINGS,
   FOCUSING_EDITOR_BUT_HIDDEN,
   FOCUSING_FX_BAR_EDITOR,
@@ -496,7 +497,8 @@ describe('ensureLazyRangeLoaded', () => {
       getSheetId: () => 'sheet-1',
       getSheet: () => ({ getRowManager: () => ({ getRow: () => undefined }) }),
       getRange: (row: number, column: number) => ({
-        setValues: (values: unknown[][]) => written.push({ row, column, data: values[0]?.[0] }),
+        setValues: (values: unknown[][] | object) =>
+          written.push({ row, column, data: Array.isArray(values) ? values[0]?.[0] : values }),
         clearContent: () => written.push({ row, column, data: null }),
         clearFormat: () => undefined,
       }),
@@ -523,8 +525,14 @@ describe('ensureLazyRangeLoaded', () => {
       // current selection).
       { row: 100, column: 0, data: EVICTED_CELL },
       { row: 0, column: 5, data: {} },
-      { row: 0, column: 5, data: { v: 'Owner' } },
-      { row: 1, column: 5, data: { v: 'merrick' } },
+      {
+        row: 0,
+        column: 5,
+        data: {
+          0: { 5: { v: 'Owner', t: CellValueType.STRING } },
+          1: { 5: { v: 'merrick', t: CellValueType.STRING } },
+        },
+      },
     ])
   })
 })
@@ -712,6 +720,56 @@ describe('applyRangeInLoadedChunks', () => {
     )
     expect(requests).toEqual([])
     expect(chunks).toEqual([{ startRow: 0, endRow: 9, startColumn: 5, endColumn: 5 }])
+  })
+
+  it('a cell typed while its part is read keeps what was typed', async () => {
+    stubSidecar(5000)
+    const state = streamedState({
+      loaded: { startRow: 100, endRow: 180, startColumn: 0, endColumn: 4 },
+    })
+    Object.assign(state.file.sheets[0]!, { columnWidths: [] })
+    Object.assign(state, {
+      rowColStyleKeys: new Map(),
+      formulaText: new Map(),
+      hyperlinkTargets: new Map(),
+      appliedRowKeys: new Map(),
+      appliedMerges: new Map(),
+      measuredWrapRows: new Map(),
+    })
+    const { desktopApi } = (globalThis as unknown as { window: { desktopApi: never } }).window as {
+      desktopApi: { readWorkbookRange: (request: { range: Range }) => Promise<object> }
+    }
+    const read = desktopApi.readWorkbookRange
+    desktopApi.readWorkbookRange = async (request) => {
+      const typed = { row: 1, column: 0, hasValue: true, value: 'typed' }
+      state.editJournal.cells.set('sheet-1', new Map([['1:0', typed]]))
+      return {
+        ...(await read(request)),
+        cells: [0, 1].map((row) => ({ row, column: 0, value: 'file' })),
+      }
+    }
+    const grid = new Map<string, unknown>()
+    const filledWorksheet = {
+      ...worksheet,
+      getRange: (row: number, column: number) => ({
+        setValues: (values: unknown[][] | Record<number, Record<number, unknown>>) => {
+          const [top, left] = Array.isArray(values) ? [row, column] : [0, 0]
+          for (const [r, cells] of Object.entries(values))
+            for (const [c, cell] of Object.entries(cells))
+              grid.set(`${top + Number(r)}:${left + Number(c)}`, cell)
+        },
+      }),
+    }
+    const loaded = await ensureLazyRangeLoaded(
+      runtime as never,
+      { current: state },
+      filledWorksheet as never,
+      { startRow: 0, endRow: 3, startColumn: 0, endColumn: 4 },
+      () => undefined,
+    )
+    expect(loaded).toBe(true)
+    expect(grid.get('0:0')).toMatchObject({ v: 'file' })
+    expect(grid.get('1:0')).toMatchObject({ v: 'typed' })
   })
 
   it('evicts each prior journal-owned chunk during a whole-column fill', async () => {

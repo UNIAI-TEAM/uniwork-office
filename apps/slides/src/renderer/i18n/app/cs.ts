@@ -7,6 +7,7 @@ export const cs = {
   appImageFitWindow: 'Přizpůsobit oknu',
   appImageCloseEsc: 'Zavřít (Esc)',
   redactMenuLabel: 'Skrýt výběr před Mind',
+  redactShowLabel: 'Znovu zobrazit výběr Mind',
   redactDialogDesc:
     'Vybraný obsah zůstane v dokumentu i v souboru; model uvidí jen zástupný symbol. Pojmenujte ho, aby věděl, co zastupuje.',
   redactDialogScope:
@@ -196,6 +197,7 @@ export const cs = {
   appStatusClipboardNoPicture: 'Ve schránce není žádný obrázek',
   appStatusPicturesCompressed: 'Zkomprimované obrázky: {n} (úspora {size})',
   appStatusPicturesCompressNone: 'Žádný obrázek nebylo potřeba komprimovat',
+  appStatusChartKeepsData: 'Tím by se ztratila část dat grafu, proto graf nebyl změněn',
   appStatusTransparentPick: 'Klikněte v obrázku na barvu, která má být průhledná',
   appStatusTransparentNone: 'V tomto místě není žádná barva, kterou by šlo zprůhlednit',
   appStatusCutoutMediaUnsupported:

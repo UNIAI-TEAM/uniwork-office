@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const he = {
   redactMenuLabel: 'הסתרת הבחירה מהמודל',
+  redactShowLabel: 'הצגת הבחירה למודל שוב',
   redactDialogDesc:
     'המילים נשארות במסמך ובקובץ; המודל רואה רק את הסימון. תן לו שם כדי שיהיה ברור מה הוא מייצג.',
   redactDialogScope:
@@ -74,6 +75,9 @@ export const he = {
   fmtBold: 'מודגש',
   fmtItalic: 'נטוי',
   openExternal: 'הקישור נפתח בדפדפן',
+  webBlockedNote: 'תמונות מהאינטרנט לא נטענות בתצוגה המקדימה',
+  webBlockedAllow: 'אפשר טעינה',
+  webLinkBlocked: 'הקישור לא נפתח: הקובץ הזה חסום לאינטרנט',
   insertLink: 'הוספת היפר-קישור',
   linkPlaceholder: 'הדביקו או הקלידו את כתובת הקישור',
   linkInvalid: 'לא ניתן להשתמש בכתובת זו כקישור',

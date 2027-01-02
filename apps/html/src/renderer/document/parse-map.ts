@@ -1,5 +1,7 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 
+import { sortPatches, type Patch } from './patch'
+
 export interface ElementEntry {
   /** stable per-buffer element id; reassigned by sid matching across rebuilds */
   sid: number
@@ -203,10 +205,95 @@ function nextSidAfter(previous: ParseMap | null): number {
   return max + 1
 }
 
+/** the patches that turned one text into the next, and that first text */
+export interface Edit {
+  before: string
+  patches: readonly Patch[]
+}
+
+/** an element of the new text, as far as it is known before it has a sid */
+interface Fresh {
+  tag: string
+  start: number
+  end: number
+}
+
+/**
+ * What an edit leaves of the elements of the map before it: where each start tag that survives now
+ * stands, and which of the new elements are ones it wrote again.
+ */
+function across(previous: ParseMap, edit: Edit, text: string, found: readonly Fresh[]) {
+  const sorted = sortPatches(edit.patches)
+  const grows = (p: Patch): number => p.text.length - (p.to - p.from)
+  const written: Array<[number, number]> = []
+  /** where the text of the patch that begins at `at` now starts */
+  const startsAt = new Map<number, number>()
+  let delta = 0
+  for (const p of sorted) {
+    written.push([p.from + delta, p.from + delta + p.text.length])
+    if (p.to > p.from) startsAt.set(p.from, p.from + delta)
+    delta += grows(p)
+  }
+  const sids = new Map<number, number>()
+  const lost: ElementEntry[] = []
+  for (const entry of previous.elements) {
+    const at = entry.startTag[0]
+    if (sorted.some((p) => p.from <= at && at < p.to)) {
+      lost.push(entry)
+      continue
+    }
+    let moved = at
+    for (const p of sorted) if (p.to <= at) moved += grows(p)
+    sids.set(moved, entry.sid)
+  }
+
+  const fresh = found.filter((f) => written.some(([from, to]) => from <= f.start && f.start < to))
+  const taken = new Set<number>()
+  const give = (start: number, sid: number): void => {
+    sids.set(start, sid)
+    taken.add(sid)
+  }
+  // written again word for word, where one element alone read so and one alone reads so now: what
+  // was moved, or kept by a rewrite of what holds it. Two that read the same cannot be told apart
+  const was = new Map<string, ElementEntry[]>()
+  for (const entry of lost) {
+    const source = edit.before.slice(entry.range[0], entry.range[1])
+    was.set(source, [...(was.get(source) ?? []), entry])
+  }
+  const now = new Map<string, Fresh[]>()
+  for (const f of fresh) {
+    const source = text.slice(f.start, f.end)
+    now.set(source, [...(now.get(source) ?? []), f])
+  }
+  for (const [source, [first, ...rest]] of now) {
+    const old = was.get(source)
+    if (rest.length === 0 && old?.length === 1) give(first!.start, old[0]!.sid)
+  }
+  // one element written in the place of one: it starts and ends where that one did
+  for (const entry of lost) {
+    const start = startsAt.get(entry.startTag[0])
+    const end = entry.range[1]
+    if (taken.has(entry.sid) || start === undefined) continue
+    if (sorted.some((p) => p.from < end && end < p.to)) continue
+    let moved = end
+    for (const p of sorted) if (p.to < end || (p.to === end && p.from < end)) moved += grows(p)
+    const next = fresh.find((f) => f.start === start && f.end === moved && f.tag === entry.tag)
+    if (next && !sids.has(start)) give(start, entry.sid)
+  }
+  return sids
+}
+
+/**
+ * With `edit`, what turned `previous`' text into this one, an element keeps its sid wherever it
+ * went to, and a sid whose element cannot be told is given to none: a sid read before an edit never
+ * comes to name another element, so the next call of a turn still removes what it meant. Without
+ * it sids are matched by place.
+ */
 export function buildParseMap(
   text: string,
   version: number,
   previous: ParseMap | null = null,
+  edit: Edit | null = null,
 ): ParseMap {
   let errorCount = 0
   // inline images are megabytes of base64 the tokenizer need not walk: parse without them
@@ -224,7 +311,23 @@ export function buildParseMap(
   const state: BuildState = {
     nextSid: nextSidAfter(previous),
   }
-  const buckets = indexPrevious(previous)
+  const carried =
+    previous && edit
+      ? across(
+          previous,
+          edit,
+          text,
+          found.map(({ node }) => {
+            const loc = node.sourceCodeLocation!
+            return {
+              tag: node.tagName,
+              start: at(loc.startTag!.startOffset),
+              end: at(loc.endTag ? loc.endTag.endOffset : loc.endOffset),
+            }
+          }),
+        )
+      : null
+  const buckets = carried ? null : indexPrevious(previous)
   const sidByNode = new Map<T.Element, number>()
   const pathByNode = new Map<T.Element, string>()
   const elements: ElementEntry[] = []
@@ -260,17 +363,80 @@ export function buildParseMap(
       inner,
       path,
     }
-    const sid = matchSid(partial, buckets) ?? state.nextSid++
+    const matched = carried ? carried.get(start[0]) : matchSid(partial, buckets)
+    const sid = matched ?? state.nextSid++
     sidByNode.set(node, sid)
     elements.push({ sid, ...partial })
   }
 
-  return {
+  const map: ParseMap = {
     version,
     elements,
     bySid: new Map(elements.map((e) => [e.sid, e])),
     errorCount,
   }
+  pages.set(map, doc)
+  return map
+}
+
+/** the tree each map was read from, for as long as the map is in use */
+const pages = new WeakMap<ParseMap, T.Document>()
+
+/**
+ * The page as the parser reads it, attributes that start with `mark` left out. A
+ * `<span>` with nothing but such attributes is counted, and only its content is there.
+ */
+function pageShape(page: T.Document, mark: string): { shape: string; wrappers: number } {
+  const out: string[] = []
+  let words = ''
+  let wrappers = 0
+  const put = (part: string): void => {
+    if (words) out.push(JSON.stringify(words))
+    words = ''
+    out.push(part)
+  }
+  const walk = (node: T.Node): void => {
+    if (node.nodeName === '#text') {
+      words += (node as T.TextNode).value
+      return
+    }
+    const attrs = isElement(node) ? node.attrs.filter((a) => !a.name.startsWith(mark)) : []
+    const wrapper =
+      isElement(node) && node.tagName === 'span' && attrs.length === 0 && node.attrs.length > 0
+    // one without content is where the parser moved the words away
+    if (wrapper) wrappers += node.childNodes.length > 0 ? 1 : 0
+    else if (isElement(node)) put(JSON.stringify(['<', node.namespaceURI, node.tagName, attrs]))
+    else if ('data' in node) put(JSON.stringify(['!', node.data]))
+    else if ('systemId' in node) put(JSON.stringify(['!', node.name, node.publicId, node.systemId]))
+    if (isElement(node) && node.tagName === 'template' && 'content' in node) {
+      const { content } = node as T.Template
+      content.childNodes.forEach(walk)
+      put('"content"')
+    }
+    if ('childNodes' in node) node.childNodes.forEach(walk)
+    if (isElement(node) && !wrapper) put('">"')
+  }
+  walk(page)
+  put('')
+  return { shape: out.join(), wrappers }
+}
+
+const shapes = new WeakMap<ParseMap, ReturnType<typeof pageShape>>()
+
+/**
+ * How many more wrappers that carry only `mark` the page of `after` has than the one of
+ * `before`, or null when the two differ in anything else. One `mark` for all calls.
+ */
+export function addedWrappers(before: ParseMap, after: ParseMap, mark: string): number | null {
+  const look = (map: ParseMap): ReturnType<typeof pageShape> => {
+    const known = shapes.get(map)
+    if (known) return known
+    const shape = pageShape(pages.get(map)!, mark)
+    shapes.set(map, shape)
+    return shape
+  }
+  const [was, now] = [look(before), look(after)]
+  return now.shape === was.shape ? now.wrappers - was.wrappers : null
 }
 
 const RANGE_BIN_WIDTH = 1024

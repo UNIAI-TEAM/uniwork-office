@@ -21,6 +21,7 @@ import {
   type AiCommentsAccess,
   type AiHeaderFooterAccess,
   type FrozenSelection,
+  type DocsRun,
   type AiDocExtras,
   type AskClarification,
   type ToolExecution,
@@ -195,6 +196,22 @@ const MEDIA_ANALYSIS_OFF_NOTE =
  * document tools, and the local executor. Future apps register their own
  * skills (Excel / PPT) against the same agent loop.
  */
+/** a long write that outlasts the permission to edit lands nothing */
+function writableWriter(
+  writer: AiDocWriter | undefined,
+  isReadOnly: (() => boolean) | undefined,
+): AiDocWriter | undefined {
+  if (!writer || !isReadOnly) return writer
+  return {
+    write: async (spec, onProgress, signal) => {
+      const result = await writer.write(spec, onProgress, signal)
+      return isReadOnly()
+        ? { ok: false, error: 'the document became view-only while this was written' }
+        : result
+    },
+  }
+}
+
 export function createDocsSkill(
   getEditor: () => Editor,
   getNumIds: () => NumIds,
@@ -228,7 +245,7 @@ export function createDocsSkill(
   selectionOnly?: () => boolean | AiScopeRange | null,
   /** the selection a queued question was typed with, where a run is not limited to one */
   heldSelection?: () => AiScopeRange | null,
-): AgentSkill {
+): AgentSkill & DocsRun {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
   // snapshot bounds the freeze's validity (see FrozenSelection).
@@ -254,6 +271,8 @@ export function createDocsSkill(
     return kind === 'none' ? '' : PROTECTION_NOTES[kind]
   }
   return {
+    frozenSelection: () => frozen,
+    tracked: () => !!getTrack?.(),
     id: 'docx',
     // live: the predicate is re-read before every model request
     get systemPrompt() {
@@ -339,7 +358,7 @@ export function createDocsSkill(
           frozen,
           getComments?.(),
           getHf?.(),
-          getWriter?.(),
+          writableWriter(getWriter?.(), isReadOnly),
           getPageSetup?.(),
           getExtras?.(),
           getNotes?.(),

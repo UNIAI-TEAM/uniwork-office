@@ -21,6 +21,13 @@ import {
   RANGE_TYPE,
   Univer,
 } from '@univerjs/core'
+import { createImageUrlRegistry, MindTurn } from '@genoffice/agent-core'
+import {
+  FakeMindServer,
+  clientTools,
+  done,
+  runFrame,
+} from '../../../packages/agent-core/tests/mind-fake-server'
 import { FUniver } from '@univerjs/core/lib/facade'
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
@@ -54,6 +61,7 @@ import {
   type CellEdit,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import { createSheetsMindPort } from '../src/renderer/ai/mind-port'
+import { mindImageUrls } from '../src/renderer/ai/use-sheets-mind'
 import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 import { anchorTileExpansion } from '../src/renderer/clipboard-anchor-tile'
 import { ROW_COLUMN_MUTATIONS } from '../src/renderer/app-constants'
@@ -80,7 +88,7 @@ import {
 import { serverAnchorStore } from '../src/renderer/server-comments/anchor-store'
 import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
 import { beginUndoBatch, changeRunning, LEAVES_BEHIND } from '../src/renderer/undo-batch'
-import { undoStackItems } from '../src/renderer/undo-carry'
+import { redoStackItems, undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
 import {
@@ -91,6 +99,29 @@ import {
 import { buildStructureFixture } from './fixture-builder'
 
 const UNIT_ID = 'sgrid-w2-unit'
+/** set by a test that stands in for the loading of a streamed sheet's chunks */
+const streamed = vi.hoisted(() => ({
+  chunks: null as
+    | null
+    | ((
+        apply: (chunk: {
+          startRow: number
+          endRow: number
+          startColumn: number
+          endColumn: number
+        }) => void,
+        bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+      ) => Promise<void>),
+}))
+vi.mock('../src/renderer/univer-sync', async (original) => {
+  const real = await original<typeof import('../src/renderer/univer-sync')>()
+  return {
+    ...real,
+    applyRangeInLoadedChunks: (...args: Parameters<typeof real.applyRangeInLoadedChunks>) =>
+      streamed.chunks ? streamed.chunks(args[4], args[3]) : real.applyRangeInLoadedChunks(...args),
+  }
+})
+
 const SHEET_ID = 'sgrid-w2-sheet'
 const SHEET_NAME = 'Data'
 
@@ -435,6 +466,86 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
     expect(outcome.ok).toBe(false)
     expect(worksheet.getRange('B2:C3').isMerged()).toBe(true)
     expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
+  it('writes nothing once the edit lock arrived while the change waited', async () => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(1000, 26)
+    const proposed = proposeOnly([{ op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 1 }])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let locked = false
+    const outcome = await applyChangePlan(
+      proposed.plan,
+      { ...execCtx, locked: () => locked },
+      {
+        // the last check has passed: what follows may still wait for the file's cells
+        verifyBeforeApply: () => {
+          locked = true
+          return null
+        },
+      },
+    )
+
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
+  it.each([
+    ['the lock arrived', 'locked'],
+    ['a cell of it was hidden', 'hidden'],
+  ])('sorts nothing once %s after its last chunk was read', async (_, what) => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(3000, 26)
+    worksheet.getRange('A1:A3').setValues([[3], [1], [2]])
+    const proposed = proposeOnly([
+      { op: 'sort_range', sheetId: SHEET_ID, range: 'A1:A3000', byColumn: 'A', order: 'asc' },
+    ])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let now = ''
+    streamed.chunks = async (apply, bounds) => {
+      apply(bounds)
+      await Promise.resolve()
+      now = what
+    }
+
+    const outcome = await applyChangePlan(
+      proposed.plan,
+      { ...execCtx, locked: () => now === 'locked' },
+      { refusal: () => (now === 'hidden' ? 'hidden from Mind' : null) },
+    )
+    streamed.chunks = null
+
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('A1:A3').getValues()).toEqual([[3], [1], [2]])
+  })
+
+  it.each([
+    ['the first chunk', 0, [1, 2]],
+    ['a later chunk', 1, [null, 2]],
+  ])('clears no more once the lock arrived while %s loaded', async (_, at, kept) => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(3000, 26)
+    worksheet.getRange('A1').setValue(1)
+    worksheet.getRange('A2000').setValue(2)
+    const proposed = proposeOnly([{ op: 'clear_range', sheetId: SHEET_ID, range: 'A1:A3000' }])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let locked = false
+    // a streamed sheet: each chunk is loaded, then written
+    streamed.chunks = async (apply, bounds) => {
+      for (const [i, startRow] of [0, 1500].entries()) {
+        await Promise.resolve()
+        if (i === at) locked = true
+        apply({ ...bounds, startRow, endRow: startRow + 1499 })
+      }
+    }
+
+    const outcome = await applyChangePlan(proposed.plan, { ...execCtx, locked: () => locked })
+    streamed.chunks = null
+
+    expect(outcome.ok).toBe(false)
+    expect([worksheet.getRange('A1').getValue(), worksheet.getRange('A2000').getValue()]).toEqual(
+      kept,
+    )
   })
 
   /** one op as the executor gets it */
@@ -866,6 +977,8 @@ describe('UNI-3062: undo of a Mind turn', () => {
       },
       () => ({
         undoSteps: () => undoStackItems(book.runtime),
+        redoSteps: () => redoStackItems(book.runtime),
+        watchHistory: () => () => {},
         undo: async (steps) => {
           for (let step = 0; step < steps; step += 1) await book.univerAPI.undo()
         },
@@ -1701,6 +1814,143 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(execution).toMatchObject({ isError: true, mutated: true })
       expect(execution.output).not.toContain('UNCHANGED')
     })
+  })
+})
+
+describe('UNI-3062: a picture in the workbook’s Mind', () => {
+  const ID = '01KABCDEFGHJKMNPQRSTVWXYZ0'
+  /** longer than a path or a web address may be */
+  const BYTES = `iVBORw0KGgo${'A'.repeat(4001)}`
+
+  /** one turn of Mind that adds a picture, the way its panel runs it */
+  async function turnAdds(
+    path: string,
+    panel: 'mind' | 'earlier' = 'mind',
+    picture = { mime: 'image/png', data: BYTES },
+  ) {
+    const book = bootWorkbook(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+    installJournalSuppressionUndoFilter()
+    withVisuals(book)
+    const fetchImage = vi.fn(async () => ({ base64: PNG.split(',')[1] }))
+    vi.stubGlobal('desktopApi', { fetchImage })
+    const deps = {
+      getActiveSheetInfo: () => ({
+        mode: 'lazy',
+        sheetId: SHEET_ID,
+        sheetName: SHEET_NAME,
+        knownAddresses: [],
+        sheets: [{ id: SHEET_ID, name: SHEET_NAME }],
+      }),
+      proposeOperations: (operations: readonly WorkbookOperation[], summary: string) => {
+        const outcome = book.proposeOnly(operations, summary)
+        return outcome.ok ? { ...outcome, applied: book.apply(outcome.plan) } : outcome
+      },
+      // what the workbook's frame has: the Mind panel, or none (undefined) with the earlier one
+      imageUrls: mindImageUrls(createImageUrlRegistry({ enforce: () => true }), () =>
+        panel === 'mind' ? {} : undefined,
+      ),
+    } as unknown as SheetsSkillDeps
+    const port = createSheetsMindPort(
+      {
+        id: 's',
+        systemPrompt: '',
+        tools: [{ name: 'propose_operations', description: '', inputSchema: { type: 'object' } }],
+        executeTool: (call) => executeWorkbookTool(call, deps),
+      },
+      () => ({
+        undoSteps: () => undoStackItems(book.runtime),
+        redoSteps: () => redoStackItems(book.runtime),
+        watchHistory: () => () => {},
+        undo: async () => {},
+        ready: async () => {},
+        runStarted: () => {},
+        runEnded: () => {},
+        preview: async () => [],
+        revision: () => 'r',
+        wrote: () => {},
+      }),
+    )
+    const add = { op: 'add_image', sheetId: SHEET_ID, path, anchorCell: 'B2' }
+    const server = new FakeMindServer(
+      [
+        {
+          frames: [
+            runFrame(1),
+            clientTools(2, 1, [
+              {
+                id: 'c',
+                name: 'propose_operations',
+                input: { summary: 'Ảnh', operations: [add] },
+              },
+            ]),
+          ],
+        },
+      ],
+      [{ frames: [runFrame(1), done(2, 'Xong')] }],
+    )
+    server.picture = picture
+    const depth = book.undoDepth()
+    await new MindTurn({ routes: server, editor: port, locale: () => 'vi' }).send('Chèn ảnh')
+    const pictures = () => book.state.editJournal.visualAdds.filter((v) => v.kind === 'image')
+    const output = server.sent[0]?.results[0]?.content
+    return { ...book, server, fetchImage, pictures, output, depth }
+  }
+
+  // the search runs on the server too: a searched picture is handed over like a generated one
+  it('takes a searched or generated one, and one Ctrl+Z takes it out', async () => {
+    const t = await turnAdds(`mind-image:${ID}`)
+
+    expect(t.output).toContain('Auto-applied')
+    expect(t.server.pictures).toEqual([ID])
+    expect(t.pictures()).toMatchObject([
+      { mediaDataUrl: `data:image/png;base64,${BYTES}`, name: 'image' },
+    ])
+    // the desktop's download takes web addresses only
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.undoDepth()).toBe(t.depth + 1)
+    await t.univerAPI.undo()
+    expect(t.pictures()).toEqual([])
+  })
+
+  it('draws a WebP one again as PNG, which the file can hold', async () => {
+    const close = vi.fn()
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 2, height: 2, close }))
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return { drawImage: () => {} }
+        }
+        async convertToBlob() {
+          const bytes = Uint8Array.from(atob(PNG.split(',')[1]!), (c) => c.charCodeAt(0))
+          return new Blob([bytes], { type: 'image/png' })
+        }
+      },
+    )
+    const t = await turnAdds(`mind-image:${ID}`, 'mind', {
+      mime: 'image/webp',
+      data: 'UklGRiQAAABXRUJQVlA4IA==',
+    })
+
+    expect(t.output).toContain('Auto-applied')
+    expect(t.pictures()).toMatchObject([{ mediaType: 'image/png', mediaDataUrl: PNG }])
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('loads nothing from an address the model wrote', async () => {
+    const t = await turnAdds('https://example.com/found.png')
+
+    expect(t.output).toContain('This image URL was not accepted')
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.pictures()).toEqual([])
+  })
+
+  it('leaves the earlier panel’s own address list as it was', async () => {
+    const t = await turnAdds('https://example.com/found.png', 'earlier')
+
+    expect(t.output).toContain('This image URL was not accepted')
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.pictures()).toEqual([])
   })
 })
 

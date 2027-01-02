@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  type MindMapTreeNode,
   MIND_NOT_PERMITTED,
   MindRouteError,
   type MindEditorPort,
@@ -17,6 +18,7 @@ import type {
   AskUniWriteMode,
 } from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
+import type { AiModelChoice } from '../AiModelPicker'
 import type { UniworkNotice } from '../ai-uniwork-composer/notice'
 import { useUniworkSendGate } from '../ai-uniwork-composer/send-gate'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -39,6 +41,7 @@ import type {
 import { REFUSALS, prepareQuestion, type MindRefusal } from './attached'
 import {
   useMindStream,
+  MIND_MODE_NOT_SAVED,
   type MindCardWaiting,
   type MindUsageTotals,
   type MindWork,
@@ -54,8 +57,6 @@ export interface MindSessionOptions<S> {
   lang: Lang
   /** the window's Mind notice: nothing goes to Mind while it holds */
   notice: UniworkNotice
-  /** the model and effort chosen in the host's picker, read as each question is asked */
-  model?: (() => { model: string; effort: string }) | undefined
   /** the installed skills, where the host has them; the panel offers them under "+" */
   skills?: SkillAttachmentApi | undefined
   /** what the editor's box holds beside the words */
@@ -119,6 +120,8 @@ export interface MindSession {
   work: MindWork
   /** what waits for the person's press before the file is changed */
   review: MindCardWaiting | null
+  /** what the model picker last chose, read as each question is asked; it outlives the picker */
+  modelChoice: { current: AiModelChoice }
   /** what the mode button shows; null where there is none */
   actions: AskUniActionsState | null
   /** the organization lets Mind only read and answer */
@@ -164,6 +167,9 @@ export interface MindSession {
   rollBack(messageId: string): (() => void) | undefined
   /** what the selection chip said of the question behind this answer */
   quoteOf(answerId: string): string | undefined
+  /** the mind maps to draw under this answer */
+  mapsOf(answerId: string): readonly MindMapTreeNode[]
+  mapCount: number
   /** add to the queue, with what the box holds now */
   enqueue(question: string): void
   /** the skills chosen for the next message */
@@ -196,12 +202,19 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }, [gate])
   /** the permit of the question sent last */
   const sentFor = useRef<ReturnType<typeof gate.permit> | null>(null)
+  const modelChoice = useRef<AiModelChoice>({ model: '', effort: null })
+  /** the mode saves under way, as one: false when the last of them failed */
+  const saving = useRef<Promise<boolean> | null>(null)
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
     lang,
-    model: options.model,
+    model: () => ({
+      model: modelChoice.current.model,
+      effort: modelChoice.current.effort ?? '',
+    }),
     permit,
+    saving: () => saving.current,
   })
   const {
     start,
@@ -658,15 +671,47 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     mindRef.current.reload()
   }, [switchTo])
 
+  /** counts the saves: a reading asked before one is older than what it saved */
+  const saves = useRef(0)
   const saveMode = useCallback(async (next: AskUniWriteMode) => {
     setModeFailed(false)
-    try {
-      await hostRef.current!.saveMode(next)
-      setMode((m) => m && { ...m, mode: next })
-    } catch {
-      setModeFailed(true)
-    }
+    saves.current++
+    const save = hostRef.current!.saveMode(next).then(
+      () => {
+        setMode((m) => m && { ...m, mode: next })
+        return true
+      },
+      () => {
+        setModeFailed(true)
+        return false
+      },
+    )
+    const all = (saving.current ?? Promise.resolve(true)).then(() => save)
+    saving.current = all
+    void all.then(() => {
+      if (saving.current === all) saving.current = null
+    })
+    await save
   }, [])
+  // The mode is the person's one choice, for every document and the web. What was chosen in another
+  // window must be on the button by the time they are back to ask here.
+  useEffect(() => {
+    if (!host) return
+    const reread = (): void => {
+      const saved = saves.current
+      host.open().then(
+        (view) => {
+          if (saved !== saves.current) return
+          setMode(view.mode)
+          setCanEdit(view.canEdit !== false)
+        },
+        // the next question says what is wrong, if something is
+        () => {},
+      )
+    }
+    window.addEventListener('focus', reread)
+    return () => window.removeEventListener('focus', reread)
+  }, [host])
   /** the server took the last question up */
   const named = mind.stream.state.started
   const unnamed =
@@ -675,8 +720,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     (mind.code === 'connection_lost' || mind.code === 'mind_busy')
   /** the keys already sent again, so that a connection that stays bad is not asked in a loop */
   const confirmed = useRef(new Set<string>())
-  // the button comes with the preview step, and only for someone who may change the file
-  const offered = canEdit && editor.preview !== undefined && mode !== undefined
+  // only for someone who may change the file
+  const offered = canEdit && mode !== undefined
 
   const blocked = mind.moved || phase !== 'ready' || switching || notice.blocked
   /** a lost start is being looked for: nothing else is asked meanwhile */
@@ -733,22 +778,29 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // a question that was never asked leaves no turn on screen. A queued one is back in the queue
   // already; a typed one goes back into the box, or first in line when the box holds the next
   // message by now
-  // one the notice took back as it was about to leave is given back the same, without a word:
-  // the notice's card says why
+  // one the notice took back as it was about to leave, or held for a mode that was not saved, is
+  // given back the same, without a word: the notice's card, or the mode button's line, says why
   const failed = named
     ? null
     : mind.code === MIND_NOT_PERMITTED
       ? 'withheld'
-      : (REFUSALS[mind.code ?? ''] ?? null)
+      : mind.code === MIND_MODE_NOT_SAVED
+        ? 'unsaved'
+        : (REFUSALS[mind.code ?? ''] ?? null)
   useEffect(() => {
     if (!failed) return
     const key = mindRef.current.lastKey()
-    setRefusal(failed === 'withheld' ? null : failed)
+    setRefusal(failed === 'withheld' || failed === 'unsaved' ? null : failed)
     endStart()
     mindRef.current.dismiss()
     // only one that never left is kept: a server that refused it would refuse it again
     if (failed === 'withheld' && sentJob.current?.key === key) setJob(sentJob.current!.job)
-    const last = recover.current
+    // a job that waited on the file is typed words now: the person sends them again, or not
+    const held = sentJob.current
+    const last =
+      failed === 'unsaved' && held?.key === key
+        ? { key, question: held.job.text, attached: { skills: [], box: null } }
+        : recover.current
     recover.current = null
     if (!last || last.key !== key) return
     const { question, attached } = last
@@ -888,7 +940,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     }
     // what the person has in the box is theirs: the preset waits beside it
     const own =
-      valueRef.current !== '' || skills.selected.length > 0 || boxRef.current?.empty() === false
+      box?.whole === true ||
+      valueRef.current !== '' ||
+      skills.selected.length > 0 ||
+      boxRef.current?.empty() === false
     if (!own) {
       compose(text)
       return 'composer'
@@ -952,6 +1007,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     usage: mind.usage,
     rollBack: mind.rollBack,
     quoteOf: mind.quoteOf,
+    mapsOf: mind.mapsOf,
+    mapCount: mind.mapCount,
     stream,
     conversationId: mind.conversationId,
     title,
@@ -959,6 +1016,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     joined: mind.joined,
     work: mind.work,
     review: mind.review,
+    modelChoice,
     actions: offered ? { enabled: true, ceiling: mode.ceiling, mode: mode.mode } : null,
     readOnly: offered && mode.ceiling === 'off',
     modeFailed,

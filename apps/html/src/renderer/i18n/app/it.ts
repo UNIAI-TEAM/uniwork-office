@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const it = {
   redactMenuLabel: 'Nascondi la selezione a Mind',
+  redactShowLabel: 'Mostra di nuovo la selezione a Mind',
   redactDialogDesc:
     'Le parole restano nel documento e nel file; il modello vede solo il segnaposto. Dai un nome perché sappia cosa rappresenta.',
   redactDialogScope:
@@ -81,6 +82,9 @@ export const it = {
   fmtBold: 'Grassetto',
   fmtItalic: 'Corsivo',
   openExternal: 'Link aperto nel browser',
+  webBlockedNote: "Le immagini dal web non vengono caricate nell'anteprima",
+  webBlockedAllow: 'Consenti',
+  webLinkBlocked: 'Link non aperto: questo file è isolato dal web',
   insertLink: 'Inserisci collegamento ipertestuale',
   linkPlaceholder: 'Incolla o digita l’indirizzo del collegamento',
   linkInvalid: 'Questo indirizzo non può essere usato come collegamento',

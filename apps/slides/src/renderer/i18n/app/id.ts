@@ -7,6 +7,7 @@ export const id = {
   appImageFitWindow: 'Sesuaikan dengan Jendela',
   appImageCloseEsc: 'Tutup (Esc)',
   redactMenuLabel: 'Sembunyikan pilihan dari Mind',
+  redactShowLabel: 'Tampilkan pilihan kepada Mind lagi',
   redactDialogDesc:
     'Konten yang dipilih tetap ada di dokumen dan berkas; model hanya melihat placeholder di bawah. Beri nama agar model tahu apa yang diwakili.',
   redactDialogScope:
@@ -196,6 +197,8 @@ export const id = {
   appStatusClipboardNoPicture: 'Tidak ada gambar di Clipboard',
   appStatusPicturesCompressed: '{n} gambar dikompres ({size} lebih kecil)',
   appStatusPicturesCompressNone: 'Tidak ada gambar yang perlu dikompres',
+  appStatusChartKeepsData:
+    'Tindakan ini akan menghilangkan sebagian data bagan, jadi bagan tidak diubah',
   appStatusTransparentPick: 'Klik warna pada gambar yang ingin dijadikan transparan',
   appStatusTransparentNone: 'Titik itu tidak memiliki warna untuk dijadikan transparan',
   appStatusCutoutMediaUnsupported:

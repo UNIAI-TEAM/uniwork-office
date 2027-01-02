@@ -47,6 +47,7 @@ import type { EffectPaneSection } from '../effect-presets'
 import type { TextFmtState } from '../text-fmt-state'
 import type { EraserKind } from '../ink-erase'
 import { useI18n } from '../i18n/locale'
+import { cap } from '../capabilities'
 import { layoutLabel } from '../layout-names'
 import { TEXT_DIRECTIONS } from '../text-direction'
 
@@ -221,11 +222,14 @@ export function NewSlideMore({ onRun }: { onRun: (cmd: CommandId) => void }) {
           ['import-outline', 'ribbonOutlineMenu'],
           ['reuse-slides', 'ribbonReuseSlidesMenu'],
         ] as const
-      ).map(([cmd, labelKey]) => (
-        <button key={cmd} onClick={() => onRun(cmd)}>
-          {t(labelKey)}
-        </button>
-      ))}
+      )
+        // bringing slides in from a file needs the desktop
+        .filter(([cmd]) => cmd === 'duplicate-slide' || cap('desktopFeatures'))
+        .map(([cmd, labelKey]) => (
+          <button key={cmd} onClick={() => onRun(cmd)}>
+            {t(labelKey)}
+          </button>
+        ))}
     </div>
   )
 }
@@ -395,6 +399,8 @@ export interface Props {
   onAutoSaveChange: (on: boolean) => void
   /** UniWork working copy: no AutoSave toggle, and Save stays enabled while clean */
   uniworkBound?: boolean
+  /** the deck has a file: one never saved cannot be renamed or moved */
+  hasPath?: boolean
   /** View-only UniWork document: Save and the AI actions that edit the deck are disabled (Save As stays available) */
   uniworkReadOnly?: boolean
   /** the "AI image" button is shown only while image generation is offered (grant + a live way to generate) */

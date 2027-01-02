@@ -14,7 +14,9 @@ import type { MarkdownApi } from '../../../apps/markdown/src/shared/ipc'
 import aiStubs from '../../docs/bridge/ai'
 import { safeFileName } from '../../docs/bridge/browser'
 import type { ModuleBridgeContext } from '../../docs/bridge/module-bridge'
-import { createTextWebApi, type TextWebApiOptions } from '../shared/text-webapi'
+import { frameAiRun } from '../shared/ai-run'
+import { frameMindHost } from '../shared/ai/mind-client'
+import { createTextWebApi, idFromPath, type TextWebApiOptions } from '../shared/text-webapi'
 import { isMissingImageUrl, missingImageUrl, unresolveMissingImage } from './missing-image'
 
 /** keys the Markdown renderer hides on the web besides the shared text-module ones */
@@ -68,7 +70,19 @@ export function createMarkdownWebApi(ctx: ModuleBridgeContext, opts: TextWebApiO
     },
     { capabilities: ctx.capabilities, ...opts },
   )
+  const mindHost = frameMindHost(ctx.client)
   const api = {
+    // the document's Mind, where the host grants it (`mindDocument`); it is the Mind of the
+    // document the frame was opened for, not of one saved as inside it
+    mindHost: async (path: string | null) =>
+      path !== null && idFromPath(path) === (await ctx.client.whenInitialized()).documentId
+        ? mindHost()
+        : null,
+    mindKey: idFromPath,
+    mindRun: (running: boolean, stop?: () => void) => {
+      if (running) frameAiRun.begin('mind', stop)
+      else frameAiRun.end('mind')
+    },
     consumePending: web.consumePending,
     consumeRecovered: web.consumeRecovered,
     noteDocumentMounted: web.noteDocumentMounted,

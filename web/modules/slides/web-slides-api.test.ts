@@ -20,6 +20,7 @@ import {
   type DraftStore,
 } from '../../docs/bridge/draft-recovery'
 import { webLanguage } from '../../docs/bridge/browser'
+import { pathFor } from '../../docs/bridge/webapi'
 import { webText } from '../shared/i18n/strings-web'
 import { createFakeIdb } from '../../docs/bridge/testing/fake-idb'
 import { createMockPort, protocolError, type MockPort } from '../../docs/bridge/testing/mock-port'
@@ -146,6 +147,89 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+describe('the document’s Mind', () => {
+  it('is given to the document the frame was opened for, and to no other', async () => {
+    const mock = createMockPort()
+    const { fileId } = mock.seed('deck.pptx', FIXTURE)
+    Object.assign(mock.port, { getToken: async () => 't', refreshToken: async () => 't' })
+    const api = createWebSlidesApi({
+      client: mock.port,
+      capabilities: { ...SLIDES_WEB_CAPABILITIES },
+    }).slidesApi
+    mock.init({ documentId: fileId, apiBase: '/api', capabilities: { mindDocument: true } })
+
+    const opened = api.mindHost!(pathFor({ fileId, name: 'Renamed.pptx' }))
+    expect(await opened).not.toBeNull()
+    expect(await api.mindHost!(pathFor({ fileId: 'other', name: 'Copy.pptx' }))).toBeNull()
+    expect(api.mindKey!(pathFor({ fileId, name: 'Renamed.pptx' }))).toBe(fileId)
+  })
+})
+
+describe('a picture Mind made', () => {
+  it('is put in from its bytes, cropped to fill its frame, and one Undo takes it out', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4, height: 1 }))
+    const { api } = await setup()
+    await api.consumePendingOpen(1280)
+    const before = (await api.getRenderSlides())![0]!.nodes.length
+    const place = { slideIndex: 0, xPx: 40, yPx: 40, wPx: 200, hPx: 200, fitWidthPx: 1280 }
+    const png = Buffer.from('iVBORw0KGgo=', 'base64').toString('base64')
+
+    // a web address is not fetched by the frame
+    expect(await api.insertImageUrl({ ...place, url: 'https://example.test/a.png' })).toBeNull()
+    await api.beginHistoryBatch(true)
+    const added = await api.insertImageUrl({ ...place, base64: png, ext: 'png' })
+    const swapped = await api.replacePictureUrl({
+      slideIndex: 0,
+      sourceId: added!.sourceId,
+      base64: png,
+      ext: 'png',
+    })
+    await api.endHistoryBatch()
+    expect(swapped).not.toBeNull()
+
+    const node = added!.slide.nodes.find((n) => n.sourceId === added!.sourceId)
+    expect(node?.type).toBe('picture')
+    const session = [...sessions.values()][0]!
+    const element = session.opened.deck.slides[0]!.elements.at(-1)!
+    expect(element).toMatchObject({ type: 'picture', srcRect: { l: 0.375, r: 0.375 } })
+    await api.undo()
+    expect((await api.getRenderSlides())![0]!.nodes).toHaveLength(before)
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('a picture Mind made, while it is read', () => {
+  const png = 'iVBORw0KGgo='
+  const place = { slideIndex: 0, xPx: 40, yPx: 40, wPx: 200, hPx: 200, fitWidthPx: 1280 }
+
+  it.each([
+    ['another deck is opened', (id: number) => sessions.set(id, { ...sessions.get(id)! })],
+    ['the deck is saved under another name', (id: number) => (sessions.get(id)!.path = 'b.pptx')],
+  ])('goes into no deck when %s', async (_name, change) => {
+    let decoded!: () => void
+    vi.stubGlobal(
+      'createImageBitmap',
+      () =>
+        new Promise((resolve) => {
+          decoded = () => resolve({ width: 4, height: 1 })
+        }),
+    )
+    const { api } = await setup()
+    await api.consumePendingOpen(1280)
+    const id = [...sessions.keys()][0]!
+    const elements = (): number => sessions.get(id)!.opened.deck.slides[0]!.elements.length
+    const before = elements()
+
+    const asked = api.insertImageUrl({ ...place, base64: png, ext: 'png' })
+    change(id)
+    decoded()
+
+    expect(await asked).toBeNull()
+    expect(elements()).toBe(before)
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('slidesApi contract', () => {
   it('implements every preload method (no Proxy fallback)', async () => {
     const { api } = await setup()
@@ -157,6 +241,8 @@ describe('slidesApi contract', () => {
     const desktopOnly = [
       'getMeasurementUnit',
       'onMeasurementUnitChanged',
+      // the desktop asks before closing over an open text box; the frame has no close of its own
+      'setTextDraft',
       'pickExportVideoPath',
       'videoFileOpen',
       'videoFileWrite',
@@ -171,6 +257,9 @@ describe('slidesApi contract', () => {
     // the web-only optional members (SlidesApi: the desktop never sets them)
     expect(Object.keys(api).filter((k) => !keys.includes(k))).toEqual([
       'noteDocumentMounted',
+      'mindHost',
+      'mindKey',
+      'mindRun',
       'openInDesktopApp',
       'presenterOpenAudience',
       'presenterCloseAudience',

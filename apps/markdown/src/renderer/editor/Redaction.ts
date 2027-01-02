@@ -1,5 +1,6 @@
 import { Mark, mergeAttributes, type Editor } from '@tiptap/core'
 import { REDACT_MARK } from './redact'
+import { redactionSpan } from './redact-file'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -105,26 +106,26 @@ export const Redaction = Mark.create({
     const attrs = token.attrs as { label?: unknown } | undefined
     const label =
       typeof attrs?.label === 'string' && attrs.label.trim() !== '' ? attrs.label : 'private'
+    const content = helpers.parseInline(
+      (token.tokens as Array<{ type: string; text?: string }> | undefined) ?? [],
+    )
     return {
       mark: REDACT_MARK,
       attrs: { label },
-      content: helpers.parseInline(
-        (token.tokens as Array<{ type: string; text?: string }> | undefined) ?? [],
+      // the manager puts the mark on text alone: a formula or a picture needs it here
+      content: content.map((node) =>
+        node.type === 'text'
+          ? node
+          : { ...node, marks: [...(node.marks ?? []), { type: REDACT_MARK, attrs: { label } }] },
       ),
     }
   },
 
   /** writes the persisted span; see the class comment */
   renderMarkdown(node, helpers) {
-    const label = String(node.attrs?.label ?? 'private')
     // a literal "</span>" inside the hidden words must not close the marker early
     const text = helpers.renderChildren(node).replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    const attr = label
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-    return `<span class="redact-span" data-redaction="" data-label="${attr}">${text}</span>`
+    return redactionSpan(String(node.attrs?.label ?? 'private'), text)
   },
 })
 

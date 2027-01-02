@@ -247,6 +247,7 @@ export type MenuCommand =
   | 'undo'
   | 'redo'
   | 'paste-match-style'
+  | 'paste-match-style-hidden'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-100'

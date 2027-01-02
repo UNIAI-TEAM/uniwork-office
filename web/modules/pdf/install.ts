@@ -33,11 +33,14 @@
  * |                              |   Office and the OCR notice stay visible and say "use the app"      |
  * | desktopOpen                  | host grant `desktopOpen` (module-bridge.ts); the "Open in app"      |
  * |                              |   action of those messages (pdfApi.openInApp -> app.open)          |
+ * | mindDocument                 | off until the host grants it with UniWork AI: the panel is then the |
+ * |                              |   document's Mind (modules/shared/ai/mind-client.ts)                |
  * |   webSearch, imageSearch,    |                                                                     |
  * |   imageGeneration, create-   |                                                                     |
  * |   Document, billing          |                                                                     |
  */
 import type { Capabilities } from '../../docs/protocol/types'
+import { pdfMindGrant, pdfMindMembers } from './mind'
 import { capEnabled } from '../../docs/bridge/capability-object'
 import { hostGrants } from '../../docs/bridge/hide'
 import { MODULE_WEB_CAPABILITIES, installModuleBridge } from '../../docs/bridge/module-bridge'
@@ -77,6 +80,8 @@ export const PDF_WEB_CAPABILITIES: Readonly<Record<string, unknown>> = Object.fr
   webSearch: false,
   imageSearch: false,
   imageGeneration: false,
+  // the earlier AI panel until the host grants the document Mind
+  mindDocument: false,
   createDocument: false,
   billing: false,
 })
@@ -92,6 +97,7 @@ export function pdfGrants(granted: Capabilities | undefined): Record<string, unk
     exportPdf: granted?.exportPdf === true,
     exportHtml: granted?.exportHtml === true,
     insertPages: granted?.filePick === true,
+    mindDocument: pdfMindGrant(granted),
   }
 }
 
@@ -109,18 +115,28 @@ export const bridge = installModuleBridge({
   // no frame comments yet: the page panel serves Comments + Discussion until the in-frame comments land
   frameComments: false,
   // what this bundle supports; effective = this ∩ the host grant
-  frameCapabilities: { save: true, saveAs: true, print: true, exportPdf: true, filePick: true },
+  frameCapabilities: {
+    save: true,
+    saveAs: true,
+    print: true,
+    exportPdf: true,
+    filePick: true,
+    // the pdf renderer has the Mind panel
+    mindDocument: true,
+  },
   capabilities: { defaults: PDF_WEB_CAPABILITIES, grants: pdfGrants, on: ['pdfApi'] },
   globals: {
-    pdfApi: (ctx) =>
-      createPdfWebApi(ctx.client, {
+    pdfApi: (ctx) => {
+      const web = createPdfWebApi(ctx.client, {
         capabilities: ctx.capabilities,
         core: async () => {
           await webEnv()
           return loadPdfCore()
         },
         ensureFonts: async () => (await webEnv()).ensureFonts(),
-      }).api,
+      })
+      return { ...web.api, ...pdfMindMembers(ctx.client, web.versionId) }
+    },
   },
 })
 

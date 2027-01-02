@@ -7,6 +7,7 @@ export const zhTW = {
   appImageFitWindow: '适应窗口',
   appImageCloseEsc: '关闭 (Esc)',
   redactMenuLabel: '把選中的內容對 Mind 隱藏',
+  redactShowLabel: '把選取的內容重新對 Mind 顯示',
   redactDialogDesc:
     '選取的內容會留在文件裡，Mind 讀到的卻是下面的標記。給它起個名字，Mind 才知道它是什麼。',
   redactDialogScope:
@@ -183,6 +184,7 @@ export const zhTW = {
   appStatusClipboardNoPicture: '剪貼簿中沒有圖片',
   appStatusPicturesCompressed: '已壓縮 {n} 張圖片 (減少 {size})',
   appStatusPicturesCompressNone: '沒有需要壓縮的圖片',
+  appStatusChartKeepsData: '此操作會遺失圖表的部分資料，因此圖表未作變更',
   appStatusTransparentPick: '按一下圖片中要設為透明的色彩',
   appStatusTransparentNone: '該位置沒有可設為透明的色彩',
   appStatusCutoutMediaUnsupported: '音訊/影片海報畫面不支援去背',

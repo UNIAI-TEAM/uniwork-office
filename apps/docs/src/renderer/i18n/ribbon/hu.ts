@@ -1269,7 +1269,7 @@ export const hu = {
   ribbonCmpDlgLabelReason: 'Minden eltérés a módosított dokumentum oldalán megadott nevet viseli',
   ribbonCmpDlgNewDoc: 'Új dokumentum',
   ribbonCmpDlgNewOnlyReason:
-    'A megjegyzések, élőfejek és élőlábak, valamint jegyzetek csak akkor kerülnek összehasonlításra, ha a változások új dokumentumban jelennek meg.',
+    'A megjegyzések, élőfejek és élőlábak, jegyzetek, szövegdobozok és mezők csak akkor kerülnek összehasonlításra, ha a változások új dokumentumban jelennek meg.',
   ribbonCmpDlgNotes: 'Lábjegyzetek és végjegyzetek',
   ribbonCmpDlgOriginal: 'Eredeti dokumentum',
   ribbonCmpDlgOriginalLabelHint:

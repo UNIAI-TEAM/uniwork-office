@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const zhTW = {
   redactMenuLabel: '把選中的內容對 Mind 隱藏',
+  redactShowLabel: '把選取的內容重新對 Mind 顯示',
   redactDialogDesc:
     '這段文字會留在文件裡，Mind 讀到的卻是下面的標記。給它起個名字，Mind 才知道它是什麼。',
   redactDialogScope:
@@ -73,6 +74,9 @@ export const zhTW = {
   fmtBold: '粗體',
   fmtItalic: '斜體',
   openExternal: '已在瀏覽器中開啟連結',
+  webBlockedNote: '預覽時不載入來自網路的圖片',
+  webBlockedAllow: '允許載入',
+  webLinkBlocked: '未開啟連結：此檔案已禁止存取網路',
   insertLink: '插入超連結',
   linkPlaceholder: '貼上或輸入連結位址',
   linkInvalid: '此位址無法用作連結',

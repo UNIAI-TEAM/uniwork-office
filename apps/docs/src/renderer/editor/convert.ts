@@ -1,4 +1,9 @@
-import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
+import {
+  isRedactBorder,
+  isRedactBorderTag,
+  rewriteSeqResultsXml,
+  withheldInXml,
+} from '@genoffice/docx-engine'
 import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
 import type { SeqRenumber } from './story-fields'
 import { fileFlips, shapeArrowsOf, takesArrows } from './shape-style'
@@ -121,9 +126,9 @@ import {
   parseTextEffectAttr,
 } from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
+import { redactRPr } from './redaction'
 import type { GroupMemberSource } from './object-multi-select'
 import { textEditedInPlace, type RunIdentity } from './text-in-place'
-import { REDACT_BDR } from './redaction'
 import { holdsDeclaredWidth, resolveTableWidth } from './table-geometry'
 import {
   DEFAULT_CELL_MAR,
@@ -229,44 +234,12 @@ export function pmDocOptions(parsed: {
   }
 }
 
-const REDACT_BDR_ELEMENT_RE = /<w:bdr\b[^>]*>[\s\S]*?<\/w:bdr>|<w:bdr\b[^>]*\/>/g
-
-/** whether a w:bdr element is the exact border written by setRedaction (no author attributes) */
-function isRedactBdrElement(xml: string): boolean {
-  const match = /^<w:bdr\b([^>]*?)(?:\/>|>\s*<\/w:bdr>)$/.exec(xml.trim())
-  if (!match) return false
-  const attrRe = /([A-Za-z0-9:._-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
-  const rawAttrs = match[1]
-  if (rawAttrs.replace(attrRe, '').trim() !== '') return false
-  const attrs = new Map<string, string>()
-  let attrMatch: RegExpExecArray | null
-  attrRe.lastIndex = 0
-  while ((attrMatch = attrRe.exec(rawAttrs)) !== null) {
-    if (attrs.has(attrMatch[1])) return false
-    attrs.set(attrMatch[1], attrMatch[2] ?? attrMatch[3] ?? '')
-  }
-  return (
-    attrs.size === 3 &&
-    attrs.get('w:val') === REDACT_BDR.val &&
-    attrs.get('w:sz') === String(REDACT_BDR.sz) &&
-    attrs.get('w:color')?.toUpperCase() === REDACT_BDR.color
-  )
-}
-
-function isRedactRunBorder(bdr: Run['bdr']): boolean {
-  return (
-    bdr !== undefined &&
-    bdr.val === REDACT_BDR.val &&
-    bdr.sz === REDACT_BDR.sz &&
-    bdr.color?.toUpperCase() === REDACT_BDR.color &&
-    bdr.space === undefined
-  )
-}
+const REDACT_BDR_ELEMENT_RE = /<w:bdr\b[^>]*?(?:\/>|>\s*<\/w:bdr>)/g
 
 function hasRedactBdrInRPr(rawRPr: string): boolean {
   if (!REDACT_RPR_RE.test(rawRPr)) return false
   const matches = rawRPr.match(REDACT_BDR_ELEMENT_RE)
-  return matches ? matches.some(isRedactBdrElement) : false
+  return matches ? matches.some(isRedactBorderTag) : false
 }
 
 /** strip the custom redaction element and its paired hide border from generic retained rPr while keeping unrelated children */
@@ -274,7 +247,7 @@ function stripRedactRPr(rawRPr: string): string | undefined {
   if (!REDACT_RPR_RE.test(rawRPr)) return rawRPr
   const stripped = rawRPr
     .replace(/<go:redact\b[^>]*>[\s\S]*?<\/go:redact>|<go:redact\b[^>]*\/>/g, '')
-    .replace(REDACT_BDR_ELEMENT_RE, (m) => (isRedactBdrElement(m) ? '' : m))
+    .replace(REDACT_BDR_ELEMENT_RE, (m) => (isRedactBorderTag(m) ? '' : m))
   if (/^<w:rPr(?:\s[^>]*)?>\s*<\/w:rPr>$/.test(stripped) || stripped.trim() === '') {
     return undefined
   }
@@ -593,6 +566,7 @@ function blockToPmNode(
           pageBreakBefore: block.format?.pageBreakBefore ?? false,
           label: block.label ?? block.type,
           previewText: block.previewText ?? '',
+          withheld: withheldInXml(block.originalXml),
           imageDataUrl: block.imageDataUrl ?? null,
           vmlExtraPictures: block.vmlExtraPictures ?? null,
           imageVector: pictureVectorAttr(block.imageDataUrl, block.imageVectorUrl),
@@ -2126,9 +2100,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
       })
     }
     const styleBdr =
-      isRedacted && hasRedactBdrInRPr(run.rawRPr!) && isRedactRunBorder(run.bdr)
-        ? undefined
-        : run.bdr
+      isRedacted && hasRedactBdrInRPr(run.rawRPr!) && isRedactBorder(run.bdr) ? undefined : run.bdr
     marks.push({
       type: 'docTextStyle',
       attrs: {
@@ -5170,9 +5142,11 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       // custom element holding the label, and the save path writes it back
       // byte for byte because the run model never manages a custom element.
       // Setting run.bdr as well would only duplicate what rPr already has.
-      if (typeof mark.attrs?.rawRPr === 'string' && mark.attrs.rawRPr) {
-        redactRawRPr = mark.attrs.rawRPr
-      }
+      // A pasted mark has only its label.
+      redactRawRPr =
+        typeof mark.attrs?.rawRPr === 'string' && mark.attrs.rawRPr
+          ? mark.attrs.rawRPr
+          : redactRPr(String(mark.attrs?.label ?? 'private'))
     } else if (mark.type === 'bold') run.bold = true
     else if (mark.type === 'italic') run.italic = true
     else if (mark.type === 'underline') {
@@ -5286,7 +5260,7 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
       const rawRPrAttr = typeof mark.attrs?.rawRPr === 'string' ? mark.attrs.rawRPr : undefined
       if (mark.attrs?.bdr) {
         const bdr = parseRunBorderAttr(String(mark.attrs.bdr))
-        if (bdr && !(rawRPrAttr && hasRedactBdrInRPr(rawRPrAttr) && isRedactRunBorder(bdr))) {
+        if (bdr && !(rawRPrAttr && hasRedactBdrInRPr(rawRPrAttr) && isRedactBorder(bdr))) {
           run.bdr = bdr
         }
       }

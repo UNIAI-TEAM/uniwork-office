@@ -203,6 +203,8 @@
 /* while Mind answers, the web's Stop is round with the ring about it */
 .mind-box .mind-send.is-stop {
   border-radius: 999px;
+  /* the turning ring reaches past the button: it is drawn there, and is no width of the row */
+  contain: layout;
 }
 
 .mind-box .mind-send.has-label {

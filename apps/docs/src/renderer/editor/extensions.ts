@@ -49,6 +49,7 @@ import {
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
 import { PermRegionsExtension } from './perm-regions'
 import { AiScopeGuardExtension } from './ai-scope-guard'
+import { RedactGuardExtension } from '../ai/redact-guard'
 import { AnchorRebaseExtension, ANCHOR_REBASE_META } from './anchor-rebase'
 import { wrapGroupCss, type WrapPicture } from './wrap-group'
 import type { ChainedCommands, RawCommands } from '@tiptap/core'
@@ -140,6 +141,7 @@ import {
   type TextboxListMarker,
   UNDRAWABLE_FRAME_COLOR,
   rubyAlignOf,
+  type WithheldPart,
 } from '@genoffice/docx-engine'
 import type { Mark as PmMark } from '@tiptap/pm/model'
 import { rubyReadingCss } from './phonetic-guide'
@@ -4522,6 +4524,8 @@ export const DocProtected = Node.create({
       pageBreakBefore: { default: false },
       label: { default: '' },
       previewText: { default: '' },
+      /** the words in the block that the AI does not get, and its text as the AI reads it */
+      withheld: { default: null as WithheldPart | null, rendered: false },
       imageDataUrl: { default: null as string | null },
       vmlExtraPictures: { default: null as Block['vmlExtraPictures'] | null },
       /** the picture as an SVG, drawn instead of the bitmap (see PictureVector) */
@@ -9461,6 +9465,8 @@ const textboxSubDeclared: AnyExtension[] = [
   CheckboxToggleExtension,
   DoubleClickWordExtension,
   TextStyleMark,
+  // without the mark a box or header with hidden words loads empty, and the next save empties it
+  DocRedaction,
   FormatOffClearExtension,
   CommentMark,
   // tracked runs keep their w:ins / w:del through an edit instead of resurfacing as live text
@@ -9551,6 +9557,7 @@ const declaredExtensions = [
     renderHTML: () => ['span', { hidden: '', contenteditable: 'false' }],
   }),
   AiScopeGuardExtension,
+  RedactGuardExtension,
   ScriptFonts,
   DocDocument,
   DocText,

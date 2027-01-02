@@ -6,7 +6,7 @@
  * has none and its pilcrow memory lives in storedMarks (caret-marks.ts), so
  * pasting after select→Delete fell back to the theme font.
  */
-import type { ResolvedPos } from '@tiptap/pm/model'
+import type { Node as PmNode, ResolvedPos } from '@tiptap/pm/model'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { PARA_FORMAT_ATTRS } from './caret-marks'
@@ -73,7 +73,14 @@ export function pasteTextSlice(text: string, $context: ResolvedPos, view: Editor
   // empty array from a user toggle is respected, like typing would
   const marks = view.state.storedMarks ?? $context.marks()
   const schema = view.state.schema
-  const paragraph = schema.nodes.docParagraph
+  // the default parser's line handling: consecutive breaks collapse to one split
+  const lines = text.split(/(?:\r\n?|\n)+/).map((line) => (line ? [schema.text(line, marks)] : []))
+  return pasteLinesSlice(lines, $context)
+}
+
+/** the pasted lines as paragraphs like the one they are pasted into */
+export function pasteLinesSlice(lines: PmNode[][], $context: ResolvedPos): Slice {
+  const paragraph = $context.doc.type.schema.nodes.docParagraph
   // Word Keep Text Only: a paragraph this paste creates formats like pressing
   // Enter at the insertion point — clone the insertion paragraph's formatting
   // (the r178 allowlist; identity/annotation attrs and pageBreakBefore never
@@ -90,10 +97,7 @@ export function pasteTextSlice(text: string, $context: ResolvedPos, view: Editor
       break
     }
   }
-  // the default parser's line handling: consecutive breaks collapse to one split
-  const blocks = text
-    .split(/(?:\r\n?|\n)+/)
-    .map((line) => paragraph.create(attrs, line ? schema.text(line, marks) : null))
+  const blocks = lines.map((line) => paragraph.create(attrs, line))
   // open ends so single-line text merges inline into the destination paragraph
   return new Slice(Fragment.from(blocks), 1, 1)
 }

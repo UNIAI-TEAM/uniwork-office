@@ -1,6 +1,12 @@
 /** What the document Mind needs from its host: the routes, and the editor. */
 import type { AgentSkill } from './skill'
-import type { MindFrame, MindToolResult, MindTurnStartRequest, MindTurnStarted } from './mind-types'
+import type {
+  MindFrame,
+  MindPicture,
+  MindToolResult,
+  MindTurnStartRequest,
+  MindTurnStarted,
+} from './mind-types'
 import type { AgentToolCall } from './types'
 
 /** one line of a preview card: where an edit lands, what is there, and what would be */
@@ -20,7 +26,7 @@ export interface MindPlanStep {
 export type MindReview =
   /** `fileChanged`: asked again because the file changed while the last card waited */
   | { kind: 'changes'; changes: MindChange[]; fileChanged: boolean }
-  | { kind: 'plan'; steps: MindPlanStep[] }
+  | { kind: 'plan'; steps: MindPlanStep[]; fileChanged?: true }
 
 /**
  * A refusal the server answered with its code (mind_busy, mind_moved, …). The
@@ -53,6 +59,8 @@ export interface MindRoutes {
   beat(placeKey: string, epoch: number): Promise<void>
   /** the turn still waits for this step, and the person may still edit the file */
   stillWaiting(turnId: string, step: number): Promise<boolean>
+  /** a picture a turn of this person made on this document, by the id in `mind-image:<id>` */
+  image(imageId: string): Promise<MindPicture>
 }
 
 /** the editor's own undo key, pressed as often as it takes, still gets back all a turn changed */
@@ -82,6 +90,8 @@ interface MindEditorBase<TSnapshot> {
   undoable?(snapshot: TSnapshot): boolean | undefined
   /** asked where `undoable` says no; undefined when the editor's undo key does not get there */
   undoKeys?(snapshot: TSnapshot): MindUndoKeys | undefined
+  /** asked where `undoable` says yes: pressing the editor's undo key would not get all of it back */
+  keysMiss?(snapshot: TSnapshot): boolean
   /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.
@@ -96,15 +106,6 @@ interface MindEditorBase<TSnapshot> {
   runStarted?(run: { question: string }): void
   /** that question is over, however it ended; every `runStarted` gets one */
   runEnded?(end: { mutated: boolean }): void
-}
-
-/** an editor that can show an edit before it is made, which the working modes need */
-interface MindEditorPreview {
-  /**
-   * What `call` would change, built from it and what is there now, touching nothing. With it the
-   * panel offers the working mode; the same call previews the same while the file does not change.
-   */
-  preview(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
   /**
    * Names the file as it is at this moment: another value after every change of it, whoever made
    * it. It is read right before each write, and an edit whose card was made from another is not run.
@@ -114,9 +115,33 @@ interface MindEditorPreview {
   revision(): string
 }
 
+/** an editor that can show an edit before it is made: what is there, and what would be */
+interface MindEditorPreview {
+  /**
+   * What `call` would change, built from it and what is there now, touching nothing; the same
+   * call previews the same while the file does not change.
+   */
+  preview(call: AgentToolCall): MindChange[] | Promise<MindChange[]>
+  describe?: undefined
+}
+
+/** one that cannot: its card says only what is about to be done */
+interface MindEditorDescription {
+  preview?: undefined
+  /**
+   * a line or more for `call`, in the person's words, with no `before` or `after`; touches nothing.
+   * `earlier` are the edits of the same card that run before it: one that cannot tell where `call`
+   * lands after them throws, saying why, and none of the card is shown
+   */
+  describe(
+    call: AgentToolCall,
+    earlier?: readonly AgentToolCall[],
+  ): MindChange[] | Promise<MindChange[]>
+}
+
 /** The editor's part of a turn: its tools, what it shows, and its undo point. */
 export type MindEditorPort<TSnapshot = unknown> = MindEditorBase<TSnapshot> &
-  (MindEditorPreview | { preview?: undefined; revision?: undefined })
+  (MindEditorPreview | MindEditorDescription)
 
 /** `legacy`: the editor's own AI loop; `update-server`: this server cannot run the document Mind. */
 export type MindPath = 'mind' | 'legacy' | 'update-server'

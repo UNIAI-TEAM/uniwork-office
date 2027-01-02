@@ -22,7 +22,6 @@ import {
 } from '@genoffice/electron-utils'
 import { atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
 import { captureScreenSource, listScreenSources } from '@genoffice/electron-utils/screen-capture'
-import { docxToText } from '@genoffice/file-parse'
 import {
   blankOlePackage,
   copySlide,
@@ -88,18 +87,13 @@ import type {
   ReuseSource,
   TemplateEntry,
 } from '../shared/ipc'
-import {
-  OUTLINE_EXTENSIONS,
-  outlineKindFor,
-  parseOutline,
-  type OutlineSlide,
-} from '../shared/outline-import'
+import { OUTLINE_EXTENSIONS, type OutlineSlide } from '../shared/outline-import'
 import { actionFilePath, opensAsProgram } from './action-file'
 import { writeDeckFile } from './deck-file'
 import { moveFile, renamedDeckPath, sameFile } from './file-move'
 import { tm } from './i18n-main'
 import { tMenu } from './i18n/strings-menu'
-import { insertOutlineSlides } from './outline-slides'
+import { insertOutlineSlides, readOutline } from './outline-slides'
 import { compressOps } from './picture-compress'
 import { thumbSourceFits } from './picture-frame'
 import { dialogParent, getFontMetrics, hostWindowFor } from './session-state'
@@ -320,12 +314,7 @@ function registerSlideSourceIpc(): void {
       let outline: OutlineSlide[]
       try {
         if ((await stat(path)).size > MAX_OUTLINE_BYTES) return { error: 'unreadable' }
-        const raw = await readFile(path)
-        const text =
-          ext === 'docx'
-            ? await docxToText(new Uint8Array(raw))
-            : raw.toString(ext === 'rtf' ? 'latin1' : 'utf8')
-        outline = parseOutline(text, outlineKindFor(ext))
+        outline = await readOutline(await readFile(path), ext)
       } catch {
         return { error: 'unreadable' }
       }
@@ -537,6 +526,7 @@ function registerObjectIpc(): void {
 
   const followCopy = (
     wc: WebContents,
+    session: Session,
     file: string,
     slidePath: string,
     ref: string,
@@ -545,9 +535,10 @@ function registerObjectIpc(): void {
     const dir = dirname(file)
     let last: Buffer = Buffer.from(opened)
     let timer: ReturnType<typeof setTimeout> | null = null
+    // The copy belongs to the deck it came out of: another one taking the window can hold the
+    // same slide and object ids.
     const takeBack = async () => {
-      const session = sessions.get(wc.id)
-      if (!session) return
+      if (sessions.get(wc.id) !== session) return
       let bytes: Buffer
       try {
         bytes = await readFile(file)
@@ -619,7 +610,7 @@ function registerObjectIpc(): void {
       await writeFile(file, pkg.bytes)
       if ((await shell.openPath(file)) !== '') return false
       if (!session.readOnly && !uniworkIsReadOnly(session.path)) {
-        followCopy(e.sender, file, slide.path, found.ref, pkg.bytes)
+        followCopy(e.sender, session, file, slide.path, found.ref, pkg.bytes)
       }
       return true
     } catch {

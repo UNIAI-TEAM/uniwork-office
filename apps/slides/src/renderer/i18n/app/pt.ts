@@ -7,6 +7,7 @@ export const pt = {
   appImageFitWindow: 'Ajustar à janela',
   appImageCloseEsc: 'Fechar (Esc)',
   redactMenuLabel: 'Ocultar a seleção do Mind',
+  redactShowLabel: 'Mostrar a seleção ao Mind novamente',
   redactDialogDesc:
     'O conteúdo selecionado continua no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
   redactDialogScope:
@@ -201,6 +202,8 @@ export const pt = {
   appStatusClipboardNoPicture: 'Não há nenhuma imagem na Área de Transferência',
   appStatusPicturesCompressed: '{n} imagens compactadas ({size} a menos)',
   appStatusPicturesCompressNone: 'Nenhuma imagem precisou ser compactada',
+  appStatusChartKeepsData:
+    'Isso eliminaria parte dos dados do gráfico, por isso ele não foi alterado',
   appStatusTransparentPick: 'Clique na cor da imagem que deseja tornar transparente',
   appStatusTransparentNone: 'Esse ponto não tem cor para tornar transparente',
   appStatusCutoutMediaUnsupported:

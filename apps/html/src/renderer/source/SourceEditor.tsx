@@ -74,6 +74,8 @@ export interface SourceEditorHandle {
   revealRange(from: number, to: number, focus?: boolean): void
   /** the main selection in source offsets; null until the editor is mounted */
   getSelection(): (SourceRange & { empty: boolean }) | null
+  /** the editor's state with its history, as it is now; null until the editor is mounted */
+  getState(): EditorState | null
   undo(): boolean
   redo(): boolean
   canUndo(): boolean
@@ -123,9 +125,13 @@ interface Props {
    * select all of them, so this is the surface that reaches the real cases.
    */
   onRedact?: (range: SourceRange) => void
+  /** whether all of a selection is withheld already: its menu then shows it, and never hides */
+  isHidden?: (range: SourceRange) => boolean
+  onShow?: (range: SourceRange) => void
 }
 
 interface MenuState extends SourceRange {
+  hidden: boolean
   x: number
   y: number
 }
@@ -141,6 +147,8 @@ export const SourceEditor = memo(
       className,
       readOnly = false,
       onRedact,
+      isHidden,
+      onShow,
     },
     ref,
   ) {
@@ -168,6 +176,8 @@ export const SourceEditor = memo(
     const menuRef = useRef<HTMLDivElement>(null)
     const onRedactRef = useRef(onRedact)
     onRedactRef.current = onRedact
+    const onShowRef = useRef(onShow)
+    onShowRef.current = onShow
 
     useEffect(() => {
       const host = hostRef.current
@@ -292,12 +302,12 @@ export const SourceEditor = memo(
       const sel = view.state.selection.main
       if (sel.empty) return
       event.preventDefault()
+      const range = { from: sel.from, to: sel.to, text: view.state.sliceDoc(sel.from, sel.to) }
       setMenu({
+        ...range,
         x: event.clientX,
         y: event.clientY,
-        from: sel.from,
-        to: sel.to,
-        text: view.state.sliceDoc(sel.from, sel.to),
+        hidden: isHidden?.(range) ?? false,
       })
     }
 
@@ -407,6 +417,7 @@ export const SourceEditor = memo(
             text: view.state.sliceDoc(sel.from, sel.to),
           }
         },
+        getState: () => viewRef.current?.state ?? null,
         undo: () => (viewRef.current ? undo(viewRef.current) : false),
         redo: () => (viewRef.current ? redo(viewRef.current) : false),
         canUndo: () => (viewRef.current ? undoDepth(viewRef.current.state) > 0 : false),
@@ -456,10 +467,10 @@ export const SourceEditor = memo(
               onClick={() => {
                 const range: SourceRange = { from: menu.from, to: menu.to, text: menu.text }
                 setMenu(null)
-                onRedactRef.current?.(range)
+                ;(menu.hidden ? onShowRef : onRedactRef).current?.(range)
               }}
             >
-              {t('redactMenuLabel')}
+              {t(menu.hidden ? 'redactShowLabel' : 'redactMenuLabel')}
             </button>
           </div>
         )}

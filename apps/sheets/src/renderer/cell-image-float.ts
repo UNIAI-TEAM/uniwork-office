@@ -5,6 +5,7 @@
  * takes it, the bytes become a session picture, and the pair is one undo step.
  */
 import type { WorkbookVisualObject } from '../shared/desktop-api'
+import { isViewOnly } from './capabilities'
 import {
   cellImageAddAt,
   cellImageClearTargets,
@@ -17,6 +18,7 @@ import {
   type FileCellImage,
 } from './edit-journal'
 import { t } from './i18n/locale'
+import { effectiveSheetProtection } from './sheet-protection'
 import { measureImage, pushVisualUndo } from './univer-sync'
 import type { LazyWorkbookState } from './univer-state'
 import { embeddedImageType, type VisualArrangeContext } from './visual-arrange-actions'
@@ -129,6 +131,15 @@ async function cellPictureDataUrl(
   }
 }
 
+/// Taking a picture out of its cell edits the cell and adds a drawing, past
+/// the command guards: why the sheet does not allow that now, if it does not.
+function floatRefusal(state: LazyWorkbookState, sheetId: string): string | null {
+  if (state.file.readOnly || isViewOnly()) return t('appWebViewOnly')
+  const protection = effectiveSheetProtection(state, sheetId)
+  if (!protection) return t('appProtectionNeedsIndexed')
+  return protection.protected ? t('appProtectedSheetCommandBlocked') : null
+}
+
 export async function floatCellPicture(ctx: VisualArrangeContext): Promise<void> {
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
@@ -143,6 +154,11 @@ export async function floatCellPicture(ctx: VisualArrangeContext): Promise<void>
   if (isSheetRemoved(journal, sheetId)) return
   const shown = shownCellPicture(state, sheetId, row, column)
   if (!shown) return
+  const refused = floatRefusal(state, sheetId)
+  if (refused !== null) {
+    ctx.setMessage(refused)
+    return
+  }
   const dataUrl = await cellPictureDataUrl(state, shown)
   // The save writes floating pictures as PNG, JPEG or GIF only; anything
   // else stays in its cell rather than vanish from the file.
@@ -159,6 +175,12 @@ export async function floatCellPicture(ctx: VisualArrangeContext): Promise<void>
     isSheetRemoved(journal, sheetId) ||
     !samePicture(shown, shownCellPicture(state, sheetId, row, column))
   ) {
+    return
+  }
+  // ... and the sheet may have been protected or locked since
+  const refusedNow = floatRefusal(state, sheetId)
+  if (refusedNow !== null) {
+    ctx.setMessage(refusedNow)
     return
   }
   const targets = cellImageClearTargets(

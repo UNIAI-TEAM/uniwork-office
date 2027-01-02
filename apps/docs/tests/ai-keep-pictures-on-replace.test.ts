@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { buildDocContext, serializeRangeToHtml } from '../src/renderer/ai/protocol'
 import { executeTool } from '../src/renderer/ai/tools'
+import { applyRevisionsBy } from '../src/renderer/editor/revisions'
 import { setModuleLang } from '../src/renderer/i18n/locale'
 
 interface JsonNode {
@@ -53,7 +54,13 @@ function pictureCount(editor: Editor): number {
   return n
 }
 
-const replace = (editor: Editor, start: number, end: number, html: string) =>
+const replace = (
+  editor: Editor,
+  start: number,
+  end: number,
+  html: string,
+  track?: { author: string },
+) =>
   executeTool(
     editor,
     {
@@ -62,6 +69,7 @@ const replace = (editor: Editor, start: number, end: number, html: string) =>
       input: { startBlockIndex: start, endBlockIndex: end, html },
     },
     NUM_IDS,
+    track,
   )
 
 setModuleLang('en')
@@ -92,6 +100,24 @@ describe('pictures are visible to the model and survive a block rewrite when ech
       '1 picture(s) that were in the replaced range are not in the new content',
     )
     expect(pictureCount(editor)).toBe(0)
+  })
+
+  it('with tracking on, a replaced picture is a deletion: Reject brings it back', async () => {
+    const track = { author: 'Mind' }
+    const rewrite = async () => {
+      const editor = createEditor([para([picture()]), para([text('Body')])])
+      await replace(editor, 0, 0, '<p>New intro</p>', track)
+      return editor
+    }
+    const rejected = await rewrite()
+    applyRevisionsBy(rejected, track.author, 'reject')
+    expect(pictureCount(rejected)).toBe(1)
+    expect(rejected.state.doc.textContent).toBe('Body')
+
+    const accepted = await rewrite()
+    applyRevisionsBy(accepted, track.author, 'accept')
+    expect(pictureCount(accepted)).toBe(0)
+    expect(accepted.state.doc.textContent).toBe('New introBody')
   })
 
   it('echoing the img ref keeps the picture, placed where the tag sits, with no warning', async () => {
@@ -131,14 +157,29 @@ describe('pictures are visible to the model and survive a block rewrite when ech
     expect(pictureCount(editor)).toBe(2)
   })
 
-  it('a withheld picture gets no ref, and a guessed ref to it resolves to nothing', async () => {
+  it('a withheld picture gets no ref, a guessed ref to it resolves to nothing, and it is not replaced', async () => {
     const editor = createEditor([
       para([picture([{ type: 'redaction', attrs: { label: 'private' } }]), text(' after')]),
+      para([text('Body')]),
     ])
     expect(serializeRangeToHtml(editor, 0, 0)).not.toContain('doc:')
-    const r = await replace(editor, 0, 0, '<p>x <img src="doc:0.0"></p>')
-    expect(r.isError).toBeFalsy()
-    expect(pictureCount(editor)).toBe(0)
+    const beside = await replace(editor, 1, 1, '<p>x <img src="doc:0.0"></p>')
+    expect(beside.isError, beside.output).toBeFalsy()
+    expect(editor.state.doc.child(1).textContent).toBe('x ')
+    expect(pictureCount(editor)).toBe(1)
+    const before = editor.state.doc
+    const over = await replace(editor, 0, 0, '<p>x <img src="doc:0.0"></p>')
+    expect(over.isError).toBe(true)
+    expect(over.output).toContain(
+      '(block 0, private placeholder {{private}}). Nothing was changed.',
+    )
+    expect(editor.state.doc).toBe(before)
+    expect(
+      before
+        .child(0)
+        .child(0)
+        .marks.map((m) => m.type.name),
+    ).toEqual(['redaction'])
   })
 
   it('a picture pending deletion is neither numbered nor counted as lost', async () => {

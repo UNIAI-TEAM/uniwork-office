@@ -7,6 +7,7 @@ export const he = {
   appImageFitWindow: 'התאם לחלון',
   appImageCloseEsc: 'סגירה (Esc)',
   redactMenuLabel: 'הסתרת הבחירה מהמודל',
+  redactShowLabel: 'הצגת הבחירה למודל שוב',
   redactDialogDesc:
     'הבחירה נשארת במסמך ובקובץ; המודל רואה רק את הסימון. תן לו שם כדי שיהיה ברור מה הוא מייצג.',
   redactDialogScope:
@@ -188,6 +189,7 @@ export const he = {
   appStatusClipboardNoPicture: 'אין תמונה בלוח',
   appStatusPicturesCompressed: '{n} תמונות נדחסו (קטן ב-{size})',
   appStatusPicturesCompressNone: 'אף תמונה לא נזקקה לדחיסה',
+  appStatusChartKeepsData: 'הפעולה הייתה מאבדת חלק מנתוני התרשים, ולכן התרשים לא שונה',
   appStatusTransparentPick: 'לחץ על הצבע בתמונה שברצונך להפוך לשקוף',
   appStatusTransparentNone: 'בנקודה זו אין צבע שניתן להפוך לשקוף',
   appStatusCutoutMediaUnsupported: 'הסרת רקע אינה נתמכת עבור תמונות שער של שמע/וידאו',

@@ -80,6 +80,8 @@ export const ms = {
   aiToolWritePageFailed: 'Penjanaan halaman gagal',
   aiToolWritePagePartial: 'Sebahagian halaman dijana',
   aiWritingPage: 'Menulis halaman · {lines} baris',
+  aiMindNoPictures: 'Mind belum boleh membaca gambar yang dilampirkan pada soalan.',
+  aiMindNoFiles: 'Kotak ini tidak menerima fail.',
   aiPartialTitle: 'Hanya sebahagian halaman dijana',
   aiPartialBody:
     '{lines} baris diterima sebelum penjanaan terhenti. Simpan bahagian ini atau buang?',

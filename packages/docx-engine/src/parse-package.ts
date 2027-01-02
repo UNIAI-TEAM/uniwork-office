@@ -1,6 +1,7 @@
 // Package-level parts: main document path, relationships, comments,
 // protection settings and numbering definitions.
 import JSZip from 'jszip'
+import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 
 import {
   attrsOf,
@@ -13,6 +14,7 @@ import {
   type XNode,
 } from './xml-utils'
 import { customEnumItems } from './list-markers'
+import { withheldInXml, type WithheldWords } from './withheld'
 import { decodeNumericCharRefs, onOffOf, onOffTagIn, type RelInfo } from './parse-xml-text'
 import type {
   CommentImage,
@@ -223,7 +225,8 @@ async function commentImageOf(
 export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
   const file = zip.file('word/comments.xml')
   if (!file) return []
-  const parsed = xmlParser.parse(await file.async('string')) as XNode[]
+  const xml = await file.async('string')
+  const parsed = xmlParser.parse(xml) as XNode[]
   const root = parsed.find((n) => nameOf(n) === 'w:comments')
   if (!root) return []
   // Most comments are text-only. Read the part on the first picture and share it thereafter.
@@ -232,6 +235,14 @@ export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
     (imageRels ??= parseRels(zip, 'word/_rels/comments.xml.rels').catch(
       () => new Map<string, RelInfo>(),
     ))
+  const withheld = new Map<string, WithheldWords[]>()
+  for (const [comment] of xml.includes(`<${REDACT_EL}`)
+    ? xml.matchAll(/<w:comment\s[\s\S]*?<\/w:comment>/g)
+    : []) {
+    const words = withheldInXml(comment)?.words
+    const id = /\sw:id="([^"]+)"/.exec(comment)?.[1]
+    if (words && id) withheld.set(id, words)
+  }
   const out: CommentInfo[] = []
   for (const node of findChildren(root, 'w:comment')) {
     const attrs = attrsOf(node)
@@ -239,12 +250,14 @@ export async function parseComments(zip: JSZip): Promise<CommentInfo[]> {
     const paras = findChildren(node, 'w:p')
     const paraId = paras.length > 0 ? attrsOf(paras[paras.length - 1])['w14:paraId'] : undefined
     const image = await commentImageOf(zip, node, getRels)
+    const words = withheld.get(attrs['w:id'])
     out.push({
       id: attrs['w:id'],
       author: attrs['w:author'] ?? '',
       initials: attrs['w:initials'],
       date: attrs['w:date'],
       text: paras.map(resultTextOf).join('\n'),
+      ...(words ? { withheld: words } : {}),
       ...(paraId ? { paraId } : {}),
       ...(image ? { image } : {}),
     })

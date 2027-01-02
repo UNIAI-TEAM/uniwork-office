@@ -255,7 +255,7 @@ export {
   notchStep,
   type ZoomWheelIntent,
 } from './wheel-zoom'
-export { AiModelPicker, type AiModelPickerBridge } from './AiModelPicker'
+export { AiModelPicker, type AiModelChoice, type AiModelPickerBridge } from './AiModelPicker'
 export { setAiModelNeedHint, useAiModelNeedAction, useAiModelNeedHint } from './ai-model-need'
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
@@ -319,7 +319,12 @@ export {
   askUniText,
   type AskUniStringKey,
 } from './strings-ask-uni'
-export { mindDocumentStrings, mindText, type MindStringKey } from './strings-mind-document'
+export {
+  mindDocumentStrings,
+  mindExcerpt,
+  mindText,
+  type MindStringKey,
+} from './strings-mind-document'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 

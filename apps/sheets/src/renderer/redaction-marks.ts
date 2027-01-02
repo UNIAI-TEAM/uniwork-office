@@ -10,14 +10,20 @@
  * it ran has no mark there; it is withheld by its fill (see ./redact-look),
  * which is carried over with the other late edits. Until the marks of a session
  * are read, everything in it is withheld.
+ *
+ * A file can be unsure which cells are hidden (`places-unknown`). Then the model
+ * gets nothing until the person has shown the cells the file points at. These
+ * places stay on their addresses whatever happens to rows and columns: they are
+ * the ones the person was told, and nobody knows that they are right.
  */
 import type {
   RedactionMark,
+  RedactionSave,
   SheetRedactionState,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import type { WorkbookRedactionsResult } from '../shared/desktop-api'
 import { NO_REDACTIONS, type RedactionIndex } from './ai/redact'
-import { UNKNOWN_REDACTION_LABEL, WITHHELD_UNKNOWN } from './ai/redact-load'
+import { PLACES_UNKNOWN, UNKNOWN_REDACTION_LABEL, WITHHELD_UNKNOWN } from './ai/redact-load'
 import type { EditJournal, StructuralJournalOp } from './edit-journal'
 import {
   addMark,
@@ -51,10 +57,20 @@ export class RedactionMarks {
   private states: States = []
   /** What the file holds; null while that is not known. */
   private inFile: States | null = null
+  /** Where the file points while nobody knows which cells are hidden; null when they are known. */
+  private places: States | null = null
+  private placesInFile: States | null = null
+  /** The places as they were changed during the save that reopened the workbook. */
+  private latePlaces: { readonly places: States | null } | null = null
   private reading: Promise<void> | null = null
   private stopWaiting = (): void => {}
   /** The running save: every mark there was since it began, and whether it reopened the workbook. */
-  private save: { held: States; reopened: boolean; end: Promise<void> } | null = null
+  private save: {
+    held: States
+    readonly places: States | null
+    reopened: boolean
+    end: Promise<void>
+  } | null = null
 
   constructor(private readonly read: (sessionId: string) => Promise<WorkbookRedactionsResult>) {}
 
@@ -100,7 +116,10 @@ export class RedactionMarks {
       if (!again) told(result)
     }
     const session: Session = { sessionId: file.sessionId, sheets, journal, told: once }
+    this.latePlaces =
+      this.save && reopened && this.save.places !== this.places ? { places: this.places } : null
     if (this.save) Object.assign(this.save, { held: [], reopened })
+    this.places = this.placesInFile = null
     this.states = []
     this.inFile = null
     this.session = session
@@ -132,13 +151,15 @@ export class RedactionMarks {
     if (session !== this.session || this.inFile !== null) return
     if (result.status !== 'unreadable') {
       const idOf = new Map(session.sheets.map(({ id, name }) => [name, id]))
-      this.inFile =
-        result.status === 'absent'
-          ? []
-          : result.states.map(({ sheetName, marks }) => ({
-              sheetName: idOf.get(sheetName) ?? sheetName,
-              marks,
-            }))
+      const byId = (states: States): States =>
+        states.map(({ sheetName, marks }) => ({
+          sheetName: idOf.get(sheetName) ?? sheetName,
+          marks,
+        }))
+      this.inFile = result.status === 'ok' ? byId(result.states) : []
+      this.placesInFile = result.status === 'places-unknown' ? byId(result.states) : null
+      this.places = this.latePlaces ? this.latePlaces.places : this.placesInFile
+      this.latePlaces = null
       this.states = this.states.reduce(
         (states, { sheetName, marks }) =>
           marks.reduce((all, mark) => addMark(all, sheetName, mark), states),
@@ -156,7 +177,7 @@ export class RedactionMarks {
   async whileSaving<T>(run: () => Promise<T>): Promise<T> {
     let over = (): void => {}
     const end = new Promise<void>((resolve) => (over = resolve))
-    this.save = { held: this.states, reopened: false, end }
+    this.save = { held: this.states, places: this.places, reopened: false, end }
     try {
       return await run()
     } finally {
@@ -236,11 +257,61 @@ export class RedactionMarks {
     return labelsIn(this.states)
   }
 
+  /** What the file points at, by the names the sheets have now; null when the places are known. */
+  get placesUnknown(): States | null {
+    if (this.places === null || !this.session) return null
+    const { sheets, journal } = this.session
+    const nameOf = new Map(sheets.map(({ id, name }) => [id, name]))
+    return this.places
+      .filter((state) => !journal.sheets.removed.has(state.sheetName))
+      .map(({ sheetName: id, marks }) => ({
+        sheetName: journal.sheets.renamed.get(id) ?? nameOf.get(id) ?? id,
+        marks,
+      }))
+  }
+
+  /**
+   * Takes the cells at `onScreen` out of the places the file points at. Once it
+   * points at none, the places are known again. Returns both sides for the undo,
+   * null when they were known already.
+   */
+  showPlaces(
+    sheetId: string,
+    onScreen: MarkKey,
+  ): { readonly before: States; readonly after: States | null } | null {
+    const before = this.places
+    if (before === null) return null
+    const left = before.flatMap((state) => {
+      if (state.sheetName !== sheetId) return [state]
+      const marks = state.marks.flatMap((mark) =>
+        without(mark, onScreen).map((area) => ({ ...mark, ...area })),
+      )
+      return marks.length > 0 ? [{ ...state, marks }] : []
+    })
+    const removed = this.session?.journal.sheets.removed
+    const after = left.some((state) => !removed?.has(state.sheetName)) ? left : null
+    this.setPlaces(after)
+    return { before, after }
+  }
+
+  setPlaces(places: States | null): void {
+    this.places = places
+    this.rebuild()
+  }
+
   /** What a save sends: by the sheet names of the file, null leaves the file's marks alone. */
-  forSave(): SheetRedactionState[] | null {
+  forSave(): RedactionSave | null {
     if (this.inFile === null || !this.session) return null
     const { sheets, journal } = this.session
     const nameOf = new Map(sheets.map(({ id, name }) => [id, name]))
+    if (this.places !== null) {
+      return {
+        placesUnknown: this.places.map(({ sheetName: id, marks }) => ({
+          sheetName: nameOf.get(id) ?? id,
+          marks,
+        })),
+      }
+    }
     return this.states.flatMap(({ sheetName: id, marks }) => {
       const added = journal.sheets.added.get(id)
       if (!added) return [{ sheetName: nameOf.get(id) ?? id, marks }]
@@ -264,7 +335,11 @@ export class RedactionMarks {
 
   /** Whether a save would change the marks in the file. */
   pending(): boolean {
-    return this.inFile !== null && hasPendingRedactionChange(this.states, this.inFile)
+    if (this.inFile === null) return false
+    return (
+      hasPendingRedactionChange(this.states, this.inFile) ||
+      JSON.stringify(this.places) !== JSON.stringify(this.placesInFile)
+    )
   }
 
   /** After the rows, columns or marks changed. */
@@ -274,7 +349,9 @@ export class RedactionMarks {
         ? NO_REDACTIONS
         : this.inFile === null || this.save?.reopened
           ? WITHHELD_UNKNOWN
-          : this.index([...this.states, ...(this.save?.held ?? [])])
+          : this.places !== null || this.save?.places
+            ? PLACES_UNKNOWN
+            : this.index([...this.states, ...(this.save?.held ?? [])])
   }
 
   private set(states: States): void {

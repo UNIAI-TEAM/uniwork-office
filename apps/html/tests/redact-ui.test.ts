@@ -50,7 +50,11 @@ const FROM = HTML.indexOf(SECRET)
 const TO = FROM + SECRET.length
 
 /** the source pane with a real CodeMirror behind it, and the handle that reads it */
-function mountEditor(onRedact: (range: { from: number; to: number; text: string }) => void) {
+type OnRange<Out> = (range: { from: number; to: number; text: string }) => Out
+function mountEditor(
+  onRedact: OnRange<void>,
+  more: { isHidden?: OnRange<boolean>; onShow?: OnRange<void> } = {},
+) {
   const ref = { current: null as SourceEditorHandle | null }
   const container = mount(
     createElement(SourceEditor, {
@@ -60,6 +64,7 @@ function mountEditor(onRedact: (range: { from: number; to: number; text: string 
       onChange: () => {},
       onCursor: () => {},
       onRedact,
+      ...more,
     }),
   )
   return { container, ref, editor: container.querySelector('.source-editor') as HTMLElement }
@@ -97,6 +102,23 @@ describe('the source pane context menu', () => {
     expect(onRedact).toHaveBeenCalledWith({ from: FROM, to: TO, text: SECRET })
     // and the menu is gone, so the next right-click starts from a clean state
     expect(item(container)).toBeNull()
+  })
+
+  it('shows a selection that is all hidden, and the item says so', () => {
+    const onRedact = vi.fn()
+    const onShow = vi.fn()
+    const isHidden = vi.fn(() => true)
+    const { container, ref, editor } = mountEditor(onRedact, { isHidden, onShow })
+    act(() => ref.current?.revealRange(FROM, TO, false))
+    rightClick(editor)
+    expect(container.querySelectorAll('.source-ctx-item')).toHaveLength(1)
+    const button = item(container) as HTMLButtonElement
+    expect(button.textContent).toBe(t('redactShowLabel'))
+    act(() => button.click())
+    const range = { from: FROM, to: TO, text: SECRET }
+    expect(isHidden).toHaveBeenCalledWith(range)
+    expect(onShow).toHaveBeenCalledWith(range)
+    expect(onRedact).not.toHaveBeenCalled()
   })
 
   it('says nothing on a bare caret, and leaves the native menu alone', () => {

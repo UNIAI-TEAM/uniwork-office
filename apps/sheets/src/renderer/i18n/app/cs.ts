@@ -29,6 +29,16 @@ export const cs = {
     'Nic se nezměnilo: buňky skryté před Mind nelze načíst. Zkuste to znovu, nebo soubor uložte a znovu otevřete. Psát lze dál.',
   redactShowNeedsSave:
     'Nic se neodkrylo: nový řádek nebo sloupec mezi skrytými buňkami by se odkryl také. Nejprve uložte, pak to zkuste znovu.',
+  redactShowAgain: 'Znovu ukázat výběr Mind',
+  redactPlacesUnknown:
+    'Skryté buňky se možná přesunuly, proto Mind tento soubor zatím nečte. Staré značky jsou na {cells}. Nejprve skryjte správné buňky, pak vyberte {cells} a zvolte „Znovu ukázat výběr Mind“. Buňky, které jste skryli, zůstanou skryté.',
+  redactPlacesUnknownNowhere:
+    'Skryté buňky se možná přesunuly, proto Mind tento soubor zatím nečte. Nejprve skryjte správné buňky, pak vyberte libovolnou buňku a zvolte „Znovu ukázat výběr Mind“. Skryté buňky zůstanou skryté.',
+  redactPlacesKnownAgain: 'Mind tento soubor znovu vidí, kromě skrytých buněk.',
+  redactPlacesUnknownForMind:
+    'Mind tento soubor nevidí ani nemůže změnit, protože buňky před ním skryté se možná přesunuly. Nejprve skryjte správné buňky. Pak vyberte buňky se starými značkami, klikněte pravým tlačítkem a zvolte „Znovu ukázat výběr Mind“.',
+  redactMergeLosesLabels:
+    'Žádný sešit nebyl sloučen: není jasné, které buňky souboru „{file}“ jsou před Mind skryté, a sloučením by se ztratily popisky buněk skrytých v tomto sešitu.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 
@@ -1629,6 +1639,7 @@ export const cs = {
   appObjectNotOpened: 'Tento objekt zde nelze otevřít',
   appCtxFloatCellPicture: 'Převést na plovoucí obrázek',
   appCellPictureFloatFailed: 'Tento obrázek v buňce se nepodařilo převést na plovoucí obrázek.',
+  appCutCellPicture: 'Buňku s obrázkem nelze vyjmout. Nejdřív obrázek převeďte na plovoucí.',
   appSpellChange: 'Změnit',
   appSpellSuggestions: 'Návrhy',
   appSpellChangeTo: 'Změnit na',

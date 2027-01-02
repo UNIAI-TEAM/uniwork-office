@@ -124,6 +124,7 @@ import {
   type CellImageAdd,
   type EditJournal,
   type VisualEditEntry,
+  type JournalEntry,
 } from './edit-journal'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import {
@@ -5007,48 +5008,62 @@ export function applyJournalOverlay(
     )
     worksheet.getRange(startRow, startColumn, rows, columns).setValues(matrix)
   }
-  for (const entry of journalEntriesInRange(journal, sheetId, range)) {
-    const cellRange = worksheet.getRange(entry.row, entry.column, 1, 1)
-    if (entry.hasValue) {
-      // Replayed rich/multiline docs need the same cell-font base as the
-      // load path; the cell's composed style is already installed here.
-      const baseFont = (): IStyleData =>
-        fontTextStyleOf(worksheet.getSheet().getComposedCellStyle(entry.row, entry.column))
-      if (entry.formula) cellRange.setValues([[{ f: entry.formula }]])
-      else if (entry.value === null) cellRange.clearContent()
-      else if (entry.rich && typeof entry.value === 'string') {
-        cellRange.setValues([[{ p: toRichTextDocument(entry.value, [...entry.rich], baseFont()) }]])
-      } else if (typeof entry.value === 'string' && entry.value.includes('\n')) {
-        cellRange.setValues([[{ p: toRichTextDocument(entry.value, [], baseFont()) }]])
-      } else cellRange.setValues([[{ v: entry.value }]])
+  const entries = journalEntriesInRange(journal, sheetId, range)
+  if (entries.length === 0) return
+  const sheet = worksheet.getSheet()
+  const part = worksheet.getRange(
+    range.startRow,
+    range.startColumn,
+    range.endRow - range.startRow + 1,
+    range.endColumn - range.startColumn + 1,
+  )
+  // One command writes a step for all cells: the formula engine goes through the whole sheet
+  // after each command, which for a large sort took minutes with one for every cell.
+  const write = (cellOf: (entry: JournalEntry) => ICellData | undefined): void => {
+    const cells: Record<number, Record<number, ICellData>> = {}
+    for (const entry of entries) {
+      const cell = cellOf(entry)
+      if (cell) (cells[entry.row] ??= {})[entry.column] = cell
     }
-    // The engine drops the formula of a cell that is written without it.
-    const paint = (patch: ICellData): void => {
-      const { f, si, v, t } = worksheet.getSheet().getCellRaw(entry.row, entry.column) ?? {}
-      cellRange.setValues([[f || si ? { f, si, v, t, ...patch } : patch]])
-    }
-    // The set-range-values mutation merges style patches, so re-applying the
-    // delta over the just-installed original reproduces the edited look.
-    if (entry.styleReset) {
-      paint({ s: null })
-    }
-    const patch = journalStylePatch(entry)
-    if (patch) paint({ s: patch as IStyleData })
-    if (entry.style) {
-      const flags = {
-        ...(entry.style.protectionLocked === undefined
-          ? {}
-          : { [CELL_LOCKED_KEY]: entry.style.protectionLocked }),
-        ...(entry.style.protectionHidden === undefined
-          ? {}
-          : { [CELL_HIDDEN_KEY]: entry.style.protectionHidden }),
-      }
-      if (Object.keys(flags).length > 0) {
-        const existing = worksheet.getSheet().getCellRaw(entry.row, entry.column)?.custom
-        paint({ custom: { ...existing, ...flags } })
-      }
-    }
+    if (Object.keys(cells).length > 0) part.setValues(cells)
   }
+  write((entry) => {
+    if (!entry.hasValue) return undefined
+    // Replayed rich/multiline docs need the same cell-font base as the
+    // load path; the cell's composed style is already installed here.
+    const baseFont = (): IStyleData =>
+      fontTextStyleOf(sheet.getComposedCellStyle(entry.row, entry.column))
+    if (entry.formula) return { f: entry.formula }
+    if (entry.value === null) return { v: null, p: null, f: null, si: null, custom: null }
+    if (typeof entry.value !== 'string') return { v: entry.value }
+    if (entry.rich) return { p: toRichTextDocument(entry.value, [...entry.rich], baseFont()) }
+    if (entry.value.includes('\n')) return { p: toRichTextDocument(entry.value, [], baseFont()) }
+    // as a load does: without a type the grid makes a number of 0123
+    return { v: entry.value, t: CellValueType.STRING }
+  })
+  // The engine drops the formula of a cell that is written without it.
+  const paint = (entry: JournalEntry, patch: ICellData): ICellData => {
+    const { f, si, v, t } = sheet.getCellRaw(entry.row, entry.column) ?? {}
+    return f || si ? { f, si, v, t, ...patch } : patch
+  }
+  // The set-range-values mutation merges style patches, so re-applying the
+  // delta over the just-installed original reproduces the edited look.
+  write((entry) => (entry.styleReset ? paint(entry, { s: null }) : undefined))
+  write((entry) => {
+    const patch = journalStylePatch(entry)
+    return patch && paint(entry, { s: patch as IStyleData })
+  })
+  write((entry) => {
+    const { protectionLocked, protectionHidden } = entry.style ?? {}
+    if (protectionLocked === undefined && protectionHidden === undefined) return undefined
+    return paint(entry, {
+      custom: {
+        ...sheet.getCellRaw(entry.row, entry.column)?.custom,
+        ...(protectionLocked === undefined ? {} : { [CELL_LOCKED_KEY]: protectionLocked }),
+        ...(protectionHidden === undefined ? {} : { [CELL_HIDDEN_KEY]: protectionHidden }),
+      },
+    })
+  })
 }
 
 /// Formulas that use defined names (or external refs) recalculate as #NAME?

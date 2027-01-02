@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const th = {
   redactMenuLabel: 'ซ่อนส่วนที่เลือกจาก Mind',
+  redactShowLabel: 'แสดงส่วนที่เลือกให้ Mind เห็นอีกครั้ง',
   redactDialogDesc:
     'ข้อความยังอยู่ในเอกสารและไฟล์ แต่ Mind จะเห็นเพียงตัวแทนด้านล่าง ตั้งชื่อเพื่อให้ Mind รู้ว่าแทนอะไร',
   redactDialogScope:
@@ -74,6 +75,9 @@ export const th = {
   fmtBold: 'ตัวหนา',
   fmtItalic: 'ตัวเอียง',
   openExternal: 'เปิดลิงก์ในเบราว์เซอร์แล้ว',
+  webBlockedNote: 'ตัวอย่างไม่โหลดรูปภาพจากเว็บ',
+  webBlockedAllow: 'อนุญาตให้โหลด',
+  webLinkBlocked: 'ไม่ได้เปิดลิงก์: ไฟล์นี้ถูกปิดกั้นจากเว็บ',
   insertLink: 'แทรกไฮเปอร์ลิงก์',
   linkPlaceholder: 'วางหรือพิมพ์ที่อยู่ลิงก์',
   linkInvalid: 'ไม่สามารถใช้ที่อยู่นี้เป็นลิงก์ได้',

@@ -5,7 +5,7 @@ import { createBlankPptx, listSlideLayouts, openPptx, savePptx } from '@genoffic
 import { docxToText } from '@genoffice/file-parse'
 import { runTxn } from '@genoffice/pptx-ops'
 import JSZip from 'jszip'
-import { insertOutlineSlides } from '../src/main/outline-slides'
+import { insertOutlineSlides, readOutline } from '../src/main/outline-slides'
 import {
   MAX_OUTLINE_SLIDES,
   OUTLINE_EXTENSIONS,
@@ -100,6 +100,23 @@ describe('an outline file read into slides', () => {
       { title: 'Budget', bullets: [] },
     ])
   })
+
+  it.each([
+    ['UTF-8', (text: string) => Buffer.from(text)],
+    ['UTF-16', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le')],
+  ])(
+    'a Markdown file in %s: words hidden from the model come as their label',
+    async (_name, to) => {
+      const held = '<span data-redaction="" data-label="client">SECRET</span>'
+      const raw = to(`# Plan for ${held}\n- Ask ${held} now\n# Budget\n`)
+      for (const ext of ['md', 'markdown']) {
+        expect(await readOutline(raw, ext)).toEqual([
+          { title: 'Plan for {{client}}', bullets: [{ level: 0, text: 'Ask {{client}} now' }] },
+          { title: 'Budget', bullets: [] },
+        ])
+      }
+    },
+  )
 
   it('a list marker with nothing after it is not a line of the outline', async () => {
     expect(parseOutline('- \n-\t\n* Real\n', 'markdown')).toEqual([{ title: 'Real', bullets: [] }])

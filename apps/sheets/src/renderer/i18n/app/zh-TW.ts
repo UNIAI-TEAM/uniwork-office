@@ -28,6 +28,16 @@ export const zhTW = {
     '沒有任何變更：無法讀取對 Mind 隱藏的儲存格。請再試一次，或儲存後重新開啟檔案。你仍可繼續輸入。',
   redactShowNeedsSave:
     '沒有顯示任何儲存格：隱藏的儲存格之間新增的列或欄還沒存進檔案，也會一併顯示。請先存檔，再試一次。',
+  redactShowAgain: '把選中的內容重新對 Mind 顯示',
+  redactPlacesUnknown:
+    '隱藏的儲存格可能已移位，因此 Mind 暫時不讀取這個檔案。舊的隱藏標記在 {cells}。請先隱藏正確的儲存格，再選取 {cells} 並選擇「把選中的內容重新對 Mind 顯示」。你已隱藏的儲存格仍保持隱藏。',
+  redactPlacesUnknownNowhere:
+    '隱藏的儲存格可能已移位，因此 Mind 暫時不讀取這個檔案。請先隱藏正確的儲存格，再選取任一儲存格並選擇「把選中的內容重新對 Mind 顯示」。隱藏的儲存格仍保持隱藏。',
+  redactPlacesKnownAgain: 'Mind 又能看到這個檔案了，隱藏的儲存格除外。',
+  redactPlacesUnknownForMind:
+    'Mind 無法查看或變更這個檔案，因為對它隱藏的儲存格可能已移位。請先隱藏正確的儲存格，然後選取帶有舊隱藏標記的儲存格，按右鍵並選擇「把選中的內容重新對 Mind 顯示」。',
+  redactMergeLosesLabels:
+    '沒有合併任何活頁簿：不清楚「{file}」中哪些儲存格對 Mind 隱藏，合併它會遺失目前活頁簿中隱藏儲存格的標籤。',
   redactRecoveredFromNames:
     '這個檔案被其他軟體改寫過，記錄隱藏內容的元件不見了。已從活頁簿裡的名稱找回隱藏的儲存格；存檔一次即可還原完整記錄。',
 
@@ -1513,6 +1523,7 @@ export const zhTW = {
   appObjectNotOpened: '此物件無法在這裡開啟',
   appCtxFloatCellPicture: '轉換為浮動圖片',
   appCellPictureFloatFailed: '無法將此儲存格圖片轉換為浮動圖片。',
+  appCutCellPicture: '無法剪下含圖片的儲存格。請先將圖片轉換為浮動圖片。',
   appSpellChange: '變更',
   appSpellSuggestions: '建議',
   appSpellChangeTo: '變更為',

@@ -45,12 +45,16 @@ import {
 } from './csv-export'
 import { lastEditsCalculated, settleFormulas } from './formula-settle'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import type {
+  RedactionSave,
+  SheetRedactionState,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 
 /// The slicerState member of a save request (zod: non-strict object shape).
 type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
 import type { ExternalLinkOps } from '../shared/desktop-api'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { stripIpcErrorWrapper } from './error-text'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
 import { getLang, t } from './i18n/locale'
@@ -104,7 +108,7 @@ export interface SaveContext {
    * to be written, and a save that dropped the marks would leave the file
    * claiming nothing is hidden.
    */
-  redactionStates?: () => readonly SheetRedactionState[] | null
+  redactionStates?: () => RedactionSave | null
   /** Why the file cannot be written now: its marks are not known and would land on the wrong cells. */
   marksBlockSave?: () => string | null
   /** The marks differ from the ones the file was opened with. */
@@ -603,11 +607,13 @@ function collectSaveContent(ctx: SaveContext, state: LazyWorkbookState) {
   // Withheld cells travel in a package part of their own, so they ride with
   // this save rather than in the journal. Copied into the request's own shape
   // so the renderer never hands main a readonly view of its state.
+  const redactions = ctx.redactionStates?.() ?? null
+  const copied = (states: readonly SheetRedactionState[]) =>
+    states.map((state) => ({ ...state, marks: state.marks.map((mark) => ({ ...mark })) }))
   const redactionStates =
-    (ctx.redactionStates?.() ?? null)?.map((state) => ({
-      ...state,
-      marks: state.marks.map((mark) => ({ ...mark })),
-    })) ?? null
+    redactions !== null && 'placesUnknown' in redactions
+      ? { placesUnknown: copied(redactions.placesUnknown) }
+      : redactions && copied(redactions)
   // Slicer panels only ride the save when the session changed something
   // slicer-related (create/edit/delete); null keeps every file part raw.
   const slicerState = ctx.slicerState?.() ?? null
@@ -865,6 +871,10 @@ async function writeOnce(
     [...refreshedValues, ...heldValues],
     journaledValues,
   )
+  const markedSheets = redactionStates && 'length' in redactionStates ? redactionStates.length : 0
+  // the last mark was taken off, or the file points at fewer cells: nothing in
+  // the request shows such a change, so it has to say that it is one
+  const lessHidden = ctx.redactionsPending?.() === true && markedSheets === 0
   // read with the marks above: by the time the save decides, they may differ
   const redactionsUnchanged = ctx.redactionsPending?.() === false
   // The gateway fails closed when these additions ride with structural or
@@ -928,9 +938,8 @@ async function writeOnce(
     sparklineAdditions.length +
     // A save with nothing else pending but newly withheld cells or a slicer
     // change is still a save: skipping it would drop the change.
-    (redactionStates?.length ?? 0) +
-    // the last one was shown again: an empty list is the change
-    (ctx.redactionsPending?.() && !redactionStates?.length ? 1 : 0) +
+    markedSheets +
+    (lessHidden ? 1 : 0) +
     (slicerState === null ? 0 : 1) +
     // A link break/retarget is a file change on its own: the journal can be
     // clean (every referencing cell carries an error cache, so the literal
@@ -1083,6 +1092,7 @@ async function writeOnce(
     ...(explicitTarget
       ? { targetPath: explicitTarget.path, overwrite: explicitTarget.overwrite }
       : {}),
+    ...(lessHidden ? { forceWrite: true } : {}),
     edits: staged.edits,
     bulkConstantFills,
     ...(staged.editsTransferId === undefined ? {} : { editsTransferId: staged.editsTransferId }),
@@ -1136,7 +1146,7 @@ async function writeOnce(
     !forceWrite &&
     flushAtSave !== null &&
     // marks the file already carries ride every save unchanged
-    outsideJournalCells === (redactionsUnchanged ? (redactionStates?.length ?? 0) : 0) &&
+    outsideJournalCells === (redactionsUnchanged ? markedSheets : 0) &&
     csvContent === undefined &&
     !restoreWriteBack
   const changedSince = (): boolean => {
@@ -1210,7 +1220,7 @@ async function writeOnce(
       ...(quiet ? { quiet: true } : {}),
       // MCP saves (explicitTarget) carry no origin: they never count as a user Save
       ...(explicitTarget ? {} : { origin: saveOrigin(quiet) }),
-      ...(forceWrite || (rewrites && total === 0) ? { forceWrite: true } : {}),
+      ...(forceWrite || lessHidden || (rewrites && total === 0) ? { forceWrite: true } : {}),
       ...(inPlaceFlush ? { inPlace: true } : {}),
       keepSession: keepsSession ? true : splitSave ? 'more' : 'beside',
       ...(csvContent === undefined ? {} : { csvContent }),
@@ -1479,12 +1489,7 @@ async function reopenCarryingLateEdits(
   return true
 }
 
-/// Errors thrown by main-process handlers arrive wrapped as
-/// "Error invoking remote method 'workbook:save': Error: <message>" —
-/// only <message> is meant for the user.
-export function stripIpcErrorWrapper(message: string): string {
-  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-}
+export { stripIpcErrorWrapper }
 
 /// What the main process said, without the wrapper: the reason why a file did not open.
 export function mainProcessReason(error: unknown): string | undefined {

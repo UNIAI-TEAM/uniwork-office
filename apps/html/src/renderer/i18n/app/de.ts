@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const de = {
   redactMenuLabel: 'Auswahl vor Mind verbergen',
+  redactShowLabel: 'Auswahl für Mind wieder anzeigen',
   redactDialogDesc:
     'Die Wörter bleiben im Dokument und in der Datei; das Modell sieht nur den Platzhalter. Geben Sie ihm einen Namen.',
   redactDialogScope:
@@ -80,6 +81,9 @@ export const de = {
   fmtBold: 'Fett',
   fmtItalic: 'Kursiv',
   openExternal: 'Link im Browser geöffnet',
+  webBlockedNote: 'Bilder aus dem Web werden in der Vorschau nicht geladen',
+  webBlockedAllow: 'Laden zulassen',
+  webLinkBlocked: 'Link nicht geöffnet: Diese Datei ist vom Web getrennt',
   insertLink: 'Link einfügen',
   linkPlaceholder: 'Linkadresse einfügen oder eingeben',
   linkInvalid: 'Diese Adresse kann nicht als Link verwendet werden',

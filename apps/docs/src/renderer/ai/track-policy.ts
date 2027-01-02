@@ -17,3 +17,8 @@ export function aiTrackFor(
 ): AiTrack | undefined {
   return aiTracksChanges(toggle, protection) ? { author } : undefined
 }
+
+/** protection for comments, forms or reading only: no change may be made, nor one that waits accepted */
+export function aiTrackSwitchable(protection: AiDocProtection | undefined): boolean {
+  return protection === undefined || protection === 'none'
+}

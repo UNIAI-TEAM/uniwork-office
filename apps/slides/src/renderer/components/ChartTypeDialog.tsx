@@ -26,6 +26,10 @@ export const offeredChartKind = (kind: string | undefined): ChartKind | undefine
 export const readsColumnsByPosition = (kind: string | undefined): boolean =>
   kind === 'bubble' || kind === 'bubble3D' || kind === 'stockHLC' || kind === 'stockOHLC'
 
+/** A layout of the 2014 extension draws one series; a box and whisker alone draws them all */
+export const readsOneSeries = (kind: string | undefined): boolean =>
+  isChartexKind(kind) && kind !== 'boxWhisker'
+
 // a flat and a 3-D bubble chart read the same columns
 const dataShape = (kind: ChartKind): ChartKind | 'rows' =>
   kind === 'bubble3D' ? 'bubble' : readsColumnsByPosition(kind) ? kind : 'rows'

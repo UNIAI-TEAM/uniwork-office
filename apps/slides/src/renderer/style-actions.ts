@@ -29,6 +29,7 @@ import {
 import type { FormatCmd } from './components/Ribbon'
 import type { SlideThemePreset } from './themes'
 import type { ThemeScheme } from './theme-variants'
+import { refusedEdit } from './ai/mind-lock'
 import { t } from './i18n/locale'
 
 /** A ribbon field took the focus from the editor: put its saved selection back. While the
@@ -355,7 +356,9 @@ export async function onBackground(
     ...op,
     fitWidthPx: FIT_WIDTH,
   } as EditBackgroundOp)
-  if (r) {
+  // a picker a turn of Mind's overtook brings nothing, and the person is told
+  if (!r) refusedEdit()
+  else {
     ctx.applySlideUpdate(r)
     ctx.setDirty(true)
     ctx.setStatus(op.slideIndex === -1 ? t('appStatusBgAppliedAll') : '')
@@ -450,6 +453,15 @@ export async function onEditChart(
   op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>,
 ): Promise<string | null> {
   if (!ctx.selectedNode || ctx.selectedNode.type !== 'chart') return null
+  const locked = ctx.selectedNode.styleInfo?.locked
+  const refused =
+    locked === 'data'
+      ? Object.keys(op).some((k) => k !== 'title')
+      : locked === 'type' && op.kind !== undefined && op.kind !== 'boxWhisker'
+  if (refused) {
+    ctx.setStatus(t('appStatusChartKeepsData'))
+    return null
+  }
   const groupId = ctx.groupIdOf(ctx.selectedNode.sourceId)
   const result = await window.slidesApi.editChart({
     ...op,
@@ -469,6 +481,10 @@ export async function onEditChart(
 /** Open the chart data edit dialog */
 export async function openChartDataDialog(ctx: ActionCtx): Promise<void> {
   if (!ctx.selectedNode || ctx.selectedNode.type !== 'chart') return
+  if (ctx.selectedNode.styleInfo?.locked === 'data') {
+    ctx.setStatus(t('appStatusChartKeepsData'))
+    return
+  }
   const { sourceId } = ctx.selectedNode
   const data = await window.slidesApi.getChartData(ctx.current, sourceId, ctx.groupIdOf(sourceId))
   if (data) {

@@ -1,4 +1,5 @@
 import { decodeEntities } from './parse-xml-text'
+import { withheldRuns } from './withheld'
 import { escapeXmlText } from './xml-utils'
 
 /**
@@ -17,11 +18,18 @@ import { escapeXmlText } from './xml-utils'
  * stripFirstParaLeadingSpace: footnote/endnote first paragraphs start with a
  * self-reference mark + space run, which the plain-text model drops; when enabled,
  * that leading whitespace is treated as an immutable prefix.
+ *
+ * Words withheld from the AI keep their run: the text before, between and after them is patched
+ * each in its own runs. `runs` (the new text of each paragraph, run by run) says which words
+ * those are; without it they are looked up in the new text.
  */
 export function patchParagraphTexts(
   entryXml: string,
   newText: string,
-  opts: { stripFirstParaLeadingSpace?: boolean } = {},
+  opts: {
+    stripFirstParaLeadingSpace?: boolean
+    runs?: readonly (readonly PatchRun[])[] | undefined
+  } = {},
 ): string | null {
   const paras = paragraphSlices(entryXml)
   if (paras.length === 0) return null
@@ -43,7 +51,7 @@ export function patchParagraphTexts(
       out += para.xml
     } else {
       const skipLeading = i === 0 && opts.stripFirstParaLeadingSpace === true
-      const patched = patchOneParagraph(para.xml, newParaTexts[i], skipLeading)
+      const patched = patchOneParagraph(para.xml, newParaTexts[i], skipLeading, opts.runs?.[i])
       if (patched === null) return null
       out += patched
     }
@@ -58,6 +66,12 @@ export function patchParagraphTexts(
       : decodedTextOf(p.xml),
   )
   return check.join('\n') === newText ? out : null
+}
+
+/** one run of the new text; `withheld` = its words are withheld from the AI */
+export interface PatchRun {
+  text: string
+  withheld: boolean
 }
 
 interface ParaSlice {
@@ -102,10 +116,13 @@ interface TSlice {
   /** offset of the opening <w:t ...> tag */
   tagStart: number
   text: string
+  /** in a run withheld from the AI */
+  withheld: boolean
 }
 
 function tSlices(paraXml: string): TSlice[] {
   const out: TSlice[] = []
+  const withheld = paraXml.includes('<go:redact') ? withheldRuns(paraXml) : []
   const re = /<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g
   let m: RegExpExecArray | null
   while ((m = re.exec(paraXml)) !== null) {
@@ -116,6 +133,7 @@ function tSlices(paraXml: string): TSlice[] {
       innerStart,
       innerEnd: innerStart + inner.length,
       text: decodeEntities(inner),
+      withheld: withheld.some((run) => m!.index > run.from && m!.index < run.to),
     })
   }
   return out
@@ -127,26 +145,54 @@ function decodedTextOf(paraXml: string): string {
     .join('')
 }
 
-function patchOneParagraph(paraXml: string, newText: string, skipLeading: boolean): string | null {
+function patchOneParagraph(
+  paraXml: string,
+  newText: string,
+  skipLeading: boolean,
+  runs: readonly PatchRun[] | undefined,
+): string | null {
   const slices = tSlices(paraXml)
   if (slices.length === 0) return null
   const raw = slices.map((t) => t.text).join('')
   // First paragraph's leading whitespace (spacer run after the self-reference mark) is
   // excluded from the diff and treated as an immutable prefix
-  const lead = skipLeading ? raw.length - raw.replace(/^\s+/, '').length : 0
-  const oldText = raw.slice(lead)
-  if (oldText === newText) return paraXml
+  const lead = skipLeading ? raw.slice(0, raw.length - raw.replace(/^\s+/, '').length) : ''
+  if (raw.slice(lead.length) === newText) return paraXml
 
-  let prefix = 0
-  const maxCommon = Math.min(oldText.length, newText.length)
-  while (prefix < maxCommon && oldText[prefix] === newText[prefix]) prefix++
-  let suffix = 0
-  while (
-    suffix < maxCommon - prefix &&
-    oldText[oldText.length - 1 - suffix] === newText[newText.length - 1 - suffix]
-  ) {
-    suffix++
+  const next = new Map<TSlice, string>()
+  const patched =
+    patchBesideWithheld(slices, lead, newText, runs, next) ||
+    patchSlices(slices, lead.length, newText, next)
+  if (!patched) return null
+
+  const parts: string[] = []
+  let cursor = 0
+  for (const s of slices) {
+    const text = next.get(s)
+    if (text === undefined) continue
+    parts.push(
+      paraXml.slice(cursor, s.tagStart),
+      `<w:t xml:space="preserve">${escapeXmlText(text)}</w:t>`,
+    )
+    cursor = s.innerEnd + '</w:t>'.length
   }
+  parts.push(paraXml.slice(cursor))
+  return parts.join('')
+}
+
+/** One patch over the whole changed stretch; `next` takes the text of every w:t it rewrites. */
+function patchSlices(
+  slices: readonly TSlice[],
+  lead: number,
+  newText: string,
+  next: Map<TSlice, string>,
+): boolean {
+  const oldText = slices
+    .map((t) => t.text)
+    .join('')
+    .slice(lead)
+  if (oldText === newText) return true
+  const { prefix, suffix } = commonEnds(oldText, newText)
   // Changed range (relative to the full raw text)
   const changeStart = lead + prefix
   const changeEnd = lead + oldText.length - suffix
@@ -176,27 +222,108 @@ function patchOneParagraph(paraXml: string, newText: string, skipLeading: boolea
     }
     acc = end
   }
-  if (first === -1) {
-    // Insertion point falls outside every w:t (in theory only an empty paragraph) —
-    // no anchor, give up
-    return null
-  }
+  // Insertion point falls outside every w:t (in theory only an empty paragraph) —
+  // no anchor, give up
+  if (first === -1) return false
 
   // Rewrite [first..last]: first takes the prefix remainder + replacement text + last's
   // suffix remainder; the rest are emptied
   const head = slices[first].text.slice(0, changeStart - firstStart)
   const tail = slices[last].text.slice(changeEnd - lastStart)
-  const merged = escapeXmlText(head + replacement + tail)
-  const parts: string[] = []
+  for (let i = first; i <= last; i++)
+    next.set(slices[i], i === first ? head + replacement + tail : '')
+  return true
+}
+
+function commonEnds(a: string, b: string): { prefix: number; suffix: number } {
+  const max = Math.min(a.length, b.length)
+  let prefix = 0
+  while (prefix < max && a[prefix] === b[prefix]) prefix++
+  let suffix = 0
+  while (suffix < max - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix++
+  return { prefix, suffix }
+}
+
+interface WithheldText {
+  text: string
+  /** offset in the paragraph's text */
+  at: number
+}
+
+/** False when the paragraph withholds nothing, or its withheld words are not in the new text. */
+function patchBesideWithheld(
+  slices: readonly TSlice[],
+  lead: string,
+  newText: string,
+  runs: readonly PatchRun[] | undefined,
+  next: Map<TSlice, string>,
+): boolean {
+  if (!slices.some((s) => s.withheld)) return false
+  /** the w:t of the text around the withheld words, and those words */
+  const around: TSlice[][] = [[]]
+  const words: WithheldText[] = []
+  let at = 0
+  slices.forEach((s, i) => {
+    if (!s.withheld) around.at(-1)!.push(s)
+    else if (slices[i - 1]?.withheld) words.at(-1)!.text += s.text
+    else {
+      words.push({ text: s.text, at })
+      around.push([])
+    }
+    at += s.text.length
+  })
+  const texts =
+    textsByRun(words, lead, newText, runs) ??
+    textsBySearch(words, slices.map((s) => s.text).join(''), lead + newText)
+  if (!texts) return false
+  const rewritten = new Map<TSlice, string>()
+  if (!around.every((own, i) => patchSlices(own, 0, texts[i]!, rewritten))) return false
+  for (const [slice, text] of rewritten) next.set(slice, text)
+  return true
+}
+
+/** the new text around the withheld words: before, between and after them */
+function textsByRun(
+  words: readonly WithheldText[],
+  lead: string,
+  newText: string,
+  runs: readonly PatchRun[] | undefined,
+): string[] | null {
+  if (!runs || runs.map((r) => r.text).join('') !== newText) return null
+  const texts = [lead]
+  const found: string[] = []
+  runs.forEach((run, i) => {
+    if (!run.withheld) texts.push(texts.pop()! + run.text)
+    else if (runs[i - 1]?.withheld) found.push(found.pop()! + run.text)
+    else {
+      found.push(run.text)
+      texts.push('')
+    }
+  })
+  return found.length === words.length && found.every((text, i) => text === words[i].text)
+    ? texts
+    : null
+}
+
+function textsBySearch(
+  words: readonly WithheldText[],
+  oldText: string,
+  newText: string,
+): string[] | null {
+  const { prefix, suffix } = commonEnds(oldText, newText)
+  const texts: string[] = []
   let cursor = 0
-  for (let i = first; i <= last; i++) {
-    const s = slices[i]
-    parts.push(
-      paraXml.slice(cursor, s.tagStart),
-      `<w:t xml:space="preserve">${i === first ? merged : ''}</w:t>`,
-    )
-    cursor = s.innerEnd + '</w:t>'.length
+  for (const word of words) {
+    const fromEnd = oldText.length - word.at
+    const at =
+      word.at + word.text.length <= prefix
+        ? word.at
+        : fromEnd <= suffix
+          ? newText.length - fromEnd
+          : newText.indexOf(word.text, cursor)
+    if (at < cursor) return null
+    texts.push(newText.slice(cursor, at))
+    cursor = at + word.text.length
   }
-  parts.push(paraXml.slice(cursor))
-  return parts.join('')
+  return [...texts, newText.slice(cursor)]
 }

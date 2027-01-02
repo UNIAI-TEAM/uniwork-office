@@ -10,7 +10,9 @@ import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { DocsMindPanel, type DocsMindPanelProps } from '../src/renderer/ai/DocsMindPanel'
+import { AI_REVISION_AUTHOR } from '../src/renderer/ai/revision-author'
 import { createAiSideState } from '../src/renderer/ai/run-snapshot'
+import { TRACK_CHANGES_KEY } from '../src/renderer/ai/track-policy'
 import { addQueueAnchor } from '../src/renderer/editor/ai-queue-anchors'
 import type { AiSettings } from '../src/shared/ipc'
 import { createEditor, destroyEditors, store } from './helpers/g6-12-side-fixture'
@@ -22,6 +24,12 @@ vi.mock('../src/renderer/ai/doc-draft', () => ({
     panel.onBlocks(3)
     return { ok: true, html: '<p>Draft</p>' }
   },
+}))
+
+// a canvas jsdom does not have
+vi.mock('@genoffice/ui', async (original) => ({
+  ...(await original<object>()),
+  svgToCanvas: async () => ({ toDataURL: () => 'data:image/png;base64,iVBORw0KGgo=' }),
 }))
 
 const settings: AiSettings = { provider: 'uniwork', providers: {} }
@@ -67,9 +75,10 @@ const ADD_A_PARAGRAPH = [
 async function askForAParagraph(
   editor: Editor,
   extra: Partial<DocsMindPanelProps> = {},
-  calls: { id: string; name: string; input: Record<string, unknown> }[] = ADD_A_PARAGRAPH,
+  calls: Parameters<typeof clientTools>[2] = ADD_A_PARAGRAPH,
+  made = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }]),
 ) {
-  const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
+  const { host } = made
   host.routes.segments[1] = [answer('Done.')]
   const side = createAiSideState({ header: store({ header: 'H' }) }, () => 'doc')
   await act(async () =>
@@ -97,12 +106,66 @@ async function askForAParagraph(
   })
   await settle()
   await settle()
+  return host.routes
 }
 
 // the language a test renders in
 const lang = 'zh'
+const insertLabel = '插入文档'
 
 describe('Word’s Mind dock', () => {
+  const ASKED = ADD_A_PARAGRAPH.map((call) => ({ ...call, needs_person: true }))
+  const card = () => el.querySelector('.mind-doc-review')
+  const press = async (name: string) => {
+    await act(async () => button(name)!.click())
+    await settle()
+    await settle()
+  }
+
+  it('asks with what it is about to do, and writes on the page after the press alone', async () => {
+    const editor = createEditor('Before')
+    const routes = await askForAParagraph(editor, {}, ASKED)
+    await settle()
+    expect(editor.state.doc.textContent).toBe('Before')
+    expect(card()?.textContent).toContain(mindText(lang, 'willAddAfter', { text: 'Before' }))
+
+    await press(mindText(lang, 'apply'))
+    expect(editor.state.doc.textContent).toBe('BeforeAdded')
+    expect(routes.sent[0]!.results[0]!.content).not.toMatch(/^Error/)
+  })
+
+  it('writes nothing once the document changed while the card waited', async () => {
+    const editor = createEditor('Before')
+    const routes = await askForAParagraph(editor, {}, ASKED)
+    await act(async () => void editor.commands.insertContentAt(1, 'Typed '))
+    await press(mindText(lang, 'apply'))
+
+    expect(editor.state.doc.textContent).toBe('Typed Before')
+    expect(routes.sent[0]!.results[0]!.content).toMatch(/file changed/)
+  })
+
+  it('names a deletion on the card beside the formatting that comes with it', async () => {
+    const ops = [{ op: 'setFont' }, { op: 'deleteBlocks' }]
+    await askForAParagraph(createEditor('Before'), {}, [
+      { id: 'a', name: 'apply_ops', input: { ops }, needs_person: true },
+    ])
+
+    expect(card()?.textContent).toContain(mindText(lang, 'willFormat'))
+    expect(card()?.textContent).toContain(mindText(lang, 'willDelete'))
+  })
+
+  it('asks with what its own model picker has', async () => {
+    const desktop = {
+      getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),
+    }
+    Object.assign(window, { desktop })
+    const routes = await askForAParagraph(createEditor('Before'))
+    delete (window as unknown as { desktop?: unknown }).desktop
+
+    expect(el.querySelector('.ai-model-chip')).not.toBeNull()
+    expect(routes.starts[0]).toMatchObject({ model: '', effort: 'high' })
+  })
+
   it('takes back the whole turn, and unlocks the page once it is over', async () => {
     const editor = createEditor('Before')
     await askForAParagraph(editor)
@@ -114,6 +177,38 @@ describe('Word’s Mind dock', () => {
     await settle()
     expect(editor.state.doc.textContent).toBe('Before')
   })
+
+  it.each(['comments', 'forms'] as const)(
+    'has no tracking switch in a document protected for %s: what waits stays waiting',
+    async (protection) => {
+      localStorage.setItem('ai-docs-track-changes', '1')
+      const editor = createEditor('Before')
+      const ins = editor.schema.marks.ins!.create({
+        author: AI_REVISION_AUTHOR,
+        date: '2027-01-02',
+      })
+      editor.view.dispatch(editor.state.tr.addMark(1, 7, ins))
+      const { host } = fakeHost({}, [])
+      await act(async () =>
+        root.render(
+          createElement(DocsMindPanel, {
+            editor,
+            blocks: [],
+            settings,
+            host,
+            documentName: 'Report.docx',
+            protection,
+          }),
+        ),
+      )
+      await settle()
+      const pill = el.querySelector<HTMLButtonElement>('.ai-track-btn')
+      await act(async () => pill?.click())
+      expect(editor.state.doc.rangeHasMark(1, 7, editor.schema.marks.ins!)).toBe(true)
+      expect(pill).toBeNull()
+      localStorage.clear()
+    },
+  )
 
   it('counts a turn followed again as an AI run of the frame', async () => {
     const mindRun = vi.fn()
@@ -253,6 +348,134 @@ describe('Word’s Mind dock', () => {
     expect(el.textContent).toContain(mindText(lang, 'noUndo'))
     expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
   })
+})
+
+describe('a mind map in Word’s Mind dock', () => {
+  afterEach(() => localStorage.removeItem(TRACK_CHANGES_KEY))
+
+  const map = (id: string, label: string) => ({
+    id,
+    name: 'generate_mindmap',
+    input: { root: { label, children: [{ label: `${label} one` }] } },
+  })
+  const insert = () =>
+    el.querySelector<HTMLButtonElement>(`.ai-mindmap button[aria-label="${insertLabel}"]`)!
+  const pictures = (editor: Editor) => {
+    const found: string[][] = []
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'docInlineImage') found.push(node.marks.map((m) => m.type.name))
+    })
+    return found
+  }
+  const press = async () => {
+    await act(async () => insert().click())
+    await settle()
+  }
+
+  it('draws each map of a turn and changes nothing', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan'), map('b', 'Risks')])
+    expect(el.querySelectorAll('.ai-mindmap')).toHaveLength(2)
+    expect(editor.state.doc.textContent).toBe('Before')
+  })
+
+  it('puts the map in as a picture, which one undo takes back', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    await press()
+    expect(pictures(editor)).toEqual([[]])
+    act(() => void editor.commands.undo())
+    expect(pictures(editor)).toEqual([])
+    expect(editor.state.doc.textContent).toBe('Before')
+  })
+
+  it('puts the map after a selected passage, which stays', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    // what a jump from the card leaves: the cited paragraph selected
+    act(() => void editor.commands.setTextSelection({ from: 1, to: 7 }))
+    await press()
+    expect(editor.state.doc.textContent).toBe('Before')
+    expect(pictures(editor)).toHaveLength(1)
+  })
+
+  it('records the picture as a revision while the panel tracks its edits', async () => {
+    localStorage.setItem(TRACK_CHANGES_KEY, '1')
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    await press()
+    expect(pictures(editor)).toEqual([['ins']])
+    expect(editor.storage.trackChanges.enabled).toBe(false)
+  })
+
+  it('offers no insert on a view-only document', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, { readOnly: true }, [map('a', 'Plan')])
+    expect(el.querySelector('.ai-mindmap')).not.toBeNull()
+    expect(insert()).toBeNull()
+  })
+})
+
+/** the first bytes of a PNG, which the tools sniff */
+const PNG = 'iVBORw0KGgoAAAAA'
+const PICTURE_ID = '01KABCDEFGHJKMNPQRSTVWXYZ0'
+
+describe('a picture in Word’s Mind', () => {
+  const image = globalThis.Image
+  const fetchImage = vi.fn(async (_url: string) => ({ mime: 'image/png', base64: PNG }))
+  beforeEach(() => {
+    fetchImage.mockClear()
+    ;(window as unknown as { desktop: unknown }).desktop = { fetchImage }
+    // jsdom never decodes images
+    globalThis.Image = class {
+      onload: (() => void) | null = null
+      naturalWidth = 100
+      naturalHeight = 80
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    } as unknown as typeof Image
+  })
+  afterEach(() => {
+    globalThis.Image = image
+    delete (window as unknown as { desktop?: unknown }).desktop
+  })
+
+  const pictureIn = (editor: Editor) => JSON.stringify(editor.getJSON()).includes(PNG)
+
+  // the search runs on the server too: a searched picture is handed over like a generated one
+  it.each(['insert_image', 'insert_picture'])(
+    '%s loads nothing from an address the model wrote',
+    async (name) => {
+      const editor = createEditor('Before')
+      await askForAParagraph(editor, {}, [
+        { id: 'a', name, input: { url: 'https://example.com/found.png' } },
+      ])
+
+      expect(fetchImage).not.toHaveBeenCalled()
+      expect(editor.state.doc.textContent).toBe('Before')
+      expect(JSON.stringify(editor.getJSON())).not.toContain('example.com')
+    },
+  )
+
+  it.each(['insert_image', 'insert_picture'])(
+    '%s takes a searched or generated one, and one Ctrl+Z takes it out',
+    async (name) => {
+      const editor = createEditor('Before')
+      const before = JSON.stringify(editor.getJSON())
+      const calls = [{ id: 'a', name, input: { url: `mind-image:${PICTURE_ID}` } }]
+      const made = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
+      made.host.routes.picture = { mime: 'image/png', data: PNG }
+      await askForAParagraph(editor, {}, calls, made)
+
+      expect(made.host.routes.pictures).toEqual([PICTURE_ID])
+      expect(pictureIn(editor)).toBe(true)
+      expect(JSON.stringify(editor.getJSON())).not.toContain('mind-image:')
+      expect(fetchImage).not.toHaveBeenCalled()
+      act(() => void editor.commands.undo())
+      expect(JSON.stringify(editor.getJSON())).toBe(before)
+    },
+  )
 })
 
 describe('what is handed to Word’s Mind before it knows whom it is for', () => {

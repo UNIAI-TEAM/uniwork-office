@@ -615,6 +615,8 @@ export const th = {
   appFileSaveCopy: 'บันทึกเป็นสำเนา…',
   appCopySaved: 'บันทึกเวอร์ชันของคุณเป็นเอกสารใหม่แล้ว: {title}',
   appCopySaveFailed: 'สร้างสำเนาไม่ได้ การเปลี่ยนแปลงของคุณยังปลอดภัย โปรดลองอีกครั้ง',
+  appPasteHiddenRefused:
+    'คำที่ซ่อนไว้จะไม่ถูกซ่อนต่อ จึงไม่ได้วางสิ่งใด หากคุณตัดคำเหล่านั้นไว้ ให้ใช้เลิกทำเพื่อนำกลับมา',
   appMergeSourceLoaded: 'โหลด {name} แล้ว ({n} ระเบียน)',
   appMergeWritten: 'เขียนเอกสารแล้ว {n} ฉบับ',
   appMergeWrittenOne: 'เขียนเอกสารแล้ว {n} ฉบับ',

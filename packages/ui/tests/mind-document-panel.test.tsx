@@ -97,6 +97,103 @@ describe('mind document panel', () => {
     expect(panel.button(vt('undo'))).toBeNull()
   })
 
+  it('sends the person to the button for what the editor’s undo key would leave', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    panel = await mountPanel({ host, editor: { ...editor(true), keysMiss: () => true } })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(panel.button(vt('undo'))).not.toBeNull()
+    expect(panel.text()).toContain(vt('undoByButton', { keys: 'Ctrl+Z' }))
+  })
+
+  const AUTO = { ...BOUND, mode: { mode: 'auto' as const, ceiling: 'auto' as const } }
+
+  it('says before anything is asked that an editor with no preview edits directly', async () => {
+    const { host } = fakeHost(AUTO, [answer('Đã sửa.')])
+    panel = await mountPanel({ host, editor: editor(true) }, { editsDirectly: true })
+    const sentence = vt('directEdit', { keys: 'Ctrl+Z' })
+    expect(panel.text()).toContain(sentence)
+
+    await panel.say('Sửa tiêu đề')
+
+    // the finished turn's own line says how it is taken back
+    expect(panel.text()).not.toContain(sentence)
+  })
+
+  it.each([
+    ['ask', 'auto'],
+    ['plan', 'auto'],
+    ['ask', 'ask'],
+    ['ask', 'off'],
+  ] as const)(
+    'does not say it edits directly on "%s" under the ceiling "%s"',
+    async (mode, ceiling) => {
+      const { host } = fakeHost({ ...BOUND, mode: { mode, ceiling } })
+      panel = await mountPanel({ host, editor: editor(true) }, { editsDirectly: true })
+
+      expect(panel.text()).not.toContain(vt('directEdit', { keys: 'Ctrl+Z' }))
+    },
+  )
+
+  it('sends a question asked while the mode is being saved only once it is saved', async () => {
+    const { host, view } = fakeHost(AUTO, [answer('Đã sửa.')])
+    const save = gate()
+    host.saveMode.mockImplementation(async () => {
+      await save.promise
+      view.mode = { mode: 'ask', ceiling: 'auto' }
+    })
+    panel = await mountPanel({ host, editor: editor(true) })
+    await act(async () => void panel.session().saveMode('ask'))
+
+    await panel.say('Sửa tiêu đề')
+    expect(host.routes.starts).toHaveLength(0)
+
+    save.open()
+    await panel.settle()
+    expect(host.routes.starts).toHaveLength(1)
+    expect(panel.session().actions?.mode).toBe('ask')
+  })
+
+  it('sends nothing when that save fails, and keeps the words', async () => {
+    const { host } = fakeHost(AUTO, [answer('Đã sửa.')])
+    let fail = (): void => {}
+    host.saveMode.mockImplementation(
+      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('offline')))),
+    )
+    panel = await mountPanel({ host, editor: editor(true) })
+    await act(async () => void panel.session().saveMode('ask'))
+    await panel.say('Sửa tiêu đề')
+
+    await act(async () => fail())
+    await panel.settle()
+
+    expect(host.routes.starts).toHaveLength(0)
+    expect(panel.box()!.value).toBe('Sửa tiêu đề')
+    expect(panel.session().actions?.mode).toBe('auto')
+  })
+
+  it('sends nothing before the mode has been read for the first time', async () => {
+    const { host, view } = fakeHost(AUTO, [answer('Đã sửa.')])
+    const read = gate()
+    host.open.mockImplementation(async () => {
+      await read.promise
+      return structuredClone(view)
+    })
+    panel = await mountPanel({ host, editor: editor(true) })
+    // there is no box to type into yet; a question from the editor's ribbon waits
+    expect(panel.box()).toBeNull()
+    await act(async () => void panel.session().request('Sửa tiêu đề'))
+    await panel.settle()
+    expect(host.routes.starts).toHaveLength(0)
+
+    read.open()
+    await panel.settle()
+    expect(host.routes.starts).toHaveLength(1)
+  })
+
   it('offers the undo only as long as the editor can take the turn back', async () => {
     const { host } = fakeHost({}, [
       { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },

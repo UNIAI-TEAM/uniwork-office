@@ -16,6 +16,21 @@ import { FieldDialog } from '../src/renderer/components/FieldDialog'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import { resetCapabilitiesForTest } from '../src/renderer/capabilities'
 
+// The Organizer reads the styles again after every edit. A read still running when
+// the file ends loses jsdom's globals halfway and fails the run as an unhandled error.
+const reads = vi.hoisted((): Promise<unknown>[] => [])
+vi.mock('@genoffice/docx-engine', async (importOriginal) => {
+  const engine = await importOriginal<typeof import('@genoffice/docx-engine')>()
+  return {
+    ...engine,
+    readDocxStylesXml: (...args: Parameters<typeof engine.readDocxStylesXml>) => {
+      const read = engine.readDocxStylesXml(...args)
+      reads.push(read)
+      return read
+    },
+  }
+})
+
 Object.assign(window, { desktop: { onLanguageChanged: () => () => undefined } })
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -38,11 +53,12 @@ function select(element: HTMLSelectElement, value: string) {
     element.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
-afterEach(() => {
+afterEach(async () => {
   for (const { root, host } of roots.splice(0)) {
     act(() => root.unmount())
     host.remove()
   }
+  await Promise.allSettled(reads.splice(0))
   vi.restoreAllMocks()
   localStorage.clear()
   resetCapabilitiesForTest()

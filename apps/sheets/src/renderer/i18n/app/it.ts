@@ -29,6 +29,16 @@ export const it = {
     'Nessuna modifica: impossibile leggere le celle nascoste a Mind. Riprova, oppure salva e riapri il file.',
   redactShowNeedsSave:
     'Non è stato mostrato nulla: si vedrebbe anche una nuova riga o colonna tra le celle nascoste. Salva prima, poi riprova.',
+  redactShowAgain: 'Mostra di nuovo la selezione a Mind',
+  redactPlacesUnknown:
+    'Le celle nascoste potrebbero essersi spostate e per ora Mind non legge questo file. I vecchi contrassegni sono su {cells}. Nascondi prima le celle giuste, poi seleziona {cells} e scegli «Mostra di nuovo la selezione a Mind». Le celle che hai nascosto restano nascoste.',
+  redactPlacesUnknownNowhere:
+    'Le celle nascoste potrebbero essersi spostate e per ora Mind non legge questo file. Nascondi prima le celle giuste, poi seleziona una cella qualsiasi e scegli «Mostra di nuovo la selezione a Mind». Le celle nascoste restano nascoste.',
+  redactPlacesKnownAgain: 'Mind vede di nuovo questo file, tranne le celle nascoste.',
+  redactPlacesUnknownForMind:
+    'Mind non può vedere né modificare questo file, perché le celle nascoste a Mind potrebbero essersi spostate. Nascondi prima le celle giuste. Poi seleziona le celle con i vecchi contrassegni, fai clic destro e scegli «Mostra di nuovo la selezione a Mind».',
+  redactMergeLosesLabels:
+    'Nessuna cartella di lavoro è stata unita: non è chiaro quali celle di "{file}" siano nascoste a Mind e, unendola, si perderebbero le etichette delle celle nascoste in questa cartella.',
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
 
@@ -1672,6 +1682,8 @@ export const it = {
   appCtxFloatCellPicture: 'Converti in immagine mobile',
   appCellPictureFloatFailed:
     "Impossibile convertire questa immagine nella cella in un'immagine mobile.",
+  appCutCellPicture:
+    "Impossibile tagliare una cella con un'immagine. Converti prima l'immagine in un'immagine mobile.",
   appSpellChange: 'Cambia',
   appSpellSuggestions: 'Suggerimenti',
   appSpellChangeTo: 'Cambia in',

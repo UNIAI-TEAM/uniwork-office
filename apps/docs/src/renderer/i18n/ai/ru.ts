@@ -107,6 +107,7 @@ export const ru = {
   aiSidePartHeaderFooter: 'колонтитулы',
   aiSidePartStyles: 'стили',
   aiSidePartPageSetup: 'параметры страницы',
+  aiSidePartNotes: 'сноски',
   aiSidePartWatermark: 'подложка',
   aiSidePartSep: ', ',
   aiScopeSelected: 'Выделено абзацев: {count}',

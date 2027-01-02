@@ -195,7 +195,20 @@ function safeBase(name: string): string {
 // Installed skills are a desktop catalog capability; the web bridge intentionally has no methods for it.
 export type PdfWebApi = {
   [
-    K in Exclude<keyof PdfApi, 'capabilities' | 'skillsList' | 'skillText' | 'openSkillsSettings'>
+    K in Exclude<
+      keyof PdfApi,
+      | 'capabilities'
+      | 'skillsList'
+      | 'skillText'
+      | 'openSkillsSettings'
+      // the frame's Mind members, added by install.ts (./mind.ts)
+      | 'mindHost'
+      | 'mindKey'
+      | 'mindReadRef'
+      | 'mindFileVersion'
+      | 'mindShows'
+      | 'mindRun'
+    >
   ]-?: NonNullable<PdfApi[K]>
 }
 
@@ -451,7 +464,11 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
   /** after a timed-out / network-failed save: adopt the head when its bytes are our own write */
   async function reconcileAfterUnknown(fileId: string, sent: Uint8Array): Promise<void> {
     const head = await ownHeadAfterUnknown(port, fileId, doc?.file.etag, sent)
-    if (head && doc?.file.fileId === fileId) doc = { file: { ...doc.file, ...head }, bytes: sent }
+    if (head && doc?.file.fileId === fileId) {
+      // the version before is not the version of these bytes
+      const { versionId: _before, ...file } = doc.file
+      doc = { file: { ...file, ...head }, bytes: sent }
+    }
   }
 
   /**
@@ -509,7 +526,11 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
   /** a save landed: the bytes become the working copy and the host hears `saved` */
   function stored(res: Extract<SaveResult, { ok: true }>, bytes: Uint8Array): void {
     const file: FileMeta = { ...(doc?.file ?? {}), ...res.file }
-    if (res.versionId && !res.file.versionId) file.versionId = res.versionId
+    // a save that names no version leaves none: the one before is of other bytes
+    if (!res.file.versionId) {
+      if (res.versionId) file.versionId = res.versionId
+      else delete file.versionId
+    }
     adopt(file, bytes)
     sizeGate.noteSaveSucceeded()
     restored = false
@@ -1275,6 +1296,8 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
 
   return {
     api,
+    /** the server version of the bytes on screen; undefined where the host named none */
+    versionId: (): string | undefined => doc?.file.versionId,
     /** test / diagnostics: the working copy */
     workingCopy: () => (doc ? { file: { ...doc.file }, bytes: doc.bytes.slice() } : null),
   }

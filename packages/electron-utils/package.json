@@ -18,6 +18,7 @@
     "./comments-reply": "./src/comments-reply.ts",
     "./discussion-bridge": "./src/discussion-bridge.ts",
     "./copy-file": "./src/copy-file.ts",
+    "./network-path": "./src/network-path.ts",
     "./owned-assets": "./src/owned-assets.ts",
     "./asset-markup": "./src/asset-markup.ts",
     "./atomic-write": "./src/atomic-write.ts",

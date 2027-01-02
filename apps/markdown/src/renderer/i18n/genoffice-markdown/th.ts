@@ -23,4 +23,6 @@ export const th = {
   diskReload: 'โหลดใหม่',
   diskKeepMine: 'เก็บของฉันไว้',
   diskOverwrite: 'เขียนทับต่อไป',
+  aiEditsPaused:
+    'Mind กำลังทำงานกับเอกสารนี้ การแก้ไขของคุณถูกหยุดชั่วคราว หยุด Mind เพื่อดำเนินการต่อ',
 } satisfies Record<keyof typeof zh, string>

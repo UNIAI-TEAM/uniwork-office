@@ -449,3 +449,38 @@ describe('sheet apply refreshes dependent formula caches (#2304)', () => {
     },
   )
 })
+
+describe('sheet apply with only a picture placed in a cell (#UNI-3066)', () => {
+  it('does not claim the caches current: the picture replaced the value B1 reads', async () => {
+    const dir = tempDir()
+    const out = await formulaFixture(
+      dir,
+      'picture',
+      'A1:B1',
+      '<row r="1"><c r="A1"><v>5</v></c><c r="B1"><f>A1*2</f><v>10</v></c></row>',
+    )
+    const png = join(dir, 'dot.png')
+    writeFileSync(
+      png,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    )
+    const ops = applyInput(dir, 'ops', [
+      { op: 'add_image', path: png, anchorCell: 'A1', placement: 'inCell' },
+    ])
+    const previous = process.env.XLSX_SIDECAR_PATH
+    process.env.XLSX_SIDECAR_PATH = join(dir, 'missing-sidecar')
+    try {
+      const applied = await run(['sheet', 'apply', out, '--ops', ops, '--json'])
+      expect(applied.code).toBe(0)
+      expect(applied.json().detail.cached_values).toBe(false)
+      const warnings = (applied.json().warnings ?? []) as { code: string }[]
+      expect(warnings.map((w) => w.code)).toContain('dependents_not_recalculated')
+    } finally {
+      if (previous === undefined) delete process.env.XLSX_SIDECAR_PATH
+      else process.env.XLSX_SIDECAR_PATH = previous
+    }
+  })
+})

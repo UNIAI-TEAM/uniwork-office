@@ -1,4 +1,5 @@
 import { modelTextOf, redactJson, redactDocRange } from '../editor/redact'
+import { redactGuardForChange } from '../editor/redact-guard'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import {
@@ -29,6 +30,7 @@ import {
   type DocWriteResult,
   type WritePosition,
 } from './doc-writer'
+import { keepsPictureOf, withoutOutsidePictures } from './writer-pictures'
 import {
   FENCE_REFUSAL,
   fenceViolation,
@@ -475,6 +477,12 @@ function sniffImageExt(base64: string): string | null {
   return null
 }
 
+/** the bytes of a picture, as Mind's arrive */
+const DATA_PICTURE = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/
+
+/** a picture given as its own bytes (what Mind made), not as an address to download */
+export const isOwnPicture = (url: unknown): boolean => DATA_PICTURE.test(String(url ?? ''))
+
 /** download a direct image URL, persist it beside the document, insert an image block */
 async function insertImageFromUrl(
   editor: Editor,
@@ -484,7 +492,9 @@ async function insertImageFromUrl(
   labels: { fail: string; done: string },
   onAsset?: (rel: string, base64: string) => void,
 ): Promise<ToolExecution> {
-  const fetched = await window.markdownApi.fetchImage(url)
+  // a picture Mind made arrives as its own bytes: there is nothing to download
+  const data = DATA_PICTURE.exec(url)
+  const fetched = data ? { base64: data[1]! } : await window.markdownApi.fetchImage(url)
   // never write after the user hit stop (the download may resolve long after the abort)
   if (signal?.aborted) return fail('stopped by the user; the image was not inserted', labels.fail)
   if (!fetched) return fail('download failed (the image may not be accessible)', labels.fail)
@@ -563,8 +573,19 @@ async function writeDocument(
     (position.kind === 'whole' || !insertInsideFence(editor, position.index))
   )
     return fail(FENCE_REFUSAL, label)
+  if (position.kind === 'whole') {
+    const refusal = redactGuardForChange(call.name, doc, doc.type.create())
+    if (refusal) return fail(refusal, t('aiToolWriteDocFailed'))
+  }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
-  const draft = new DraftLanding(editor, position)
+  // judged against the file as it is before the draft goes in. One rule for the draft and for what
+  // lands: a picture the image URL rule would refuse stands as its alt text in both
+  const held = new Set(imageSrcsOf([editor.state.doc]).map((src) => src.trim()))
+  const brought = keepsPictureOf(editor.state.doc, writer.asked?.() ?? '', imageUrls)
+  const pictures = (src: string) =>
+    brought(src) &&
+    (held.has(src.trim()) || !REMOTE_IMAGE_SRC.test(src.trim()) || !imageUrls?.check(src))
+  const draft = new DraftLanding(editor, position, pictures)
   let result: DocWriteResult
   let rendered: string | null
   try {
@@ -577,6 +598,14 @@ async function writeDocument(
     rendered = draft.finish()
   }
   if (editor.isDestroyed) return fail('the document was closed', label)
+  if (result.unavailable) {
+    return {
+      output:
+        'The long writer is not available for this request; the document is unchanged. Write the content yourself with apply_ops insertContent, in several calls if it is long.',
+      mutated: false,
+      summary: label,
+    }
+  }
   if (!result.ok || !result.markdown?.trim()) {
     return fail(
       `The writer produced nothing (${result.error ?? 'no output'}); the document is unchanged. Tell the user briefly and offer to try again.`,
@@ -591,10 +620,12 @@ async function writeDocument(
     parses = false
   }
   const markdown = !parses && result.truncated && rendered ? rendered : result.markdown
-  // the writer is a separate model call: the markdown that actually lands (the final text, or the
-  // rendered prefix) gets the same image URL rule as an apply_ops insert
-  const imageRefusal = textImageRefusal(editor, [markdown], [], imageUrls)
-  if (imageRefusal) return fail(imageRefusal, t('aiToolWriteDocFailed'))
+  let dropped = 0
+  try {
+    dropped = withoutOutsidePictures(parseMarkdownToNodes(editor, markdown), pictures).dropped
+  } catch {
+    // text that does not parse never lands, and the write says so
+  }
   // an explicit rewrite replaces everything; text the user typed into a formerly blank
   // document while the draft streamed is kept, the content goes into the draft's slot
   const op: MdOp =
@@ -607,16 +638,20 @@ async function writeDocument(
           markdown,
         }
       : { op: 'insertContent', after: draft.indexBefore(), markdown }
-  const r = runOps(editor, [op], { source: 'ai', verify: fenceVerify(editor) })
+  const r = runOps(editor, [op], { source: 'ai', verify: fenceVerify(editor), pictures })
   const res = r.results[0]!
   if (!res.ok) return fail(res.error, t('aiToolWriteDocFailed'))
   if (r.refused) return fail(r.refused, t('aiToolWriteDocFailed'))
   markDocSeen(editor)
+  const leftOut =
+    dropped > 0
+      ? ` ${dropped} picture(s) with an address from outside were not placed; their alt text stands instead.`
+      : ''
   const note = result.truncated
     ? ' The stream ended early, so the content is INCOMPLETE (the user chose to keep it): the tail is missing. Say so and offer to finish the missing sections with write_document (afterIndex at the end) or apply_ops insertContent.'
     : ''
   return {
-    output: `Content written by the system (${result.markdown.length} chars). ${res.message} ${INDEX_CHANGE_NOTICE}${note}\nReply with one or two sentences describing what was written; do not paste the content.`,
+    output: `Content written by the system (${result.markdown.length} chars). ${res.message} ${INDEX_CHANGE_NOTICE}${leftOut}${note}\nReply with one or two sentences describing what was written; do not paste the content.`,
     mutated: true,
     summary: result.truncated ? t('aiToolWriteDocPartial') : label,
   }
@@ -765,8 +800,9 @@ export function executeTool(
     case 'insert_image': {
       if (editedExternally(editor)) return fail(STALE_DOC_ERROR, t('aiToolInsertImage'))
       const url = String(call.input.url ?? '')
-      if (!/^https?:\/\//.test(url)) return fail('invalid url', t('aiToolInsertImage'))
-      const refusal = imageUrls?.check(url)
+      const own = DATA_PICTURE.test(url)
+      if (!own && !/^https?:\/\//.test(url)) return fail('invalid url', t('aiToolInsertImage'))
+      const refusal = own ? null : imageUrls?.check(url)
       if (refusal) return fail(refusal, t('aiToolInsertImage'))
       return insertImageFromUrl(
         editor,

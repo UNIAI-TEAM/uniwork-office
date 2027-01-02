@@ -6,7 +6,8 @@ import {
   qualifierMatches,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { loadSafeZip } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
-import { excerpt, PLACEHOLDER, textWidthPx, type IssueDraft } from '../check'
+import { hiddenCellTest } from '@genoffice/file-parse/xlsx-hidden'
+import { excerpt, PLACEHOLDER, textWidthPx, WITHHELD, type IssueDraft } from '../check'
 import { displayText } from './xlsx'
 
 export const SHEET_CHECKS = [
@@ -35,6 +36,8 @@ interface Cell {
   hasFormula: boolean
   value: string | undefined
   inline: string | undefined
+  /** hidden from the AI: nothing of it is quoted */
+  hidden: boolean
 }
 
 interface Xf {
@@ -58,6 +61,8 @@ interface SheetXml {
 export interface WorkbookCheck {
   issues: IssueDraft[]
   sheets: string[]
+  /** whether the workbook has cells hidden from the AI */
+  hidden: boolean
 }
 
 export async function checkWorkbook(bytes: Uint8Array): Promise<WorkbookCheck> {
@@ -78,19 +83,21 @@ export async function checkWorkbook(bytes: Uint8Array): Promise<WorkbookCheck> {
   const shared = parseSharedStrings(await text('xl/sharedStrings.xml'))
   const date1904 = /<workbookPr\b[^>]*\bdate1904="(?:1|true)"/.test(workbook)
   const issues: IssueDraft[] = []
+  const hiddenIn = await hiddenCellTest(bytes)
 
   for (const sheet of sheets) {
-    const cells = parseCells(sheet.xml)
+    const hidden = hiddenIn?.(sheet.name, sheet.xml)
+    const cells = parseCells(sheet.xml, hidden)
     checkFormulas(sheet.name, cells, names, issues)
     checkOverflow(sheet, cells, styles, shared, date1904, issues)
     checkPlaceholders(sheet.name, cells, shared, issues)
-    checkRulesFormulas(sheet, names, issues)
+    checkRulesFormulas(sheet, cells, names, issues)
   }
   checkDefinedNames(workbook, names, issues)
   for (const path of Object.keys(zip.files).filter((f) => /^xl\/charts\/chart\d*\.xml$/.test(f))) {
     checkChart(path, await text(path), sheets, issues)
   }
-  return { issues, sheets: names }
+  return { issues, sheets: names, hidden: hiddenIn !== null }
 }
 
 // ── parsing ────────────────────────────────────────────────────────────
@@ -146,7 +153,7 @@ function plainText(richXml: string): string {
   return [...richXml.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => unescapeXml(t[1]!)).join('')
 }
 
-function parseCells(xml: string): Cell[] {
+function parseCells(xml: string, hidden: (ref: string) => boolean = () => false): Cell[] {
   const cells: Cell[] = []
   const data = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(xml)?.[1] ?? ''
   for (const m of data.matchAll(/<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -168,6 +175,7 @@ function parseCells(xml: string): Cell[] {
       hasFormula: f !== null,
       value: v === undefined ? undefined : unescapeXml(v),
       inline: is === undefined ? undefined : plainText(is),
+      hidden: hidden(ref),
     })
   }
   return cells
@@ -228,8 +236,8 @@ function checkFormulas(
         path: at,
         sheet,
         cell: c.ref,
-        message: `formula evaluates to ${c.value}`,
-        ...(c.formula ? { context: `=${excerpt(c.formula)}` } : {}),
+        message: `formula evaluates to ${c.hidden ? 'an error' : c.value}`,
+        ...(c.formula && !c.hidden ? { context: `=${excerpt(c.formula)}` } : {}),
       })
     } else if (c.value === undefined) {
       unevaluated.push(c.ref)
@@ -242,8 +250,8 @@ function checkFormulas(
           path: at,
           sheet,
           cell: c.ref,
-          message: `formula references a sheet that does not exist: ${q}`,
-          context: `=${excerpt(c.formula)}`,
+          message: `formula references a sheet that does not exist: ${c.hidden ? WITHHELD : q}`,
+          ...(c.hidden ? {} : { context: `=${excerpt(c.formula)}` }),
         })
       }
     }
@@ -268,7 +276,12 @@ function listCells(refs: readonly string[]): string {
 }
 
 /** Conditional-format and data-validation formulas live outside sheetData. */
-function checkRulesFormulas(sheet: SheetXml, names: readonly string[], issues: IssueDraft[]): void {
+function checkRulesFormulas(
+  sheet: SheetXml,
+  cells: Cell[],
+  names: readonly string[],
+  issues: IssueDraft[],
+): void {
   const cf = (sheet.xml.match(/<conditionalFormatting\b/g) ?? []).length
   const dv = (sheet.xml.match(/<dataValidation\b/g) ?? []).length
   if (cf || dv) {
@@ -285,23 +298,50 @@ function checkRulesFormulas(sheet: SheetXml, names: readonly string[], issues: I
   )) {
     const range = m[1] ?? m[3] ?? ''
     const body = m[2] ?? m[4] ?? ''
+    let covers: boolean | undefined
     for (const f of body.matchAll(
       /<(?:formula|formula1|formula2)\b[^>]*>([\s\S]*?)<\/(?:formula|formula1|formula2)>/g,
     )) {
       const formula = unescapeXml(f[1]!)
       for (const q of missingSheets(formula, names)) {
+        covers ??= coversHidden(range, cells)
         issues.push({
           code: 'missing_sheet_ref',
           level: 'error',
           path: `${sheet.name}!${range}`,
           sheet: sheet.name,
           range,
-          message: `rule formula references a sheet that does not exist: ${q}`,
-          context: `=${excerpt(formula)}`,
+          message: `rule formula references a sheet that does not exist: ${covers ? WITHHELD : q}`,
+          ...(covers ? {} : { context: `=${excerpt(formula)}` }),
         })
       }
     }
   }
+}
+
+/** Whether a cell hidden from the AI is in one of these areas; areas that cannot be read count. */
+function coversHidden(sqref: string, cells: Cell[]): boolean {
+  if (!cells.some((c) => c.hidden)) return false
+  let areas: ReturnType<typeof parseRange>[]
+  try {
+    areas = sqref
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((area) => parseRange(area))
+  } catch {
+    return true
+  }
+  return cells.some(
+    (c) =>
+      c.hidden &&
+      areas.some(
+        (a) =>
+          c.row >= a.startRow &&
+          c.row <= a.endRow &&
+          c.column >= a.startColumn &&
+          c.column <= a.endColumn,
+      ),
+  )
 }
 
 function checkDefinedNames(workbook: string, names: readonly string[], issues: IssueDraft[]): void {
@@ -451,7 +491,7 @@ function checkOverflow(
       for (let col = r.startColumn; col <= r.endColumn; col++) merged.add(`${row}:${col}`)
     }
   }
-  const worst = new Map<number, { cell: string; text: string; needPx: number; count: number }>()
+  const worst = new Map<number, { cell: Cell; text: string; needPx: number; count: number }>()
   for (const c of cells) {
     if (c.type && c.type !== 'n') continue
     if (c.value === undefined || c.value === '' || merged.has(`${c.row}:${c.column}`)) continue
@@ -474,15 +514,16 @@ function checkOverflow(
     const needPx = textWidthPx(text, sizePt)
     if (needPx <= availablePx + PX_PER_CHAR / 2) continue
     const entry = worst.get(c.column)
-    if (!entry) worst.set(c.column, { cell: c.ref, text, needPx, count: 1 })
+    if (!entry) worst.set(c.column, { cell: c, text, needPx, count: 1 })
     else {
       entry.count++
-      if (needPx > entry.needPx) Object.assign(entry, { cell: c.ref, text, needPx })
+      if (needPx > entry.needPx) Object.assign(entry, { cell: c, text, needPx })
     }
   }
   for (const [col, entry] of worst) {
     const letter = columnLabel(col)
     const widthPx = (widths.byColumn[col]?.px ?? widths.defaultPx) - CELL_PADDING_PX
+    const example = entry.cell.hidden ? '' : ` "${entry.text}"`
     const suggested = Math.ceil(entry.needPx) + PX_PER_CHAR
     issues.push({
       code: 'number_overflow',
@@ -490,8 +531,8 @@ function checkOverflow(
       path: `${sheet.name}!${letter}:${letter}`,
       sheet: sheet.name,
       range: `${letter}:${letter}`,
-      cell: entry.cell,
-      message: `${entry.count} numeric cell(s) in column ${letter} show ### (e.g. ${entry.cell} "${entry.text}" needs about ${Math.ceil(entry.needPx)} px, the column is ${widthPx} px)`,
+      cell: entry.cell.ref,
+      message: `${entry.count} numeric cell(s) in column ${letter} show ### (e.g. ${entry.cell.ref}${example} needs about ${Math.ceil(entry.needPx)} px, the column is ${widthPx} px)`,
       suggest: { op: 'set_col_width', sheet: sheet.name, column: letter, widthPx: suggested },
     })
   }
@@ -555,6 +596,7 @@ function checkPlaceholders(
 ): void {
   const hits: { ref: string; text: string }[] = []
   for (const c of cells) {
+    if (c.hidden) continue
     const text =
       c.type === 's' && c.value !== undefined
         ? shared[Number(c.value)]

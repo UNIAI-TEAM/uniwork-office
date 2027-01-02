@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const vi = {
   redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
+  redactShowLabel: 'Hiển thị lại phần đã chọn cho Mind',
   redactDialogDesc:
     'Chữ vẫn còn trong tài liệu và tệp; Mind chỉ thấy tên thay thế bên dưới. Đặt tên để Mind biết phần ẩn là gì.',
   redactDialogScope:
@@ -78,6 +79,9 @@ export const vi = {
   fmtBold: 'In đậm',
   fmtItalic: 'In nghiêng',
   openExternal: 'Đã mở liên kết trong trình duyệt của bạn',
+  webBlockedNote: 'Ảnh từ web không tải trong lúc xem trước',
+  webBlockedAllow: 'Cho tải',
+  webLinkBlocked: 'Không mở liên kết: tệp này đang chặn web',
   insertLink: 'Chèn siêu kết nối',
   linkPlaceholder: 'Dán hoặc nhập địa chỉ liên kết',
   linkInvalid: 'Không thể dùng địa chỉ này làm liên kết',

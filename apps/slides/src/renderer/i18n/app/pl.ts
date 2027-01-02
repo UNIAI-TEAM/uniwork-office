@@ -7,6 +7,7 @@ export const pl = {
   appImageFitWindow: 'Dopasuj do okna',
   appImageCloseEsc: 'Zamknij (Esc)',
   redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
+  redactShowLabel: 'Pokaż zaznaczenie Mind ponownie',
   redactDialogDesc:
     'Zaznaczona zawartość zostaje w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:
@@ -201,6 +202,8 @@ export const pl = {
   appStatusClipboardNoPicture: 'W Schowku nie ma obrazu',
   appStatusPicturesCompressed: 'Skompresowano obrazy: {n} (mniej o {size})',
   appStatusPicturesCompressNone: 'Żaden obraz nie wymagał kompresji',
+  appStatusChartKeepsData:
+    'Spowodowałoby to utratę części danych wykresu, więc wykres nie został zmieniony',
   appStatusTransparentPick: 'Kliknij na obrazie kolor, który ma być przezroczysty',
   appStatusTransparentNone: 'W tym miejscu nie ma koloru, który można ustawić jako przezroczysty',
   appStatusCutoutMediaUnsupported:

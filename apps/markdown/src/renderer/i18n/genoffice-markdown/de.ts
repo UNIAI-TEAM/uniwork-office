@@ -24,4 +24,6 @@ export const de = {
   diskReload: 'Neu laden',
   diskKeepMine: 'Meine behalten',
   diskOverwrite: 'Trotzdem überschreiben',
+  aiEditsPaused:
+    'Mind arbeitet an diesem Dokument. Ihre Änderungen sind pausiert; beenden Sie Mind, um fortzufahren.',
 } satisfies Record<keyof typeof zh, string>

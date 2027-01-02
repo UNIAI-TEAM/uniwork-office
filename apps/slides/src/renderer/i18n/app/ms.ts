@@ -7,6 +7,7 @@ export const ms = {
   appImageFitWindow: 'Muat ke Tetingkap',
   appImageCloseEsc: 'Tutup (Esc)',
   redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
+  redactShowLabel: 'Tunjukkan pilihan kepada Mind sekali lagi',
   redactDialogDesc:
     'Kandungan yang dipilih kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:
@@ -199,6 +200,8 @@ export const ms = {
   appStatusClipboardNoPicture: 'Tiada gambar pada Papan Klip',
   appStatusPicturesCompressed: '{n} gambar dimampatkan ({size} lebih kecil)',
   appStatusPicturesCompressNone: 'Tiada gambar yang perlu dimampatkan',
+  appStatusChartKeepsData:
+    'Tindakan ini akan menghilangkan sebahagian data carta, jadi carta tidak diubah',
   appStatusTransparentPick: 'Klik warna dalam gambar untuk dijadikan lut sinar',
   appStatusTransparentNone: 'Tempat itu tiada warna untuk dijadikan lut sinar',
   appStatusCutoutMediaUnsupported:

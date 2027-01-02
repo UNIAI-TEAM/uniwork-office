@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const pl = {
   redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
+  redactShowLabel: 'Pokaż zaznaczenie Mind ponownie',
   redactDialogDesc:
     'Słowa zostają w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:
@@ -75,6 +76,9 @@ export const pl = {
   fmtBold: 'Pogrubienie',
   fmtItalic: 'Kursywa',
   openExternal: 'Link otwarty w przeglądarce',
+  webBlockedNote: 'Obrazy z sieci nie są wczytywane w podglądzie',
+  webBlockedAllow: 'Pozwól wczytać',
+  webLinkBlocked: 'Nie otwarto linku: ten plik jest odcięty od sieci',
   insertLink: 'Wstaw hiperłącze',
   linkPlaceholder: 'Wklej lub wpisz adres łącza',
   linkInvalid: 'Tego adresu nie można użyć jako łącza',

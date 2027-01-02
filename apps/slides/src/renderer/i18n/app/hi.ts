@@ -7,6 +7,7 @@ export const hi = {
   appImageFitWindow: 'विंडो में फ़िट करें',
   appImageCloseEsc: 'बंद करें (Esc)',
   redactMenuLabel: 'चयन को Mind से छिपाएँ',
+  redactShowLabel: 'चयन को Mind को फिर से दिखाएँ',
   redactDialogDesc:
     'चुनी हुई सामग्री दस्तावेज़ और फ़ाइल में बनी रहती है; मॉडल को केवल नीचे वाला प्लेसहोल्डर दिखता है। नाम दें ताकि उसे पता चले कि यह किसका स्थान है।',
   redactDialogScope:
@@ -202,6 +203,7 @@ export const hi = {
   appStatusClipboardNoPicture: 'क्लिपबोर्ड पर कोई चित्र नहीं है',
   appStatusPicturesCompressed: '{n} चित्र संपीड़ित किए गए ({size} कम)',
   appStatusPicturesCompressNone: 'किसी चित्र को संपीड़ित करने की आवश्यकता नहीं थी',
+  appStatusChartKeepsData: 'इससे चार्ट का कुछ डेटा खो जाता, इसलिए चार्ट नहीं बदला गया',
   appStatusTransparentPick: 'चित्र में उस रंग पर क्लिक करें जिसे पारदर्शी बनाना है',
   appStatusTransparentNone: 'उस स्थान पर पारदर्शी बनाने के लिए कोई रंग नहीं है',
   appStatusCutoutMediaUnsupported:

@@ -127,7 +127,10 @@ export function commentRangeAtCaret(editor: Editor): { from: number; to: number 
   const isText = (offset: number) => offset >= 0 && offset < text.length && text[offset] !== '\0'
   for (let reach = 0; reach <= text.length; reach++) {
     const offset = [at - 1 - reach, at + reach].find(isText)
-    if (offset !== undefined) return { from: start + offset, to: start + offset + 1 }
+    if (offset === undefined) continue
+    // the whole character: half of an emoji would be two broken runs in the file
+    const whole = new Intl.Segmenter().segment(text).containing(offset)!
+    return { from: start + whole.index, to: start + whole.index + whole.segment.length }
   }
   return null
 }

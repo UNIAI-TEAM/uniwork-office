@@ -87,6 +87,7 @@ import {
 import { decodeOoxmlPart } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
 import { readAttribute as readXmlAttribute } from './xlsx-sheets'
+import { worksheetPartPath, worksheetTargets } from './xlsx-sheet-path'
 import { cloneSheetParts, renameTablesInWorksheet } from './xlsx-sheet-clone'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
 import {
@@ -149,12 +150,13 @@ import { applySheetNotes, type SheetNote } from './xlsx-notes'
 import {
   applyRedactionNameMirror,
   applyRedactionPart,
-  parseRedactionNameMirror,
-  parseRedactionPart,
-  REDACTION_PART_PATH,
+  RedactionError,
   rekeyRedactionStates,
-  type SheetRedactionState,
+  removeRedactionPart,
+  setPlacesUnknownSign,
+  type RedactionSave,
 } from './xlsx-redaction'
+import { readRedactions } from './xlsx-redaction-read'
 import {
   applySparklineAdditions,
   type SheetSparklineAddition,
@@ -892,7 +894,7 @@ export async function applyCellEditsToXlsx(
   pageSetupStates: readonly SheetPageSetupState[] = [],
   noteStates: readonly SheetNoteState[] = [],
   formulaValues: readonly SheetFormulaValues[] = [],
-  redactionStates: readonly SheetRedactionState[] | null = null,
+  redactionStates: RedactionSave | null = null,
 ): Promise<XlsxMutation> {
   const plan = await planCellEditsToXlsx(
     await createBufferEntrySource(source),
@@ -1184,7 +1186,7 @@ export async function planCellEditsToXlsx(
   // Last, deliberately: every caller written against an older order would
   // otherwise see `tabColorStates` or a cell image land here and a parsed
   // table edit parsed as a tab colour.
-  redactionStates: readonly SheetRedactionState[] | null = null,
+  redactionStates: RedactionSave | null = null,
   // Truly last (same positional hazard): a nullable object after two array
   // defaults would silently swallow an older caller's array.
   slicerState: SheetSlicerState | null = null,
@@ -1603,32 +1605,37 @@ export async function planCellEditsToXlsx(
   // An empty list clears the part (the reader un-hid everything). A caller
   // that never loaded the marks normally leaves them untouched; duplication
   // must first load the saved marks so the copy withholds the same values.
-  // The package part is authoritative, with the existing mirror as fallback.
   let knownRedactions = redactionStates
   if (
     knownRedactions === null &&
     sheetPlan?.additions.some((addition) => addition.sourceSheetName !== undefined)
   ) {
-    const workbook = await pkg.readText('xl/workbook.xml')
-    const saved = (await pkg.has(REDACTION_PART_PATH))
-      ? parseRedactionPart(await pkg.readText(REDACTION_PART_PATH))
-      : parseRedactionNameMirror(
-          workbook,
-          parseSheetElements(workbook).map((sheet) => sheet.name),
-        )
-    if (saved.length > 0) knownRedactions = saved
+    const saved = await readRedactions(source)
+    if (saved.status === 'unreadable') throw new RedactionError(saved.error)
+    if (saved.status === 'places-unknown') knownRedactions = { placesUnknown: saved.states }
+    else if (saved.status === 'ok' && saved.states.length > 0) knownRedactions = saved.states
   }
+  // Places nobody vouches for never get into the record. They stay in the
+  // names, on the cells they name and on no copy, and the sign says what they are.
+  const placesUnknown = knownRedactions !== null && 'placesUnknown' in knownRedactions
   const rekeyed =
     knownRedactions === null
       ? null
-      : rekeyRedactionStates(
-          knownRedactions,
-          sheetPlan?.renames ?? [],
-          sheetPlan?.removals ?? [],
-          structuralOps,
-          sheetPlan?.additions ?? [],
-        )
-  if (rekeyed !== null) await applyRedactionPart(pkg, touchedEntries, rekeyed)
+      : 'placesUnknown' in knownRedactions
+        ? rekeyRedactionStates(
+            knownRedactions.placesUnknown,
+            sheetPlan?.renames ?? [],
+            sheetPlan?.removals ?? [],
+          )
+        : rekeyRedactionStates(
+            knownRedactions,
+            sheetPlan?.renames ?? [],
+            sheetPlan?.removals ?? [],
+            structuralOps,
+            sheetPlan?.additions ?? [],
+          )
+  if (placesUnknown) await removeRedactionPart(pkg, touchedEntries)
+  else if (rekeyed !== null) await applyRedactionPart(pkg, touchedEntries, rekeyed)
 
   const editsBySheet = groupBySheet(edits)
   const fillsBySheet = groupBySheet(bulkConstantFills)
@@ -2199,6 +2206,7 @@ export async function planCellEditsToXlsx(
       rekeyed,
       parseSheetElements(workbookXml).map((sheet) => sheet.name),
     )
+    workbookXml = setPlacesUnknownSign(workbookXml, placesUnknown)
   }
 
   if (workbookXml !== originalWorkbookXml) {
@@ -2910,18 +2918,6 @@ export async function resolveWorksheetPath(
 ): Promise<string> {
   const workbookXml = await reader.readText('xl/workbook.xml')
   return sheetPath(reader, findSheetElement(workbookXml, sheetName), sheetName)
-}
-
-function* worksheetTargets(rels: string): Generator<[string, string]> {
-  for (const [tag] of rels.matchAll(/<Relationship\b(?:"[^"]*"|'[^']*'|[^>"'])*>/g)) {
-    const id = readXmlAttribute(tag, 'Id')
-    const target = readXmlAttribute(tag, 'Target')
-    if (id && target) yield [id, target]
-  }
-}
-
-function worksheetPartPath(target: string): string {
-  return resolveRelTarget('xl/workbook.xml', decodeXmlText(target).replace(/^\/?xl\//, ''))
 }
 
 async function sheetPath(

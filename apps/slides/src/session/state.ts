@@ -5,12 +5,13 @@
  * A "client" is one renderer attached to a session: an Electron webContents id on the
  * desktop, a frame instance on the web. Two clients on the same file share one Session.
  */
-import type {
-  DeckGuide,
-  OpenedPptx,
-  PageMasterKind,
-  Slide,
-  SlideSize,
+import {
+  slideIsDirty,
+  type DeckGuide,
+  type OpenedPptx,
+  type PageMasterKind,
+  type Slide,
+  type SlideSize,
 } from '@genoffice/pptx-engine'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { SlideUpdate } from '../shared/ipc'
@@ -26,8 +27,13 @@ export interface Session {
   /** Nested history transaction used to collapse an AI tool/run into one undo step. */
   historyBatch?: {
     depth: number
-    undoStart: number
+    /** its owner is still at work: an undo or redo made meanwhile leaves the batch open */
+    held: boolean
+    /** the newest step there was when it began; by identity, as a full stack keeps its length */
+    top: HistorySnapshot | undefined
     before: HistorySnapshot
+    /** the steps this held run was closed into by an Undo or Redo made while it worked */
+    own: Set<number>
   }
   /** Rollback points for the AI panel's Snapshots list, keyed by id (one per AI run that edited the deck). */
   aiSnapshots?: Map<number, HistorySnapshot>
@@ -124,12 +130,7 @@ export function createSession(
 }
 
 export function sessionDirty(session: Session): boolean {
-  return (
-    !!session.metaDirty ||
-    session.opened.deck.slides.some(
-      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
-    )
-  )
+  return !!session.metaDirty || session.opened.deck.slides.some(slideIsDirty)
 }
 
 // ── Op journal (collab groundwork) ──────────────────────────────────────
@@ -179,6 +180,8 @@ export interface HistorySnapshot {
   size: { cx: number; cy: number }
   /** archive-only edits (notes, theme) flag the session, so undo must restore that too */
   metaDirty: boolean
+  /** the AI rollback point this undo or redo step belongs to: the step one run collapsed into */
+  step?: number
 }
 const MAX_HISTORY = 50
 
@@ -220,11 +223,41 @@ export function scheduleHistoryNotify(session: Session): void {
     platform.pruneMedia?.(session)
     // A shared session (second window on the same file, presenter audience) has
     // several attached clients; the undo/redo button states change for all.
+    const steps = historySteps(session)
     platform.events.historyChanged(attachedIds(session), {
       canUndo: session.undoStack.length > 0,
       canRedo: session.redoStack.length > 0,
+      ...(steps.length > 0 ? { steps } : {}),
     })
   })
+}
+
+/** Where each run's step stands: the presses of Undo that take it back, 0 once it is taken back. */
+function historySteps(session: Session): Array<[step: number, presses: number]> {
+  const steps: Array<[number, number]> = []
+  session.undoStack.forEach((snap, i) => {
+    if (snap.step !== undefined) steps.push([snap.step, session.undoStack.length - i])
+  })
+  for (const snap of session.redoStack) if (snap.step !== undefined) steps.push([snap.step, 0])
+  return steps
+}
+
+/**
+ * Move the deck one step from `from` (Undo: the undo stack), keeping what it was on `to`. A run's
+ * mark goes with its step, so that a redone run is still known.
+ */
+export function stepHistory(
+  session: Session,
+  from: HistorySnapshot[],
+  to: HistorySnapshot[],
+): boolean {
+  const next = from.pop()
+  if (!next) return false
+  const current = takeSnapshot(session)
+  if (next.step !== undefined) current.step = next.step
+  to.push(current)
+  restoreSnapshot(session, next)
+  return true
 }
 
 /** Client ids currently mapped to this session (aliased entries included). */
@@ -294,6 +327,23 @@ export function pushHistory(session: Session): void {
   scheduleHistoryNotify(session)
 }
 
+/** One undo step for an edit of the model; refused or failed, the person's Undo and Redo stay. */
+export function withModelHistory<T extends { applied: boolean }>(
+  session: Session,
+  edit: () => T,
+): T {
+  const undo = [...session.undoStack]
+  const redo = session.redoStack
+  pushHistory(session)
+  const result = edit()
+  if (!result.applied) {
+    session.undoStack = undo
+    session.redoStack = redo
+    scheduleHistoryNotify(session)
+  }
+  return result
+}
+
 /** One pointer gesture owns one history step, including rollback at the undo limit. */
 export function withTransformHistory<T extends { applied: boolean }>(
   session: Session,
@@ -351,15 +401,17 @@ export function cancelTransformPreview(session: Session, clientId: number, scope
 }
 
 /** Begin a nestable transaction. Individual edit handlers keep their normal rollback behavior. */
-export function beginHistoryBatch(session: Session): void {
+export function beginHistoryBatch(session: Session, held = false): void {
   if (session.historyBatch) {
     session.historyBatch.depth += 1
     return
   }
   session.historyBatch = {
     depth: 1,
-    undoStart: session.undoStack.length,
+    held,
+    top: session.undoStack.at(-1),
     before: takeSnapshot(session),
+    own: new Set(),
   }
 }
 
@@ -375,8 +427,10 @@ export function endHistoryBatch(session: Session): HistorySnapshot | null {
   batch.depth -= 1
   if (batch.depth > 0) return null
   session.historyBatch = undefined
-  if (session.undoStack.length <= batch.undoStart) return null
-  session.undoStack.splice(batch.undoStart)
+  // a top the run's own steps pushed off a full stack leaves nothing from before the run
+  const from = batch.top ? session.undoStack.lastIndexOf(batch.top) + 1 : 0
+  if (session.undoStack.length <= from) return null
+  session.undoStack.splice(from)
   session.undoStack.push(batch.before)
   trimHistory(session.undoStack)
   scheduleHistoryNotify(session)
@@ -405,6 +459,7 @@ export function registerAiSnapshot(session: Session, snap: HistorySnapshot): num
   const map = (session.aiSnapshots ??= new Map())
   const id = nextAiSnapshotId++
   map.set(id, cloneSnapshot(snap))
+  snap.step = id
   while (map.size > MAX_AI_SNAPSHOTS) map.delete(map.keys().next().value as number)
   return id
 }
@@ -449,9 +504,11 @@ export function restoreSnapshot(session: Session, snap: HistorySnapshot): void {
  * and undo/redo — which refuse to run mid-batch — would silently do nothing for
  * the rest of the session. Collapsing here keeps the run's edits as one step.
  */
-export function settleStaleHistoryBatch(session: Session): void {
+export function settleStaleHistoryBatch(session: Session): number | undefined {
+  let id: number | undefined
   while (session.historyBatch) {
     const collapsed = endHistoryBatch(session)
-    if (collapsed) registerAiSnapshot(session, collapsed)
+    if (collapsed) id = registerAiSnapshot(session, collapsed)
   }
+  return id
 }

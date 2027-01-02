@@ -19,6 +19,8 @@ import type {
   TextboxDisplay,
 } from '@genoffice/docx-engine'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import { shownRunsText } from './redact-rpr'
+import { hiddenPassages } from '../ai/redact-guard'
 import type { HfView } from '../doc-state'
 import { editKey, ownHf, type HfKind, type HfSectionState } from '../hf-sections'
 import type { StringKey } from '../i18n/locale'
@@ -34,6 +36,10 @@ export interface StoryLocation {
   id: string
   /** the changed text as the list shows it */
   text: string
+  /** the label of words in it that are withheld from the model */
+  hidden?: string
+  /** `text` as the model may read it, when words in it are withheld */
+  modelText?: string
   record: RevisionInfo
   type: StoryRevisionType
   /** footnote / endnote: the note's w:id */
@@ -76,6 +82,12 @@ interface RunSite {
   textbox?: StoryLocation['textbox']
 }
 
+/** the changed text as the model may read it, when part of it is withheld */
+const modelTextOf = (runs: readonly AnyRun[]): Pick<StoryLocation, 'modelText'> =>
+  hiddenPassages(runs).length > 0
+    ? { modelText: shownRunsText(runs).replace(/\s+/g, ' ').trim() }
+    : {}
+
 /** contiguous runs sharing one ins / del / rPrChange record become one revision */
 function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
   const out: StoryRevision[] = []
@@ -95,6 +107,7 @@ function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
             : 'moveFrom'
           : type
     const cell = site.cell ? `${site.cell[0]}.${site.cell[1]}` : '-'
+    const hidden = hiddenPassages(runs.slice(start, end))[0]
     const overlapped = runs.slice(start, end).some((r) => r.ins && r.del)
     out.push({
       from: site.from,
@@ -108,6 +121,8 @@ function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
         kind: site.kind,
         id: `${site.kind}:${site.partKey}:${site.para}:${cell}:${start}:${type}`,
         text,
+        ...(hidden ? { hidden: hidden.label } : {}),
+        ...modelTextOf(runs.slice(start, end)),
         record,
         type,
         ...(site.noteId ? { noteId: site.noteId } : {}),
@@ -162,6 +177,7 @@ function paraRevisions(para: ParaLike, site: Omit<RunSite, 'cell'>): StoryRevisi
         kind: site.kind,
         id: `${site.kind}:${site.partKey}:${site.para}:pPrChange`,
         text,
+        ...modelTextOf(para.runs),
         record: {
           author: rec.author ?? '',
           ...(rec.date ? { date: rec.date } : {}),

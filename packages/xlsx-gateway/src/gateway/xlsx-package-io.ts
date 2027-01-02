@@ -27,7 +27,8 @@ import type { WorkbookChartEdit, WorkbookVisualEdit } from '../shared/edit-schem
 import type { SheetFilterState } from './xlsx-filter'
 import type { DefinedNamesState } from './xlsx-defined-names'
 import type { SheetPageSetupState } from './xlsx-page-setup'
-import type { SheetRedactionState } from './xlsx-redaction'
+import type { RedactionSave } from './xlsx-redaction'
+import { crcLookup, savesSameCells, withRedactionNote } from './xlsx-redaction-note'
 import type {
   CellEdit,
   BulkConstantFill,
@@ -130,7 +131,7 @@ export interface StreamingSaveRequest {
   readonly protectedRangeStates?: readonly SheetProtectedRangesState[] | undefined
   readonly tabColorStates?: readonly SheetTabColorState[] | undefined
   /** null/undefined = the caller does not know the marks; the part is left as it is */
-  readonly redactionStates?: readonly SheetRedactionState[] | null | undefined
+  readonly redactionStates?: RedactionSave | null | undefined
 }
 
 export interface StreamingSaveResult {
@@ -198,13 +199,14 @@ export async function saveWorkbookViaSidecar(
   const stagedAway = await onlyTheFileTakesWrites(request.targetPath)
   const temporaryTarget = stagedAway
     ? join(workDir, `staged-${randomUUID()}.tmp`)
-    : join(dirname(request.targetPath), `${basename(request.targetPath)}.${randomUUID()}.tmp`)
+    : // not named after the workbook: a long name has no room for a suffix
+      join(dirname(request.targetPath), `.${randomUUID()}.tmp.xlsx`)
   try {
     const manifest = manifestResultSchema.parse(
       await request.client.archiveManifest(request.sourcePath),
     ).entries
     const source = createSidecarEntrySource(request.client, request.sourcePath, manifest, workDir)
-    const plan = await planCellEditsToXlsx(
+    const planned = await planCellEditsToXlsx(
       source,
       request.edits,
       request.structuralOps ?? [],
@@ -237,6 +239,11 @@ export async function saveWorkbookViaSidecar(
       request.slicerState ?? null,
       request.externalLinkOps ?? null,
       request.cellImageRemovals ?? [],
+    )
+    const plan = await withRedactionNote(
+      planned,
+      { ...source, crcOf: crcLookup(manifest) },
+      savesSameCells(request.structuralOps, request.sheetPlan),
     )
 
     const replacements = await writePlanContents(workDir, 'replace', plan.replaced)

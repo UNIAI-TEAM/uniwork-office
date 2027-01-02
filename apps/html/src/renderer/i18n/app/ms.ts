@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ms = {
   redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
+  redactShowLabel: 'Tunjukkan pilihan kepada Mind sekali lagi',
   redactDialogDesc:
     'Perkataan kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:
@@ -76,6 +77,9 @@ export const ms = {
   fmtBold: 'Tebal',
   fmtItalic: 'Condong',
   openExternal: 'Pautan dibuka dalam pelayar',
+  webBlockedNote: 'Gambar dari web tidak dimuatkan dalam pratonton',
+  webBlockedAllow: 'Benarkan muat',
+  webLinkBlocked: 'Pautan tidak dibuka: fail ini disekat daripada web',
   insertLink: 'Sisipkan hiperpautan',
   linkPlaceholder: 'Tampal atau taip alamat pautan',
   linkInvalid: 'Alamat ini tidak boleh digunakan sebagai pautan',

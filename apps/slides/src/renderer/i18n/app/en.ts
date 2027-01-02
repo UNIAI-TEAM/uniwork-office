@@ -7,6 +7,7 @@ export const en = {
   appImageFitWindow: 'Fit to Window',
   appImageCloseEsc: 'Close (Esc)',
   redactMenuLabel: 'Hide the selection from Mind',
+  redactShowLabel: 'Show the selection to Mind again',
   redactDialogDesc:
     'The selection stays in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
   redactDialogScope:
@@ -193,6 +194,7 @@ export const en = {
   appStatusClipboardNoPicture: 'There is no picture on the Clipboard',
   appStatusPicturesCompressed: 'Compressed {n} pictures ({size} smaller)',
   appStatusPicturesCompressNone: 'No picture needed compressing',
+  appStatusChartKeepsData: 'This would lose some of the chart’s data, so the chart was not changed',
   appStatusTransparentPick: 'Click the color in the picture to make transparent',
   appStatusTransparentNone: 'That spot has no color to make transparent',
   appStatusCutoutMediaUnsupported:

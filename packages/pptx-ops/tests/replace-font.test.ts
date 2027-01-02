@@ -31,6 +31,25 @@ const faces = (xml: string, tag: string) =>
   [...xml.matchAll(new RegExp(`<a:${tag} typeface="([^"]*)"`, 'g'))].map((m) => m[1])
 
 describe('replaceFont', () => {
+  it('stays replaced when a later op of the same run rewrites the slide', async () => {
+    const saved = await savePptx(await deckWithFont('Georgia'))
+    const opened = await openPptx(saved)
+    const el = opened.deck.slides[0]!.elements.at(-1)!.id
+    const r = runTxn(opened, {
+      ops: [
+        { op: 'replaceFont', from: 'Georgia', to: 'Arial' },
+        {
+          op: 'setTransform',
+          target: { slide: 0, el },
+          box: { x: 914400, y: 914400, cx: 1828800, cy: 914400 },
+        },
+      ],
+    })
+    expect(r.failures ?? []).toEqual([])
+    const reopened = await openPptx(await savePptx(opened))
+    expect(faces(patchSlideXml(reopened.deck.slides[0]!), 'latin')).toEqual(['Arial', 'Verdana'])
+  })
+
   it('rewrites the Latin and East Asian face of the runs that use the font, unsaved ones too', async () => {
     const opened = await deckWithFont('Georgia')
     const before = patchSlideXml(opened.deck.slides[0]!)

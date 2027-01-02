@@ -3,7 +3,7 @@
  * aria-disabled (not disabled) keeps it in the Tab order, and the reason is an in-panel tip that
  * opens on hover and on keyboard focus (the global ScreenTip overflowed the panel).
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { useI18n } from '../i18n/locale'
 
@@ -11,10 +11,13 @@ export function TrackPill({
   on,
   forced,
   onToggle,
+  mark,
 }: {
   on: boolean
   forced: boolean
   onToggle: () => void
+  /** what stands for the words where Mind's box is too narrow for them */
+  mark?: ReactNode
 }): React.JSX.Element {
   const { t } = useI18n()
   const [hover, setHover] = useState(false)
@@ -58,6 +61,7 @@ export function TrackPill({
         ) : (
           <span className="ai-track-dot" aria-hidden />
         )}
+        {mark}
         <span className="ai-track-label">{t('aiTrackChanges')}</span>
       </button>
       {forced && (

@@ -137,6 +137,7 @@ import {
   isLocalMediaPathAllowed,
 } from '@genoffice/ai-search'
 import { parseFileToText } from '@genoffice/file-parse'
+import { mayHideCells } from '@genoffice/file-parse/xlsx-hidden'
 import { resolveSaveRequest } from '../shared/resolve-save-request'
 import {
   readArchiveEntriesText,
@@ -3177,6 +3178,15 @@ export function registerSheetsIpc(): void {
       const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
       if (!MERGE_SOURCE_EXTS.has(ext)) throw new Error(`Unsupported merge source: ${ext}`)
       if (!existsSync(path)) throw new Error('Merge source not found.')
+    }
+    // Mind reads what it merges, and the copied cells lose their marks: no file is
+    // opened when one of them hides a cell or cannot be read
+    for (const path of paths) {
+      if (/\.[ct]sv$/i.test(path)) continue
+      if (await mayHideCells(await readFile(path)).catch(() => true))
+        throw new Error(
+          `"${basename(path)}" has cells hidden from the AI, or it cannot be told whether it has, so none of the workbooks was merged.`,
+        )
     }
     return openMergeSources(event, paths)
   })

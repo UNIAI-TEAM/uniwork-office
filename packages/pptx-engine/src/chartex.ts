@@ -11,6 +11,7 @@ import { XMLParser } from 'fast-xml-parser'
 import { type Theme } from './theme'
 import { resolveColorNode } from './color'
 import type { ChartModel } from './chart'
+import { buildChartexPartXml, type ChartexLayout } from './chartex-build'
 
 const cxParser = new XMLParser({
   ignoreAttributes: false,
@@ -80,6 +81,55 @@ const KIND_OF_LAYOUT: Record<string, ChartModel['kind']> = {
   clusteredColumn: 'histogram',
   paretoLine: 'pareto',
   boxWhisker: 'boxWhisker',
+}
+
+/** every element as a list, so that a part and its rebuild have one shape to walk */
+const treeParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '@_',
+  trimValues: false,
+  parseTagValue: false,
+  isArray: (_name, _path, _leaf, isAttribute) => !isAttribute,
+})
+
+const nodeOf = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v ? (v as Record<string, unknown>) : { '#text': v }
+
+/** Whether `ours` has everything `theirs` does: every element, attribute and text */
+function covers(ours: unknown, theirs: unknown): boolean {
+  const a = nodeOf(theirs)
+  const b = nodeOf(ours)
+  const text = String(a['#text'] ?? '')
+  // whitespace between elements is layout, not content
+  const layout = !text.trim() && Object.values(a).some(Array.isArray)
+  if (!layout && text !== String(b['#text'] ?? '')) return false
+  return Object.entries(a).every(([key, value]) => {
+    // the XML declaration and the namespaces declared say nothing about the chart
+    if (key === '#text' || key === '?xml' || key.startsWith('@_xmlns')) return true
+    if (!Array.isArray(value)) return b[key] === value
+    const left = [...((b[key] as unknown[] | undefined) ?? [])]
+    return value.every((child) => {
+      const at = left.findIndex((own) => covers(own, child))
+      if (at >= 0) left.splice(at, 1)
+      return at >= 0
+    })
+  })
+}
+
+/** Whether a ChartEx part holds anything the builder would not write from the data read out
+ *  of it, which a rebuild would drop. Decided by what is in the part, never by a list */
+function holdsMore(xml: string, model: ChartModel): boolean {
+  const rebuilt = buildChartexPartXml(
+    {
+      ...(model.title !== undefined ? { title: model.title } : {}),
+      categories: model.categories,
+      series: model.series.map((s) => ({ name: s.name ?? '', values: s.values })),
+    },
+    model.kind as ChartexLayout,
+    // the workbook's relationship id is the file's own to choose
+    /<cx:externalData\b[^>]*\br:id="([^"]*)"/.exec(xml)?.[1],
+  )
+  return !covers(treeParser.parse(rebuilt), treeParser.parse(xml))
 }
 
 export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
@@ -212,5 +262,6 @@ export function parseChartExXml(xml: string, theme?: Theme): ChartModel | null {
       .filter((c): c is string => !!c)
     if (accents.length === 6) model.themePalette = accents
   }
+  if (holdsMore(xml, model)) model.holdsMore = true
   return model
 }

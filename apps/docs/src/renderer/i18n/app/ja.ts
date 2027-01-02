@@ -648,6 +648,8 @@ export const ja = {
   appCopySaved: 'あなたのバージョンを新しいドキュメントとして保存しました：{title}。',
   appCopySaveFailed:
     'コピーを作成できませんでした。変更は引き続き安全です。もう一度お試しください。',
+  appPasteHiddenRefused:
+    '非表示の語句が表示されてしまうため、何も貼り付けませんでした。切り取った場合は「元に戻す」で戻せます。',
   appMergeSourceLoaded: '{name}（{n} 件）を読み込みました',
   appMergeWritten: '{n} 個のドキュメントを書き出しました',
   appMergeWrittenOne: '{n} 個のドキュメントを書き出しました',

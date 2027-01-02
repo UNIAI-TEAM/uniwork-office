@@ -84,7 +84,12 @@ import {
   hashSheetPassword,
   type SheetPasswordHash,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
-import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
+import {
+  applyChangePlan,
+  planFromOps,
+  type ApplyPlanOptions,
+  type OpExecutorContext,
+} from './op-executor'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
 import {
@@ -105,6 +110,7 @@ import {
   undoneDeleteParamsOf,
   undoStackDepth,
   undoStackItems,
+  redoStackItems,
 } from './undo-carry'
 import {
   noteFormulaCellEdits,
@@ -151,7 +157,9 @@ import {
   LocaleType,
   mergeLocales,
   RANGE_TYPE,
+  RedoCommand,
   ThemeService,
+  UndoCommand,
   UniverInstanceType,
   type ICellData,
   type IRange,
@@ -294,7 +302,7 @@ import { rangeScreenRect } from './shape-draw'
 import { createAiDocument } from './ai/create-document'
 import { attachRunFootprint, createRunWriteLedger } from './ai/apply-footprint'
 import { createWorkbookSkill } from './ai/workbook-skill'
-import { useSheetsMind } from './ai/use-sheets-mind'
+import { mindImageUrls, useSheetsMind } from './ai/use-sheets-mind'
 import { previewCall } from './ai/mind-preview'
 import type { SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import { findWorkbookCells, selectWorkbookRange } from './ai/workbook-search'
@@ -386,18 +394,20 @@ import {
   type WorkbookReadContext,
 } from './ai/workbook-readers'
 import { sanitizeLabel } from './ai/redact'
-import { redactionSessionFor } from './ai/redact-load'
+import { placesNotice, redactionSessionFor } from './ai/redact-load'
 import { RedactDialog } from './components/RedactDialog'
 import { installRedactMenu, type SelectionRequest } from './redact-menu'
 import { RedactionMarks } from './redaction-marks'
 import { installMoveGate } from './redact-move-gate'
+import { installRedactionPlaces } from './redact-places'
+import { showSelection as showSelectionImpl } from './redact-show'
 import { RedactionLook } from './redact-look'
 import { applyMcpOps } from './mcp-apply-ops'
 import { redactGuardForWorkbook } from './ai/redact-guard'
-import { restoreCellFill, tintRange } from './redact-tint'
+import { tintRange } from './redact-tint'
 import {
-  fillsToPutBack,
   redactIntentFor,
+  redactItemsFor,
   type MarkKey,
   type RedactDialogState,
 } from './redact-actions'
@@ -1245,7 +1255,13 @@ export function App({
   useEffect(() => setMessage((prev) => retranslateStatus(prev, uiLang)), [uiLang])
   const [cellMode, setCellMode] = useState<CellMode>('ready')
   const sheetTabActions = useMemo(
-    () => createSheetTabActions({ univerRef, lazyWorkbookRef, notify: setMessage }),
+    () =>
+      createSheetTabActions({
+        univerRef,
+        lazyWorkbookRef,
+        workbookLeft: () => workbookLeft(),
+        notify: setMessage,
+      }),
     [],
   )
   /// how far a delimited import (a .csv/.tsv opened as a workbook) is; null
@@ -2044,14 +2060,19 @@ export function App({
   const runAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
   /** image URLs the AI may insert this run: image_search / generate_image results and the run's image
    * attachments; any other URL is refused */
+  /** what `useSheetsMind` answers for the panel: undefined while this frame has the earlier one */
+  const mindPanelRef = useRef<unknown>(undefined)
   const imageUrlsRef = useRef(
-    createImageUrlRegistry({
-      enforce: () => true,
-      attachments: () =>
-        runAttachmentsRef.current
-          .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-          .map((a) => a.path),
-    }),
+    mindImageUrls(
+      createImageUrlRegistry({
+        enforce: () => true,
+        attachments: () =>
+          runAttachmentsRef.current
+            .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
+            .map((a) => a.path),
+      }),
+      () => mindPanelRef.current,
+    ),
   )
   /** Synchronous re-entrancy guard between runAgent trigger and loop.run
    * (loop.busy is still false while attachment images load asynchronously) */
@@ -2491,6 +2512,7 @@ export function App({
             mergePaths: mergePathsWithUndo((paths) => {
               const runtime = univerRef.current
               if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
+              if (redactionIndexRef.current.closed) throw new Error(t('redactPlacesUnknownForMind'))
               const left = workbookLeft()
               return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage, left }, paths)
             }, patchLastAssistant),
@@ -2524,6 +2546,13 @@ export function App({
     path: workbookFile?.path,
     host: {
       undoSteps: () => undoStackItems(univerRef.current),
+      redoSteps: () => redoStackItems(univerRef.current),
+      watchHistory: (listener) => {
+        const watched = univerRef.current?.univerAPI.onCommandExecuted((command) => {
+          if (command.id === UndoCommand.id || command.id === RedoCommand.id) listener()
+        })
+        return () => watched?.dispose()
+      },
       undo: async (steps) => {
         const api = univerRef.current?.univerAPI
         if (!api) throw new Error('the workbook is closed')
@@ -2567,6 +2596,7 @@ export function App({
       wrote: (write) => mind.wrote(runWriteLedgerRef.current.record(write)),
     },
   })
+  mindPanelRef.current = mind.panel
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
@@ -3031,16 +3061,7 @@ export function App({
     if (state) setPendingEdits(journalSize(state.editJournal))
   }
 
-  function setMarkTint(sheetId: string, area: MarkKey, previousFill?: string | null): void {
-    const runtime = univerRef.current
-    const workbook = runtime?.univerAPI.getActiveWorkbook()
-    const range = workbook?.getSheetBySheetId(sheetId)?.getRange(a1Of(area))
-    if (!runtime || !workbook || !range) return
-    if (previousFill === undefined) tintRange(range as never)
-    else restoreCellFill(runtime, sheetId, range as never, previousFill, workbook.getId())
-  }
-
-  /** Turn a grid right-click into either a dialog or an immediate clear. */
+  /** "Hide the selection from Mind": asks for the label. */
   async function onRedactSelection(request: SelectionRequest): Promise<void> {
     const state = lazyWorkbookRef.current
     if (!state) return
@@ -3053,36 +3074,9 @@ export function App({
       marksRef.current.onScreen(),
       (id) => workbook?.getSheetBySheetId(id)?.getSheetName(),
       looks,
+      marksRef.current.placesUnknown !== null,
     )
     if (intent.kind === 'ignore') return
-    if (intent.kind === 'clear') {
-      // The same gesture that withheld it stops withholding it — one item, and
-      // no second string in a locale set that must not grow.
-      const cleared = marksRef.current.clear(request.sheetId, request)
-      if (cleared === null) {
-        showToast(t('redactShowNeedsSave'), 'error')
-        return
-      }
-      // The tint is the only thing the mark ever did to the reader's own
-      // formatting, and it hides the cell by itself: it goes with the mark.
-      const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
-      const fills = fillsToPutBack(request, cleared, remaining, looks)
-      marksRef.current.hold(
-        request.sheetId,
-        fills.map(({ area }) => area),
-      )
-      for (const { area, fill } of fills) {
-        try {
-          setMarkTint(request.sheetId, area, fill)
-        } catch {
-          // A cell the grid will not hand out (filtered out, never loaded)
-          // keeps its tint, and stays withheld with it.
-        }
-      }
-      if (cleared.length + fills.length === 0) showToast(t('redactNeedsSavedRow'), 'error')
-      marksChanged()
-      return
-    }
     // A single cell shows its own text too, for the reader only: the label is
     // made without it (RedactDialog in @genoffice/ui).
     let selection = intent.dialog.rangeLabel
@@ -3098,6 +3092,37 @@ export function App({
       }
     }
     setRedactDialog({ ...intent.dialog, selection })
+  }
+
+  /** "Show the selection to Mind again". */
+  async function onShowSelection(request: SelectionRequest): Promise<void> {
+    const state = lazyWorkbookRef.current
+    if (!state) return
+    await marksRef.current.ready()
+    if (lazyWorkbookRef.current !== state) return
+    showSelection(request, lookRef.current.shown(request.sheetId, request))
+  }
+
+  function showSelection(request: SelectionRequest, looks: readonly MarkKey[]): void {
+    const shown = showSelectionImpl(univerRef.current, marksRef.current, request, looks)
+    if (shown === 'change-running') showToast(t('appChangeRunning'), 'error')
+    else if (shown === 'needs-save') showToast(t('redactShowNeedsSave'), 'error')
+    else if (shown === 'places') placesChanged()
+    else {
+      if (shown === 'nothing') showToast(t('redactNeedsSavedRow'), 'error')
+      marksChanged()
+    }
+  }
+
+  /** The file points at other cells now, or at none: says so, and counts it as a change. */
+  function placesChanged(): void {
+    const places = marksRef.current.placesUnknown
+    const message = places ? placesNotice(places, t) : t('redactPlacesKnownAgain')
+    const state = lazyWorkbookRef.current
+    if (state) state.redactionMessage = places ? message : null
+    setMessage(message)
+    showToast(message, places ? 'error' : 'success')
+    marksChanged()
   }
 
   /** Commit the label the reader typed. */
@@ -3151,6 +3176,7 @@ export function App({
   function sheetsSkillDeps(): SheetsSkillDeps {
     return {
       getActiveSheetInfo,
+      definedNames: () => definedNameRows().names,
       aggregateRange: (sheetId, bounds, options) =>
         aggregateWorkbookRange(readContext(), sheetId, bounds, options),
       hiddenRows: (sheetId, bounds) => readHiddenRowsImpl(readContext(), bounds, sheetId),
@@ -3191,7 +3217,8 @@ export function App({
         editRevisionRef.current,
       ],
       proposeOperations,
-      createDocument: (request) => createAiDocument({ univerRef, lazyWorkbookRef }, request),
+      createDocument: (request) =>
+        createAiDocument({ univerRef, lazyWorkbookRef, redactionIndexRef }, request),
       isUniworkBound: () => aiUniworkBoundRef.current,
       getAttachments: sentFiles,
       imageUrls: imageUrlsRef.current,
@@ -3300,6 +3327,7 @@ export function App({
       setMessage(message)
       showToast(message, 'error')
     })
+    installRedactionPlaces(runtime, marksRef.current, placesChanged)
     installVeryHiddenSheetGuard(runtime, lazyWorkbookRef)
     installAxisSizeLimit(runtime, () => characterWidthToPixels(EXCEL_MAX_COL_WIDTH_CHARS))
     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
@@ -3558,6 +3586,10 @@ export function App({
         setPendingEdits(journalSize(state.editJournal))
         refreshCellImages()
       },
+      refuse: (message) => {
+        setMessage(message)
+        showToast(message, 'error')
+      },
     })
     // Excel-compatible TSV plain text (TRUE/FALSE, quoted newlines).
     const tsvClipboardDisposable = installTsvClipboardFix(runtime)
@@ -3701,10 +3733,19 @@ export function App({
       })
     const streamedColumnWidthDisposable = installStreamedColumnWidth(runtime, lazyWorkbookRef)
     const ctrlDragFillDisposable = installCtrlDragFill(runtime)
-    // The grid's right-click item that withholds the selected cells from the
-    // AI. Contributed to Univer's own menu rather than replacing it, so every
+    // The grid's right-click items that withhold the selected cells from the
+    // AI or show them again. Contributed to Univer's own menu rather than replacing it, so every
     // built-in item keeps working.
-    const redactMenuDisposable = cap('ai') ? installRedactMenu(runtime, onRedactSelection) : null
+    const redactMenuDisposable = cap('ai')
+      ? installRedactMenu(runtime, onRedactSelection, onShowSelection, (selection) =>
+          redactItemsFor(
+            selection,
+            marksRef.current.onScreen(),
+            lookRef.current.shown(selection.sheetId, selection),
+            marksRef.current.placesUnknown !== null,
+          ),
+        )
+      : null
     // A context-menu submenu re-hovered within Univer's close delay stays
     // invisible; re-trigger its positioning (genoffice#337).
     const contextSubmenuReopenDisposable = installContextSubmenuReopenFix()
@@ -6110,6 +6151,8 @@ export function App({
       {
         ...opExecutorContext(runtime, workbook, state),
         left,
+        // an edit lock may also arrive while the batch waits for cells of the file
+        locked: () => aiViewOnlyRef.current || isViewOnly(),
         setMessage: (text) => {
           if (!left()) setMessage(text)
         },
@@ -6118,9 +6161,18 @@ export function App({
         },
       },
       {
+        refusal: modelRefusal,
         verifyBeforeApply: () => {
           if (lazyPreviewRef.current !== stored || lazyWorkbookRef.current !== state) {
             verified = { ok: false, reason: t('appApplyTxFailed') }
+            return verified
+          }
+          // the edit lock may have arrived while the change was on its way here
+          if (aiViewOnlyRef.current || isViewOnly()) {
+            const reason = t('aiViewOnlyNotice')
+            setMessage(reason)
+            reportFailure(reason)
+            verified = { ok: false, reason }
             return verified
           }
           // The reader throws when a planned sheet no longer exists — treat that as
@@ -6154,6 +6206,15 @@ export function App({
   const applyPlan: typeof applyChangePlan = (...args) =>
     whileWorking(() => applyChangePlan(...args))
 
+  /** Why Mind and MCP may not run `ops` now: they would read or change a hidden cell. */
+  const modelRefusal = (ops: readonly WorkbookOperation[]): string | null =>
+    redactGuardForWorkbook(
+      ops,
+      redactionIndexRef.current,
+      getActiveSheetInfo().sheets,
+      definedNameRows().names,
+    )?.reason ?? null
+
   /** Ribbon/dialog edits run the same executor as AI proposals (op-executor.ts). */
   function runUiOps(
     ops: readonly WorkbookOperation[],
@@ -6169,6 +6230,7 @@ export function App({
     successMessage?: string | null,
     batch: readonly WorkbookOperation[] = [],
     left?: () => boolean,
+    refusal?: ApplyPlanOptions['refusal'],
   ): Promise<ApplyOutcome> {
     const runtime = univerRef.current
     const state = lazyWorkbookRef.current
@@ -6190,6 +6252,7 @@ export function App({
       userFacing: true,
       ...(successMessage === undefined ? {} : { successMessage }),
       then: { ops: batch, plans: plans.slice(1) },
+      refusal,
       // The apply queues behind in-flight applies; the file may be closed or
       // replaced meanwhile — drop the click silently rather than mutate the
       // wrong workbook.
@@ -6308,19 +6371,27 @@ export function App({
           columns: (fileSheet?.columnCount ?? 0) + netAxisDelta(ops, 'column'),
         },
         `page-break-${pageBreakIdRef.current}`,
-        (patch, removed) => {
-          const current = lazyWorkbookRef.current
-          if (!current) return
-          recordPageSetup(current.editJournal, sheetId, patch)
-          setPendingEdits(journalSize(current.editJournal))
-          const note =
-            patch.scale !== undefined
-              ? t('appPrintScaleNote', { scale: patch.scale })
-              : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
-          setMessage(t('appPageSetupRecorded', { note }))
-          // The dragged line is one of the layers this replaces.
-          setTimeout(() => installPageBreakLayers(sheetId), 0)
-        },
+        // view-only: the lines are drawn, without handles to drag them
+        state.file.readOnly || isViewOnly()
+          ? undefined
+          : (patch, removed) => {
+              const current = lazyWorkbookRef.current
+              if (!current) return
+              // the lock may have come while the line was dragged
+              if (current.file.readOnly || isViewOnly()) {
+                setMessage(t('appWebViewOnly'))
+                return
+              }
+              recordPageSetup(current.editJournal, sheetId, patch)
+              setPendingEdits(journalSize(current.editJournal))
+              const note =
+                patch.scale !== undefined
+                  ? t('appPrintScaleNote', { scale: patch.scale })
+                  : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
+              setMessage(t('appPageSetupRecorded', { note }))
+              // The dragged line is one of the layers this replaces.
+              setTimeout(() => installPageBreakLayers(sheetId), 0)
+            },
       ),
     )
   }
@@ -6869,6 +6940,14 @@ export function App({
     const recalcOnLoad =
       selected.fullCalcOnLoad === true &&
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
+    // The words left in the Ask box are about this document: a save that only
+    // swaps its session keeps them (another account clears them, useAccountCut).
+    if (
+      !opts?.continueChat ||
+      documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path)
+    ) {
+      aiAskDraftRef.current = ''
+    }
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
     let initialViewportReady = false
@@ -6884,7 +6963,6 @@ export function App({
       mind.stop()
     }
     setWorkbookFile(selected)
-    aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
     resetCalculationMode(univerRef.current)
@@ -7050,9 +7128,14 @@ export function App({
       const session = redactionSessionFor(result, [], t)
       const redactionMessage = session.error ?? session.notice
       state.redactionMessage = redactionMessage
-      if (redactionMessage !== null) {
+      // said at opening: a save in between tells nothing new
+      const again = result.status === 'places-unknown' && opts?.continueChat === true
+      if (redactionMessage !== null && !again) {
         setMessage(redactionMessage)
-        showToast(redactionMessage, session.error !== null ? 'error' : 'success')
+        showToast(
+          redactionMessage,
+          session.error !== null || result.status === 'places-unknown' ? 'error' : 'success',
+        )
       }
     }
     marksRef.current.open(selected, state.editJournal, opts?.continueChat === true, marksTold)
@@ -7668,10 +7751,8 @@ export function App({
           workbookLeft,
           redactionsReady,
           // the same rule as for Mind
-          refusal: (ops) =>
-            redactGuardForWorkbook(ops, redactionIndexRef.current, getActiveSheetInfo().sheets)
-              ?.reason ?? null,
-          run: (guarded, left) => runUiOpSteps(guarded, undefined, batch, left),
+          refusal: modelRefusal,
+          run: (guarded, left) => runUiOpSteps(guarded, undefined, batch, left, modelRefusal),
           readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
         },
         steps,
@@ -7898,7 +7979,11 @@ export function App({
         key={picturePaneTarget.id}
         visual={picturePaneTarget}
         frame={visualFrameInfo(lazyWorkbookRef.current, picturePaneTarget.id)}
-        disabled={selectedVisual?.id !== picturePaneTarget.id}
+        disabled={
+          selectedVisual?.id !== picturePaneTarget.id ||
+          workbookFile?.readOnly === true ||
+          isViewOnly()
+        }
         onSize={(result) => applySizeResult(picturePaneTarget, result)}
         onEdit={(changes) => shapeEditRef.current(picturePaneTarget.id, changes)}
         onClose={() => setPicturePaneId(null)}
@@ -8135,6 +8220,7 @@ export function App({
         onProtectSheet={protectActiveSheet}
         onUnprotectSheet={unprotectActiveSheet}
         sheetTabActions={sheetTabActions}
+        workbookTurn={workbookTurnRef.current}
         onGetWorkbookProtection={workbookProtectionEcho}
         passwordProtected={workbookFile?.passwordProtected === true}
         spellcheckOn={spellcheckOn}

@@ -30,6 +30,16 @@ export const ja = {
     '何も変更されていません。Mind に非表示のセルを読み込めませんでした。もう一度試すか、保存して開き直してください。',
   redactShowNeedsSave:
     '何も表示されていません。非表示のセルの間の新しい行や列も表示されてしまいます。先に保存してからお試しください。',
+  redactShowAgain: '選択範囲をMindに再び表示',
+  redactPlacesUnknown:
+    '非表示のセルが移動した可能性があるため、Mind は今このファイルを読みません。古い印は {cells} にあります。先に正しいセルを隠してから、{cells} を選択して「選択範囲をMindに再び表示」を選んでください。隠したセルは非表示のままです。',
+  redactPlacesUnknownNowhere:
+    '非表示のセルが移動した可能性があるため、Mind は今このファイルを読みません。先に正しいセルを隠してから、いずれかのセルを選択して「選択範囲をMindに再び表示」を選んでください。非表示のセルは非表示のままです。',
+  redactPlacesKnownAgain: 'Mind は、非表示のセルを除き、このファイルを再び見られます。',
+  redactPlacesUnknownForMind:
+    'Mind に非表示のセルが移動した可能性があるため、Mind はこのファイルを見ることも変更することもできません。先に正しいセルを隠してください。次に古い印のあるセルを選択して右クリックし、「選択範囲をMindに再び表示」を選んでください。',
+  redactMergeLosesLabels:
+    'ブックは結合されませんでした。「{file}」のどのセルが Mind に非表示なのか不明で、結合するとこのブックの非表示セルのラベルが失われます。',
   redactRecoveredFromNames:
     '別のアプリがこのファイルを書き換え、非表示にする情報を記録した部品が失われました。非表示のセルはワークブックの名前から復元されました。保存すれば完全な記録が書き戻されます。',
 
@@ -1676,6 +1686,8 @@ export const ja = {
   appObjectNotOpened: 'このオブジェクトはここでは開けません',
   appCtxFloatCellPicture: 'フローティング画像に変換',
   appCellPictureFloatFailed: 'このセル内の画像をフローティング画像に変換できませんでした。',
+  appCutCellPicture:
+    '画像のあるセルは切り取れません。先に画像をフローティング画像に変換してください。',
   appSpellChange: '修正',
   appSpellSuggestions: '候補一覧',
   appSpellChangeTo: '修正候補',

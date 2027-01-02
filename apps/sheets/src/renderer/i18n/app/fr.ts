@@ -30,6 +30,16 @@ export const fr = {
     "Rien n'a été modifié : cellules masquées à Mind illisibles. Réessayez, ou enregistrez puis rouvrez le fichier.",
   redactShowNeedsSave:
     "Rien n'a été affiché : une nouvelle ligne ou colonne parmi les cellules masquées le serait aussi. Enregistrez d'abord.",
+  redactShowAgain: 'Afficher de nouveau la sélection à Mind',
+  redactPlacesUnknown:
+    'Des cellules masquées ont pu être déplacées : Mind ne lit pas ce fichier pour le moment. Les anciennes marques sont sur {cells}. Masquez d’abord les bonnes cellules, puis sélectionnez {cells} et choisissez « Afficher de nouveau la sélection à Mind ». Les cellules que vous avez masquées le restent.',
+  redactPlacesUnknownNowhere:
+    'Des cellules masquées ont pu être déplacées : Mind ne lit pas ce fichier pour le moment. Masquez d’abord les bonnes cellules, puis sélectionnez une cellule quelconque et choisissez « Afficher de nouveau la sélection à Mind ». Les cellules masquées le restent.',
+  redactPlacesKnownAgain: 'Mind voit de nouveau ce fichier, sauf les cellules masquées.',
+  redactPlacesUnknownForMind:
+    'Mind ne peut ni voir ni modifier ce fichier, car les cellules masquées à Mind ont pu être déplacées. Masquez d’abord les bonnes cellules. Sélectionnez ensuite les cellules qui portent les anciennes marques, faites un clic droit et choisissez « Afficher de nouveau la sélection à Mind ».',
+  redactMergeLosesLabels:
+    "Aucun classeur n'a été fusionné : on ne sait pas quelles cellules de « {file} » sont masquées à Mind, et la fusion ferait perdre les libellés des cellules masquées de ce classeur.",
   redactRecoveredFromNames:
     'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
 
@@ -1703,6 +1713,8 @@ export const fr = {
   appObjectNotOpened: 'Cet objet ne peut pas être ouvert ici',
   appCtxFloatCellPicture: 'Convertir en image flottante',
   appCellPictureFloatFailed: 'Impossible de convertir cette image de cellule en image flottante.',
+  appCutCellPicture:
+    'Impossible de couper une cellule contenant une image. Convertissez d’abord l’image en image flottante.',
   appSpellChange: 'Remplacer',
   appSpellSuggestions: 'Suggestions',
   appSpellChangeTo: 'Remplacer par',

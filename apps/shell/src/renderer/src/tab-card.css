@@ -1,9 +1,8 @@
-/* A tab's hover card: the file's whole name, set to be read at a glance, and
- * — only for a file that shares its name with another open tab — the folder
- * that tells the two apart. The same quiet surface as the suite's screen tips
- * — no arrow, no accent — sized to what it says. The window around it is
- * transparent and click-through, so the page is the card plus the room its
- * shadow needs. */
+/* A tab's hover card: the file's whole name, set to be read at a glance, the
+ * folder that tells it from an open namesake, and its full path. The same
+ * quiet surface as the suite's screen tips — no arrow, no accent — sized to
+ * what it says. The window around it is transparent and click-through, so the
+ * page is the card plus the room its shadow needs. */
 :root {
   --tab-card-shadow: 0 4px 14px rgb(0 0 0 / 14%);
   /* the strip's own type (home.css), so a name reads the same in both places */
@@ -92,4 +91,18 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tab-card-path,
+.tab-card-note {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+
+.tab-card-path[hidden],
+.tab-card-note[hidden] {
+  display: none;
 }

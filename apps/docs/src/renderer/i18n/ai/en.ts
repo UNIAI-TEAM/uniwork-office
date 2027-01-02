@@ -105,6 +105,7 @@ export const en = {
   aiSidePartHeaderFooter: 'header and footer',
   aiSidePartStyles: 'styles',
   aiSidePartPageSetup: 'page setup',
+  aiSidePartNotes: 'footnotes and endnotes',
   aiSidePartWatermark: 'watermark',
   aiSidePartSep: ', ',
   aiScopeSelected: 'Selected {count} paragraph(s)',

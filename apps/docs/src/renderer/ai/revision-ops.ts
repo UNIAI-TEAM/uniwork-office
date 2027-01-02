@@ -1,13 +1,22 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 import {
   applyRevisions,
   collectRevisions,
   PARAGRAPH_FORMAT_FIELDS,
   TEXT_STYLE_FIELDS,
+  revisionsTransaction,
   type RevisionRange,
 } from '../editor/revisions'
 import type { StoryKind, StoryRevision } from '../editor/story-revisions'
+import {
+  redactGuardForChange,
+  redactGuardForParts,
+  refusalAt,
+  withheldLabelIn,
+  type PartChange,
+} from './redact-guard'
 import { redactDocRange } from './redact-view'
 
 export type RevisionType = 'insertion' | 'deletion' | 'formatting' | 'move'
@@ -181,7 +190,7 @@ export function listRevisionEntries(doc: PmNode, stories: StoryRevision[] = []):
     ...(r.date ? { date: r.date } : {}),
     // header / footer parts sit in no body block: -1 never matches a blockIndex / blockRange pick
     blockIndex: r.from >= 0 ? blockIndexOfPos(doc, r.from) : -1,
-    text: r.story.text,
+    text: r.story.modelText ?? r.story.text,
     from: r.from,
     to: r.to,
     location: r.story.kind,
@@ -296,36 +305,70 @@ export function selectRevisions(
   return { entries }
 }
 
-export interface StoryRevisionAccess {
-  list(): StoryRevision[]
-  apply(targets: StoryRevision[], mode: 'accept' | 'reject', all?: boolean): number
+/** The outcome of a decision outside the body: looked at first, written by `commit`. */
+export interface StoryRevisionPlan {
+  parts: PartChange[]
+  /** what it does to the text boxes, which the document holds */
+  body: Transaction | null
+  commit(): number
 }
 
-/** accept or reject the selected changes in one transaction, last position first */
+export interface StoryRevisionAccess {
+  list(): StoryRevision[]
+  plan(targets: StoryRevision[], mode: 'accept' | 'reject', all?: boolean): StoryRevisionPlan
+}
+
+export type RevisionSelectionResult =
+  | { entries: RevisionEntry[] }
+  /** `refused`: changes matched, and deciding them would take away withheld words */
+  | { error: string; refused?: true }
+
+/**
+ * Accept or reject the selected changes, body, notes, headers and text boxes
+ * together: all of it is looked at before the first part is written.
+ */
 export function applyRevisionSelection(
   editor: Editor,
   sel: RevisionSelector,
   mode: 'accept' | 'reject',
   stories?: StoryRevisionAccess,
-): { entries: RevisionEntry[] } | { error: string } {
+): RevisionSelectionResult {
   const picked = selectRevisions(editor.state.doc, sel, stories?.list() ?? [])
   if ('error' in picked) return picked
-  // stories first: textbox entries address their anchor node by position, which body edits shift
+  const what = `${mode}_changes`
+  // what a single change removes, named by its id
+  const removes = mode === 'accept' ? 'deletion' : 'insertion'
+  for (const entry of picked.entries) {
+    if (entry.type !== removes) continue
+    const label = entry.story
+      ? entry.story.story.hidden
+      : withheldLabelIn(editor.state.doc, entry.from, entry.to)
+    if (!label) continue
+    const where = `${entry.location ?? `block ${entry.blockIndex}`}, change ${entry.id}`
+    return { error: refusalAt(what, label, where).reason, refused: true }
+  }
   const outside = picked.entries.filter((e) => e.story).map((e) => e.story!)
-  if (outside.length) stories?.apply(outside, mode, !!sel.all)
-  applyRevisions(
-    editor,
-    picked.entries
-      .filter((e) => !e.story)
-      .map((e) => ({
-        from: e.from,
-        to: e.to,
-        kind: e.kind,
-        author: e.author,
-        ...(e.date ? { date: e.date } : {}),
-        ...(e.recordId ? { recordId: e.recordId } : {}),
-      })),
-    mode,
-  )
+  const plan = outside.length ? stories?.plan(outside, mode, !!sel.all) : undefined
+  const ranges = picked.entries
+    .filter((e) => !e.story)
+    .map((e) => ({
+      from: e.from,
+      to: e.to,
+      kind: e.kind,
+      author: e.author,
+      ...(e.date ? { date: e.date } : {}),
+      ...(e.recordId ? { recordId: e.recordId } : {}),
+    }))
+  // what comes out of all of them: a move brings words back only where its source still holds them
+  const body = ranges.length ? revisionsTransaction(editor.state, ranges, mode) : null
+  const refusal =
+    redactGuardForParts(what, plan?.parts ?? []) ??
+    [plan?.body, body]
+      .map((tr) => (tr ? redactGuardForChange(what, tr.before, tr.doc) : null))
+      .find(Boolean)
+  if (refusal) return { error: refusal.reason, refused: true }
+  // stories first: textbox entries address their anchor node by position, which body edits shift
+  plan?.commit()
+  applyRevisions(editor, ranges, mode)
   return picked
 }

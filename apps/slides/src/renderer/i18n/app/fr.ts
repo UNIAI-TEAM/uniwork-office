@@ -7,6 +7,7 @@ export const fr = {
   appImageFitWindow: 'Ajuster à la fenêtre',
   appImageCloseEsc: 'Fermer (Échap)',
   redactMenuLabel: 'Masquer la sélection à Mind',
+  redactShowLabel: 'Réafficher la sélection à Mind',
   redactDialogDesc:
     'La sélection reste dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
   redactDialogScope:
@@ -201,6 +202,8 @@ export const fr = {
   appStatusClipboardNoPicture: 'Le Presse-papiers ne contient aucune image',
   appStatusPicturesCompressed: '{n} images compressées ({size} de moins)',
   appStatusPicturesCompressNone: 'Aucune image n’avait besoin d’être compressée',
+  appStatusChartKeepsData:
+    'Une partie des données du graphique serait perdue, il n’a donc pas été modifié',
   appStatusTransparentPick: 'Cliquez dans l’image sur la couleur à rendre transparente',
   appStatusTransparentNone: 'Cet endroit ne contient aucune couleur à rendre transparente',
   appStatusCutoutMediaUnsupported:

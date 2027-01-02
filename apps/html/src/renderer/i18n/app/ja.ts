@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ja = {
   redactMenuLabel: '選択範囲をMindから隠す',
+  redactShowLabel: '選択範囲をMindにもう一度見せる',
   redactDialogDesc:
     '文章はドキュメントとファイルに残り、Mind には下のマーカーしか見えません。名前をつけると、何を表すかMindが理解できます。',
   redactDialogScope:
@@ -78,6 +79,9 @@ export const ja = {
   fmtBold: '太字',
   fmtItalic: '斜体',
   openExternal: 'ブラウザでリンクを開きました',
+  webBlockedNote: 'プレビューではウェブ上の画像を読み込みません',
+  webBlockedAllow: '読み込みを許可',
+  webLinkBlocked: 'リンクを開きませんでした: このファイルはウェブへの接続を止めています',
   insertLink: 'ハイパーリンクの挿入',
   linkPlaceholder: 'リンク先を貼り付けるか入力',
   linkInvalid: 'このアドレスはリンクに使用できません',

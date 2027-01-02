@@ -27,6 +27,16 @@ export const zh = {
     '没有任何改动：无法读取对 Mind 隐藏的单元格。请再试一次，或保存后重新打开文件。你仍可继续输入。',
   redactShowNeedsSave:
     '没有显示任何单元格：隐藏的单元格之间新增的行或列还没存进文件，也会一起显示。请先存盘，再试一次。',
+  redactShowAgain: '把选中的内容重新对 Mind 显示',
+  redactPlacesUnknown:
+    '隐藏的单元格可能已移位，因此 Mind 暂时不读取这个文件。旧的隐藏标记在 {cells}。请先隐藏正确的单元格，再选中 {cells} 并选择“把选中的内容重新对 Mind 显示”。你已隐藏的单元格仍保持隐藏。',
+  redactPlacesUnknownNowhere:
+    '隐藏的单元格可能已移位，因此 Mind 暂时不读取这个文件。请先隐藏正确的单元格，再选中任一单元格并选择“把选中的内容重新对 Mind 显示”。隐藏的单元格仍保持隐藏。',
+  redactPlacesKnownAgain: 'Mind 又能看到这个文件了，隐藏的单元格除外。',
+  redactPlacesUnknownForMind:
+    'Mind 无法查看或更改这个文件，因为对它隐藏的单元格可能已移位。请先隐藏正确的单元格，然后选中带有旧隐藏标记的单元格，点击右键并选择“把选中的内容重新对 Mind 显示”。',
+  redactMergeLosesLabels:
+    '没有合并任何工作簿：不清楚“{file}”中哪些单元格对 Mind 隐藏，合并它会丢失当前工作簿中隐藏单元格的标签。',
   redactRecoveredFromNames:
     '这个文件被别的软件改写过，隐藏记录的部件被丢掉了。已从工作簿里的名称把隐藏单元格找回来；存一次盘就能恢复完整记录。',
 
@@ -1539,6 +1549,7 @@ export const zh = {
   appObjectNotOpened: '此对象无法在这里打开',
   appCtxFloatCellPicture: '转换为浮动图片',
   appCellPictureFloatFailed: '无法将此单元格图片转换为浮动图片。',
+  appCutCellPicture: '无法剪切含图片的单元格。请先将图片转换为浮动图片。',
   appSpellChange: '更改',
   appSpellSuggestions: '建议',
   appSpellChangeTo: '更改为',

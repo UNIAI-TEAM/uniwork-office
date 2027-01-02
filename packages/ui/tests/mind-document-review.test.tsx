@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import type { MindChange, MindEditorPort } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
+import type { AiSettings } from '@genoffice/ai-provider/browser'
 import { askUniText } from '../src/strings-ask-uni'
 import {
   answer,
@@ -144,20 +145,43 @@ describe('mind document review', () => {
     expect(card()).toBeNull()
   })
 
-  it('stands the mode button beside the model picker, and asks with the chosen model', async () => {
+  const modelBridge = {
+    getSettings: async () =>
+      ({
+        uniworkModel: 'openai/served',
+        uniworkModels: ['anthropic/claude-x', 'openai/gpt-y'],
+        uniworkEfforts: ['low', 'high'],
+      }) as AiSettings,
+  }
+  const pick = async (selector: string) => {
+    await act(async () => panel.el.querySelector<HTMLElement>(selector)!.click())
+  }
+
+  it('stands the model picker beside the mode button, and asks with the chosen model', async () => {
     const { host, server } = fakeHost(BOUND, [answer('x')])
-    const picker = createElement('button', { type: 'button', className: 'picker' }, 'Tự động')
-    panel = await mountPanel(
-      { host, editor: previewing(), model: () => ({ model: 'sonnet', effort: 'high' }) },
-      { modelPicker: picker },
-    )
+    server.segments[0]!.push(answer('y'), answer('z'))
+    panel = await mountPanel({ host, editor: previewing() }, { modelBridge })
     const row = panel.el.querySelector('.mind-box-end')!
     const mode = row.querySelector('.askuni-mode-trigger')!
-    const model = row.querySelector('.picker')!
+    const chip = row.querySelector('.ai-model-chip')!
 
-    expect(mode.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await panel.say('hello')
-    expect(server.starts[0]).toMatchObject({ model: 'sonnet', effort: 'high' })
+    expect(mode.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await panel.say('một')
+    expect(server.starts[0]).toMatchObject({ model: '', effort: 'low' })
+
+    await pick('.ai-model-chip')
+    await pick('[data-uniwork-model="anthropic/claude-x"]')
+    await pick('[data-uniwork-effort="high"]')
+    await panel.say('hai')
+    expect(server.starts[1]).toMatchObject({ model: 'anthropic/claude-x', effort: 'high' })
+
+    // an editor's own question stands where the box was: the chip goes, and its pick stays
+    await panel.render({ asking: createElement('p', null, '?') })
+    expect(panel.el.querySelector('.ai-model-chip')).toBeNull()
+    await panel.render({ asking: undefined })
+    await panel.say('ba')
+    expect(server.starts[2]).toMatchObject({ model: 'anthropic/claude-x', effort: 'high' })
+    expect(panel.el.querySelector('.ai-model-chip')?.textContent).toContain('claude')
   })
 
   it('saves the mode the person picks', async () => {
@@ -166,6 +190,10 @@ describe('mind document review', () => {
     const trigger = panel.el.querySelector<HTMLButtonElement>('.askuni-mode-trigger')!
     expect(trigger.textContent).toContain('Hỏi trước khi sửa')
     await panel.press(trigger.getAttribute('aria-label')!)
+    // the menu says what the modes do to the document, not to the person's data
+    const menu = panel.el.querySelector('[role="menu"]')!.textContent
+    expect(menu).toContain(vt('modeTitle'))
+    expect(menu).toContain(vt('modeAuto'))
     const auto = [...panel.el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].at(-1)!
     auto.click()
     await panel.settle()
@@ -175,14 +203,46 @@ describe('mind document review', () => {
   })
 
   it.each([
-    ['no mode button without a preview', BOUND, () => editor(true)],
-    ['no mode button on a file one can only view', { ...BOUND, canEdit: false }, previewing],
+    [
+      'no mode button on a file one can only view',
+      { ...BOUND, canEdit: false },
+      () => editor(true),
+    ],
     ['no mode button before the server tells the mode', { ...BOUND, mode: undefined }, previewing],
   ])('%s', async (_, view, port) => {
     const { host } = fakeHost(view)
     panel = await mountPanel({ host, editor: port() })
 
     expect(panel.el.querySelector('.askuni-mode-trigger')).toBeNull()
+  })
+
+  it('asks with the short card in an editor without a preview, and "no" changes nothing', async () => {
+    const { host, server } = fakeHost(BOUND, [editStep])
+    server.segments[1] = [answer('Chưa sửa.')]
+    const port = editor(true)
+    const ran = vi.spyOn(port.skill, 'executeTool')
+    panel = await mountPanel({ host, editor: port })
+    expect(panel.el.querySelector('.askuni-mode-trigger')).not.toBeNull()
+    await panel.say('Thêm cột tháng 12')
+
+    expect(card()?.textContent).toContain(vt('reviewTitle'))
+    expect(card()?.textContent).toContain('Thêm cột')
+    expect(card()?.querySelector('del, ins')).toBeNull()
+    await panel.press(vt('refuse'))
+    expect(ran).not.toHaveBeenCalled()
+    expect(server.sent[0]!.results[0]!.content).toMatch(/did not agree/)
+  })
+
+  it('shows the mode chosen in another window once the person is back', async () => {
+    const { host, view } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor(true) })
+    const trigger = () => panel.el.querySelector('.askuni-mode-trigger')?.textContent
+    expect(trigger()).toContain('Hỏi trước khi sửa')
+
+    view.mode = { mode: 'auto', ceiling: 'auto' }
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    await panel.settle()
+    expect(trigger()).toContain('Tự động')
   })
 
   it('says why when the organization lets Mind only read', async () => {

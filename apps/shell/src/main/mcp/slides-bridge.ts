@@ -145,7 +145,10 @@ export function createSlidesControl(deps: SlidesBridgeDeps): SlidesControl {
     },
     runTxn: async (wcId: number, req: SlidesTxnRequest) => {
       const session = requireSession(wcId)
-      const result = applySessionTxn(session, req as Parameters<typeof applySessionTxn>[1])
+      const result = applySessionTxn(session, {
+        ...(req as Parameters<typeof applySessionTxn>[1]),
+        keepWithheld: true,
+      })
       if (!result) throw new Error('the deck session is gone — call create_session again')
       // The ordinary `slides:apply-txn` path has an originating renderer that
       // applies its own IPC return value; MCP runs in the main process, so the

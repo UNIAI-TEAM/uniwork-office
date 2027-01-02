@@ -1,12 +1,13 @@
 /**
- * The keys under the words, fitted to the room there is: with their words, then with the editor's
- * control as its mark, then on two lines. Nothing in the row is squeezed below its content, so a
+ * The keys under the words, fitted to the room there is: with their words, then the editor's
+ * control as its mark, then the model picker as its mark, then the mode button, last, then on two
+ * lines. Each step keeps those before it. Nothing in the row is squeezed below its content, so a
  * row that does not fit says so by overflowing (mind-document.css).
  */
 import { useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
 
-const FITS = ['words', 'mark', 'wrap'] as const
+const FITS = ['words', 'mark', 'model', 'mode', 'wrap'] as const
 
 function fit(panel: HTMLElement): void {
   const row = panel.querySelector<HTMLElement>('.mind-box-row')

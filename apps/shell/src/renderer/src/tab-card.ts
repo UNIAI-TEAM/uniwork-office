@@ -15,6 +15,8 @@ const card = document.querySelector<HTMLElement>('.tab-card')!
 const title = document.querySelector<HTMLElement>('.tab-card-title')!
 const folder = document.querySelector<HTMLElement>('.tab-card-folder')!
 const folderName = document.querySelector<HTMLElement>('.tab-card-folder-name')!
+const path = document.querySelector<HTMLElement>('.tab-card-path')!
+const note = document.querySelector<HTMLElement>('.tab-card-note')!
 
 function show(content: HoverCardContent): HoverCardSize {
   if (content.lang) document.documentElement.lang = content.lang
@@ -27,6 +29,10 @@ function show(content: HoverCardContent): HoverCardSize {
   })
   folderName.textContent = content.folder ?? ''
   folder.hidden = !content.folder
+  path.textContent = content.path ?? ''
+  path.hidden = !content.path
+  note.textContent = content.note ?? ''
+  note.hidden = !content.note
   const outer = page.getBoundingClientRect()
   const inner = card.getBoundingClientRect()
   return {

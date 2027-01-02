@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const es = {
   redactMenuLabel: 'Ocultar la selección a Mind',
+  redactShowLabel: 'Volver a mostrar la selección a Mind',
   redactDialogDesc:
     'Las palabras siguen en el documento y en el archivo; el modelo solo ve el marcador. Ponle un nombre para que sepa qué representa.',
   redactDialogScope:
@@ -79,6 +80,9 @@ export const es = {
   fmtBold: 'Negrita',
   fmtItalic: 'Cursiva',
   openExternal: 'Enlace abierto en el navegador',
+  webBlockedNote: 'Las imágenes de la web no se cargan en la vista previa',
+  webBlockedAllow: 'Permitir carga',
+  webLinkBlocked: 'Enlace no abierto: este archivo está aislado de la web',
   insertLink: 'Insertar hipervínculo',
   linkPlaceholder: 'Pega o escribe la dirección del vínculo',
   linkInvalid: 'Esta dirección no se puede usar como vínculo',

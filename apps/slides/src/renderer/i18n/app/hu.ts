@@ -7,6 +7,7 @@ export const hu = {
   appImageFitWindow: 'Ablakhoz igazítás',
   appImageCloseEsc: 'Bezárás (Esc)',
   redactMenuLabel: 'Kijelölés elrejtése a Mind elől',
+  redactShowLabel: 'Kijelölés ismételt megjelenítése a Mind számára',
   redactDialogDesc:
     'A kijelölés megmarad a dokumentumban és a fájlban; a modell helyette az alábbi helyőrzőt látja. Nevezd el úgy, hogy a modell tudja, mit jelent.',
   redactDialogScope:
@@ -200,6 +201,8 @@ export const hu = {
   appStatusClipboardNoPicture: 'Nincs kép a vágólapon',
   appStatusPicturesCompressed: '{n} kép tömörítve ({size} megtakarítás)',
   appStatusPicturesCompressNone: 'Egyik képet sem kellett tömöríteni',
+  appStatusChartKeepsData:
+    'Ezzel a diagram adatainak egy része elveszne, ezért a diagram nem változott',
   appStatusTransparentPick: 'Kattintson a képen arra a színre, amelyet átlátszóvá szeretne tenni',
   appStatusTransparentNone: 'Ezen a ponton nincs átlátszóvá tehető szín',
   appStatusCutoutMediaUnsupported:

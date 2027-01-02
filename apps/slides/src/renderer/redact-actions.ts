@@ -27,7 +27,7 @@ import {
   applySelectionRedaction,
   editorRedactLabels,
   saveEditSelection,
-  selectionRedaction,
+  selectionHidden,
 } from './TextEditOverlay'
 
 /** The picture/video/audio shape at `sourceId` on the current slide, if it is one. */
@@ -44,21 +44,18 @@ function deckLabels(ctx: ActionCtx): string[] {
   return [...ctx.slides.flatMap(redactLabelsOf), ...editorRedactLabels()]
 }
 
-/**
- * The context-menu item for a shape: a picture, a video or an audio clip.
- *
- * A shape that is already withheld offers to stop withholding it, on the same item:
- * one label has to serve both, since the two differ only in what they do. Clearing is
- * immediate and reversible (the op is journaled and undoable) — the alternative would
- * be a second string for a locale set that must not grow.
- */
-export async function toggleElementRedaction(ctx: ActionCtx, sourceId: string): Promise<void> {
+// Each menu item does what it says and never the opposite: what is withheld gets "show",
+// anything else "hide". The item and its command ask the same condition.
+
+/** Whether a picture, a video or an audio clip is withheld. */
+export function elementHidden(ctx: ActionCtx, sourceId: string): boolean {
+  return mediaLabelOf({ redact: pictureAt(ctx, sourceId)?.redact }) !== null
+}
+
+/** "Hide" on a picture, a video or an audio clip: the dialog asks what it stands for. */
+export function hideElement(ctx: ActionCtx, sourceId: string): void {
   const pic = pictureAt(ctx, sourceId)
-  if (!pic) return
-  if (mediaLabelOf({ redact: pic.redact }) !== null) {
-    await applyElementRedaction(ctx, sourceId, null)
-    return
-  }
+  if (!pic || elementHidden(ctx, sourceId)) return
   ctx.setRedactDialog({
     sourceId,
     run: false,
@@ -67,16 +64,14 @@ export async function toggleElementRedaction(ctx: ActionCtx, sourceId: string): 
   })
 }
 
-/**
- * The context-menu item for a text selection. Already withheld means "stop
- * withholding"; otherwise the dialog asks what the span stands for.
- */
-export function openTextRedaction(ctx: ActionCtx): void {
-  if (!ctx.editing && !ctx.editingCell) return
-  if (selectionRedaction() !== null) {
-    applySelectionRedaction(null)
-    return
-  }
+/** "Show" on a picture, a video or an audio clip: immediate, journaled and undoable. */
+export async function showElement(ctx: ActionCtx, sourceId: string): Promise<void> {
+  if (elementHidden(ctx, sourceId)) await applyElementRedaction(ctx, sourceId, null)
+}
+
+/** "Hide" on a text selection: the dialog asks what the span stands for. */
+export function hideText(ctx: ActionCtx): void {
+  if ((!ctx.editing && !ctx.editingCell) || selectionHidden()) return
   // the dialog takes focus; the range is saved and restored when it closes
   saveEditSelection()
   ctx.setRedactDialog({
@@ -85,6 +80,11 @@ export function openTextRedaction(ctx: ActionCtx): void {
     selection: selectedText(),
     usedLabels: deckLabels(ctx),
   })
+}
+
+/** "Show" on a text selection. */
+export function showText(ctx: ActionCtx): void {
+  if ((ctx.editing || ctx.editingCell) && selectionHidden()) applySelectionRedaction(null)
 }
 
 /** Confirm (or clear) from the dialog, then hand the result to whichever path is open. */

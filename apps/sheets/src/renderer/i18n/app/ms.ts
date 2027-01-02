@@ -30,6 +30,16 @@ export const ms = {
     'Tiada apa-apa diubah: sel yang disembunyikan daripada Mind tidak dapat dibaca. Cuba lagi, atau simpan dan buka semula fail.',
   redactShowNeedsSave:
     'Tiada apa-apa dipaparkan: baris atau lajur baharu antara sel tersembunyi akan turut kelihatan. Simpan dahulu, cuba lagi.',
+  redactShowAgain: 'Paparkan semula pilihan kepada Mind',
+  redactPlacesUnknown:
+    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak membaca fail ini buat masa ini. Tanda lama berada di {cells}. Sembunyikan sel yang betul dahulu, kemudian pilih {cells} dan klik "Paparkan semula pilihan kepada Mind". Sel yang anda sembunyikan kekal tersembunyi.',
+  redactPlacesUnknownNowhere:
+    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak membaca fail ini buat masa ini. Sembunyikan sel yang betul dahulu, kemudian pilih mana-mana sel dan klik "Paparkan semula pilihan kepada Mind". Sel tersembunyi kekal tersembunyi.',
+  redactPlacesKnownAgain: 'Mind boleh melihat fail ini semula, kecuali sel tersembunyi.',
+  redactPlacesUnknownForMind:
+    'Mind tidak dapat melihat atau mengubah fail ini, kerana sel yang disembunyikan daripadanya mungkin telah beralih. Sembunyikan sel yang betul dahulu. Kemudian pilih sel yang mempunyai tanda lama, klik kanan dan pilih "Paparkan semula pilihan kepada Mind".',
+  redactMergeLosesLabels:
+    'Tiada buku kerja digabungkan: tidak jelas sel mana dalam "{file}" yang disembunyikan daripada Mind, dan menggabungkannya akan menghilangkan label sel tersembunyi dalam buku kerja ini.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis semula fail ini dan membuang rekod apa yang disembunyikan. Sel yang disembunyikan itu dipulihkan daripada nama yang ada dalam buku kerja; menyimpan akan memulihkan rekod penuh.',
 
@@ -1628,6 +1638,8 @@ export const ms = {
   appObjectNotOpened: 'Objek ini tidak boleh dibuka di sini',
   appCtxFloatCellPicture: 'Tukar kepada imej terapung',
   appCellPictureFloatFailed: 'Tidak dapat menukar imej sel ini kepada imej terapung.',
+  appCutCellPicture:
+    'Sel yang mengandungi imej tidak boleh dipotong. Tukar imej itu kepada imej terapung dahulu.',
   appSpellChange: 'Tukar',
   appSpellSuggestions: 'Cadangan',
   appSpellChangeTo: 'Tukar kepada',

@@ -17,6 +17,7 @@ import {
   savePptx,
   type MergeSlideSource,
 } from '@genoffice/pptx-engine'
+import { withheldIn, withheldRefusal } from '@genoffice/pptx-ops'
 import { tm } from '../main/i18n-main'
 import type { OpenResult } from '../shared/ipc'
 import { openResultFor } from './open'
@@ -25,6 +26,7 @@ import {
   carryHistoryForReplacement,
   markMetaDirty,
   pushHistory,
+  withModelHistory,
   scheduleDeckBroadcast,
   sessions,
   type Session,
@@ -98,7 +100,15 @@ export async function landGeneratedPagesInSession(
   mode?: LandMode,
   atIndex?: number,
   draft?: GeneratedPagesDraft,
+  /** asked right before the deck is changed */
+  writable: () => boolean = () => true,
 ): Promise<LandedPages> {
+  // the deck the pages were written for, under the path it had: reading them takes a while, and
+  // meanwhile another deck may take its place, it may be saved as another, or be locked
+  const asked = sessions.get(clientId)
+  const askedPath = asked?.path
+  const stillAsked = (): boolean =>
+    sessions.get(clientId) === asked && asked?.path === askedPath && writable()
   const read = async (marker: string): Promise<Uint8Array> => {
     const bytes = await store.take(marker)
     if (!bytes) throw new Error('unknown generated page marker')
@@ -141,6 +151,7 @@ export async function landGeneratedPagesInSession(
           lastErr = pageErr instanceof Error ? pageErr.message : String(pageErr)
         }
       }
+      if (!stillAsked()) return { error: tm('errNoDeckAppend') }
       let merged = 0
       if (sources.length > 0) {
         pushHistory(existing)
@@ -186,14 +197,16 @@ export async function landGeneratedPagesInSession(
       }
       const source = await extractMergeSlideSource(await read(marker))
       if (!source) return { error: tm('errMergeFailed') }
-      pushHistory(existing)
-      const r = journaledTxn(existing, 'generate', {
-        ops: [
-          { op: 'insertSlidePptx', source, at: atIndex, ...(replace ? { replace: true } : {}) },
-        ],
-      })
+      if (!stillAsked()) return { error: tm(replace ? 'errNoDeckReplace' : 'errNoDeckInsert') }
+      const r = withModelHistory(existing, () =>
+        journaledTxn(existing, 'generate', {
+          keepWithheld: true,
+          ops: [
+            { op: 'insertSlidePptx', source, at: atIndex, ...(replace ? { replace: true } : {}) },
+          ],
+        }),
+      )
       if (!r.applied) {
-        existing.undoStack.pop() // The executor already restored the deck
         return {
           error: r.failures?.[0]?.error ?? tm(replace ? 'errReplaceFailed' : 'errInsertFailed'),
         }
@@ -207,6 +220,9 @@ export async function landGeneratedPagesInSession(
     }
 
     // replace mode: assemble the whole batch into one multi-page pptx as the new deck base.
+    const replaced = sessions.get(clientId)
+    const refusal = replaced && withheldRefusal(withheldIn(replaced.opened), [])
+    if (refusal) return { error: refusal }
     const perPage = await Promise.all(markers.map(read))
     const base = await openPptx(perPage[0]!)
     for (const one of perPage.slice(1)) await mergeSlideFromPptx(base, one)
@@ -222,6 +238,7 @@ export async function landGeneratedPagesInSession(
       undoStack: [],
       redoStack: [],
     }
+    if (!stillAsked()) return { error: tm('errNoDeckReplace') }
     const old = sessions.get(clientId)
     // Without a draft the new deck keeps its document: it replaces the content of the same
     // working copy and stays unsaved until the user saves

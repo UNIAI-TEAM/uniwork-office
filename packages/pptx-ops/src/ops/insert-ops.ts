@@ -550,6 +550,12 @@ function resolveConvertSource(ctx: OpContext, op: Op) {
       `op "convertToSmartArt": element "${r.el.id}" has no text to convert. Nothing was changed.`,
     )
   }
+  // a diagram's items are plain words: the mark that withholds them would be lost
+  if (paragraphs.some((p) => p.runs.some((run) => run.redact))) {
+    throw new GuidedError(
+      `op "convertToSmartArt": element "${r.el.id}" holds text withheld from the model, which a diagram cannot keep withheld. Nothing was changed.`,
+    )
+  }
   return { ...r, real: reqRealLayout(op) }
 }
 
