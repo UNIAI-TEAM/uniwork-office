@@ -185,6 +185,7 @@ async function merge(paths: readonly string[]) {
         }
       },
       closeWorkbook: async () => undefined,
+      readWorkbookRedactions: async () => ({ status: 'absent' }),
       readWorkbookRange: async () => ({
         indexingComplete: true,
         cells: [{ row: 0, column: 0, value: SECRET }],

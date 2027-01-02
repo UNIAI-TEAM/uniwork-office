@@ -29,6 +29,16 @@ export const id = {
     'Tidak ada yang diubah: sel yang disembunyikan dari Mind tidak terbaca. Coba lagi, atau simpan lalu buka ulang berkas.',
   redactShowNeedsSave:
     'Tidak ada yang ditampilkan: baris atau kolom baru di antara sel tersembunyi akan ikut terlihat. Simpan dulu, lalu coba lagi.',
+  redactShowAgain: 'Tampilkan lagi pilihan kepada Mind',
+  redactPlacesUnknown:
+    'Sel tersembunyi mungkin berpindah, jadi Mind tidak melihat apa pun di sini. Berkas menunjuk ke {cells}. Sembunyikan sel yang benar, lalu tampilkan lagi sel ini kepada Mind.',
+  redactPlacesUnknownNowhere:
+    'Sel tersembunyi mungkin berpindah, jadi Mind tidak melihat apa pun di sini. Sembunyikan sel yang benar, lalu tampilkan lagi sel mana pun kepada Mind.',
+  redactPlacesKnownAgain: 'Mind dapat melihat berkas ini lagi, kecuali sel tersembunyi.',
+  redactPlacesUnknownForMind:
+    'Mind tidak dapat melihat atau mengubah sel apa pun di berkas ini, karena sel yang disembunyikan darinya mungkin berpindah. Untuk membuka berkas bagi Mind, pilih sel, klik kanan, lalu pilih "Tampilkan lagi pilihan kepada Mind".',
+  redactMergeLosesLabels:
+    'Tidak ada buku kerja yang digabungkan: tidak jelas sel mana di "{file}" yang disembunyikan dari Mind, dan menggabungkannya akan menghilangkan label sel tersembunyi di buku kerja ini.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis ulang berkas ini dan membuang catatan apa yang disembunyikan. Sel yang disembunyikan dipulihkan dari nama-nama di dalam buku kerja; menyimpan akan memulihkan catatan lengkapnya.',
 

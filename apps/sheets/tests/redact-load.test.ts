@@ -58,13 +58,27 @@ const MIRRORED = applyRedactionNameMirror(WORKBOOK_XML, STATES, SHEET_ORDER)
 /** The same thing after a reader rebuilt the package and dropped the part. */
 const CLEAN_WORKBOOK_XML = MIRRORED
 
+/** The parts that say B2 of either sheet still has the fill of a withheld cell. */
+const FILLED: Record<string, string> = {
+  'xl/_rels/workbook.xml.rels':
+    '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/>' +
+    '<Relationship Id="rId2" Target="worksheets/sheet1.xml"/></Relationships>',
+  'xl/styles.xml':
+    '<styleSheet><fills><fill><patternFill patternType="solid"><fgColor rgb="FFE8E1F5"/>' +
+    '</patternFill></fill></fills><cellXfs><xf fillId="0"/></cellXfs></styleSheet>',
+  'xl/worksheets/sheet1.xml':
+    '<worksheet><sheetData><row r="2"><c r="B2" s="0"/></row></sheetData></worksheet>',
+}
+
 /**
  * An archive client that answers from a fixed list of entry names.
  *
  * `readArchiveEntryText` reads the extracted file off disk, so the texts are
  * written to a real temp dir rather than returned inline.
  */
-function client(entries: readonly string[], texts: Record<string, string> = {}): ArchiveClient {
+function client(listed: readonly string[], given: Record<string, string> = {}): ArchiveClient {
+  const texts = { ...FILLED, ...given }
+  const entries = [...listed, ...Object.keys(FILLED)]
   const dir = mkdtempSync(join(tmpdir(), 'redaction-load-'))
   return {
     archiveManifest: () => Promise.resolve({ entries: entries.map((name) => ({ name })) }),

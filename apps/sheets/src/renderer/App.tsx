@@ -85,6 +85,7 @@ import {
   type SheetPasswordHash,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
+import { beginUndoBatch, changeRunning } from './undo-batch'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
 import {
@@ -386,11 +387,12 @@ import {
   type WorkbookReadContext,
 } from './ai/workbook-readers'
 import { sanitizeLabel } from './ai/redact'
-import { redactionSessionFor } from './ai/redact-load'
+import { placesNotice, redactionSessionFor } from './ai/redact-load'
 import { RedactDialog } from './components/RedactDialog'
 import { installRedactMenu, type SelectionRequest } from './redact-menu'
 import { RedactionMarks } from './redaction-marks'
 import { installMoveGate } from './redact-move-gate'
+import { installRedactionPlaces, pushPlacesUndo } from './redact-places'
 import { RedactionLook } from './redact-look'
 import { applyMcpOps } from './mcp-apply-ops'
 import { redactGuardForWorkbook } from './ai/redact-guard'
@@ -2491,6 +2493,7 @@ export function App({
             mergePaths: mergePathsWithUndo((paths) => {
               const runtime = univerRef.current
               if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
+              if (redactionIndexRef.current.closed) throw new Error(t('redactPlacesUnknownForMind'))
               const left = workbookLeft()
               return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage, left }, paths)
             }, patchLastAssistant),
@@ -3053,34 +3056,13 @@ export function App({
       marksRef.current.onScreen(),
       (id) => workbook?.getSheetBySheetId(id)?.getSheetName(),
       looks,
+      marksRef.current.placesUnknown !== null,
     )
     if (intent.kind === 'ignore') return
     if (intent.kind === 'clear') {
       // The same gesture that withheld it stops withholding it — one item, and
       // no second string in a locale set that must not grow.
-      const cleared = marksRef.current.clear(request.sheetId, request)
-      if (cleared === null) {
-        showToast(t('redactShowNeedsSave'), 'error')
-        return
-      }
-      // The tint is the only thing the mark ever did to the reader's own
-      // formatting, and it hides the cell by itself: it goes with the mark.
-      const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
-      const fills = fillsToPutBack(request, cleared, remaining, looks)
-      marksRef.current.hold(
-        request.sheetId,
-        fills.map(({ area }) => area),
-      )
-      for (const { area, fill } of fills) {
-        try {
-          setMarkTint(request.sheetId, area, fill)
-        } catch {
-          // A cell the grid will not hand out (filtered out, never loaded)
-          // keeps its tint, and stays withheld with it.
-        }
-      }
-      if (cleared.length + fills.length === 0) showToast(t('redactNeedsSavedRow'), 'error')
-      marksChanged()
+      showSelection(request, looks)
       return
     }
     // A single cell shows its own text too, for the reader only: the label is
@@ -3098,6 +3080,73 @@ export function App({
       }
     }
     setRedactDialog({ ...intent.dialog, selection })
+  }
+
+  /** The second item, while nobody knows which cells are hidden: any cells can be shown. */
+  async function onShowSelection(request: SelectionRequest): Promise<void> {
+    const state = lazyWorkbookRef.current
+    if (!state) return
+    await marksRef.current.ready()
+    if (lazyWorkbookRef.current !== state) return
+    showSelection(request, lookRef.current.shown(request.sheetId, request))
+  }
+
+  function showSelection(request: SelectionRequest, looks: readonly MarkKey[]): void {
+    const runtime = univerRef.current
+    const places = marksRef.current.placesUnknown !== null
+    if (places && changeRunning()) {
+      showToast(t('appChangeRunning'), 'error')
+      return
+    }
+    const undo = runtime && places ? beginUndoBatch(runtime) : null
+    try {
+      showCells(request, looks)
+    } finally {
+      undo?.settle()
+    }
+  }
+
+  function showCells(request: SelectionRequest, looks: readonly MarkKey[]): void {
+    const cleared = marksRef.current.clear(request.sheetId, request)
+    if (cleared === null) {
+      showToast(t('redactShowNeedsSave'), 'error')
+      return
+    }
+    // The tint is the only thing the mark ever did to the reader's own
+    // formatting, and it hides the cell by itself: it goes with the mark.
+    const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
+    const fills = fillsToPutBack(request, cleared, remaining, looks)
+    marksRef.current.hold(
+      request.sheetId,
+      fills.map(({ area }) => area),
+    )
+    for (const { area, fill } of fills) {
+      try {
+        setMarkTint(request.sheetId, area, fill)
+      } catch {
+        // A cell the grid will not hand out (filtered out, never loaded)
+        // keeps its tint, and stays withheld with it.
+      }
+    }
+    const places = marksRef.current.showPlaces(request.sheetId, request)
+    if (places) {
+      if (univerRef.current) pushPlacesUndo(univerRef.current, places)
+      placesChanged()
+      return
+    }
+    if (cleared.length + fills.length === 0) showToast(t('redactNeedsSavedRow'), 'error')
+    marksChanged()
+  }
+
+  /** The file points at other cells now, or at none: says so, and counts it as a change. */
+  function placesChanged(): void {
+    const places = marksRef.current.placesUnknown
+    const message = places ? placesNotice(places, t) : t('redactPlacesKnownAgain')
+    const state = lazyWorkbookRef.current
+    if (state) state.redactionMessage = places ? message : null
+    setMessage(message)
+    showToast(message, places ? 'error' : 'success')
+    marksChanged()
   }
 
   /** Commit the label the reader typed. */
@@ -3302,6 +3351,7 @@ export function App({
       setMessage(message)
       showToast(message, 'error')
     })
+    installRedactionPlaces(runtime, marksRef.current, placesChanged)
     installVeryHiddenSheetGuard(runtime, lazyWorkbookRef)
     installAxisSizeLimit(runtime, () => characterWidthToPixels(EXCEL_MAX_COL_WIDTH_CHARS))
     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
@@ -3706,7 +3756,14 @@ export function App({
     // The grid's right-click item that withholds the selected cells from the
     // AI. Contributed to Univer's own menu rather than replacing it, so every
     // built-in item keeps working.
-    const redactMenuDisposable = cap('ai') ? installRedactMenu(runtime, onRedactSelection) : null
+    const redactMenuDisposable = cap('ai')
+      ? installRedactMenu(
+          runtime,
+          onRedactSelection,
+          onShowSelection,
+          () => marksRef.current.placesUnknown !== null,
+        )
+      : null
     // A context-menu submenu re-hovered within Univer's close delay stays
     // invisible; re-trigger its positioning (genoffice#337).
     const contextSubmenuReopenDisposable = installContextSubmenuReopenFix()
@@ -7052,9 +7109,14 @@ export function App({
       const session = redactionSessionFor(result, [], t)
       const redactionMessage = session.error ?? session.notice
       state.redactionMessage = redactionMessage
-      if (redactionMessage !== null) {
+      // said at opening: a save in between tells nothing new
+      const again = result.status === 'places-unknown' && opts?.continueChat === true
+      if (redactionMessage !== null && !again) {
         setMessage(redactionMessage)
-        showToast(redactionMessage, session.error !== null ? 'error' : 'success')
+        showToast(
+          redactionMessage,
+          session.error !== null || result.status === 'places-unknown' ? 'error' : 'success',
+        )
       }
     }
     marksRef.current.open(selected, state.editJournal, opts?.continueChat === true, marksTold)

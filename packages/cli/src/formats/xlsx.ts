@@ -34,6 +34,11 @@ import {
   parseSheetElements,
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import { REDACTION_PART_PATH } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import {
+  savesSameCells,
+  withRedactionNote,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-redaction-note'
 import { EMPTY_PAYLOADS, parseGatewayOp, type GatewayPayloads } from './xlsx-gateway-ops'
 import type { WorkbookStyleEdit } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import {
@@ -1534,8 +1539,9 @@ export async function writeWorkbook(
     })
   }
   const save = async (formulaValues: readonly SheetFormulaValues[]): Promise<XlsxMutation> => {
+    const entries = await createBufferEntrySource(source)
     const mutation = await planCellEditsToXlsx(
-      await createBufferEntrySource(source),
+      entries,
       edits,
       structuralOps,
       gateway.chartEdits,
@@ -1564,7 +1570,15 @@ export async function writeWorkbook(
       [],
       gateway.cellImageAdditions,
     )
-    return assembleWithJsZip(source, mutation)
+    if (!(await entries.has(REDACTION_PART_PATH))) return assembleWithJsZip(source, mutation)
+    // the record of hidden cells fits the sheets it was written with: say so again
+    const { files } = await loadSafeZip(source)
+    const crcOf = (part: string) =>
+      (files[part] as { _data?: { crc32?: number } } | undefined)?._data?.crc32
+    return assembleWithJsZip(
+      source,
+      await withRedactionNote(mutation, { ...entries, crcOf }, savesSameCells(structuralOps, plan)),
+    )
   }
   let first: XlsxMutation
   try {

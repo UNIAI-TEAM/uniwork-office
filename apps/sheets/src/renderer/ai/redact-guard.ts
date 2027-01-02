@@ -35,7 +35,12 @@ import {
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { markPieces } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
-import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
+import {
+  placeholderSource,
+  UNKNOWN_REDACTION_LABEL,
+  type CellMark,
+  type RedactionIndex,
+} from './redact'
 
 export interface RedactionRefusal {
   /** the whole message the model sees, naming the cell and the label */
@@ -399,6 +404,9 @@ export function redactGuardForOps(
   sheetIds: readonly string[] = index.sheetIds,
 ): RedactionRefusal | null {
   if (index.isEmpty) return null
+  if (index.closed) {
+    return { reason: index.whyClosed?.() ?? '', label: UNKNOWN_REDACTION_LABEL, where: '' }
+  }
   const byName = new Map<string, NamedFormula[]>()
   for (const entry of names) {
     const key = entry.name.toLowerCase()

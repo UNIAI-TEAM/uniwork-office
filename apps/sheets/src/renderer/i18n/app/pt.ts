@@ -30,6 +30,16 @@ export const pt = {
     'Nada foi alterado: não foi possível ler as células ocultas do Mind. Tente de novo, ou salve e reabra o arquivo.',
   redactShowNeedsSave:
     'Nada foi mostrado: uma nova linha ou coluna entre as células ocultas também ficaria visível. Salve primeiro e tente de novo.',
+  redactShowAgain: 'Mostrar a seleção ao Mind novamente',
+  redactPlacesUnknown:
+    'As células ocultas podem ter mudado de lugar, então o Mind não vê nada aqui. O arquivo aponta para {cells}. Oculte as células certas e mostre estas ao Mind novamente.',
+  redactPlacesUnknownNowhere:
+    'As células ocultas podem ter mudado de lugar, então o Mind não vê nada aqui. Oculte as células certas e mostre qualquer célula ao Mind novamente.',
+  redactPlacesKnownAgain: 'O Mind voltou a ver este arquivo, exceto as células ocultas.',
+  redactPlacesUnknownForMind:
+    'O Mind não pode ver nem alterar nenhuma célula deste arquivo, porque as células ocultas dele podem ter mudado de lugar. Para abrir o arquivo ao Mind, selecione células, clique com o botão direito e escolha "Mostrar a seleção ao Mind novamente".',
+  redactMergeLosesLabels:
+    'Nenhuma pasta de trabalho foi mesclada: não está claro quais células de "{file}" estão ocultas para o Mind, e mesclá-la faria perder os rótulos das células ocultas nesta pasta de trabalho.',
   redactRecoveredFromNames:
     'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
 

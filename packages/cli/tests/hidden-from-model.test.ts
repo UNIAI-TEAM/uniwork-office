@@ -19,6 +19,21 @@ async function rewrite(path: string, part: string, edit: (text: string) => strin
   writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
 }
 
+/** Puts the checksums of the sheets into the record, as a save of the app does. */
+async function note(path: string): Promise<void> {
+  const zip = await JSZip.loadAsync(readFileSync(path))
+  const sheets = Object.keys(zip.files).filter((part) => /^xl\/worksheets\/[^/]+\.xml$/.test(part))
+  const parts = Object.fromEntries(
+    ['xl/workbook.xml', ...sheets].map((part) => {
+      const { crc32 } = (zip.files[part] as never as { _data: { crc32: number } })._data
+      return [part, (crc32 >>> 0).toString(16).padStart(8, '0')]
+    }),
+  )
+  await rewrite(path, 'xl/gxRedactions.json', (record) =>
+    JSON.stringify({ ...JSON.parse(record), parts }),
+  )
+}
+
 describe.skipIf(!xlsxSidecarPath())('a workbook with hidden cells', () => {
   let path = ''
   beforeAll(async () => {
@@ -57,6 +72,7 @@ describe.skipIf(!xlsxSidecarPath())('a workbook with hidden cells', () => {
         ],
       }),
     )
+    await note(path)
   }, 60_000)
 
   it('withholds them in CSV, and says so', async () => {
@@ -171,6 +187,7 @@ describe.skipIf(!xlsxSidecarPath())('a workbook with hidden cells', () => {
     for (const part of Object.keys(zip.files).filter((name) => /\.xml$/.test(name)))
       if ((await zip.file(part)!.async('string')).includes(SECRET))
         await rewrite(template, part, (xml) => xml.replaceAll(SECRET, 'Dear {{name}}'))
+    await note(template)
     const out = join(dir, 'filled.xlsx')
     const data = join(dir, 'data.json')
     writeFileSync(data, JSON.stringify({ name: 'Ada' }))
@@ -229,6 +246,7 @@ describe('a check of a workbook with hidden cells', () => {
         .replace(/<definedNames>[^]*?<\/definedNames>/, '')
         .replace('</sheets>', `</sheets>${names}`),
     )
+    if (marks) await note(path)
     return path
   }
   const nameOf = async (path: string) =>

@@ -84,7 +84,14 @@ export interface RedactionIndex {
   marksFor(sheetId: string): readonly CellMark[]
   /** every sheet id carrying marks, so callers can decide what to say about them */
   readonly sheetIds: readonly string[]
+  /** nobody knows which cells are withheld: the model gets none, and writes none */
+  readonly closed?: boolean | undefined
+  /** the sentence for it; from the index, as the command line has no texts of the app */
+  readonly whyClosed?: (() => string) | undefined
 }
+
+/** The label shown for a cell whose mark could not be read. */
+export const UNKNOWN_REDACTION_LABEL = 'private'
 
 /** A sheet as the app already lists it: the pair the index is built from. */
 export interface SheetRefLike {

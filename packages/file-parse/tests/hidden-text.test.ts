@@ -77,7 +77,25 @@ describe('xlsx', () => {
     '<definedNames><definedName name="_gxRedaction_1" hidden="1">"{""v"":1,""sheet"":0,""from"":[2,0],""to"":[2,0],""label"":""client""}"</definedName></definedNames>'
 
   it.each(['book.xlsx', 'book.xlsm', 'book.xls'])('reads the marks of %s', async (name) => {
-    expect(await visible(name, book(row(), part()))).toBe('# Data\n{{client}} | open')
+    const file = book(row('s="1"'), { ...part(), ...TINTED })
+    expect(await visible(name, file)).toBe('# Data\n{{client}} | open')
+  })
+
+  it('believes a mark without the colour while the record fits the sheets', async () => {
+    const zip = new JSZip()
+    for (const [path, xml] of Object.entries(book(row()))) zip.file(path, xml)
+    const { files } = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }))
+    const parts = Object.fromEntries(
+      ['xl/workbook.xml', 'xl/worksheets/sheet1.xml'].map((path) => {
+        const { crc32 } = (files[path] as never as { _data: { crc32: number } })._data
+        return [path, (crc32 >>> 0).toString(16).padStart(8, '0')]
+      }),
+    )
+    const record = JSON.parse(part()['xl/gxRedactions.json']!)
+    const noted = { 'xl/gxRedactions.json': JSON.stringify({ ...record, parts }) }
+    expect(await visible('book.xlsx', book(row(), noted))).toBe('# Data\n{{client}} | open')
+    const changed = row().replace('open', 'other')
+    expect(await visible('book.xlsx', book(changed, noted))).toBe(PLACES_UNKNOWN)
   })
 
   const TINTED = { 'xl/styles.xml': styles(SOLID) }
@@ -87,8 +105,6 @@ describe('xlsx', () => {
 
   it.each([
     ['the cell', row('s="1"'), '', NAMES],
-    ['its row', row().replace('<row', '<row s="1" customFormat="1"'), '', NAMES],
-    ['its column', row(), '<cols><col min="1" max="1" style="1"/></cols>', NAMES],
     [
       'every cell of the area',
       row('s="1"') + `<row r="4"><c r="A4" s="1"/></row>`,
@@ -106,6 +122,14 @@ describe('xlsx', () => {
 
   it.each([
     ['the cell has no colour', row(), {}, NAMES],
+    ['our record is of other sheets and the cell has no colour', row(), part(), ''],
+    [
+      'only its row has the colour',
+      row().replace('<row', '<row s="1" customFormat="1"'),
+      TINTED,
+      NAMES,
+    ],
+    ['a name points past the last sheet', row(), {}, NAMES.replace('""sheet"":0', '""sheet"":7')],
     ['the cell has another one', row('s="2"'), TINTED, NAMES],
     ['a name slid to an empty row', row(), TINTED, area('9,0', '9,0')],
     ['a part of the area has none', row('s="1"'), TINTED, area('2,0', '3,0')],
@@ -226,14 +250,17 @@ describe('xlsx', () => {
   })
 
   it('withholds the formula of a cell without a stored value', async () => {
-    const formula = `<row r="3"><c r="A3"><f>"${SECRET}"&amp;B3</f></c>${text('B3', 'open')}</row>`
-    expect(await visible('book.xlsx', book(formula, part()))).toBe('# Data\n{{client}} | open')
+    const formula = `<row r="3"><c r="A3" s="1"><f>"${SECRET}"&amp;B3</f></c>${text('B3', 'open')}</row>`
+    expect(await visible('book.xlsx', book(formula, { ...part(), ...TINTED }))).toBe(
+      '# Data\n{{client}} | open',
+    )
   })
 
   it('knows the marks and the columns of a sheet it cuts short', async () => {
     const rows = Array.from(
       { length: 4_000 },
-      (_, i) => `<row r="${i + 1}">${text(`A${i + 1}`, SECRET)}${text(`B${i + 1}`, 'open')}</row>`,
+      (_, i) =>
+        `<row r="${i + 1}">${text(`A${i + 1}`, SECRET, i === 2 ? 's="1"' : '')}${text(`B${i + 1}`, 'open')}</row>`,
     ).join('')
     expect(rows.length).toBeGreaterThan(sheetXmlByteLimit(300))
     const cols = '<cols><col min="1" max="1" style="1"/></cols>'

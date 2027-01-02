@@ -119,6 +119,7 @@ function source(customRows: number): WorkbookFile {
       indexingComplete: true,
       indexedThroughRow: 1,
     }),
+    readWorkbookRedactions: async () => ({ status: 'absent' }),
     closeWorkbook: async () => undefined,
   }
   return {

@@ -28,6 +28,16 @@ export const zhTW = {
     '沒有任何變更：無法讀取對 Mind 隱藏的儲存格。請再試一次，或儲存後重新開啟檔案。你仍可繼續輸入。',
   redactShowNeedsSave:
     '沒有顯示任何儲存格：隱藏的儲存格之間新增的列或欄還沒存進檔案，也會一併顯示。請先存檔，再試一次。',
+  redactShowAgain: '把選中的內容重新對 Mind 顯示',
+  redactPlacesUnknown:
+    '隱藏的儲存格可能已移位，因此 Mind 在這裡什麼都看不到。檔案指向 {cells}。請先隱藏正確的儲存格，再把這些重新對 Mind 顯示。',
+  redactPlacesUnknownNowhere:
+    '隱藏的儲存格可能已移位，因此 Mind 在這裡什麼都看不到。請先隱藏正確的儲存格，再把任一儲存格重新對 Mind 顯示。',
+  redactPlacesKnownAgain: 'Mind 又能看到這個檔案了，隱藏的儲存格除外。',
+  redactPlacesUnknownForMind:
+    'Mind 無法查看或變更這個檔案中的任何儲存格，因為對它隱藏的儲存格可能已移位。要對 Mind 開放檔案，請選取儲存格，按右鍵並選擇「把選中的內容重新對 Mind 顯示」。',
+  redactMergeLosesLabels:
+    '沒有合併任何活頁簿：不清楚「{file}」中哪些儲存格對 Mind 隱藏，合併它會遺失目前活頁簿中隱藏儲存格的標籤。',
   redactRecoveredFromNames:
     '這個檔案被其他軟體改寫過，記錄隱藏內容的元件不見了。已從活頁簿裡的名稱找回隱藏的儲存格；存檔一次即可還原完整記錄。',
 

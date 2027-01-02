@@ -29,6 +29,16 @@ export const vi = {
     'Chưa thay đổi gì: không đọc được danh sách ô ẩn với Mind. Hãy thử lại, hoặc lưu rồi mở lại tệp. Bạn vẫn nhập được.',
   redactShowNeedsSave:
     'Chưa hiện ô nào: hàng hoặc cột mới thêm giữa các ô đang ẩn sẽ bị hiện theo. Hãy lưu trước, rồi thử lại.',
+  redactShowAgain: 'Hiện lại phần đã chọn với Mind',
+  redactPlacesUnknown:
+    'Các ô ẩn có thể đã đổi chỗ nên Mind không thấy gì trong tệp này. Tệp đang trỏ tới {cells}. Hãy ẩn đúng ô, rồi hiện lại các ô này với Mind.',
+  redactPlacesUnknownNowhere:
+    'Các ô ẩn có thể đã đổi chỗ nên Mind không thấy gì trong tệp này. Hãy ẩn đúng ô, rồi hiện lại một ô bất kỳ với Mind.',
+  redactPlacesKnownAgain: 'Mind đã thấy lại tệp này, trừ các ô đang ẩn.',
+  redactPlacesUnknownForMind:
+    'Mind không xem và không sửa được ô nào trong tệp này, vì các ô ẩn với Mind có thể đã đổi chỗ. Để mở lại tệp cho Mind, hãy chọn ô, nhấp chuột phải rồi chọn “Hiện lại phần đã chọn với Mind”.',
+  redactMergeLosesLabels:
+    'Chưa hợp nhất tệp nào: không rõ những ô nào của “{file}” đang ẩn với Mind, và hợp nhất tệp đó sẽ làm mất nhãn của các ô đang ẩn trong sổ làm việc này.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 

@@ -19,8 +19,8 @@ import { shiftCellArea, type StructuralOp } from './xlsx-structure'
 /// The defined-name *name* really is that narrow, but the formula behind it is
 /// free text, so `applyRedactionNameMirror` below writes the label there. That
 /// mirror is not the record — the part is, and stays authoritative whenever it
-/// is readable — it is what survives a reader that rebuilds the package and
-/// drops what it does not model. See its own comment for what it does and does
+/// is readable and right — it is what survives a reader that rebuilds the package
+/// and drops what it does not model. See its own comment for what it does and does
 /// not promise.
 ///
 /// A part of our own is inert (Excel ignores a relationship type it does not
@@ -34,10 +34,18 @@ import { shiftCellArea, type StructuralOp } from './xlsx-structure'
 /// entry it was not told to replace byte-for-byte (`archive.rs:209`), and
 /// `readArchiveEntryText` reads any entry back, so no engine API was needed.
 
-import { nextFreeRelationshipId } from './xlsx-sheets'
+import { nextFreeRelationshipId, readAttribute } from './xlsx-sheets'
+import { MARK_FILL } from '../domain/mark-fill'
 import { appendDefinedNames, escapeXmlText, unescapeXml } from './xlsx-defined-names'
 
 export class RedactionError extends Error {}
+
+/**
+ * The fill a withheld cell carries. It goes where the cell goes, in this app
+ * and in every other, while the record and the names stay on their addresses.
+ */
+export const REDACTION_FILL = MARK_FILL
+
 /** One withheld rectangle, in zero-based screen coordinates. */
 export interface RedactionMark {
   readonly startRow: number
@@ -70,6 +78,13 @@ export interface SheetRedactionState {
   readonly added?: boolean | undefined
   readonly marks: readonly RedactionMark[]
 }
+
+/**
+ * What a save says about the withheld cells: where they are, or only which cells
+ * the file points at while nobody knows whether those are the right ones.
+ */
+export type RedactionSave =
+  readonly SheetRedactionState[] | { readonly placesUnknown: readonly SheetRedactionState[] }
 
 export const REDACTION_PART_PATH = 'xl/gxRedactions.json'
 const REDACTION_CONTENT_TYPE = 'application/json'
@@ -335,7 +350,7 @@ function movedRows(
  * override is a difference the reader's file now carries forever, and Excel
  * complains about it on open.
  */
-async function removeRedactionPart(
+export async function removeRedactionPart(
   pkg: RedactionPackage,
   touchedEntries: Set<string>,
 ): Promise<void> {
@@ -417,8 +432,9 @@ export async function applyRedactionPart(
 ///
 /// ## Why a second copy
 ///
-/// The part survives Excel and GenOffice. It does not survive everything. A
-/// reader that rebuilds the package from its own model discards parts it does
+/// Excel keeps the part byte for byte, also when it moves the cells the part
+/// names: `readRedactions` asks whether the places are still right. Other
+/// programs do not keep it. A reader that rebuilds the package from its own model discards parts it does
 /// not model, along with their relationships and content-type overrides, and
 /// LibreOffice does exactly that: `soffice --convert-to xlsx` over a workbook
 /// with marks leaves none of the three behind.
@@ -434,10 +450,8 @@ export async function applyRedactionPart(
 /// It buys the coordinates, which are what withhold a cell. It does not buy
 /// the sheet *name*: the sheet is recorded by position in workbook order, so a
 /// workbook reordered outside GenOffice can point a mark at the wrong table.
-/// That is the trade, and the direction it fails in is the safe one — a mark
-/// that lands on the wrong table withholds something the reader never hid,
-/// which they can undo, where a mark that is not recorded at all hands the
-/// model the values they chose to withhold.
+/// A name does not follow its cells either. So the marks are believed only
+/// when every cell they name has the fill of a withheld one (`readRedactions`).
 ///
 /// Two properties keep the mirror out of the reader's way. The names are
 /// hidden, so they never appear in the Name Manager or the name box, and so
@@ -554,7 +568,10 @@ export function applyRedactionNameMirror(
       )
     }
   }
-  if (entries.length === 0) return stripped
+  // an empty section is not valid
+  if (entries.length === 0) {
+    return stripped === workbookXml ? workbookXml : appendDefinedNames(stripped, '')
+  }
   return appendDefinedNames(stripped, entries.join(''))
 }
 
@@ -576,29 +593,91 @@ export function parseRedactionNameMirror(
   workbookXml: string,
   sheetOrder: readonly string[],
 ): SheetRedactionState[] {
+  const { states, astray } = readRedactionNames(workbookXml, sheetOrder)
+  if (astray !== null) throw new RedactionError(astray)
+  return states
+}
+
+/**
+ * The same, for a caller that can say "the places are not known". `astray` is
+ * why a name fits no sheet of this workbook, or null. With `passOver` a name
+ * that cannot be read is left out too: the places are not known anyway.
+ */
+export function readRedactionNames(
+  workbookXml: string,
+  sheetOrder: readonly string[],
+  passOver = false,
+): { readonly states: SheetRedactionState[]; readonly astray: string | null } {
   const bySheet = new Map<string, RedactionMark[]>()
+  let astray: string | null = null
   for (const match of workbookXml.matchAll(MIRROR_ELEMENT)) {
-    const element = match[0]
-    const name = /\bname="([^"]*)"/.exec(element)?.[1] ?? '(unnamed)'
-    const body = /<definedName\b[^>]*>([\s\S]*?)<\/definedName>/.exec(element)?.[1] ?? ''
-    let payload: unknown
     try {
-      payload = JSON.parse(unmirrorFormula(unescapeXml(body)))
+      const { sheetName, mark } = readMirrorElement(match[0], sheetOrder)
+      const marks = bySheet.get(sheetName)
+      if (marks) marks.push(mark)
+      else bySheet.set(sheetName, [mark])
     } catch (err) {
-      throw new RedactionError(
-        `Defined name "${name}" does not hold a redaction mirror this version can read — ` +
-          `refusing to open the workbook as if nothing were withheld. (${
-            err instanceof Error ? err.message : String(err)
-          })`,
-      )
+      if (err instanceof NoSuchSheetError) astray ??= err.message
+      else if (!passOver) throw err
     }
-    const mark = mirrorMarkOf(name, payload, sheetOrder)
-    const sheetName = mark[0]
-    const marks = bySheet.get(sheetName)
-    if (marks) marks.push(mark[1])
-    else bySheet.set(sheetName, [mark[1]])
   }
-  return [...bySheet].map(([sheetName, marks]) => ({ sheetName, marks }))
+  return { states: [...bySheet].map(([sheetName, marks]) => ({ sheetName, marks })), astray }
+}
+
+class NoSuchSheetError extends RedactionError {}
+
+function readMirrorElement(
+  element: string,
+  sheetOrder: readonly string[],
+): { sheetName: string; mark: RedactionMark } {
+  const name = /\bname="([^"]*)"/.exec(element)?.[1] ?? '(unnamed)'
+  const body = /<definedName\b[^>]*>([\s\S]*?)<\/definedName>/.exec(element)?.[1] ?? ''
+  let payload: unknown
+  try {
+    payload = JSON.parse(unmirrorFormula(unescapeXml(body)))
+  } catch (err) {
+    throw new RedactionError(
+      `Defined name "${name}" does not hold a redaction mirror this version can read — ` +
+        `refusing to open the workbook as if nothing were withheld. (${
+          err instanceof Error ? err.message : String(err)
+        })`,
+    )
+  }
+  const [sheetName, mark] = mirrorMarkOf(name, payload, sheetOrder)
+  return { sheetName, mark }
+}
+
+/**
+ * The sign in a file whose withheld cells nobody can point at any more: a hidden
+ * defined name, which every spreadsheet program keeps. Such a file gives the
+ * model no cell, whatever its record, its other names and its colours say.
+ */
+export const PLACES_UNKNOWN_NAME = '_gxRedactionPlacesUnknown'
+
+const DEFINED_NAME_ELEMENT = /<definedName\b[^>]*?(?:\/>|>[\s\S]*?<\/definedName>)/g
+
+function isPlacesUnknownSign(element: string): boolean {
+  const name = readAttribute(/^<definedName\b[^>]*>/.exec(element)?.[0] ?? '', 'name')
+  return name?.toLowerCase() === PLACES_UNKNOWN_NAME.toLowerCase()
+}
+
+export function hasPlacesUnknownSign(workbookXml: string): boolean {
+  return (workbookXml.match(DEFINED_NAME_ELEMENT) ?? []).some(isPlacesUnknownSign)
+}
+
+export function setPlacesUnknownSign(workbookXml: string, on: boolean): string {
+  if (on === hasPlacesUnknownSign(workbookXml)) return workbookXml
+  if (on) {
+    return appendDefinedNames(
+      workbookXml,
+      `<definedName name="${PLACES_UNKNOWN_NAME}" hidden="1">TRUE</definedName>`,
+    )
+  }
+  const without = workbookXml.replace(DEFINED_NAME_ELEMENT, (element) =>
+    isPlacesUnknownSign(element) ? '' : element,
+  )
+  // an empty section is not valid
+  return appendDefinedNames(without, '')
 }
 
 /** `[sheetName, mark]` — the sheet comes from the payload's position, validated. */
@@ -623,7 +702,7 @@ function mirrorMarkOf(
   }
   const sheetName = sheetOrder[record.sheet]
   if (sheetName === undefined) {
-    throw new RedactionError(
+    throw new NoSuchSheetError(
       `${where} names sheet position ${record.sheet}, but the workbook has ` +
         `${sheetOrder.length} sheet(s) — the mirror and the file disagree about their shape.`,
     )

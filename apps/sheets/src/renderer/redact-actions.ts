@@ -40,7 +40,7 @@ export interface RedactDialogState {
 export type RedactIntent =
   | { readonly kind: 'ask'; readonly dialog: RedactDialogState }
   | { readonly kind: 'clear' }
-  /** The click named a sheet this workbook does not have open. */
+  /** Nothing to do: the sheet is not open, or hiding was asked for what has a mark. */
   | { readonly kind: 'ignore' }
 
 /** Identifies one mark without its label, so a re-mark can replace it. */
@@ -156,16 +156,22 @@ export function fillsToPutBack(
  *
  * A selection that is withheld from edge to edge, by marks or by `looks` (the
  * cells with the fill of a hidden one), is shown again; anything else asks.
+ * `hideOnly`: showing has an item of its own in the menu, so this one only hides:
+ * it asks for a label, also where the fill is all there is, and leaves marks alone.
  */
 export function redactIntentFor(
   request: SelectionRequest,
   index: RedactionIndex,
   sheetNameOf: (sheetId: string) => string | undefined,
   looks: readonly MarkKey[] = [],
+  hideOnly = false,
 ): RedactIntent {
   const sheetName = sheetNameOf(request.sheetId)
   if (sheetName === undefined) return { kind: 'ignore' }
-  if (isCovered(request, [...index.marksFor(request.sheetId), ...looks])) return { kind: 'clear' }
+  const marks = index.marksFor(request.sheetId)
+  if (hideOnly) {
+    if (isCovered(request, marks)) return { kind: 'ignore' }
+  } else if (isCovered(request, [...marks, ...looks])) return { kind: 'clear' }
   return {
     kind: 'ask',
     dialog: {

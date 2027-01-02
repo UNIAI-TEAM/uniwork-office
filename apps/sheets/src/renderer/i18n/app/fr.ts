@@ -30,6 +30,16 @@ export const fr = {
     "Rien n'a été modifié : cellules masquées à Mind illisibles. Réessayez, ou enregistrez puis rouvrez le fichier.",
   redactShowNeedsSave:
     "Rien n'a été affiché : une nouvelle ligne ou colonne parmi les cellules masquées le serait aussi. Enregistrez d'abord.",
+  redactShowAgain: 'Afficher de nouveau la sélection à Mind',
+  redactPlacesUnknown:
+    'Des cellules masquées ont pu être déplacées : Mind ne voit rien ici. Le fichier désigne {cells}. Masquez les bonnes cellules, puis affichez de nouveau celles-ci à Mind.',
+  redactPlacesUnknownNowhere:
+    "Des cellules masquées ont pu être déplacées : Mind ne voit rien ici. Masquez les bonnes cellules, puis affichez de nouveau n'importe quelle cellule à Mind.",
+  redactPlacesKnownAgain: 'Mind voit de nouveau ce fichier, sauf les cellules masquées.',
+  redactPlacesUnknownForMind:
+    'Mind ne peut voir ni modifier aucune cellule de ce fichier, car les cellules masquées à Mind ont pu être déplacées. Pour lui ouvrir le fichier, sélectionnez des cellules, faites un clic droit et choisissez « Afficher de nouveau la sélection à Mind ».',
+  redactMergeLosesLabels:
+    "Aucun classeur n'a été fusionné : on ne sait pas quelles cellules de « {file} » sont masquées à Mind, et la fusion ferait perdre les libellés des cellules masquées de ce classeur.",
   redactRecoveredFromNames:
     'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
 

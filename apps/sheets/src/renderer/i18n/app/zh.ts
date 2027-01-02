@@ -27,6 +27,16 @@ export const zh = {
     '没有任何改动：无法读取对 Mind 隐藏的单元格。请再试一次，或保存后重新打开文件。你仍可继续输入。',
   redactShowNeedsSave:
     '没有显示任何单元格：隐藏的单元格之间新增的行或列还没存进文件，也会一起显示。请先存盘，再试一次。',
+  redactShowAgain: '把选中的内容重新对 Mind 显示',
+  redactPlacesUnknown:
+    '隐藏的单元格可能已移位，因此 Mind 在这里什么都看不到。文件指向 {cells}。请先隐藏正确的单元格，再把这些重新对 Mind 显示。',
+  redactPlacesUnknownNowhere:
+    '隐藏的单元格可能已移位，因此 Mind 在这里什么都看不到。请先隐藏正确的单元格，再把任一单元格重新对 Mind 显示。',
+  redactPlacesKnownAgain: 'Mind 又能看到这个文件了，隐藏的单元格除外。',
+  redactPlacesUnknownForMind:
+    'Mind 无法查看或更改这个文件中的任何单元格，因为对它隐藏的单元格可能已移位。要对 Mind 开放文件，请选中单元格，点击右键并选择“把选中的内容重新对 Mind 显示”。',
+  redactMergeLosesLabels:
+    '没有合并任何工作簿：不清楚“{file}”中哪些单元格对 Mind 隐藏，合并它会丢失当前工作簿中隐藏单元格的标签。',
   redactRecoveredFromNames:
     '这个文件被别的软件改写过，隐藏记录的部件被丢掉了。已从工作簿里的名称把隐藏单元格找回来；存一次盘就能恢复完整记录。',
 
