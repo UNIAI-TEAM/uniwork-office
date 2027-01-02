@@ -1,6 +1,6 @@
 import { MARK_ATTR, MARK_ATTR_PREFIX, collectWithheld, sanitizeLabel } from '../ai/redact'
 import { compileOps, rawToDecoded, type HtmlOp } from './ops'
-import { elementCovering, keepsPage, type ElementEntry, type ParseMap } from './parse-map'
+import { elementCovering, pageKeeper, type ElementEntry, type ParseMap } from './parse-map'
 import { applyPatches, type Patch } from './patch'
 
 /**
@@ -271,7 +271,7 @@ export function redactMarkPlan(
         valued.map((a) => attrMark(owner.sid, a, label)),
       )
     }
-    return elementMark(source, owner, from, to, label)
+    return elementMark(source, map, owner, from, to, label)
   }
 
   // 2. a value inside a <script>: the comment goes in front of the literal
@@ -286,7 +286,7 @@ export function redactMarkPlan(
     const touched = lits.filter((l) => l.quote < to && from <= l.close)
     const next = touched.length > 0 ? null : lits.find((l) => l.quote >= from)
     const strings = (next ? [next] : touched).filter(isOpen)
-    if (strings.length === 0) return elementMark(source, script, from, to, label)
+    if (strings.length === 0) return elementMark(source, map, script, from, to, label)
     return plan(
       'mark',
       [],
@@ -306,7 +306,7 @@ export function redactMarkPlan(
   // 4. anything else inside a single element: withhold its content, and the values
   // of its own tag that are selected with it
   const covering = elementCovering(map, from, to)
-  return covering ? elementMark(source, covering, from, to, label) : null
+  return covering ? elementMark(source, map, covering, from, to, label) : null
 }
 
 /** Whether a tag lies in `[from, to)`: words around a table can be one text node with it. */
@@ -349,7 +349,8 @@ function textMark(source: string, { el, index, node, from, to }: Words, label: s
     op: 'wrap_text',
     sid: el.sid,
     index,
-    start: rawToDecoded(raw, from - node[0]),
+    // an entity that is selected in part goes whole
+    start: rawToDecoded(raw, from - node[0], true),
     end: rawToDecoded(raw, to - node[0]),
     tag: 'span',
     attrs: { [MARK_ATTR]: label },
@@ -369,13 +370,12 @@ function textMarks(
   label: string,
 ): HtmlOp[] {
   const wraps = (some: readonly Words[]): HtmlOp[] => some.map((w) => textMark(source, w, label))
+  const keeps = pageKeeper(source, map, MARK_ATTR)
   const fits = (some: readonly Words[]): boolean => {
     if (some.length === 0) return true
     const { patches, errors } = compileOps(source, map, wraps(some))
-    return (
-      errors.length === 0 &&
-      keepsPage(source, applyPatches(source, patches), MARK_ATTR, some.length)
-    )
+    // an edit that cannot be made says nothing about the page, and changes nothing later
+    return errors.length > 0 || keeps(applyPatches(source, patches), some.length)
   }
   const plain = words.filter(({ el }) => !RAW_TEXT.has(el.tag))
   let wrapped = plain
@@ -386,15 +386,18 @@ function textMarks(
       const kind = w.el.path.replace(/:nth-of-type\(\d+\)/g, '')
       kinds.set(kind, [...(kinds.get(kind) ?? []), w])
     }
-    wrapped = [...kinds.values()].filter(fits).flat()
-    if (!fits(wrapped)) wrapped = []
+    const good = kinds.size > 1 ? [...kinds.values()].filter(fits) : []
+    wrapped = good.flat()
+    if (good.length > 1 && !fits(wrapped)) wrapped = []
   }
   const around = new Set(wrapped)
   const holders = new Set<ElementEntry>()
   for (const w of words) {
     if (around.has(w)) continue
     // by the source: the parser moves words in a table outside its cells further out
-    const holder = elementCovering(map, w.from, w.to)
+    let holder = elementCovering(map, w.from, w.to)
+    while (holder && (isBareSpan(source, holder) || !covers(holder, w.from, w.to)))
+      holder = map.bySid.get(holder.parentSid ?? -1) ?? null
     if (holder) holders.add(holder)
   }
   return [
@@ -408,14 +411,37 @@ function textMarks(
   ]
 }
 
+/**
+ * A span of the author's without attributes. With our mark on it nobody could tell it
+ * from a wrapper of ours, and showing the words again would take it away.
+ */
+const isBareSpan = (source: string, e: ElementEntry): boolean =>
+  e.tag === 'span' && attrsOf(source, e).length === 0
+
+const covers = ({ range }: ElementEntry, from: number, to: number): boolean =>
+  range[0] <= from && to <= range[1]
+
 /** Withholds an element's content, and the values of its start tag the selection takes in. */
 function elementMark(
   source: string,
+  map: ParseMap,
   e: ElementEntry,
   from: number,
   to: number,
   label: string,
 ): RedactPlan | null {
+  if (isBareSpan(source, e)) {
+    const [start, end] = e.inner
+    const patches: Patch[] = [
+      { from: start, to: start, text: `<span ${MARK_ATTR}="${label.replace(/&/g, '&amp;')}">` },
+      { from: end, to: end, text: '</span>' },
+    ]
+    if (start === end) return null
+    if (pageKeeper(source, map, MARK_ATTR)(applyPatches(source, patches), 1))
+      return plan('mark', [], patches)
+    const parent = map.bySid.get(e.parentSid ?? -1)
+    return parent ? elementMark(source, map, parent, from, to, label) : null
+  }
   const ops = openValues(source, e)
     .filter((a) => a.from < to && from < a.to)
     .map((a) => attrMark(e.sid, a, label))
@@ -553,9 +579,9 @@ export function redactClearPlan(
     if (!touches(e.range[0], e.range[1])) continue
     const attrs = attrsOf(source, e)
     const own = attrs.some((a) => a.name === MARK_ATTR) && touches(e.inner[0], e.inner[1])
-    // A wrapper this feature created goes away whole, when its own tags are selected.
+    // A wrapper this feature created goes away whole, so the source is what it was.
     // An element with anything of the author's on it stays, and only loses its marks.
-    if (own && e.tag === 'span' && attrs.length === 1 && from <= e.range[0] && to >= e.range[1]) {
+    if (own && e.tag === 'span' && attrs.length === 1) {
       ops.push({ op: 'unwrap', sid: e.sid })
       continue
     }

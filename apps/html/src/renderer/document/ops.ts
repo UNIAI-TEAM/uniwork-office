@@ -153,9 +153,10 @@ export function decodedToRaw(raw: string, decoded: number): number {
  * ones, and the two disagree wherever an entity is spelled out — `&amp;` is six
  * characters in the file and one in the document. Reading a range off the wrong
  * side of that gap does not fail, it just wraps the wrong words, so a selection
- * that starts inside an entity snaps to that entity's end and no further.
+ * that starts inside an entity snaps to that entity's end and no further. With
+ * `before` it snaps to the entity's start.
  */
-export function rawToDecoded(raw: string, rawIndex: number): number {
+export function rawToDecoded(raw: string, rawIndex: number, before = false): number {
   const finite = Number.isFinite(rawIndex) ? Number(rawIndex) : 0
   const target = Math.max(0, Math.min(Math.floor(finite), raw.length))
   let i = 0
@@ -163,14 +164,10 @@ export function rawToDecoded(raw: string, rawIndex: number): number {
   while (i < target) {
     ENTITY_RE.lastIndex = i
     const entity = ENTITY_RE.exec(raw)
-    if (entity) {
-      i += entity[0].length
-      seen += entityUnits(entity)
-      continue
-    }
     const astral = raw.codePointAt(i)! > 0xffff
-    i += astral ? 2 : 1
-    seen += astral ? 2 : 1
+    i += entity ? entity[0].length : astral ? 2 : 1
+    if (before && i > target) break
+    seen += entity ? entityUnits(entity) : astral ? 2 : 1
   }
   return seen
 }

@@ -201,13 +201,12 @@ describe('clearing a mark', () => {
     expect(out).toBe(`<p>Call ${SECRET} now</p>`)
   })
 
-  it('only removes the attribute when the selection is the marked text itself', () => {
-    // deliberately conservative: unwrapping here would strip tags off a span the
-    // author wrote, so the mark comes off and the element stays
+  it('drops the wrapper too when the selection is the marked text itself', () => {
+    // a span of the author's without attributes never carries a mark, so this one is ours
     const html = `<p>Call <span data-gx-redact="${LABEL}">${SECRET}</span> now</p>`
     const [from, to] = spanOf(html, SECRET)
     const out = run(html, redactClearPlan(html, mapOf(html), from, to))
-    expect(out).toBe(`<p>Call <span>${SECRET}</span> now</p>`)
+    expect(out).toBe(`<p>Call ${SECRET} now</p>`)
   })
 
   it('keeps an author element and takes only the attribute off it', () => {
@@ -420,6 +419,27 @@ describe('hiding one thing after another, then showing it all', () => {
       expect(viewOf(out)).not.toContain(part.replace(/<[^>]*>/g, ''))
       expect(viewOf(out)).toContain('Before')
     }
+  })
+
+  it.each([
+    ['in an entity', '<span>A &amp; B</span>', 'amp', 'A {{L}} B'],
+    ['from inside an entity', '<p>A &amp; B</p>', 'p; B', 'A {{L}}'],
+    ['up to inside an entity', '<p>A &#128512; B</p>', 'A &#12', '{{L}} B'],
+    ['a span without attributes', '<p>A <span>B <b>C</b></span> D</p>', 'B <b>C</b>', ''],
+    [
+      'the same with its tags',
+      '<p>A <span >B <b>C</b></span> D</p>',
+      '<span >B <b>C</b></span>',
+      '',
+    ],
+    ['a span around a list entry', '<ul><span><li>A</li></span><li>B</li></ul>', '<li>A</li>', ''],
+    ['a span in a table', '<table><span>A</span><tr><td>B</td></tr></table>', 'A', ''],
+  ])('hidden and shown again, the source is the first one: %s', (_what, html, selected, seen) => {
+    const out = hide(html, selected, 'L')
+    expect(shape(out)).toEqual(shape(html))
+    expect(out).not.toBe(html)
+    if (seen) expect(viewOf(out).replace(/<[^>]*>/g, '')).toBe(seen)
+    expect(showAll(out)).toBe(html)
   })
 
   it('text and a script shown together come back in one step', () => {

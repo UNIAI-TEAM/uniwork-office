@@ -265,19 +265,24 @@ export function buildParseMap(
     elements.push({ sid, ...partial })
   }
 
-  return {
+  const map: ParseMap = {
     version,
     elements,
     bySid: new Map(elements.map((e) => [e.sid, e])),
     errorCount,
   }
+  pages.set(map, doc)
+  return map
 }
+
+/** the tree each map was read from, for as long as the map is in use */
+const pages = new WeakMap<ParseMap, T.Document>()
 
 /**
  * The page as the parser reads it, attributes that start with `mark` left out. A
  * `<span>` with nothing but such attributes is counted, and only its content is there.
  */
-function pageShape(text: string, mark: string): { shape: string; wrappers: number } {
+function pageShape(page: T.Document, mark: string): { shape: string; wrappers: number } {
   const out: string[] = []
   let words = ''
   let wrappers = 0
@@ -307,15 +312,27 @@ function pageShape(text: string, mark: string): { shape: string; wrappers: numbe
     if ('childNodes' in node) node.childNodes.forEach(walk)
     if (isElement(node) && !wrapper) put('">"')
   }
-  walk(parse(maskBase64Payloads(text).masked))
+  walk(page)
   put('')
   return { shape: out.join(), wrappers }
 }
 
-/** Whether `after` is read as the same page as `before`, with `added` more wrappers that carry only `mark`. */
-export function keepsPage(before: string, after: string, mark: string, added: number): boolean {
-  const [was, now] = [pageShape(before, mark), pageShape(after, mark)]
-  return now.wrappers === was.wrappers + added && now.shape === was.shape
+/**
+ * Asks whether an edited source is read as the same page as `source`, with `added` more
+ * wrappers that carry only `mark`. The page before the edit is looked at once.
+ */
+export function pageKeeper(
+  source: string,
+  map: ParseMap,
+  mark: string,
+): (after: string, added: number) => boolean {
+  const read = (text: string): T.Document => parse(maskBase64Payloads(text).masked)
+  let was: ReturnType<typeof pageShape> | undefined
+  return (after, added) => {
+    was ??= pageShape(pages.get(map) ?? read(source), mark)
+    const now = pageShape(read(after), mark)
+    return now.wrappers === was.wrappers + added && now.shape === was.shape
+  }
 }
 
 const RANGE_BIN_WIDTH = 1024
