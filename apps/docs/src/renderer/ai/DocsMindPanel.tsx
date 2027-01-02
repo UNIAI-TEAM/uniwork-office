@@ -4,7 +4,7 @@
  * while the dock is collapsed, so a turn goes on and what was typed is kept.
  */
 import { useEffect, useRef, useState } from 'react'
-import { composeSkills, createImageUrlRegistry } from '@genoffice/agent-core'
+import { composeSkills } from '@genoffice/agent-core'
 import { imageGenerationAvailable, mediaAnalysisAvailable } from '@genoffice/ai-provider/browser'
 import {
   AiPanelSideButton,
@@ -301,13 +301,9 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         () => docsUniworkBoundForAi(live.current.bound ?? false),
         () => askClarification,
         () => live.current.protection ?? 'none',
-        createImageUrlRegistry({
-          enforce: () => true,
-          attachments: () =>
-            askedFilesRef.current
-              .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-              .map((a) => a.path),
-        }),
+        // No address list of its own: the server runs the search and the picture maker of a Mind
+        // turn and refuses an address it did not pass, and this panel never hears of them
+        undefined,
         () => {
           const held = heldRef.current
           // a preset is asked without the box: the toggle then limits it to the live selection
