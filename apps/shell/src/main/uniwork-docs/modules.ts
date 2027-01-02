@@ -33,6 +33,8 @@ export { clearDocsRecoveryCopy, clearWorkbookRecovery }
 /** what the six editor mains need from the UniWork documents service */
 export interface UniworkModuleSeam {
   isBound(path: string): boolean
+  /** the organization of the account's document at this path */
+  docOrg?(path: string): { orgId: string | null; orgName?: string } | null
   isReadOnly(path: string): boolean
   /**
    * G5-03a: the server revoked or deleted this open working copy, so its module
@@ -163,6 +165,7 @@ export function installUniworkModuleSeams(
   serviceSeam: UniworkModuleSeam | null,
   commentAuthor: CommentAuthorResolver | null = null,
   sourceViews: SourceViewBinding | null = null,
+  orgName: (orgId: string) => string | undefined = () => undefined,
 ): void {
   const seam =
     serviceSeam && sourceViews
@@ -181,6 +184,12 @@ export function installUniworkModuleSeams(
   const policy = seam
     ? {
         isBound: (path: string) => seam.isBound(path),
+        docOrg: (path: string) => {
+          const doc = seam.docOrg?.(path)
+          if (!doc) return null
+          const name = doc.orgId ? orgName(doc.orgId) : undefined
+          return name ? { ...doc, orgName: name } : doc
+        },
         isReadOnly: (path: string) => seam.isReadOnly(path),
         // G5-03a: an S6 lock (revoked / deleted while open) refuses export,
         // Save As and print-to-PDF in every module

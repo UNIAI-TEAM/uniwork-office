@@ -741,9 +741,15 @@ const desktopApi: DesktopApi = {
       typeof result.bound === 'boolean' &&
       typeof result.readOnly === 'boolean'
     ) {
-      return { bound: result.bound, readOnly: result.readOnly }
+      const org = result as { orgId?: unknown; orgName?: unknown }
+      return {
+        bound: result.bound,
+        readOnly: result.readOnly,
+        ...(typeof org.orgId === 'string' || org.orgId === null ? { orgId: org.orgId } : {}),
+        ...(typeof org.orgName === 'string' ? { orgName: org.orgName } : {}),
+      }
     }
-    return { bound: false, readOnly: false }
+    return null
   },
   onUniworkStateChanged(cb) {
     const listener = (_event: unknown, payload: unknown) => {

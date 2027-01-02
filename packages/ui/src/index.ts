@@ -4,8 +4,25 @@ export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
 export { AiPanelSideButton } from './AiPanelSideButton'
 export { useAccountCut, useDropOnAccountChange } from './use-drop-on-account-change'
+export { useSendLeftBehind, type PendingSend } from './use-send-left-behind'
+export { useTimedNotice } from './use-timed-notice'
 export { clearSentText, withoutSentFiles } from './clear-sent-text'
 export { useCloudSignedIn } from './use-cloud-signed-in'
+export { useUniworkCloudStatus } from './use-uniwork-cloud-status'
+export {
+  belowDraft,
+  handedQuestions,
+  useHandedFor,
+  useHandedLine,
+  discardHanded,
+  leaveHanded,
+  handedForPath,
+  stillHanded,
+  useHandedQuestion,
+  type HandedDocument,
+  type HandedQuestions,
+  type HandedTake,
+} from './use-handed-question'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
 export { MindBox, MindPlusGlyph, MindSend, MindTrackGlyph } from './mind-box/MindBox'
@@ -245,8 +262,18 @@ export {
   resolveComposerNoteText,
   serializeUniworkAckKey,
   subscribeUniworkAck,
+  useUniworkBinding,
   useUniworkDisclosureAck,
+  useUniworkNotice,
   useUniworkSendGate,
+  UNIWORK_NOTICE_WAIT_MS,
+  uniworkNotice,
+  type UniworkBindingApi,
+  type UniworkDocumentOrg,
+  type UniworkSubject,
+  type UniworkNotice,
+  type UniworkNoticeFacts,
+  type UniworkNoticeStatus,
   type AiComposerUniworkDisclosureConfig,
   type AiComposerUniworkProps,
   type UniworkAckKey,
@@ -254,6 +281,7 @@ export {
   type UniworkDisclosureProps,
   type UniworkDisclosureShortProps,
   type UniworkDisclosureVariant,
+  type UniworkPermit,
   type UniworkSendGate,
 } from './ai-uniwork-composer'
 export {

@@ -68,7 +68,14 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   clearSentText,
-  useUniworkDisclosureAck,
+  useSendLeftBehind,
+  useTimedNotice,
+  useUniworkNotice,
+  type PendingSend,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
   type AiTokenUsageView,
@@ -215,7 +222,7 @@ interface Snapshot {
 }
 
 /**
- * Ribbon preset instruction, or the job a web host handed over; a new nonce triggers one auto-send
+ * Ribbon preset instruction, or the job a web host handed over; each new one is sent once
  * (unless autoRun is false). displayText is the bubble when it differs from the sent text
  */
 export interface AiPreset {
@@ -263,6 +270,7 @@ export function AiPanel({
   deps,
   filePath,
   preset,
+  handed,
   onCollapse,
   restoreHistory = true,
   editQueue = [],
@@ -278,6 +286,8 @@ export function AiPanel({
   deps: MarkdownAiDeps
   filePath: string | null
   preset?: AiPreset | null
+  /** App's line of handed-over questions; this panel only says when each is run */
+  handed?: { current: HandedQuestions<AiPreset> }
   onCollapse: () => void
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
   /** false after an account change: the saved transcript of the file is the first account's */
@@ -305,6 +315,8 @@ export function AiPanel({
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const [chat, setChat] = useState<ChatEntry[]>([])
+  const chatEmptyRef = useRef(true)
+  chatEmptyRef.current = chat.length === 0
   /** a streamed write stopped early: the draft stays in the document until the user keeps or discards it */
   const [activePartial, setActivePartial] = useState<{ blocks: number } | null>(null)
   const partialResolverRef = useRef<((keep: boolean) => void) | null>(null)
@@ -339,6 +351,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -346,6 +359,7 @@ export function AiPanel({
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<void>({
     busy,
+    gate: uniworkGate,
     submit: (text) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy) return false
@@ -449,6 +463,7 @@ export function AiPanel({
       text: string
       tools?: ToolActivity[]
       scope?: AiScopeQuoteData
+      signed: ReturnType<typeof uniworkGate.conversation.sign>
     }>
   >([])
 
@@ -467,11 +482,12 @@ export function AiPanel({
     text: string,
     tools?: ToolActivity[],
     scope?: AiScopeQuoteData,
+    signed = uniworkGate.conversation.sign(role),
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, scope })
+      pendingPersistRef.current.push({ role, text, tools, scope, signed })
       return
     }
     void window.projectApi
@@ -482,6 +498,7 @@ export function AiPanel({
         text,
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(scope ? { scope } : {}),
+        ...signed,
       })
       .catch(() => {
         /* persistence failures are silent */
@@ -888,7 +905,7 @@ export function AiPanel({
       .then((ids) => {
         chatIdsRef.current = ids
         for (const msg of pendingPersistRef.current.splice(0)) {
-          persistMessage(msg.role, msg.text, msg.tools, msg.scope)
+          persistMessage(msg.role, msg.text, msg.tools, msg.scope, msg.signed)
         }
         return restoreHistory
           ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
@@ -898,10 +915,9 @@ export function AiPanel({
         if (msgs.length === 0) return
         // the user may have sent a message while history was loading — never
         // replace a live transcript (and don't clobber the loop context)
-        let applied = false
+        const applied = chatEmptyRef.current
         setChat((prev) => {
           if (prev.length > 0) return prev
-          applied = true
           return msgs.map((m) => ({
             role: m.role,
             text: m.text,
@@ -917,7 +933,9 @@ export function AiPanel({
         })
         if (applied) setChat((prev) => withoutReceipts(prev))
         if (applied && !loopRef.current?.busy) {
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+          loopRef.current?.restore(
+            uniworkGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+          )
         }
       })
       .catch(() => {
@@ -961,6 +979,39 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<PendingSend | null>(null)
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+  }
+  /** a question stays on screen with its reply; the first one for another organization does so alone */
+  const beginConversation = () =>
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      leaveConversation(2)
+    })
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (display: string, scope: AiScopeQuoteData | undefined) => {
+    beginConversation()
+    // what the user saw: a restored transcript must not surface the internal batch protocol text
+    // behind a queue submission
+    persistMessage('user', display, undefined, scope)
+  }
+  /** what Retry sends: a turn that started, or whose start failed */
+  const keepForRetry = (instruction: string, display: string) => {
+    runInstructionRef.current = instruction
+    runDisplayRef.current = display
+  }
+  /** A turn starts, here and nowhere else: right before loop.run, after the last comparison. */
+  const startTurn = (instruction: string, display: string, scope: AiScopeQuoteData | undefined) => {
+    sendRef.current = null
+    joinConversation(display, scope)
+    keepForRetry(instruction, display)
+  }
+
   /**
    * retryOf: the user entry being retried (its scope quote and fence); undefined = a new turn,
    * which captures the live selection. queueFence: the anchored ranges of a queue submission.
@@ -977,9 +1028,11 @@ export function AiPanel({
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = prepared?.permit ?? uniworkGate.permit()
     const scope = retryOf
       ? retryOf.scope
       : displayText === undefined
@@ -987,8 +1040,7 @@ export function AiPanel({
         : undefined
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
-    runInstructionRef.current = instruction
-    runDisplayRef.current = displayText ?? instruction
+    const display = displayText ?? instruction
     runMutatedRef.current = false
     setSaveOffer(null)
     runAssetsRef.current = []
@@ -1020,9 +1072,34 @@ export function AiPanel({
     ])
     if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
-    // persist what the user saw — a restored transcript must not surface the
-    // internal batch protocol text behind a queue submission
-    persistMessage('user', displayText ?? instruction, undefined, scope)
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string) => {
+      sendRef.current = null
+      setBusy(false)
+      const editor = depsRef.current.getEditor()
+      if (editor) endRunFence(editor)
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given === 'stranger') return
+      } else {
+        joinConversation(display, scope)
+        if (failure !== undefined) keepForRetry(instruction, display)
+        patchLast({
+          streaming: false,
+          ...(failure !== undefined ? { text: failure, isError: true } : {}),
+        })
+      }
+      prepared?.restore()
+      // an edit queue goes back as the user phrased it, never its protocol text
+      const words = fence ? display : instruction
+      setPrompt((draft) => belowDraft(draft, words))
+    }
+    const sending: PendingSend = { end, permit, keep: () => joinConversation(display, scope) }
+    sendRef.current = sending
+    // stopped, a new chat, or the panel went (another account)
+    const gone = () => !mountedRef.current || sendRef.current !== sending
     void (async () => {
       try {
         const s = await window.markdownApi?.getAiSettings?.().catch((err) => {
@@ -1030,37 +1107,23 @@ export function AiPanel({
           return undefined
         })
         if (s) settingsRef.current = s
-        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
+        if (gone()) return
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
+          return
+        }
+        startTurn(instruction, display, scope)
         await loop.run(prepared?.instruction ?? instruction)
       } catch (err) {
-        if (!mountedRef.current || (prepared && !prepared.isCurrent())) return
-        if (prepared) {
-          prepared.restore()
-          setPrompt((current) => current || instruction)
-        }
-        const editor = depsRef.current.getEditor()
-        if (editor) endRunFence(editor)
-        patchLast({
-          streaming: false,
-          text: err instanceof Error ? err.message : String(err),
-          isError: true,
-        })
-        setBusy(false)
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
   }
 
   const stop = (): void => {
-    if (
-      !loopRef.current?.busy &&
-      !skillAttachments.isPreparing() &&
-      runSkillsRef.current?.isCurrent()
-    ) {
-      runSkillsRef.current.restore()
-      setPrompt((current) => current || runDisplayRef.current)
-      patchLast({ streaming: false })
-    }
+    sendRef.current?.end()
     skillAttachments.cancel()
     if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
@@ -1157,14 +1220,16 @@ export function AiPanel({
     },
   }
 
+  const [queueNotice, setQueueNotice] = useTimedNotice()
   /** submit every still-anchored queued edit as one batch run */
   const sendQueue = (): void => {
     const loop = loopRef.current
     const current = depsRef.current.getEditor()
     if (!loop || loop.busy || editQueue.length === 0 || !current) return
     const entries = liveItems(resolveQueue(current, editQueue))
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear?.()
+      setQueueNotice(t('aiQueueOrphan'))
       return
     }
     const instruction = buildQueueInstruction(entries)
@@ -1179,27 +1244,30 @@ export function AiPanel({
       onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.markdownApi, filePath, open)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
+  const cloudSnapshot = notice.status
+
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  const presetNonceRef = useRef(0)
-  useEffect(() => {
-    if (!preset || preset.nonce === presetNonceRef.current) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
-      if (preset.autoRun === false) toComposer(preset.text, false)
-      else if (!send(preset.text, preset.displayText)) toComposer(preset.text, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset])
+  const dropHandedQuestions = useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
+      // (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
+      else if (!mayRun || (held && busy) || !send(preset.text, preset.displayText)) toComposer(true)
+    },
+  })
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)
@@ -1250,31 +1318,12 @@ export function AiPanel({
     }
   }, [open])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
   /** a redo was refused because the run's picture could not be put back: say why nothing happened */
   const [redoRefused, setRedoRefused] = useState(false)
   useEffect(() => {
     if (busy) setRedoRefused(false)
   }, [busy])
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [open])
 
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
@@ -1283,12 +1332,9 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** what is on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   const panelOpen = open !== false
   uniworkGate.setPanelOpen(panelOpen, onExpand)
@@ -1356,13 +1402,16 @@ export function AiPanel({
   }
 
   const newChat = () => {
+    dropHandedQuestions()
+    sendRef.current = null
     stop()
     abandonWriter()
     msgQueue.clear()
-    loopRef.current?.reset()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
     setBusy(false)
     setSaveOffer(null)
-    setChat([])
+    setQueueNotice(null)
     skillAttachments.clear()
   }
 
@@ -1485,7 +1534,7 @@ export function AiPanel({
                 {entry.undelivered && (
                   <div className="ai-msg-undelivered">
                     {t('aiUndelivered')}
-                    {canRetryEntry(entry, busy) && !uniworkErrorFollows && (
+                    {canRetry && canRetryEntry(entry, busy) && !uniworkErrorFollows && (
                       <button
                         className="ai-retry-btn"
                         onClick={() =>
@@ -1598,7 +1647,7 @@ export function AiPanel({
                 chip={chip}
                 lang={lang}
                 waiting={Boolean(entry.waitLine)}
-                onRetry={isLast && !busy && runInstructionRef.current ? retry : undefined}
+                onRetry={isLast && canRetry && runInstructionRef.current ? retry : undefined}
                 onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
                 onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
               />
@@ -1674,7 +1723,7 @@ export function AiPanel({
                       </svg>
                     )}
                   </button>
-                  {isLast && !busy && runInstructionRef.current && (
+                  {isLast && canRetry && runInstructionRef.current && (
                     <button
                       className="ai-msg-tool-btn"
                       onClick={retry}
@@ -1749,6 +1798,7 @@ export function AiPanel({
             }}
             onSkip={dismissClarify}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
@@ -1757,6 +1807,7 @@ export function AiPanel({
             {t('aiRedoPictureLost')}
           </div>
         )}
+        {queueNotice && <div className="ai-attach-notice">{queueNotice}</div>}
         {skillAttachments.error && (
           <div className="ai-attach-notice" role="alert">
             {skillAttachments.error}
@@ -1828,15 +1879,7 @@ export function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           header={
             (scope || skillAttachments.selected.length > 0) && (

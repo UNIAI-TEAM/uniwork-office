@@ -12,6 +12,7 @@ export const en = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind reads what’s open in this document, including unsaved changes, and sends it to UniWork and the model provider to answer. Each run uses {org}’s AI credits. Mind never saves for you: review, then press Save.',
+  aiUniworkItsOrg: 'its organization',
   aiUniworkDisclosureLabel: 'What Mind receives',
   aiUniworkDisclosureShort: 'Sends open content (including unsaved) to UniWork · {org} credits',
   aiUniworkLocalFile:

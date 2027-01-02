@@ -47,6 +47,8 @@ describe('UniWork AI chip wiring (html panel)', () => {
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     const stubs: Record<string, ReturnType<typeof vi.fn>> = {}
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'htmlApi',
       new Proxy(stubs, {
@@ -128,7 +130,7 @@ describe('UniWork AI chip wiring (html panel)', () => {
   /** mount, let the preset start its turn, return once the loop has handed over its events */
   async function started() {
     harness.events = null
-    readyUniworkAi('/docs/a.html')
+    readyUniworkAi()
     const m = mount()
     m.render('/docs/a.html')
     await flush()

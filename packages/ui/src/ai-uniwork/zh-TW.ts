@@ -12,6 +12,7 @@ export const zhTW = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind 會讀取此文件中目前開啟的內容（包括未儲存的部分），並傳送給 UniWork 和模型服務商以產生回答。每次執行都會消耗 {org} 的 AI 額度。Mind 不會替你儲存：請檢查後再按「儲存」。',
+  aiUniworkItsOrg: '該文件所屬組織',
   aiUniworkDisclosureLabel: 'Mind 會收到的內容',
   aiUniworkDisclosureShort: '將開啟的內容（包括未儲存部分）傳送到 UniWork · 使用 {org} 的額度',
   aiUniworkLocalFile:

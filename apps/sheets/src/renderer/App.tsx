@@ -126,6 +126,11 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  leaveHanded,
+  useHandedLine,
+  useUniworkSendGate,
+  belowDraft,
+  useTimedNotice,
 } from '@genoffice/ui'
 
 import {
@@ -257,6 +262,13 @@ import {
 import { scopeLabel, type AiChatMessage } from './ai/AiChatPanel'
 import { markRunFailed, plannerAnswersFailedRun } from './ai/run-error'
 import { pruneFailedExchange } from './ai/retry-prune'
+import {
+  chatGoesOnIn,
+  writeChatMessage,
+  type ChatIds,
+  type ChatWrite,
+  type WorkbookLabel,
+} from './ai/chat-writes'
 import { withReceipt, withoutReceipts } from './ai/clarify-receipts'
 import { parseSheetNavHref } from './ai/sheet-nav'
 import {
@@ -605,6 +617,7 @@ import {
 import { effectivePageBreaks, installPageBreakPreview } from './page-break-preview'
 import { mapProtectedRanges } from './protected-ranges'
 import {
+  closeSaved,
   handleSave as handleSaveImpl,
   localizeSaveError,
   stripIpcErrorWrapper,
@@ -893,7 +906,7 @@ export function App({
     }
   }
   const [prompt, setPrompt] = useState('')
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
@@ -901,7 +914,7 @@ export function App({
     displayText?: string
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
+  }>()
   const [preview, setPreview] = useState<ChangePlan | null>(null)
   const [_revision, setRevision] = useState(0)
   const [workbookFile, setWorkbookFile] = useState<WorkbookFile | null>(null)
@@ -1158,8 +1171,35 @@ export function App({
   /// only a range the user deliberately dragged or shift-selected does.
   const [aiScope, setAiScope] = useState<FrozenSelection | null>(null)
   const [aiSelectionAskAnchor, setAiSelectionAskAnchor] = useState<SelectionAskAnchor | null>(null)
+  // the panel tells it what it shows; a run asks it once more before the loop starts
+  const anyWorkbookGate = useUniworkSendGate()
+  /** counts the workbooks opened over another one: a run belongs to the one it was started in */
+  const workbookTurnRef = useRef(0)
+  /** asks later whether another workbook was opened since now */
+  const workbookLeft = (): (() => boolean) => {
+    const turn = workbookTurnRef.current
+    return () => workbookTurnRef.current !== turn
+  }
+  /** a permission is for the workbook on screen, also where there is no path to compare */
+  const uniworkSendGate = useMemo<typeof anyWorkbookGate>(
+    () => ({
+      ...anyWorkbookGate,
+      permit: () => {
+        const given = anyWorkbookGate.permit()
+        const left = workbookLeft()
+        return () => {
+          const now = given()
+          return now === 'same' && left() ? 'changed' : now
+        }
+      },
+    }),
+    [anyWorkbookGate],
+  )
   // another account signed in: the box about the selection goes with the words in it
-  useAccountCut(() => setAiSelectionAskAnchor(null))
+  useAccountCut(() => {
+    setAiSelectionAskAnchor(null)
+    setAiPreset(null)
+  })
   const selectionDragRef = useRef<{
     start: Point
     initialRangeKey: string | null
@@ -1735,6 +1775,8 @@ export function App({
   const [aiSettings, setAiSettingsState] = useState<AiSettings | null>(null)
   const aiSettingsRef = useRef<AiSettings | null>(null)
   aiSettingsRef.current = aiSettings
+  /// until the first read answers, a question that is to run waits
+  const [aiSettingsReading, setAiSettingsReading] = useState(true)
 
   /** UniWork cloud sign-in state for the cloud-tools gate (signed in to UniWork + plan includes cloud AI) */
   const { loggedInRef: gskLoggedInRef, refresh: refreshGskStatus } = useCloudSignedIn(() =>
@@ -1768,7 +1810,7 @@ export function App({
   // ── Chat attachments (same structure as docs/slides: text types go through the
   // read_attachment tool, images go multimodal) ──
   const [attachments, setAttachments] = useState<readonly AttachmentMeta[]>([])
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   // New chat, or another account: what an older conversation started or read must not land in it
   const chatGenerationRef = useRef(0)
   const attachmentsRef = useRef(attachments)
@@ -1776,13 +1818,8 @@ export function App({
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
       files skill must keep reading them mid-run and in follow-up turns. Deduped by path. */
   const sentAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
-  /** composer attachments plus everything already sent this session (deduped by path) */
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) =>
-      seen.has(a.path) ? false : (seen.add(a.path), true),
-    )
-  }
+  /** the files of the turns that started, which is what Mind may read */
+  const sentFiles = (): AttachmentMeta[] => [...sentAttachmentsRef.current]
   /** attachments of the message the running (or last) run was started with */
   const runAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
   /** image URLs the AI may insert this run: image_search / generate_image results and the run's image
@@ -1843,8 +1880,15 @@ export function App({
   /** The user stopped the delimited import rather than the file selection:
    *  the open ends with nothing opened, but it is not a failed open. */
   const importCancelledRef = useRef(false)
+  /** the workbook on screen */
+  const chatWorkbookRef = useRef<WorkbookLabel>(0)
   /** Current session's projectId/chatId (resolved when the workbook opens) */
-  const chatRefIdsRef = useRef<{ projectId: string; chatId: string } | null>(null)
+  const chatRefIdsRef = useRef<ChatIds | null>(null)
+  /** from a save that swaps the session until the chat of its workbook is found, which may take
+   * another save. Messages wait meanwhile, as one written to the draft after its move began would
+   * stay behind */
+  const chatMovingRef = useRef<Promise<ChatIds | null> | null>(null)
+  const chatWaitingRef = useRef<ChatWrite[]>([])
 
   // File renamed externally (in the shell Home list) → sync the title-bar file
   // name (the save path is synced by the main process)
@@ -1973,12 +2017,13 @@ export function App({
     if (!api) return
     const continues = chatContinuesRef.current
     chatContinuesRef.current = false
-    const previous = chatRefIdsRef.current
+    const previous = chatMovingRef.current ?? Promise.resolve(chatRefIdsRef.current)
     const generation = ++chatResolveGenRef.current
     const stale = () => chatResolveGenRef.current !== generation
     const conversation = chatGenerationRef.current
     // Reset (new workbook or new session)
     chatRefIdsRef.current = null
+    chatMovingRef.current = null
     if (!continues) {
       setHistoricChat([])
       // answered clarification receipts belong to the workbook they were given for
@@ -1986,26 +2031,49 @@ export function App({
     }
     const tempChatId = `unsaved-${Date.now()}`
     const sessionId = workbookFile?.sessionId
+    const workbook = workbookFile?.path ?? (continues ? chatWorkbookRef.current : generation)
+    chatWorkbookRef.current = workbook
     const resolveArgs: Parameters<typeof api.resolveChat>[0] = { filePath: null, tempChatId }
     if (sessionId !== undefined) resolveArgs.sessionId = sessionId
-    void api
-      .resolveChat(resolveArgs)
-      .then(async (ids) => {
-        if (continues) {
-          // A save swapped the sidecar session under the same conversation:
-          // the panel already shows every turn, so only re-point persistence.
-          // A draft that just hit disk carries its unsaved-* transcript along.
-          const bound =
-            previous && previous.chatId !== ids.chatId && previous.chatId.startsWith('unsaved-')
+    if (continues) {
+      // A save swapped the sidecar session under the same conversation:
+      // the panel already shows every turn, so only re-point persistence.
+      // A draft that just hit disk carries its unsaved-* transcript along.
+      const moving = previous.then(async (from) => {
+        try {
+          const ids = await api.resolveChat(resolveArgs)
+          const to =
+            from &&
+            from.chatId !== ids.chatId &&
+            from.chatId.startsWith('unsaved-') &&
+            chatGoesOnIn(from, workbook)
               ? await api.rebindChat({
-                  projectId: previous.projectId,
-                  tempChatId: previous.chatId,
+                  projectId: from.projectId,
+                  tempChatId: from.chatId,
                   ...(sessionId !== undefined ? { sessionId } : { newChatId: ids.chatId }),
                 })
               : ids
-          if (!stale()) chatRefIdsRef.current = bound
-          return
+          return { ...to, workbook }
+        } catch {
+          // the chat before is still right for the same workbook, and for a draft it was saved from
+          return from && chatGoesOnIn(from, workbook) ? { ...from, workbook } : null
         }
+      })
+      chatMovingRef.current = moving
+      void moving.then((ids) => {
+        if (ids) writeWaiting(ids)
+        if (stale() || !ids) return
+        chatRefIdsRef.current = ids
+        chatMovingRef.current = null
+      })
+      return
+    }
+    void api
+      .resolveChat(resolveArgs)
+      .then(async (found) => {
+        const ids = { ...found, workbook }
+        // before the chat is read: what waited is not on screen any more
+        writeWaiting(ids)
         if (stale()) return
         chatRefIdsRef.current = ids
         const msgs = await api.loadChat({
@@ -2045,12 +2113,14 @@ export function App({
         )
         // Restore model context: follow-ups after reopening the file continue the
         // previous conversation (only when the loop is idle and has no history)
-        agentLoopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        agentLoopRef.current?.restore(
+          uniworkSendGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* silent */
       })
-  }, [workbookFile?.sessionId])
+  }, [workbookFile?.sessionId, uniworkSendGate.conversation])
 
   // G8-02: new threads carry the author main resolves for the open workbook
   // session (the signed-in UniWork display name for a bound document, else the
@@ -2087,38 +2157,49 @@ export function App({
     }>,
     attachments?: readonly AttachmentMeta[],
     scope?: AiScopeQuoteData,
-  ): boolean => {
-    // Reports whether a write was issued: right after a workbook opens the
-    // chat refs resolve asynchronously, and a send in that window is dropped.
+  ): ChatWrite | undefined => {
+    // Right after a workbook opens the chat refs resolve asynchronously, and a
+    // send in that window is dropped.
     const ids = chatRefIdsRef.current
     const api = (window as Window & { projectApi?: typeof window.projectApi }).projectApi
-    if (!ids || !api) return false
-    void api
-      .appendChat({
-        projectId: ids.projectId,
-        chatId: ids.chatId,
-        role,
-        text,
-        ...(tools && tools.length > 0
-          ? { tools: tools.map((t) => ({ ...t, name: t.name ?? '' })) }
-          : {}),
-        ...(attachments && attachments.length > 0
-          ? {
-              attachments: attachments.map((a) => ({
-                name: a.name,
-                path: a.path,
-                ext: a.ext,
-                sizeBytes: a.sizeBytes,
-              })),
-            }
-          : {}),
-        ...(scope ? { scope } : {}),
-      })
-      .catch(() => {
-        /* silent */
-      })
-    return true
+    if ((!ids && !chatMovingRef.current) || !api) return undefined
+    const message: ChatWrite['message'] = {
+      role,
+      text,
+      ...(tools && tools.length > 0
+        ? { tools: tools.map((t) => ({ ...t, name: t.name ?? '' })) }
+        : {}),
+      ...(attachments && attachments.length > 0
+        ? {
+            attachments: attachments.map((a) => ({
+              name: a.name,
+              path: a.path,
+              ext: a.ext,
+              sizeBytes: a.sizeBytes,
+            })),
+          }
+        : {}),
+      ...(scope ? { scope } : {}),
+      ...uniworkSendGate.conversation.sign(role),
+    }
+    const write: ChatWrite = { workbook: chatWorkbookRef.current, message, issued: false }
+    if (ids) writeChatMessage(ids, write)
+    else chatWaitingRef.current.push(write)
+    return write
   }
+
+  /** the chat of a workbook was found: what waited for it goes in before any newer message */
+  const writeWaiting = (ids: ChatIds): void => {
+    const waiting = chatWaitingRef.current
+    chatWaitingRef.current = waiting.filter((write) => write.workbook !== ids.workbook)
+    for (const write of waiting) if (write.workbook === ids.workbook) writeChatMessage(ids, write)
+  }
+
+  /** its write was sent, or waits for the chat of the workbook on screen */
+  const isPersisted = (write: ChatWrite | undefined): write is ChatWrite =>
+    !!write &&
+    (write.issued ||
+      (write.workbook === chatWorkbookRef.current && chatWaitingRef.current.includes(write)))
 
   function appendChat(entry: AiChatMessage): void {
     setChat((previous) => [...previous, entry])
@@ -2158,6 +2239,9 @@ export function App({
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
+  /** the send whose files are still read; Stop and New chat end it, and what it read is for nobody */
+  const preparingRef = useRef<{ readonly end: () => void } | null>(null)
+  const sendGenerationRef = useRef(0)
 
   const agentLoopRef = useRef<AgentLoop | null>(null)
   if (!agentLoopRef.current) {
@@ -2169,16 +2253,17 @@ export function App({
         '',
         [
           createWorkbookSkill(sheetsSkillDeps()),
-          gateSkill(createFilesSkill(availableAttachments), () => cap('attachments')),
+          gateSkill(createFilesSkill(sentFiles), () => cap('attachments')),
           // the web frame offers only what the host grants (ai/skill-gate.ts): no workbook merge
           // (C11), web search / image search / generation per grant
           gateSkill(
             createMergeSkill({
-              getAttachments: availableAttachments,
+              getAttachments: sentFiles,
               mergePaths: mergePathsWithUndo((paths) => {
                 const runtime = univerRef.current
                 if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
-                return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage }, paths)
+                const left = workbookLeft()
+                return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage, left }, paths)
               }, patchLastAssistant),
             }),
             () => cap('mergeWorkbooks'),
@@ -2337,7 +2422,7 @@ export function App({
             persistChatMessage('assistant', finalText, runToolsRef.current)
           }
           setAiRunScope(undefined)
-          void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+          endAiRun()
         },
         onError: (error, errorKey) => {
           // offline (or the connection dropped) before any tool ran: the fixed planner answers, as
@@ -2355,7 +2440,7 @@ export function App({
             }))
             persistChatMessage('assistant', outcome.text)
             setAiRunScope(undefined)
-            void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+            endAiRun()
             return
           }
           // a refused question (too long, rejected) goes back into the composer to be shortened or
@@ -2369,9 +2454,17 @@ export function App({
           setMessage('')
           setChat((previous) => markRunFailed(previous, error, errorKey))
           setAiRunScope(undefined)
-          void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+          endAiRun()
         },
       },
+    })
+  }
+
+  /** the run is over once its changes are saved */
+  function endAiRun(): void {
+    const left = workbookLeft()
+    void autoSaveCompletedAiRun().finally(() => {
+      if (!left()) setAiBusy(false)
     })
   }
 
@@ -2383,7 +2476,7 @@ export function App({
    * (≤5MB each, max 20; same structure as docs/slides) */
   const MAX_IMAGES_PER_MESSAGE = 20
   async function collectImageAttachments(atts: readonly AttachmentMeta[]): Promise<AgentImage[]> {
-    const asked = chatGenerationRef.current
+    const asked = sendGenerationRef.current
     const imageAtts = atts.filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
     const images: AgentImage[] = []
     const failures: string[] = []
@@ -2398,41 +2491,101 @@ export function App({
     if (imageAtts.length > MAX_IMAGES_PER_MESSAGE) {
       failures.push(t('appTooManyImages', { max: MAX_IMAGES_PER_MESSAGE }))
     }
-    // the notice names files: it is for the conversation that attached them
-    if (failures.length > 0 && chatGenerationRef.current === asked) {
+    // the notice names files: it is for the send that reads them, not after Stop or New chat
+    if (failures.length > 0 && sendGenerationRef.current === asked)
       setAttachNotice(failures.join('；'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
-    }
     return images
+  }
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  function leaveConversation(keep: number): void {
+    agentLoopRef.current?.reset()
+    setChat((previous) => previous.slice(previous.length - keep))
+    setHistoricChat([])
+    sentAttachmentsRef.current = []
+    setPreview(null)
+    lazyPreviewRef.current = null
+  }
+
+  /** a question stays on screen; the first one for another organization does so alone */
+  function beginConversation(keep: number): void {
+    uniworkSendGate.conversation.begin(() => {
+      leaveHanded(aiHanded.current, true)
+      leaveConversation(keep)
+    })
+  }
+
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read belongs to turns that started. Retry sends what its own bubble holds.
+   */
+  function startTurn(
+    instruction: string,
+    files: readonly AttachmentMeta[],
+    save: () => ChatWrite | undefined,
+  ): void {
+    beginConversation(2)
+    // saved once it is a question of the conversation on screen; its bubble remembers that
+    const persisted = save()
+    setChat((previous) =>
+      previous.map((entry, i) => (i === previous.length - 2 ? { ...entry, persisted } : entry)),
+    )
+    runQuestionRef.current = instruction
+    runAttachmentsRef.current = files
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
   }
 
   function runAgent(
     instruction: string,
     sentAttachments: readonly AttachmentMeta[],
+    save: () => ChatWrite | undefined,
     prepared?: PreparedSkillMessage,
   ): void {
     const loop = agentLoopRef.current
     if (!instruction.trim() || !loop || loop.busy || runStartingRef.current) return
+    const permit = prepared?.permit ?? uniworkSendGate.permit()
     // Freeze the selection scope for the whole run: users go on clicking around
     // while the AI works, so a live read would retarget "this column" mid-run.
     // Released in onDone/onError, which own the rest of the run teardown.
     setAiRunScope(aiScopeDismissed ? null : aiScope)
     aiApplyPromisesRef.current = []
     runNoticesRef.current.clear()
-    runQuestionRef.current = instruction
-    runAttachmentsRef.current = sentAttachments
     runMutatedRef.current = false
     runWriteLedgerRef.current.reset()
     setAiBusy(true)
     if (cap('statusEcho')) setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
+    /** every way it ends without a run, New chat apart */
+    const end = (): void => {
+      preparingRef.current = null
+      setAiBusy(false)
+      setAiRunScope(undefined)
+      setChat((previous) => previous.slice(0, -2))
+      if (permit() === 'stranger') return
+      prepared?.restore()
+      setPrompt((draft) => belowDraft(draft, instruction))
+      if (sentAttachments.length > 0)
+        setAttachments((previous) => [
+          ...previous,
+          ...sentAttachments.filter((a) => !previous.some((p) => p.path === a.path)),
+        ])
+    }
+    preparingRef.current = { end }
     void startRun({
-      generation: chatGenerationRef,
+      generation: sendGenerationRef,
       lock: runStartingRef,
       load: () => collectImageAttachments(sentAttachments),
-      wanted: () => !prepared || prepared.isCurrent(),
-      go: (images) => void loop.run(prepared?.instruction ?? instruction, images),
-      drop: () => setAiBusy(false),
+      wanted: () => (!prepared || prepared.isCurrent()) && permit() === 'same',
+      go: (images) => {
+        preparingRef.current = null
+        startTurn(instruction, sentAttachments, save)
+        void loop.run(prepared?.instruction ?? instruction, images)
+      },
+      drop: end,
     })
   }
 
@@ -2444,10 +2597,7 @@ export function App({
         return [...prev, ...result.accepted.filter((a) => !seen.has(a.path))]
       })
     }
-    if (result.rejected.length > 0) {
-      setAttachNotice(result.rejected.join('；'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
-    }
+    if (result.rejected.length > 0) setAttachNotice(result.rejected.join('；'))
   }
 
   async function handlePickAttachments(): Promise<void> {
@@ -2480,9 +2630,40 @@ export function App({
     setAttachments((prev) => prev.filter((a) => a.path !== path))
   }
 
-  function handleStopAgent(): void {
+  /** the card goes; a run still loading has no loop to stop: it ends here, and the next one may be
+   * sent at once */
+  function endPreparing(): void {
     settleClarify({ answers: '', cancelled: true })
+    if (!preparingRef.current) return
+    sendGenerationRef.current++
+    runStartingRef.current = false
+    preparingRef.current.end()
+  }
+
+  function handleStopAgent(): void {
+    endPreparing()
     agentLoopRef.current?.cancel()
+  }
+
+  /** the conversation ends, with the run that is going on: nobody is told how that one ends */
+  function endConversation(): void {
+    uniworkSendGate.conversation.forget()
+    leaveConversation(0)
+    setAiRunScope(undefined)
+    setAiBusy(false)
+  }
+
+  /**
+   * Another workbook takes the place of the one on screen: its conversation ends, as with New chat,
+   * and stays saved under it. What was typed or attached and not sent stays in the box.
+   */
+  function stopForOtherWorkbook(): void {
+    workbookTurnRef.current++
+    // a saved chat still being read was for the one that goes
+    chatResolveGenRef.current++
+    aiApplyPromisesRef.current = []
+    endPreparing()
+    endConversation()
   }
 
   /// A citation link in an AI answer ([B12](sheetnav://B12)): jump the grid to
@@ -2496,22 +2677,17 @@ export function App({
 
   function handleNewChat(): void {
     chatGenerationRef.current++
+    sendGenerationRef.current++
+    preparingRef.current = null
+    // a question that still waits was for the conversation being left
+    setAiPreset(null)
     // a run of the older conversation still loading holds nothing of this one
     runStartingRef.current = false
     settleClarify({ answers: '', cancelled: true })
-    agentLoopRef.current?.reset()
-    setAiRunScope(undefined)
-    setAiBusy(false)
-    setChat([])
-    setHistoricChat([])
-    // Unsent composer attachments would otherwise ride into the next chat's
-    // file context (availableAttachments merges sent + live) — same as docs
-    // (#224) and slides. The typed draft itself is kept.
+    endConversation()
+    // The typed draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
-    setPreview(null)
-    lazyPreviewRef.current = null
     setMessage(t('appNewConversation'))
   }
 
@@ -2748,7 +2924,7 @@ export function App({
       proposeOperations,
       createDocument: (request) => createAiDocument({ univerRef, lazyWorkbookRef }, request),
       isUniworkBound: () => aiUniworkBoundRef.current,
-      getAttachments: availableAttachments,
+      getAttachments: sentFiles,
       imageUrls: imageUrlsRef.current,
       askClarification: (questions) =>
         new Promise((resolve) => {
@@ -2761,7 +2937,12 @@ export function App({
   }
 
   useEffect(() => {
-    const loadSettings = () => void window.desktopApi.getAiSettings().then(setAiSettingsState)
+    // unread after a failed one too: a question then stays in the box (handleSend)
+    const loadSettings = () =>
+      void window.desktopApi
+        .getAiSettings()
+        .then(setAiSettingsState, () => {})
+        .finally(() => setAiSettingsReading(false))
     loadSettings()
     return window.desktopApi.onAiSettingsChanged?.(loadSettings)
   }, [])
@@ -5156,7 +5337,7 @@ export function App({
       (overrideInstruction === undefined ? (boxFiles ?? attachmentsRef.current) : [])
     // Retry re-sends in place: drop the failed bubble and its error reply instead
     // of stacking a "Not sent" duplicate above the resent copy.
-    const alreadyPersisted = retryIndex !== undefined && chat[retryIndex]?.persisted === true
+    const earlier = retryIndex !== undefined ? chat[retryIndex]?.persisted : undefined
     if (retryIndex !== undefined) {
       setChat((previous) => pruneFailedExchange(previous, retryIndex))
     }
@@ -5170,8 +5351,13 @@ export function App({
         : aiScope && !aiScopeDismissed
           ? { label: scopeLabel(aiScope.a1, aiScope.columns ?? null, t) }
           : undefined
-    const persisted =
-      alreadyPersisted || persistChatMessage('user', instruction, undefined, sentAtts, scope)
+    const save = (): ChatWrite | undefined =>
+      isPersisted(earlier)
+        ? earlier
+        : persistChatMessage('user', instruction, undefined, sentAtts, scope)
+    // the offline planner answers at once: its turn starts here
+    if (!agentConfigured) beginConversation(0)
+    const persisted = agentConfigured ? earlier : save()
     const shown = displayText?.trim() || instruction
     appendChat({
       role: 'user',
@@ -5185,19 +5371,12 @@ export function App({
     })
     if (!overrideInstruction) setPrompt(clearSentText(instruction))
     // the deterministic path consumes the composer too — the bubble already echoes the set
-    if (!overrideAttachments && sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments(withoutSentFiles(sentAtts))
-    }
+    if (!overrideAttachments && sentAtts.length > 0) setAttachments(withoutSentFiles(sentAtts))
     // UniWork AI offered → let the agent read context and propose operations;
     // otherwise fall back to the local, deterministic regex planner
     // (kept for offline use and for the fixed micro-DSL it still supports).
     if (agentConfigured) {
-      runAgent(instruction, sentAtts, prepared)
+      runAgent(instruction, sentAtts, save, prepared)
       return true
     }
     const outcome = runDeterministicPlan(instruction)
@@ -5299,8 +5478,9 @@ export function App({
     const applies = aiApplyPromisesRef.current
     aiApplyPromisesRef.current = []
     if (applies.length === 0) return
+    const left = workbookLeft()
     const results = await Promise.all(applies)
-    if (!results.some(Boolean)) return
+    if (left() || !results.some(Boolean)) return
     const state = lazyWorkbookRef.current
     if (!state || journalSize(state.editJournal) === 0) return
     // AutoSave off = the user decides when the file is written: the
@@ -5312,6 +5492,7 @@ export function App({
     }
     // AutoSave-driven write after an AI run: silent like the interval autosave.
     await handleSave('save', true)
+    if (left()) return
     const after = lazyWorkbookRef.current
     if (after && journalSize(after.editJournal) === 0) {
       // Saving reopens the sidecar session and resets Univer's undo stack.
@@ -5346,7 +5527,8 @@ export function App({
   async function autoApplySafePlan(plan: ChangePlan): Promise<ApplyOutcome> {
     // belt and braces: the view-only skill offers no edit tool, so no plan should arrive
     if (aiViewOnlyRef.current) return { ok: false, reason: t('aiViewOnlyNotice') }
-    if (!(await commitActiveEditor())) {
+    const left = workbookLeft()
+    if (!(await commitActiveEditor()) || left()) {
       return { ok: false, reason: t('appApplyTxFailed') }
     }
     const opCount =
@@ -5360,6 +5542,7 @@ export function App({
       // Lazy path reads lazyPreviewRef (a ref, already set by the caller) —
       // safe to invoke synchronously right after propose.
       const apply = handleLazyApply(state).then((outcome) => {
+        if (left()) return outcome
         if (outcome.ok) {
           const undoSteps = Math.max(0, undoStackDepth(univerRef.current) - undoDepthBefore)
           // Patch last assistant message with inline undo button.
@@ -5477,7 +5660,9 @@ export function App({
       setMessage(t('appPreviewSheetGone'))
       return { ok: false, reason: t('appPreviewSheetGone') }
     }
+    const left = workbookLeft()
     const reportFailure = (reason: string): void => {
+      if (left()) return
       // The chat answer already promised the change — surface the failure
       // there too, or it silently never lands on the canvas.
       patchLastAssistant((entry) =>
@@ -5493,7 +5678,16 @@ export function App({
     let verified: ApplyOutcome | null = null
     const outcome = await applyChangePlan(
       stored.plan,
-      opExecutorContext(runtime, workbook, state),
+      {
+        ...opExecutorContext(runtime, workbook, state),
+        left,
+        setMessage: (text) => {
+          if (!left()) setMessage(text)
+        },
+        setPendingEdits: (count) => {
+          if (!left()) setPendingEdits(count)
+        },
+      },
       {
         verifyBeforeApply: () => {
           if (lazyPreviewRef.current !== stored || lazyWorkbookRef.current !== state) {
@@ -5517,6 +5711,7 @@ export function App({
         },
       },
     )
+    if (left()) return outcome
     if (outcome.ok) {
       lazyPreviewRef.current = null
       setPreview(null)
@@ -5530,6 +5725,7 @@ export function App({
   function runUiOps(
     ops: readonly WorkbookOperation[],
     successMessage?: string | null,
+    left?: () => boolean,
   ): Promise<ApplyOutcome> {
     const runtime = univerRef.current
     const state = lazyWorkbookRef.current
@@ -5545,7 +5741,8 @@ export function App({
       setMessage(reason)
       return Promise.resolve({ ok: false, reason })
     }
-    return applyChangePlan(plan, opExecutorContext(runtime, workbook, state), {
+    const ctx = { ...opExecutorContext(runtime, workbook, state), ...(left ? { left } : {}) }
+    return applyChangePlan(plan, ctx, {
       userFacing: true,
       ...(successMessage === undefined ? {} : { successMessage }),
       // The apply queues behind in-flight applies; the file may be closed or
@@ -6065,8 +6262,14 @@ export function App({
     opened: WorkbookFile,
     opts?: { continueChat?: boolean; onInitialRangeLoaded?: () => void },
   ): Promise<boolean> {
+    const left = workbookLeft()
     if (!(await commitActiveEditor())) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
+    // the reopen after a save is for the workbook that was saved, not for the one opened since
+    if (opts?.continueChat && left()) {
+      closeSaved(opened)
+      return false
+    }
     if (opts?.continueChat) chatContinuesRef.current = true
     const selected: WorkbookFile = {
       ...opened,
@@ -6086,6 +6289,8 @@ export function App({
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
+    // from here on nothing keeps the new one from taking the place
+    if (!opts?.continueChat) stopForOtherWorkbook()
     setWorkbookFile(selected)
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
@@ -6569,8 +6774,10 @@ export function App({
     ) {
       return { ok: false }
     }
+    // a save that waits is for the workbook it was asked for
+    const left = workbookLeft()
     return gate.run(async () => {
-      if (!(await commitActiveEditor())) return { ok: false }
+      if (left() || !(await commitActiveEditor()) || left()) return { ok: false }
       return handleSaveImpl(saveContext(), mode, quiet, explicitTarget, inPlace)
     })
   }
@@ -6580,9 +6787,10 @@ export function App({
     return null
   }
   async function updateWorkbookPassword(newPassword: string): Promise<string | null> {
+    const left = workbookLeft()
     try {
       return await saveGateRef.current.run(async () => {
-        if (!(await commitActiveEditor())) return t('appSaveFailed')
+        if (left() || !(await commitActiveEditor()) || left()) return t('appSaveFailed')
         const beforeSave = lazyWorkbookRef.current
         if (!beforeSave?.file.passwordProtected) {
           return t('appWorkbookNotPasswordProtected')
@@ -6594,6 +6802,7 @@ export function App({
         // The sidecar snapshot stays plaintext for this session, while the
         // main process updates the encrypted file atomically on disk.
         const saved = await handleSaveImpl(saveContext(), 'save', true)
+        if (left()) return t('appSaveFailed')
         const current = lazyWorkbookRef.current
         if (!current) return t('appWorkbookNotReady')
         if (!saved.ok && journalSize(current.editJournal) > 0) {
@@ -6607,6 +6816,7 @@ export function App({
           current.file.sessionId,
           newPassword,
         )
+        if (left()) return null
         const file: WorkbookFile = { ...current.file, ...result }
         // not in a new state object: that would end a load that is still running
         current.file = file
@@ -6772,7 +6982,8 @@ export function App({
           return { ok: false, reason: error instanceof Error ? error.message : String(error) }
         }
       }
-      const outcome = await runUiOps(ops)
+      const left = workbookLeft()
+      const outcome = await runUiOps(ops, undefined, left)
       if (!outcome.ok) return outcome
       // A formula's text lands synchronously but its result is computed
       // asynchronously, so an immediate read of the cells this batch targeted
@@ -6781,8 +6992,9 @@ export function App({
       const targets = formulaTargetsFromOps(ops)
       if (targets.length === 0) return outcome
       const values = await awaitFormulaValues(targets, (addresses, sheetId) =>
-        readCellsImpl(readContext(), [...addresses], sheetId),
+        left() ? {} : readCellsImpl(readContext(), [...addresses], sheetId),
       )
+      if (left()) return outcome
       // Remember which cells settled so the next save can write a real cached
       // <v> for them (the overlay skips the very cells a batch just wrote); the
       // value itself is read live at save time, see formula-values.ts.
@@ -7100,6 +7312,10 @@ export function App({
           : {})}
         prompt={prompt}
         aiPreset={aiPreset}
+        aiSettingsReading={aiSettingsReading}
+        handed={aiHanded}
+        sendGate={uniworkSendGate}
+        handedDocument={{ instance: workbookFile?.sessionId, path: workbookFile?.path }}
         preview={preview}
         sheetHasContent={sheetHasContent}
         pageLayout={activePageLayout}

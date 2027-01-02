@@ -3625,7 +3625,12 @@ export interface DesktopApi {
   /// Absent outside the shell, where the author never changes.
   onCommentAuthorChanged?(handler: () => void): () => void
   /// EL-1(b) fix6: whether the open workbook is bound to UniWork and read-only
-  uniworkState?(): Promise<{ bound: boolean; readOnly: boolean }>
+  uniworkState?(): Promise<{
+    bound: boolean
+    readOnly: boolean
+    orgId?: string | null
+    orgName?: string
+  } | null>
   /// EL-1(b) fix6: pushed (`{ path }`) when `isReadOnly(path)` or `isBound(path)` may have changed
   /**
    * `newPath` is set when the workbook moved into its UniWork working copy: the renderer's file

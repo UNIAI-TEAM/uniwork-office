@@ -35,6 +35,7 @@ vi.mock('@genoffice/agent-core', async (orig) => {
 })
 
 import { AiPanel } from '../src/renderer/ai/AiPanel'
+import { noticeLineInView } from '../../../packages/ui/tests/helpers/uniwork-notice-journey'
 
 const flush = async (): Promise<void> => {
   await act(async () => {
@@ -85,7 +86,7 @@ describe('answered clarify receipts (pdf)', () => {
     root = createRoot(container)
     const render = (filePath: string | undefined, nonce = 1) => {
       // every turn runs on UniWork AI: its disclosure is acknowledged for the document first
-      readyUniworkAi(filePath ?? null)
+      readyUniworkAi()
       act(() =>
         root!.render(
           createElement(AiPanel, {
@@ -107,6 +108,7 @@ describe('answered clarify receipts (pdf)', () => {
     await flush()
     const radio = container!.querySelector<HTMLElement>('.ai-clarify-opt')
     expect(radio, 'the card is shown').not.toBeNull()
+    expect(noticeLineInView(container!), 'the sentence stays under the card').toBe(true)
     await act(async () => radio!.click())
     await act(async () => container!.querySelector<HTMLElement>('.ai-clarify-submit')!.click())
     await flush()
