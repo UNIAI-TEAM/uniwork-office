@@ -200,6 +200,57 @@ describe('a save puts the same workbook into a new grid meanwhile', () => {
     expect(w.said).toEqual([])
   })
 
+  it('also when it was renamed before the save', async () => {
+    const w = windowWith(added)
+    w.actions.listSheets()
+    const removed = w.actions.remove(['tmp-new'])
+    w.show('A-saved', [...A, { id: 'sheet-3', name: 'Renamed' }], false)
+    w.confirm()
+    expect(await removed).toBe(true)
+    expect(w.names()).toBe('A1, A2')
+  })
+
+  it.each([
+    ['as they were', 'A1', 'A2'],
+    ['with the name of the one on the other', 'renamed', 'A1'],
+  ])('of two added sheets, %s, none is deleted', async (_how, first, second) => {
+    const w = windowWith([
+      { id: 'sheet-3', name: 'A3' },
+      { id: 'tmp-new', name: 'A1' },
+      { id: 'tmp-2', name: 'A2' },
+    ])
+    w.actions.listSheets()
+    const removed = w.actions.remove(['tmp-new'])
+    const saved = [
+      { id: 'sheet-3', name: 'A3' },
+      { id: 'sheet-4', name: first },
+      { id: 'sheet-5', name: second },
+    ]
+    w.show('A-saved', saved, false)
+    w.confirm()
+    expect(await removed).toBe(false)
+    expect(w.sheets()).toEqual(saved)
+  })
+
+  it('nor is one when another was added while the question was open', async () => {
+    const w = windowWith(added)
+    w.actions.listSheets()
+    const removed = w.actions.remove(['tmp-new'])
+    const saved = [...written, { id: 'sheet-4', name: 'Later' }]
+    w.show('A-saved', saved, false)
+    w.confirm()
+    expect(await removed).toBe(false)
+    expect(w.sheets()).toEqual(saved)
+  })
+
+  it('an added sheet is copied with its group', async () => {
+    const w = windowWith(added)
+    w.actions.listSheets()
+    w.show('A-saved', written, false)
+    await w.actions.moveOrCopy(['sheet-1', 'tmp-new'], null, true)
+    expect(w.names()).toBe('A1, A2, New, A1 (Copy), New (Copy)')
+  })
+
   it('and the one that is copied', async () => {
     const w = windowWith(added)
     w.actions.listSheets()

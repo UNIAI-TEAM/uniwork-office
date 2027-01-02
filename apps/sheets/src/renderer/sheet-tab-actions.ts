@@ -64,9 +64,9 @@ export function createSheetTabActions(deps: {
   let listed: {
     left: () => boolean
     unitId: string | null
-    ids: ReadonlySet<string>
-    /** the names of the sheets that are not in the file yet */
-    added: Map<string, string>
+    ids: Set<string>
+    /** the sheets that were not in the file yet */
+    added: ReadonlySet<string>
   } | null = null
   /**
    * The workbook that was listed, for all a choice does to it: asked again before every
@@ -87,24 +87,22 @@ export function createSheetTabActions(deps: {
     /**
      * Gives the ids of `from` as they are now. File ids are alike in every workbook, so
      * nothing is done in one that was opened since; after a save of the same one, in a
-     * grid of its own, a sheet that was added has another id and is known by its name. One
-     * that was in the file keeps its id: when that is gone, so is the sheet.
+     * grid of its own, a sheet that was added has another id. A name does not tell which it
+     * is, so it is found only when there is no doubt: it was the only one added, and one
+     * sheet is there now that was not. One of the file keeps its id: when that is gone, so
+     * is the sheet.
      */
     const now = (from: readonly string[]): string[] => {
       if (left()) return []
       const wb = workbook()
       const sheets = wb?.getSheets() ?? []
       const saved = wb?.getId() !== then?.unitId
+      const since = sheets.filter((one) => !then?.ids.has(one.getSheetId()))
+      const certain = saved && then?.added.size === 1 && since.length === 1
       return from.flatMap((id) => {
         const sheet =
           sheets.find((one) => one.getSheetId() === id) ??
-          // not one that was there under another name: a save can come after a renaming
-          (saved
-            ? sheets.find(
-                (one) =>
-                  one.getSheetName() === then?.added.get(id) && !then.ids.has(one.getSheetId()),
-              )
-            : undefined)
+          (certain && then.added.has(id) ? since[0] : undefined)
         return sheet ? [sheet.getSheetId()] : []
       })
     }
@@ -117,13 +115,8 @@ export function createSheetTabActions(deps: {
         const unitId = workbook()?.getId()
         return subUnitId && unitId ? run(command, { unitId, subUnitId, ...params }) : false
       },
-      /** A sheet that came out of a command belongs to the choice too. */
-      add: (id: string) => {
-        const sheet = workbook()
-          ?.getSheets()
-          .find((one) => one.getSheetId() === id)
-        if (sheet) then?.added.set(id, sheet.getSheetName())
-      },
+      /** A sheet that came out of a command is not one that a save put there. */
+      add: (id: string) => void then?.ids.add(id),
     }
   }
 
@@ -154,10 +147,10 @@ export function createSheetTabActions(deps: {
         left: deps.workbookLeft(),
         unitId: workbook()?.getId() ?? null,
         ids: new Set(sheets.map((sheet) => sheet.getSheetId())),
-        added: new Map(
+        added: new Set(
           sheets
             .filter((sheet) => !file?.sheets.some(({ id }) => id === sheet.getSheetId()))
-            .map((sheet) => [sheet.getSheetId(), sheet.getSheetName()]),
+            .map((sheet) => sheet.getSheetId()),
         ),
       }
       return sheets.map((sheet) => {
