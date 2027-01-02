@@ -62,6 +62,7 @@ const send = (channel: string, ...args: unknown[]) =>
   main.on.get(channel)!({ sender: { id: WC } }, ...args)
 
 let root: Root
+let show: (typed?: string) => void
 let container: HTMLElement
 let editor: HTMLElement
 let session: Session
@@ -78,6 +79,12 @@ beforeEach(async () => {
   }
   sessions.set(WC, session)
   order.length = 0
+  // jsdom has no editing of its own: the letter replaces what is selected
+  document.execCommand = (_command, _ui, text = '') => {
+    window.getSelection()!.getRangeAt(0).deleteContents()
+    window.getSelection()!.getRangeAt(0).insertNode(document.createTextNode(text))
+    return true
+  }
   Object.assign(window, {
     slidesApi: {
       setTextDraft: (changed: boolean) => send('slides:text-draft', changed),
@@ -96,26 +103,30 @@ beforeEach(async () => {
     act(() => root.render(null))
   }
   editing.current = true
-  const node = {
-    type: 'text',
-    sourceId: 's1',
-    box: { x: 0, y: 0, w: 200, h: 40 },
-  } as unknown as ShapeRenderNode
-  act(() =>
-    root.render(
-      createElement(TextEditOverlay, {
-        node,
-        scale: 1,
-        onCancel: close,
-        onCommit: (paragraphs) => {
-          order.push(paragraphs.flatMap((p) => p.runs.map((run) => run.text)).join(''))
-          session.metaDirty = true
-          close()
-        },
-      }),
-    ),
-  )
-  editor = container.querySelector('.slide-text-editor') as HTMLElement
+  show = (typed) => {
+    const node = {
+      type: 'text',
+      sourceId: 's1',
+      box: { x: 0, y: 0, w: 200, h: 40 },
+    } as unknown as ShapeRenderNode
+    act(() =>
+      root.render(
+        createElement(TextEditOverlay, {
+          node,
+          scale: 1,
+          ...(typed === undefined ? {} : { replaceWith: typed }),
+          onCancel: close,
+          onCommit: (paragraphs) => {
+            order.push(paragraphs.flatMap((p) => p.runs.map((run) => run.text)).join(''))
+            session.metaDirty = true
+            close()
+          },
+        }),
+      ),
+    )
+    editor = container.querySelector('.slide-text-editor') as HTMLElement
+  }
+  show()
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -157,7 +168,10 @@ describe('closing with words in an open text box', () => {
   it('asks, and Save writes them, also while a toolbar field has the focus', async () => {
     await type('not saved yet')
     expect(slidesIsDirty(WC)).toBe(true)
-    document.body.appendChild(document.createElement('input')).focus()
+    const field = document.body.appendChild(document.createElement('input'))
+    field.dataset.keepEdit = ''
+    act(() => field.focus())
+    expect(order).toEqual([])
     main.ask.mockResolvedValue({ response: 0 })
     await expect(closeWindow()).resolves.toBe(true)
     expect(order).toEqual(['not saved yet', 'save'])
@@ -178,5 +192,24 @@ describe('closing with words in an open text box', () => {
     await observed()
     await expect(closeWindow()).resolves.toBe(true)
     expect(main.ask).not.toHaveBeenCalled()
+  })
+
+  it('asks after the one letter that opened the box', async () => {
+    act(() => root.render(null))
+    show('x')
+    expect(editor.textContent).toBe('x')
+    main.ask.mockResolvedValue({ response: 2 })
+    await expect(closeWindow()).resolves.toBe(false)
+    expect(main.ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks though another window has the deck: the words are in this one alone', async () => {
+    sessions.set(WC + 1, session)
+    await expect(closeWindow()).resolves.toBe(true)
+    expect(main.ask).not.toHaveBeenCalled()
+    await type('only here')
+    main.ask.mockResolvedValue({ response: 2 })
+    await expect(closeWindow()).resolves.toBe(false)
+    expect(main.ask).toHaveBeenCalledTimes(1)
   })
 })

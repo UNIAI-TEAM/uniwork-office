@@ -837,6 +837,8 @@ export function TextEditOverlay({
       childList: true,
       subtree: true,
     })
+    // the letter that opened the box is in it already
+    tell(!!changedRef.current())
     setOpenTextCommit(() => commitRef.current())
     return () => {
       observer.disconnect()

@@ -697,9 +697,12 @@ async function checkSlidesClose(
   if (!slidesIsDirty(contents.id) || contents.isDestroyed()) return true
   // A shared session stays alive in another EDITOR window; this window can leave
   // without a save prompt — the changes are not being discarded. View-only
-  // attachments (presenter audience) don't count: they cannot save.
+  // attachments (presenter audience) don't count: they cannot save. Words in a
+  // text box of this window alone are not in the session, so they are asked about.
   const shared = sessions.get(contents.id)
-  if (shared && editorAttachedIds(shared).some((id) => id !== contents.id && !leaving.has(id))) {
+  const elsewhere = (): boolean =>
+    !!shared && editorAttachedIds(shared).some((id) => id !== contents.id && !leaving.has(id))
+  if (elsewhere() && !textDrafts.has(contents.id)) {
     leaving.add(contents.id)
     onDiscard?.()
     return true
@@ -729,7 +732,9 @@ async function checkSlidesClose(
   if (!stillCurrent() || response === 2) return false
   if (response === 1) {
     // User explicitly discarded changes: also delete the recovery copy, so the next open does not show a pointless recovery prompt
-    discardSlidesRecovery(contents)
+    // (not while another editor has the deck: the copy is of its work too)
+    if (elsewhere()) leaving.add(contents.id)
+    else discardSlidesRecovery(contents)
     onDiscard?.()
     return true
   }
