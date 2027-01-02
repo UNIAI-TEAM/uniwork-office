@@ -45,6 +45,7 @@ export const es = {
   ufTrashImpactError:
     'No se pudo contar lo que hay en la carpeta. Vuelve a intentarlo antes de eliminarla.',
   ufFolderGone: 'Esta carpeta ya no está aquí.',
+  ufFolderShelved: 'Esta carpeta está archivada y es de solo lectura.',
   ufFolderNoAccess: 'Ya no tienes acceso a esta carpeta.',
   ufNoPermission: 'No tienes permiso para cambiar esta carpeta.',
   ufEmptyFolder: 'Esta carpeta está vacía',
@@ -76,4 +77,9 @@ export const es = {
   ufCreateWorkspaceNote:
     'El nombre de la carpeta lo verá todo el espacio de trabajo. Los documentos que contiene seguirán siendo visibles solo para ti hasta que los compartas.',
   ufCardEmpty: 'Vacía',
+  ufCardFoldersOne: '{n} carpeta',
+  ufCardFoldersOther: '{n} carpetas',
+  ufHeadItemsOne: '{n} elemento',
+  ufHeadItemsOther: '{n} elementos',
+  ufHeadEditors: 'Editado hace poco por {names}',
 } satisfies Record<keyof typeof zh, string>

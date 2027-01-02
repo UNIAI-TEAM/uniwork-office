@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { AiChatPanel, type AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import type { AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import { withReceipt, withoutReceipts } from '../src/renderer/ai/clarify-receipts'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 
@@ -79,7 +80,7 @@ describe('AiChatPanel receipts', () => {
         createElement(
           LocaleProvider,
           { initial: 'en', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             chat,
@@ -162,7 +163,7 @@ describe('App wiring', () => {
 
   it('drops the receipts when restored history lands', () => {
     expect(app).toMatch(
-      /if \(stale\(\) \|\| msgs\.length === 0\) return\s*(?:\/\/[^\n]*\s*)?setChat\(withoutReceipts\)/,
+      /if \(stale\(\) \|\| chatGenerationRef\.current !== conversation \|\| msgs\.length === 0\) return\s*(?:\/\/[^\n]*\s*)?setChat\(withoutReceipts\)/,
     )
   })
 })

@@ -97,16 +97,16 @@ test.describe('withholding a span from the model', () => {
       await page.mouse.click(at.x, at.y, { button: 'right' })
 
       const menuItem = page.locator('.ctx-menu .ctx-item', {
-        hasText: 'Hide the selection from AI',
+        hasText: 'Hide the selection from Mind',
       })
       await expect(menuItem).toHaveCount(1, { timeout: 15_000 })
       await page.screenshot({ path: screenshotPath('docs-2-context-menu') })
       await menuItem.click()
 
-      const dialog = page.locator('.modal', { hasText: 'Hide the selection from AI' })
+      const dialog = page.locator('.modal', { hasText: 'Hide the selection from Mind' })
       await expect(dialog).toBeVisible()
       const input = dialog.locator('input').first()
-      await expect(input).toHaveValue('')
+      await expect(input).toHaveValue('Hidden content 1')
       await page.screenshot({ path: screenshotPath('docs-3-dialog') })
 
       await input.fill(LABEL)

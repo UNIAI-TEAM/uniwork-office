@@ -32,7 +32,7 @@ describe('ai notices', () => {
       }
     }
     expect(aiNoticeText('not_entitled', 'en')).toBe(
-      "Your organization's plan does not include UniWork AI. Ask an organization admin about the plan.",
+      "Your organization's plan does not include Mind. Ask an organization admin about the plan.",
     )
     expect(aiNoticeText('credits_exhausted', 'vi')).toBe(
       'Tổ chức của bạn đã dùng hết tín dụng AI trong kỳ này. Hãy nhờ quản trị viên tổ chức bổ sung.',

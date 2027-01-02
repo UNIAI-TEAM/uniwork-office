@@ -23,6 +23,7 @@ import { createFakeCommentServer } from './fixtures/comments-fake-server'
 
 const ORIGIN = 'https://uniwork.example'
 const DOC = '01J8X4DOC0N1P2Q3R4S5T6U7'
+const worked = vi.fn()
 const PATH = '/home/u/UniWork/Plan.docx'
 const CMT = '01J8X4CMTN0000000000000001'
 
@@ -297,6 +298,8 @@ function serviceFor(bound: boolean) {
       bound && path === PATH
         ? { documentId: DOC, workspaceId: 'ws-1', title: 'Plan', access: 'edit' as const }
         : null,
+    // UNI-3062: a comment keeps a blank document
+    worked,
   } as unknown as Parameters<typeof createUniworkComments>[1]['service']
 }
 
@@ -498,6 +501,7 @@ describe('the shared body fixture round-trips over the desktop IPC (card T1)', (
     )) as Reply<{ comment: { id: string; body: string } }>
     expect(created.ok).toBe(true)
     expect(created.value.comment.body).toBe(BODY_FIXTURE)
+    expect(worked).toHaveBeenCalledWith({ path: PATH })
     // what reached the server is the very same string
     expect(server.lastCall()?.body).toEqual({ kind: 'discussion', body: BODY_FIXTURE })
 
@@ -713,6 +717,8 @@ describe('the comments context + saved push (G8-12 §3.1)', () => {
           ? { documentId: DOC, workspaceId: 'ws-1', title: 'Plan', access: 'edit' as const }
           : null,
       commentContext: (path: string) => (bound && path === PATH ? context : null),
+      // UNI-3062: a comment keeps a blank document
+      worked,
     } as unknown as Parameters<typeof createUniworkComments>[1]['service']
     const handle = createUniworkComments(ipcMain, {
       service,
@@ -820,6 +826,8 @@ describe('comments.openVersion (UNI-2033)', () => {
             ? ('hidden' as const)
             : null,
       openVersionView,
+      // UNI-3062: a comment keeps a blank document
+      worked,
     } as unknown as Parameters<typeof createUniworkComments>[1]['service']
     createUniworkComments(ipcMain, {
       service,

@@ -4,6 +4,25 @@
 // family `uniwork:askuni-doc:*` with its preload installer. Pure TS: no
 // electron or React import (the installer gets its electron objects injected).
 
+import {
+  asAskUniProposals,
+  asAskUniSteps,
+  type AskUniActionsState,
+  type AskUniApplyManyRequest,
+  type AskUniModeResult,
+  type AskUniProposal,
+  type AskUniProposalDecision,
+  type AskUniProposalEditRequest,
+  type AskUniProposalPress,
+  type AskUniProposalResult,
+  type AskUniStep,
+  type AskUniUndoManyRequest,
+  type AskUniWriteMode,
+  ASKUNI_MAX_THOUGHT,
+} from './askuni-proposals'
+
+export * from './askuni-proposals'
+
 export type AskUniLocale = 'vi' | 'en'
 
 /** `other`: any kind the app has no row for (project, workload, email thread, ...) */
@@ -89,6 +108,13 @@ export const ASKUNI_V2_CHANNELS = {
   messages: 'uniwork:askuni:messages',
   rename: 'uniwork:askuni:rename',
   delete: 'uniwork:askuni:delete',
+  proposalApply: 'uniwork:askuni:proposal-apply',
+  proposalReject: 'uniwork:askuni:proposal-reject',
+  proposalUndo: 'uniwork:askuni:proposal-undo',
+  proposalUndoMany: 'uniwork:askuni:proposal-undo-many',
+  proposalEdit: 'uniwork:askuni:proposal-edit',
+  proposalApplyMany: 'uniwork:askuni:proposal-apply-many',
+  modeSet: 'uniwork:askuni:mode-set',
   feedbackSet: 'uniwork:askuni:feedback-set',
   feedbackClear: 'uniwork:askuni:feedback-clear',
   lookup: 'uniwork:askuni:lookup',
@@ -140,6 +166,8 @@ export interface AskUniStreamRequest {
   mentions?: AskUniObjectRef<AskUniMentionKind>[]
   model?: AskUniModel
   effort?: AskUniEffort
+  /** how Mind's changes are approved: what the mode button shows. Left out, the app sends `ask` */
+  mode?: AskUniWriteMode
 }
 
 /**
@@ -183,6 +211,14 @@ export interface AskUniMessage {
   citations: AskUniCitation[]
   notice?: AskUniV2Notice
   createdAt: string
+  /** a stored answer's rows of what Mind proposes; absent when there are none */
+  proposals?: AskUniProposal[]
+  /** a stored answer's tool steps; absent when there are none */
+  steps?: AskUniStep[]
+  /** a stored question's attached skills, by name: asking it again reads their texts anew */
+  skillNames?: string[]
+  /** names of the files the question went with */
+  fileNames?: string[]
 }
 
 export interface AskUniStreamUsage {
@@ -205,11 +241,27 @@ export type AskUniStreamEvent =
       phase: 'tool' | 'retry'
       tool: string
       counts: Record<string, number>
+      label?: string
+      note?: string
+      pages?: number[]
+      ref?: string
+      range?: string
     }
+  /** every row of the turn as it stands; the last event wins */
+  | { type: 'proposal'; requestId: string; proposals: AskUniProposal[] }
+  /** more of the current model call's thinking summary */
+  | { type: 'reasoning'; requestId: string; text: string }
   | { type: 'delta'; requestId: string; text: string }
   | { type: 'citations'; requestId: string; citations: AskUniCitation[] }
   | { type: 'done'; requestId: string; message: AskUniMessage; usage?: AskUniStreamUsage }
-  | { type: 'error'; requestId: string; code: AskUniV2ErrorCode; retryAfterSeconds?: number }
+  | {
+      type: 'error'
+      requestId: string
+      code: AskUniV2ErrorCode
+      retryAfterSeconds?: number
+      /** the server said no end of the run: a Stop not taken or made before the send, a broken stream */
+      unconfirmed?: boolean
+    }
 
 export type AskUniStreamEventType = AskUniStreamEvent['type']
 /** exactly one of these ends every request */
@@ -218,12 +270,19 @@ export const isAskUniTerminalEvent = (ev: AskUniStreamEvent): boolean =>
 
 export interface AskUniStreamCancelRequest {
   requestId: string
+  /**
+   * The person's Stop: the server ends the run, and the request still gets its terminal event.
+   * Left out, the app only drops its connection and the run goes on at the server.
+   */
+  stop?: boolean
 }
 export type AskUniOkResult = { ok: true } | AskUniFailure
 
 export interface AskUniFlags {
-  /** the public `ask_uni_stream` flag of GET /api/v1/config; false when unknown */
+  /** the Mind flag (`ask_uni_agent`, or `ask_uni_stream` from an old server); false when unknown */
   streamEnabled: boolean
+  /** the server says Mind is off: nothing asks, not the old pane either */
+  mindOff?: boolean
 }
 
 // REST (main: S2)
@@ -240,12 +299,21 @@ export interface AskUniCapabilities {
   models: AskUniModelOption[]
   /** the model key Auto resolves to; '' when none */
   autoModel: string
+  /** absent when the server says nothing about proposals */
+  actions?: AskUniActionsState
 }
+/** where a conversation was last asked from: the server takes it from the session */
+export type AskUniSurface = 'web' | 'app'
+
 export interface AskUniConversation {
+  /** absent for a conversation from before the server kept it */
+  lastSurface?: AskUniSurface
   id: string
   title: string
   createdAt: string
   updatedAt: string
+  /** the conversation read text the asker did not write */
+  tainted?: boolean
 }
 export type AskUniFeedbackRating = 'up' | 'down'
 export type AskUniFeedbackReason = 'wrong_facts' | 'missing_sources' | 'not_helpful' | 'other'
@@ -308,6 +376,13 @@ export interface AskUniV2Bridge {
   askUniFeedbackSet(req: AskUniFeedbackRequest): Promise<AskUniOkResult>
   askUniFeedbackClear(req: AskUniFeedbackClearRequest): Promise<AskUniOkResult>
   askUniLookup(req: AskUniLookupRequest): Promise<AskUniLookupResult>
+  askUniProposalApply(req: AskUniProposalDecision): Promise<AskUniProposalResult>
+  askUniProposalReject(req: AskUniProposalDecision): Promise<AskUniProposalResult>
+  askUniProposalUndo(req: AskUniProposalPress): Promise<AskUniProposalResult>
+  askUniProposalEdit(req: AskUniProposalEditRequest): Promise<AskUniProposalResult>
+  askUniProposalApplyMany(req: AskUniApplyManyRequest): Promise<AskUniProposalResult>
+  askUniProposalUndoMany(req: AskUniUndoManyRequest): Promise<AskUniProposalResult>
+  askUniModeSet(req: { mode: AskUniWriteMode }): Promise<AskUniModeResult>
 }
 
 // v2 validators the preload runs on every main reply / pushed event
@@ -349,10 +424,18 @@ export function asAskUniMessage(raw: unknown): AskUniMessage | null {
   if (!isObj(raw)) return null
   if (!isStr(raw.id) || !isStr(raw.content) || !isStr(raw.createdAt)) return null
   if (raw.role !== 'user' && raw.role !== 'assistant') return null
+  const proposals = asAskUniProposals(raw.proposals)
+  const steps = asAskUniSteps(raw.steps)
+  const skillNames = Array.isArray(raw.skillNames) ? raw.skillNames.filter(isStr) : []
+  const fileNames = Array.isArray(raw.fileNames) ? raw.fileNames.filter(isStr) : []
   return {
     id: raw.id,
     role: raw.role,
     content: raw.content,
+    ...(skillNames.length > 0 ? { skillNames } : {}),
+    ...(fileNames.length > 0 ? { fileNames } : {}),
+    ...(proposals.length > 0 ? { proposals } : {}),
+    ...(steps.length > 0 ? { steps } : {}),
     citations: Array.isArray(raw.citations)
       ? raw.citations.map(asAskUniCitation).filter((c): c is AskUniCitation => c !== null)
       : [],
@@ -404,8 +487,23 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
         phase: raw.phase,
         tool: isStr(raw.tool) ? raw.tool : '',
         counts,
+        ...(isStr(raw.label) && raw.label ? { label: raw.label } : {}),
+        ...(isStr(raw.note) && raw.note ? { note: raw.note } : {}),
+        ...(Array.isArray(raw.pages) && raw.pages.length > 0
+          ? { pages: raw.pages.filter(isCount) }
+          : {}),
+        ...(isStr(raw.ref) && raw.ref ? { ref: raw.ref } : {}),
+        ...(isStr(raw.range) && raw.range ? { range: raw.range } : {}),
       }
     }
+    case 'proposal':
+      return Array.isArray(raw.proposals)
+        ? { type: 'proposal', requestId, proposals: asAskUniProposals(raw.proposals) }
+        : null
+    case 'reasoning':
+      return isStr(raw.text)
+        ? { type: 'reasoning', requestId, text: raw.text.slice(0, ASKUNI_MAX_THOUGHT) }
+        : null
     case 'delta':
       return isStr(raw.text) ? { type: 'delta', requestId, text: raw.text } : null
     case 'citations':
@@ -431,6 +529,7 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
         requestId,
         code: code as AskUniV2ErrorCode,
         ...asRetry(raw.retryAfterSeconds),
+        ...(raw.unconfirmed === true ? { unconfirmed: true } : {}),
       }
     }
     default:
@@ -439,7 +538,10 @@ export function asAskUniStreamEvent(raw: unknown): AskUniStreamEvent | null {
 }
 
 export function asAskUniFlags(raw: unknown): AskUniFlags {
-  return { streamEnabled: isObj(raw) && raw.streamEnabled === true }
+  return {
+    streamEnabled: isObj(raw) && raw.streamEnabled === true,
+    ...(isObj(raw) && raw.mindOff === true ? { mindOff: true } : {}),
+  }
 }
 
 export function asAskUniOkResult(raw: unknown): AskUniOkResult {
@@ -466,11 +568,21 @@ export function asAskUniCapabilitiesResult(raw: unknown): AskUniCapabilitiesResu
       },
     ]
   })
+  const actions = raw.actions
   return {
     ok: true,
     enabled: raw.enabled,
     models,
     autoModel: isStr(raw.autoModel) ? raw.autoModel : '',
+    ...(isObj(actions)
+      ? {
+          actions: {
+            enabled: actions.enabled === true,
+            ceiling: isStr(actions.ceiling) ? actions.ceiling : '',
+            mode: isStr(actions.mode) ? actions.mode : '',
+          },
+        }
+      : {}),
   }
 }
 
@@ -480,7 +592,18 @@ export function asAskUniConversationsResult(raw: unknown): AskUniConversationsRe
   if (!Array.isArray(raw.conversations)) return BAD
   const conversations = raw.conversations.flatMap((c): AskUniConversation[] =>
     isObj(c) && isStr(c.id) && isStr(c.title) && isStr(c.createdAt) && isStr(c.updatedAt)
-      ? [{ id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt }]
+      ? [
+          {
+            id: c.id,
+            title: c.title,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            ...(c.tainted === true ? { tainted: true } : {}),
+            ...(c.lastSurface === 'web' || c.lastSurface === 'app'
+              ? { lastSurface: c.lastSurface }
+              : {}),
+          },
+        ]
       : [],
   )
   return { ok: true, conversations }
@@ -614,7 +737,8 @@ export function createUniworkAskUniDocBridge(ipc: AskUniDocIpc): AskUniDocBridge
       )
     },
     async askUniDocStreamCancel(req) {
-      return asAskUniOkResult(await ipc.invoke(C.streamCancel, { requestId: req?.requestId }))
+      const sent = { requestId: req?.requestId, ...(req?.stop === true ? { stop: true } : {}) }
+      return asAskUniOkResult(await ipc.invoke(C.streamCancel, sent))
     },
     onAskUniDocStreamEvent(cb) {
       const listener = (_event: unknown, raw: unknown) => {

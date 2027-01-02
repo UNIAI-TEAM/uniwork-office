@@ -2,18 +2,18 @@ import { clarifyEs } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const es = {
-  aiEmptyDraftTitle: 'Deja que la IA redacte este documento por ti',
+  aiEmptyDraftTitle: 'Deja que Mind redacte este documento por ti',
   aiEmptyDraftBody1: 'Describe el tema y los puntos clave, o pega material de referencia;',
-  aiEmptyDraftBody2: 'la IA escribe el primer borrador directamente en la página.',
+  aiEmptyDraftBody2: 'Mind escribe el primer borrador directamente en la página.',
   aiStarterSummarize: 'Resume los puntos clave de este documento',
   aiStarterPolishAll: 'Pulir todo el documento para un tono más profesional',
   aiStarterContinue: 'Continúa escribiendo desde donde termina el documento',
   aiStarterFillTemplate: 'Encuentra y completa los marcadores de posición del documento',
-  aiPanelTitle: 'UniAI',
-  aiOpenAssistant: 'Abrir el asistente de IA',
-  aiSummarizeBtn: 'Resumen IA',
+  aiPanelTitle: 'Mind',
+  aiOpenAssistant: 'Abrir Mind',
+  aiSummarizeBtn: 'Resumen Mind',
   aiSummarizePrompt: 'Resume el contenido principal y los puntos clave de este documento',
-  aiPolishBtn: 'Pulido IA',
+  aiPolishBtn: 'Pulido Mind',
   aiPolishPrompt: 'Pule todo el documento para que la redacción sea más clara y fluida',
   aiPolishSelectionPrompt:
     'Pule el contenido seleccionado para que la redacción sea más clara y fluida',
@@ -21,7 +21,16 @@ export const es = {
   aiScopeSelectionTip:
     'Las instrucciones de reescritura se aplican por defecto a la selección; haz clic para previsualizar',
   aiScopeClearTitle: 'Quitar el ámbito de selección',
-  aiAskBtn: 'Pedir a la IA',
+  aiScopeOnly: 'Solo la selección',
+  aiScopeOnlyOnTitle:
+    'Solo la selección está activado: se envía solo la selección, sin el resto del documento ni los mensajes anteriores, y solo ella se puede cambiar',
+  aiScopeOnlyOffTitle:
+    'Enviar solo la selección: sin el resto del documento ni los mensajes anteriores; los cambios quedan dentro de ella',
+  aiScopeOnlyQuote: 'Solo la selección: {words} palabras',
+  aiScopeOnlyLimit: 'Una tabla, o una selección de varios párrafos, se envía completa.',
+  aiScopeOnlyGone:
+    'Solo la selección está activado, pero ya no hay nada seleccionado. Vuelva a seleccionar el texto y envíelo.',
+  aiAskBtn: 'Pedir a Mind',
   aiAskTitle: 'Pedir un cambio sobre la selección',
   aiAskEditTitle: 'Editar esta instrucción en cola',
   aiAskPlaceholder: 'Describe el cambio…',
@@ -33,7 +42,7 @@ export const es = {
   aiChipExpand: 'Ampliar este pasaje',
   aiChipFixGrammar: 'Corregir gramática y erratas',
   aiChipReplaceImage: 'Cambiar la imagen',
-  aiChipRegenImage: 'Regenerar con IA',
+  aiChipRegenImage: 'Regenerar con Mind',
   aiChipImageCaption: 'Añadir un pie de imagen',
   aiChipChartData: 'Actualizar los datos del gráfico',
   aiChipChartTitle: 'Cambiar el título del gráfico',
@@ -61,14 +70,14 @@ export const es = {
   aiSumReadNotes: 'Notas leídas',
   aiSumAddComment: 'Comentario añadido',
   aiSumDeleteComment: 'Comentario eliminado',
-  aiTidyBtn: 'Formato IA',
+  aiTidyBtn: 'Formato Mind',
   aiTidyPrompt:
     'Ordena el formato de todo el documento; por ejemplo, corrige los niveles de título, unifica las listas, elimina negritas y cursivas innecesarias y homogeneiza la sangría de los párrafos. Ajusta solo el formato, sin cambiar el texto',
-  aiSwitchModelTitle: 'Cambiar modelo de IA',
+  aiSwitchModelTitle: 'Cambiar modelo de Mind',
   aiNewChatTitle: 'Nueva conversación',
   aiCollapseTitle: 'Contraer panel',
   aiHistorySep: '—— Conversación anterior ——',
-  aiEmptyTitle: 'Deja que la IA te ayude a escribir y editar',
+  aiEmptyTitle: 'Deja que Mind te ayude a escribir y editar',
   aiEmptyBody1: 'Da una instrucción o simplemente haz una pregunta;',
   aiEmptyBody2: 'con texto seleccionado, los comandos de reescritura se aplican a la selección.',
   aiStarterWeeklyReport: 'Escribe un informe semanal del proyecto',
@@ -79,7 +88,7 @@ export const es = {
   aiWorkedStepsOne: 'Completado · {n} paso',
   aiWorkedStepsFew: 'Completado · {n} pasos',
   aiEditsPaused:
-    'El asistente está trabajando en este documento. Tus ediciones están en pausa; detén al asistente para continuar.',
+    'Mind está trabajando en este documento. Tus ediciones están en pausa; detén Mind para continuar.',
   aiGroupWorking: 'En curso…',
   aiWorking: 'Procesando',
   aiErrorPrefix: 'Error: {error}',
@@ -89,7 +98,7 @@ export const es = {
   aiSnapshotsTitle: 'Instantáneas de versión',
   aiRollback: 'Revertir',
   aiAcceptMarked: 'Aceptar',
-  aiAcceptMarkedTitle: 'Conservar los cambios de la IA y quitar el resaltado',
+  aiAcceptMarkedTitle: 'Conservar los cambios de Mind y quitar el resaltado',
   aiRollbackKept:
     'Se restauró el texto. El documento se guardó durante esta respuesta, así que no se pudieron restaurar estas partes: {parts}',
   aiSidePartComments: 'comentarios',
@@ -112,15 +121,15 @@ export const es = {
   aiRemoveAttachmentTitle: 'Quitar dato adjunto',
   aiTrackChanges: 'Control de cambios',
   aiTrackForced:
-    'Este documento está protegido: el control de cambios debe seguir activado, así que las ediciones de la IA se registran como revisiones.',
+    'Este documento está protegido: el control de cambios debe seguir activado, así que las ediciones de Mind se registran como revisiones.',
   aiTrackOnTitle:
-    'Control de cambios activado: los cambios de contenido de la IA se marcan como revisiones (inserciones subrayadas, eliminaciones tachadas); acéptalas o recházalas en Revisar',
+    'Control de cambios activado: los cambios de contenido de Mind se marcan como revisiones (inserciones subrayadas, eliminaciones tachadas); acéptalas o recházalas en Revisar',
   aiTrackOffTitle:
-    'Control de cambios desactivado: los cambios de la IA se aplican de inmediato (aún puedes revertir mediante instantáneas de versión)',
+    'Control de cambios desactivado: los cambios de Mind se aplican de inmediato (aún puedes revertir mediante instantáneas de versión)',
   aiTurnLimit:
     '(Se alcanzó el límite de llamadas a herramientas de esta solicitud; la respuesta anterior refleja los pasos completados hasta ahora y puede estar incompleta.)',
   aiStopped: '(Detenido)',
-  aiNoReply: 'La IA no devolvió contenido.',
+  aiNoReply: 'Mind no devolvió contenido.',
   aiTruncatedNote: '(La respuesta fue cortada por el límite de longitud y puede estar incompleta.)',
   aiImagesSendFailed:
     'No se pudieron leer las imágenes adjuntas; este mensaje se envió sin imágenes',
@@ -128,11 +137,10 @@ export const es = {
   aiTooManyImages: 'Como máximo {max} imágenes por mensaje; las sobrantes se ignoraron',
   aiUnknownError: 'Error desconocido',
   aiTimeoutError:
-    'La solicitud de IA agotó el tiempo de espera: no hubo respuesta de la red y se detuvo. Comprueba tu conexión e inténtalo de nuevo',
-  aiOverloadedError:
-    'El servicio de IA está saturado en este momento; inténtalo de nuevo en unos instantes',
+    'La solicitud de Mind agotó el tiempo de espera: no hubo respuesta de la red y se detuvo. Comprueba tu conexión e inténtalo de nuevo',
+  aiOverloadedError: 'Mind está saturado en este momento; inténtalo de nuevo en unos instantes',
   aiNetworkError:
-    'Problema de red: no se pudo conectar con el servicio de IA. Comprueba tu conexión e inténtalo de nuevo',
+    'Problema de red: no se pudo conectar con Mind. Comprueba tu conexión e inténtalo de nuevo',
   aiSumReadAttachment: 'Leer dato adjunto',
   aiSumImageAttachment: 'Imagen adjunta {name}',
   aiSumRead: 'Leer {name}',
@@ -146,7 +154,7 @@ export const es = {
   aiSumInsertImage: 'Insertar imagen',
   aiSumInsertWebImage: 'Imagen web insertada',
   aiSumGenerateImage: 'Generar imagen',
-  aiSumInsertedGenImage: 'Imagen generada por IA insertada',
+  aiSumInsertedGenImage: 'Imagen generada por Mind insertada',
   aiSumUnknownTool: 'Herramienta desconocida',
   aiSumReadDocContext: 'Leer estructura del documento',
   aiSumReadBlocks: 'Leer bloques',
@@ -162,6 +170,7 @@ export const es = {
   aiPartialAdopt: 'Conservar',
   aiPartialDiscard: 'Descartar',
   aiSumProtectedBlocked: 'No aplicado: el documento está protegido fuera de sus zonas editables',
+  aiSumScopeBlocked: 'No aplicado: fuera de la selección',
   aiSumInsertedBlocks: '{count} bloque(s) insertado(s)',
   aiSumCreateDocument: 'Crear documento nuevo',
   aiSumCreatedDocument: '{name} creado',
@@ -202,12 +211,12 @@ export const es = {
   aiCmdToc: 'Tabla de contenido insertada ({count} entradas)',
   aiCmdSkipped: ' ({count} bloque(s) protegido(s) omitido(s))',
   aiViewOnlyNotice:
-    'Documento de solo lectura: la IA puede leerlo y responder preguntas, pero no puede editarlo.',
+    'Documento de solo lectura: Mind puede leerlo y responder preguntas, pero no puede editarlo.',
   ...clarifyEs,
   aiSumClarify: 'Aclaración respondida',
   aiSumClarifySkipped: 'Aclaración omitida',
   aiStarterMindMap: 'Generar un mapa mental de este documento',
-  aiMindMapBtn: 'Mapa mental IA',
+  aiMindMapBtn: 'Mapa mental con Mind',
   aiMindMapPrompt:
     'Genera un mapa mental de este documento y organiza los temas principales y conceptos clave según su estructura de secciones',
   aiSumMindMap: 'Generar mapa mental',

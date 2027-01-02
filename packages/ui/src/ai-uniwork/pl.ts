@@ -2,21 +2,22 @@ import type { zh } from './zh'
 
 export const pl = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'Pozostałe kredyty: {remaining} z {limit}',
-  aiUniworkFooterSignIn: 'Zaloguj się do UniWork, aby korzystać z UniWork AI',
+  aiUniworkFooterSignIn: 'Zaloguj się do UniWork, aby korzystać z Mind',
   aiUniworkSignedOut: 'Wylogowano z UniWork. Zaloguj się ponownie.',
-  aiUniworkOff: 'UniWork AI jest wyłączone dla tego dokumentu.',
+  aiUniworkOff: 'Mind jest wyłączone dla tego dokumentu.',
   aiUniworkViewOnly:
-    'Tylko do odczytu: AI może odpowiadać, ale nie może edytować ani zapisywać dokumentu.',
+    'Tylko do odczytu: Mind może odpowiadać, ale nie może edytować ani zapisywać dokumentu.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI odczytuje to, co jest otwarte w tym dokumencie, w tym niezapisane zmiany, i wysyła to do UniWork oraz dostawcy modelu, aby odpowiedzieć. Każde uruchomienie zużywa kredyty AI organizacji {org}. AI nigdy nie zapisuje za Ciebie: sprawdź, a potem naciśnij Zapisz.',
-  aiUniworkDisclosureLabel: 'Co otrzymuje UniWork AI',
+    'Mind odczytuje to, co jest otwarte w tym dokumencie, w tym niezapisane zmiany, i wysyła to do UniWork oraz dostawcy modelu, aby odpowiedzieć. Każde uruchomienie zużywa kredyty AI organizacji {org}. Mind nigdy nie zapisuje za Ciebie: sprawdź, a potem naciśnij Zapisz.',
+  aiUniworkItsOrg: 'tego dokumentu',
+  aiUniworkDisclosureLabel: 'Co otrzymuje Mind',
   aiUniworkDisclosureShort: 'Wysyła otwartą treść (także niezapisaną) do UniWork · kredyty {org}',
   aiUniworkLocalFile:
-    'Ten plik jest na Twoim komputerze, nie w UniWork. Z UniWork AI treść otwartego pliku jest wysyłana do UniWork i zużywa kredyty AI organizacji {org}. Plik nie jest przesyłany jako dokument UniWork.',
+    'Ten plik jest na Twoim komputerze, nie w UniWork. Z Mind treść otwartego pliku jest wysyłana do UniWork i zużywa kredyty AI organizacji {org}. Plik nie jest przesyłany jako dokument UniWork.',
   aiUniworkAck: 'Rozumiem',
   aiUniworkLearnMore: 'Dowiedz się więcej',
   aiUniworkDetails: 'Szczegóły',
@@ -39,37 +40,37 @@ export const pl = {
   aiRunAskAgain: 'Zapytaj ponownie',
   aiRunOpenInApp: 'Otwórz w aplikacji',
   aiConversationRestarted:
-    'Poprzednia rozmowa wygasła, więc UniWork AI rozpoczęło nową i nie pamięta wcześniejszych wypowiedzi. Wyślij pytanie ponownie, aby kontynuować.',
+    'Poprzednia rozmowa wygasła, więc Mind rozpoczął nową i nie pamięta wcześniejszych wypowiedzi. Wyślij pytanie ponownie, aby kontynuować.',
   aiConversationBoundary: 'Nowa rozmowa z {provider}: powyższe wypowiedzi nie są wysyłane.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'To uruchomienie osiągnęło limit kroków UniWork AI. Dotychczasowe wyniki zostają zachowane; podziel prośbę i zapytaj ponownie.',
+    'To uruchomienie osiągnęło limit kroków Mind. Dotychczasowe wyniki zostają zachowane; podziel prośbę i zapytaj ponownie.',
   aiErrCredits:
     'Twojej organizacji skończyły się kredyty AI w tym okresie. To uruchomienie zostało zatrzymane.',
-  aiErrEntitlement: 'Plan Twojej organizacji nie obejmuje już UniWork AI.',
+  aiErrEntitlement: 'Plan Twojej organizacji nie obejmuje już Mind.',
   aiErrRateLimited: 'Wysyłasz zbyt szybko. Spróbuj ponownie za {seconds} s.',
   aiErrRateLimitedNoWait: 'Wysyłasz zbyt szybko. Spróbuj ponownie za kilka minut.',
-  aiErrUnavailable: 'UniWork AI w tej chwili nie odpowiada. Dokument i Zapisz nadal działają.',
+  aiErrUnavailable: 'Mind w tej chwili nie odpowiada. Dokument i Zapisz nadal działają.',
   aiErrGeneric:
-    'UniWork AI napotkał nieoczekiwany problem, więc to uruchomienie zostało zatrzymane. Dokument i Zapisz nadal działają.',
+    'Mind napotkał nieoczekiwany problem, więc to uruchomienie zostało zatrzymane. Dokument i Zapisz nadal działają.',
   aiErrDisconnected:
     'Połączenie zostało przerwane, więc to uruchomienie zatrzymano. Zastosowane już zmiany pozostają w dokumencie i można je cofnąć.',
-  aiErrOffline: 'Jesteś offline. UniWork AI nie działa offline, a prośby nie są kolejkowane.',
+  aiErrOffline: 'Jesteś offline. Mind nie działa offline, a prośby nie są kolejkowane.',
   aiErrSession:
     'Sesja UniWork wygasła, więc to uruchomienie zatrzymano. Zaloguj się ponownie, aby kontynuować.',
-  aiErrRevoked: 'Nie masz już dostępu do tego dokumentu, więc uruchomienie AI zatrzymano.',
+  aiErrRevoked: 'Nie masz już dostępu do tego dokumentu, więc uruchomienie Mind zatrzymano.',
   aiErrDowngraded:
-    'Twój dostęp właśnie zmienił się na tylko do odczytu, więc AI przestało edytować. Odpowiedzi są kontynuowane.',
+    'Twój dostęp właśnie zmienił się na tylko do odczytu, więc Mind przestał edytować. Odpowiedzi są kontynuowane.',
   aiErrCapabilityOff:
-    'UniWork AI właśnie wyłączono dla tego dokumentu, więc uruchomienie zatrzymano po bieżącym kroku.',
-  aiErrUnsupported: 'UniWork AI nie potrafi jeszcze tego zrobić w {module}.',
-  aiErrViewOnlyEdit: 'Masz tylko dostęp do odczytu tego dokumentu, więc AI nie może go edytować.',
+    'Mind właśnie wyłączono dla tego dokumentu, więc uruchomienie zatrzymano po bieżącym kroku.',
+  aiErrUnsupported: 'Mind nie potrafi jeszcze tego zrobić w {module}.',
+  aiErrViewOnlyEdit: 'Masz tylko dostęp do odczytu tego dokumentu, więc Mind nie może go edytować.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'Prośba jest za długa dla UniWork AI. Skróć ją do mniej niż 8000 znaków i wyślij ponownie.',
-  aiErrQuestionRejected: 'UniWork AI nie może przyjąć tej prośby. Zmień ją i wyślij ponownie.',
-  aiUniworkImagesNotSent: 'Obrazy nie są wysyłane do UniWork AI; wysłano tylko tekst.',
+    'Prośba jest za długa dla Mind. Skróć ją do mniej niż 8000 znaków i wyślij ponownie.',
+  aiErrQuestionRejected: 'Mind nie może przyjąć tej prośby. Zmień ją i wyślij ponownie.',
+  aiUniworkImagesNotSent: 'Obrazy nie są wysyłane do Mind; wysłano tylko tekst.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'Nie ma w Twoim planie',
   cloudStateExhausted: 'Brak kredytów AI',
@@ -78,7 +79,7 @@ export const pl = {
   cloudCreditsLeft: 'Pozostało {remaining} / {limit}',
   cloudCreditsUnlimited: 'Bez limitu',
   cloudInactiveBody:
-    'Subskrypcja UniWork Twojej organizacji jest nieaktywna, więc chmurowa AI jest wstrzymana. Poproś administratora o jej odnowienie.',
+    'Subskrypcja UniWork Twojej organizacji jest nieaktywna, więc chmurowa Mind jest wstrzymana. Poproś administratora o jej odnowienie.',
   acctSignIn: 'Zaloguj się',
   acctSignInAgain: 'Zaloguj się ponownie',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -89,10 +90,10 @@ export const pl = {
     'Zapisane komórki: {written} ({range}) · Nadpisane istniejące komórki: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'Zapisane komórki: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'Ten skoroszyt jest za duży dla AI w przeglądarce. Otwórz go w aplikacji UniWork Office.',
+    'Ten skoroszyt jest za duży dla Mind w przeglądarce. Otwórz go w aplikacji UniWork Office.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    'Plan Twojej organizacji nie obejmuje UniWork AI. Zapytaj administratora organizacji o plan.',
+    'Plan Twojej organizacji nie obejmuje Mind. Zapytaj administratora organizacji o plan.',
   credits_exhausted:
     'Twoja organizacja wykorzystała wszystkie kredyty AI w tym okresie. Poproś administratora organizacji o doładowanie kredytów.',
 } satisfies Record<keyof typeof zh, string>

@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const nl = {
   ...ribbonCommonNl,
-  ribbonAiCreditNote: 'Gebruikt AI en verbruikt tegoed',
+  ribbonAiCreditNote: 'Gebruikt Mind en verbruikt tegoed',
   ribbonAiRewriteConfirm:
-    'Deze actie roept AI aan: het verbruikt tegoed en kan de volledige inhoud herschrijven. Doorgaan? (U wordt niet opnieuw gevraagd.)',
+    'Deze actie roept Mind aan: het verbruikt tegoed en kan de volledige inhoud herschrijven. Doorgaan? (U wordt niet opnieuw gevraagd.)',
   ribbonTabHome: 'Start',
   ribbonTabDraw: 'Tekenen',
   ribbonTabLayout: 'Indeling',
@@ -51,6 +51,7 @@ export const nl = {
   ribbonImageLoadFail: 'Kan de afbeelding niet laden',
   ribbonImageProcessFail: 'Verwerken van de afbeelding is mislukt',
   ribbonCutoutTolerance: 'Tolerantie',
+  ribbonCutoutAlmostAll: 'Bijna de hele afbeelding wordt verwijderd; verlaag de tolerantie.',
   ribbonCutoutHint:
     'Achtergrondkleuren worden bemonsterd langs de randen van de afbeelding; een hogere tolerantie verwijdert meer vergelijkbare kleuren. Ongeveer {pct}% van de pixels verwijderd in deze voorbeeldweergave.',
   ribbonOk: 'OK',
@@ -64,7 +65,7 @@ export const nl = {
   ribbonOpen: 'Openen…',
   ribbonSave: 'Opslaan',
   ribbonSaveAs: 'Opslaan als…',
-  ribbonNameWithAi: 'Naam geven met AI…',
+  ribbonNameWithAi: 'Naam geven met Mind…',
   ribbonConvert: 'Converteren',
   ribbonConvertTip: 'Converteren naar PDF, HTML, Markdown of afbeeldingen',
   ribbonConvertPdf: 'Converteren naar PDF…',
@@ -190,7 +191,7 @@ export const nl = {
   ribbonReplaceTip: 'Tekst zoeken en vervangen',
   ribbonSelectAll: 'Alles selecteren',
   ribbonSelectAllTip: 'Het hele document selecteren',
-  ribbonAiAssistantTip: 'De AI-assistent openen',
+  ribbonAiAssistantTip: 'Mind openen',
   ribbonRemoveTableStyleTip: 'Tabelstijl verwijderen',
   ribbonNoStyle: 'Geen stijl',
   ribbonApplyTableStyleTip: 'Tabelstijl {name} toepassen',
@@ -601,7 +602,7 @@ export const nl = {
   ribbonSourceSiteName: 'Naam van website',
   ribbonSourcePublisher: 'Uitgever',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'AI controleert spelling, grammatica en interpunctie',
+  ribbonEditorTip: 'Mind controleert spelling, grammatica en interpunctie',
   ribbonEditorPrompt:
     'Corrigeer het hele document: herstel typefouten, interpunctie en grammaticale fouten zonder de oorspronkelijke betekenis en alineastructuur te wijzigen.',
   ribbonGroupProofing: 'Controle',
@@ -609,7 +610,7 @@ export const nl = {
   ribbonSpellcheckTip:
     'Spelling controleren tijdens het typen — onderstreept mogelijke fouten rood',
   ribbonTranslate: 'Vertalen',
-  ribbonTranslateTip: 'AI vertaalt het document',
+  ribbonTranslateTip: 'Mind vertaalt het document',
   ribbonTranslatePrompt:
     'Vertaal het hele document naar het {lang}, met behoud van de alineastructuur en kopniveaus.',
   ribbonTranslateSelectionPrompt:
@@ -655,14 +656,14 @@ export const nl = {
   ribbonPrevCommentTip: 'Naar de vorige opmerking',
   ribbonNextComment: 'Volgende',
   ribbonNextCommentTip: 'Naar de volgende opmerking',
-  ribbonAiComments: 'AI-opmerkingen',
-  ribbonAiRevisions: 'AI-revisieoverzicht',
+  ribbonAiComments: 'Mind-opmerkingen',
+  ribbonAiRevisions: 'Mind-revisieoverzicht',
   ribbonAiRevisionsTip:
-    'De AI leest de {count} openstaande wijzigingen, vat ze per sectie samen en markeert risico\u2019s',
+    'Mind leest de {count} openstaande wijzigingen, vat ze per sectie samen en markeert risico’s',
   ribbonAiRevisionsPrompt:
     'Vat alle openstaande bijgehouden wijzigingen in het document samen: begin met algemene statistieken (aantal invoegingen/verwijderingen, auteurs, datumbereik), beschrijf daarna de wijzigingen per sectie (noem blokindexen) en sluit af met aandachtspunten (verwijderde verplichtingen of voorbehouden, gewijzigde getallen/datums/bedragen). Alleen samenvatten — wijzig het document niet en accepteer/weiger geen enkele wijziging.',
   ribbonAiCommentsTip:
-    'De AI verwerkt de {count} onopgeloste opmerkingen: wijzigen, beantwoorden, oplossen',
+    'Mind verwerkt de {count} onopgeloste opmerkingen: wijzigen, beantwoorden, oplossen',
   ribbonAiCommentsPrompt:
     'Handel alle onopgeloste opmerkingen in het document af: pas per opmerking de gevraagde wijziging toe, antwoord met wat er is veranderd en markeer die daarna als opgelost; is een opmerking een vraag of onduidelijk, antwoord dan zonder het document te wijzigen.',
   ribbonShowCommentsTip: 'Opmerkingen weergeven ({count})',
@@ -848,6 +849,28 @@ export const nl = {
   ribbonTextDirectionRotate90: 'Alle tekst 90° draaien',
   ribbonTextDirectionRotate270: 'Alle tekst 270° draaien',
   ribbonBorderStyle: 'Randstijl',
+  ribbonBorderLineStyle: 'Lijnstijl',
+  ribbonThemeBorders: 'Themaranden',
+  ribbonBorderPainter: 'Randschilder',
+  ribbonBorderPainterTip:
+    'Tekent de pen op de celranden waarop u klikt of waarover u sleept. Esc stopt.',
+  ribbonPenSingle: 'Enkele lijn',
+  ribbonPenDotted: 'Gestippeld',
+  ribbonPenDashed: 'Gestreept',
+  ribbonPenDotDash: 'Streep-punt',
+  ribbonPenDotDotDash: 'Streep-punt-punt',
+  ribbonPenDouble: 'Dubbele lijn',
+  ribbonPenTriple: 'Driedubbele lijn',
+  ribbonPenThick: 'Dikke lijn',
+  ribbonPenSwatch: '{style}, {weight} pt, kleur {color}',
+  ribbonTableStylesCustom: 'Aangepast',
+  ribbonTableStylesPlain: 'Normale tabellen',
+  ribbonTableStylesGrid: 'Rastertabellen',
+  ribbonTableStylesList: 'Lijsttabellen',
+  ribbonTableStyleClear: 'Wissen',
+  ribbonTableStylesMore: 'Meer tabelstijlen',
+  ribbonTableStylesPrev: 'Vorige stijlen',
+  ribbonTableStylesNext: 'Volgende stijlen',
   ribbonViewGridlines: 'Rasterlijnen weergeven',
   ribbonViewGridlinesTip:
     'Gestippelde rasterlijnen tonen waar de tabel geen randen heeft (alleen scherm)',
@@ -1006,8 +1029,8 @@ export const nl = {
   ribbonTcColorPalePink: 'Lichtroze',
   ribbonTcColorLightYellow: 'Lichtgeel',
   ribbonTcColorLightOrange: 'Lichtoranje',
-  ribbonAiPanel: 'AI-deelvenster',
-  ribbonAiPanelTip: 'Het AI-deelvenster weergeven/verbergen',
+  ribbonAiPanel: 'Mind-deelvenster',
+  ribbonAiPanelTip: 'Het Mind-deelvenster weergeven/verbergen',
   ribbonDocDefault: 'Standaard…',
   ribbonRenameTitle: 'Naam wijzigen',
   ribbonStyleOrganizer: 'Organizer…',

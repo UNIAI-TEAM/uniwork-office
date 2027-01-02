@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import './askuni.css'
+import { mindText } from '@genoffice/ui'
 import { useI18n } from './locale'
 import { AskUniPane } from './AskUniPane'
 import { AskUniPanel } from './askuni-v2/AskUniPanel'
-import { refreshAskUniFlags, useAskUniStreamFlag } from './askuni-entry'
+import {
+  consumeAskUniAbout,
+  refreshAskUniFlags,
+  useAskUniAbout,
+  useAskUniAccountEpoch,
+  useAskUniAccountKnown,
+  useAskUniStreamFlag,
+} from './askuni-entry'
 import type { AskUniBridge, AskUniContext } from '../../shared/askuni-api'
 
 type ContextState =
@@ -20,7 +28,15 @@ function contextCall(): AskUniBridge['uniworkAskUniContext'] | undefined {
  * loaded) in front of the panel, with the P1 states and wording. A sign-in done elsewhere is picked up
  * when the pane comes back into view.
  */
-function AskUniV2Gate({ visible }: { visible: boolean }): ReactElement {
+function AskUniV2Gate({
+  visible,
+  userName,
+  below,
+}: {
+  visible: boolean
+  userName?: string
+  below?: ReactNode
+}): ReactElement {
   const { t } = useI18n()
   const [context, setContext] = useState<ContextState>({ status: 'loading' })
   const [pickedWorkspace, setPickedWorkspace] = useState<string | null>(null)
@@ -78,13 +94,49 @@ function AskUniV2Gate({ visible }: { visible: boolean }): ReactElement {
     workspaces[0]?.id ??
     null
 
+  // the document a page asked about: Mind moves to its workspace, then takes it as the chip
+  const about = useAskUniAbout()
+  const reachable = !!about && workspaces.some((w) => w.id === about.workspaceId)
+  // asked from a page of a workspace this account is not in: it is said, and no chip is taken
+  const [refused, setRefused] = useState(false)
+  // each refusal is told to the box: the page it still names goes, as when another one is taken
+  const [refusals, setRefusals] = useState(0)
+  const listed = workspaces.length > 0
+  useEffect(() => {
+    // a context with no workspace at all says nothing about the page: it waits for the next one
+    if (!about || !ctx || !listed) return
+    setRefused(!reachable)
+    if (reachable) setPickedWorkspace(about.workspaceId)
+    else {
+      setRefusals((n) => n + 1)
+      consumeAskUniAbout()
+    }
+  }, [about, ctx, listed, reachable])
+  const pendingFocus = useMemo(
+    () =>
+      about && about.workspaceId === workspaceId
+        ? { kind: 'document' as const, id: about.documentId, label: about.title }
+        : undefined,
+    [about, workspaceId],
+  )
+
   if (ctx && ctx.signedIn && workspaceId) {
     return (
       <AskUniPanel
+        pendingFocus={pendingFocus}
+        onPendingFocusConsumed={consumeAskUniAbout}
+        notice={refused ? t('askUniErrForbidden') : undefined}
+        refusedSeq={refusals}
+        onNoticeDone={() => setRefused(false)}
         workspaceId={workspaceId}
         workspaces={workspaces}
-        onWorkspaceChange={setPickedWorkspace}
+        onWorkspaceChange={(id) => {
+          setRefused(false)
+          setPickedWorkspace(id)
+        }}
         visible={visible}
+        userName={userName}
+        below={below}
       />
     )
   }
@@ -106,9 +158,12 @@ function AskUniV2Gate({ visible }: { visible: boolean }): ReactElement {
     note = <p className="askuni-note">{t('askUniNoWorkspace')}</p>
   }
   return (
-    <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
-      {note}
-    </section>
+    <>
+      <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
+        {note}
+      </section>
+      {below}
+    </>
   )
 }
 
@@ -120,16 +175,23 @@ const FOCUS_WAIT_MS = 2000
  * `ask_uni_stream` flag is on, the P1 pane exactly as before when it is off or the bridge has no
  * flags. While the first flag answer is on its way neither shows, so the pane never flashes.
  * `focusToken` changing puts the caret in the composer of whichever pane shows (Ctrl/Cmd+J).
+ * `below` goes under the v2 panel's opening box; the other states show it after themselves.
  */
 export function AskUniHost({
   visible = true,
   focusToken,
+  userName,
+  below,
 }: {
   visible?: boolean
   focusToken?: number
+  userName?: string
+  below?: ReactNode
 }): ReactElement {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const flag = useAskUniStreamFlag()
+  const accountEpoch = useAskUniAccountEpoch()
+  const accountKnown = useAskUniAccountKnown()
   const rootRef = useRef<HTMLDivElement>(null)
   const seenToken = useRef(0)
   const wantFocus = useRef((focusToken ?? 0) > 0)
@@ -149,7 +211,7 @@ export function AskUniHost({
     const tryFocus = (): boolean => {
       // the composer itself: a feedback note field earlier in the DOM must not win
       const box = root.querySelector<HTMLTextAreaElement>(
-        '[data-slot="askuni-composer"] textarea:not(:disabled), .askuni-composer textarea:not(:disabled)',
+        '[data-slot="askuni-composer"] textarea:not(:disabled)',
       )
       if (!box) return false
       box.focus()
@@ -170,19 +232,37 @@ export function AskUniHost({
       clearTimeout(giveUp)
       observer.disconnect()
     }
-  }, [focusToken, visible, flag.loaded, flag.enabled])
+  }, [focusToken, visible, flag.loaded, flag.enabled, accountKnown])
 
   let body: ReactElement
-  if (!flag.loaded) {
+  if (!flag.loaded || (flag.enabled && !accountKnown)) {
     body = (
-      <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
-        <p className="askuni-note">{t('askUniLoading')}</p>
-      </section>
+      <>
+        <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
+          <p className="askuni-note">{t('askUniLoading')}</p>
+        </section>
+        {below}
+      </>
     )
   } else if (flag.enabled) {
-    body = <AskUniV2Gate visible={visible} />
+    // one gate per account: nothing the box took for one person is shown to the next
+    body = <AskUniV2Gate key={accountEpoch} visible={visible} userName={userName} below={below} />
+  } else if (flag.off) {
+    body = (
+      <>
+        <section className="askuni-pane" aria-label={t('askUniTitle')} hidden={!visible}>
+          <p className="askuni-note">{mindText(lang, 'offTitle')}</p>
+        </section>
+        {below}
+      </>
+    )
   } else {
-    body = <AskUniPane visible={visible} />
+    body = (
+      <>
+        <AskUniPane visible={visible} />
+        {below}
+      </>
+    )
   }
   return (
     <div ref={rootRef} style={{ display: 'contents' }}>

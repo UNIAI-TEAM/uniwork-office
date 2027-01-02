@@ -18,6 +18,8 @@ function makeDeps(over: Partial<PdfAiDeps> = {}): PdfAiDeps {
       outline: () => null,
       // optional host dep: absent here (the proxy would answer an unknown prop with a throwing function)
       imageUrls: undefined,
+      selectionOnly: () => false,
+      regionPictureSent: () => false,
       ...over,
     } as Record<string, unknown>,
     {

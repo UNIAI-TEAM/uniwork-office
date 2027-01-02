@@ -41,6 +41,7 @@ export const he = {
     'בתיקייה יש יותר מדי פריטים, ולכן אי אפשר להעביר אותה לאשפה בבת אחת. מחקו קודם את התוכן שבתוכה בחלקים.',
   ufTrashImpactError: 'לא ניתן היה לספור את תוכן התיקייה. נסו שוב לפני המחיקה.',
   ufFolderGone: 'התיקייה הזו כבר לא כאן.',
+  ufFolderShelved: 'התיקייה הזו נמצאת בארכיון והיא לקריאה בלבד.',
   ufFolderNoAccess: 'אין לך עוד גישה לתיקייה הזו.',
   ufNoPermission: 'אין לך הרשאה לשנות את התיקייה הזו.',
   ufEmptyFolder: 'התיקייה הזו ריקה',
@@ -72,4 +73,9 @@ export const he = {
   ufCreateWorkspaceNote:
     'שם התיקייה יוצג לכולם בסביבת העבודה. המסמכים שבתוכה יישארו גלויים רק לך עד שתשתף אותם.',
   ufCardEmpty: 'ריקה',
+  ufCardFoldersOne: 'תיקייה {n}',
+  ufCardFoldersOther: '{n} תיקיות',
+  ufHeadItemsOne: 'פריט {n}',
+  ufHeadItemsOther: '{n} פריטים',
+  ufHeadEditors: 'נערך לאחרונה על ידי {names}',
 } satisfies Record<keyof typeof zh, string>

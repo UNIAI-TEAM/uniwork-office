@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const nl = {
-  redactMenuLabel: 'Selectie verbergen voor de AI',
+  appImageZoomIn: 'Inzoomen',
+  appImageZoomOut: 'Uitzoomen',
+  appImageActualSize: 'Werkelijke grootte',
+  appImageFitWindow: 'Aan venster aanpassen',
+  appImageCloseEsc: 'Sluiten (Esc)',
+  redactMenuLabel: 'Selectie verbergen voor Mind',
   redactDialogDesc:
     'De selectie blijft in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
   redactDialogScope:
-    'Verbergen geldt alleen voor de AI in deze app. De CLI, MCP-tools en de export zonder venster lezen het bestand rechtstreeks en zien deze woorden nog steeds.',
+    'Verbergen geldt alleen voor Mind in deze app. De CLI, MCP-tools en de export zonder venster lezen het bestand rechtstreeks en zien deze woorden nog steeds.',
   redactDialogPlaceholder: 'Naam van placeholder, bv. telefoonnummer klant',
   redactCancel: 'Annuleren',
   redactInsert: 'Verbergen',
@@ -221,6 +226,7 @@ export const nl = {
   appCtxResetSlide: 'Dia opnieuw instellen',
   appCtxSizePosition: 'Grootte en positie…',
   appCtxSetDefaultShape: 'Instellen als standaardvorm',
+  appCtxViewPicture: 'Afbeelding weergeven',
   appCtxChangeShape: 'Vorm wijzigen…',
   appCtxEditPoints: 'Punten bewerken',
   appCtxGroup: 'Groeperen',
@@ -266,8 +272,8 @@ export const nl = {
   appNotesPlaceholder: 'Klik om sprekersnotities toe te voegen (opgeslagen in het .pptx-bestand)',
   appNotesShow: 'Notities weergeven',
   appNotesHide: 'Notities verbergen',
-  appAiRailExpand: 'AI-assistent uitvouwen',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Mind uitvouwen',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Dia {current} van {total}',
   appStatusBarReady: 'Gereed',
   appMediaCloseTitle: 'Sluiten (Esc)',

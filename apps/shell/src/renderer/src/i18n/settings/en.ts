@@ -4,6 +4,9 @@ export const en = {
   setTabSleep: 'Sleep inactive tabs',
   setTabSleepDesc:
     'Once many tabs are open, ones you have not looked at for a while release their memory and reopen their file when you return. Tabs with unsaved changes or pinned tabs never sleep.',
+  setStayOnHome: 'Stay on Home when opening a document',
+  setStayOnHomeDesc:
+    'Documents opened from Home are added as tabs in the background instead of switching to them; each loads when you click its tab.',
   tabSleeping: 'Sleeping',
   setGeneralSub: 'Language, theme, documents and startup preferences.',
   setAboutSub: 'Version, updates and app information.',

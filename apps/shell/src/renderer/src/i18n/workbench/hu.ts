@@ -88,7 +88,7 @@ export const hu = {
   wbProfileManager: 'Felelős',
   wbProfileEmail: 'E-mail',
   wbProfileTimezone: 'Időzóna',
-  wbProfileHint: 'A UniAI ezekkel az adatokkal tölti ki előre az Önnek készített dokumentumokat.',
+  wbProfileHint: 'A Mind ezekkel az adatokkal tölti ki előre az Önnek készített dokumentumokat.',
   wbProfileEditOnWeb: 'Szerkesztés a weben',
   wbProfileSummary: 'Az Ön UniWork-profilja',
   wbProfileReadOnly: 'csak olvasható',

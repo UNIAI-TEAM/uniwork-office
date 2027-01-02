@@ -44,6 +44,7 @@ export const ja = {
     'フォルダ内の項目が多すぎるため、一度にごみ箱へ移動できません。先に中身を分けて削除してください。',
   ufTrashImpactError: 'フォルダの中身を数えられませんでした。削除する前にもう一度お試しください。',
   ufFolderGone: 'このフォルダーはもうここにありません。',
+  ufFolderShelved: 'このフォルダーはアーカイブされており、読み取り専用です。',
   ufFolderNoAccess: 'このフォルダーへのアクセス権がなくなりました。',
   ufNoPermission: 'このフォルダーを変更する権限がありません。',
   ufEmptyFolder: 'このフォルダーは空です',
@@ -75,4 +76,9 @@ export const ja = {
   ufCreateWorkspaceNote:
     'フォルダー名はワークスペースの全員に表示されます。中のドキュメントは、共有するまであなただけが見られます。',
   ufCardEmpty: '空',
+  ufCardFoldersOne: 'フォルダー {n} 件',
+  ufCardFoldersOther: 'フォルダー {n} 件',
+  ufHeadItemsOne: '{n} 件',
+  ufHeadItemsOther: '{n} 件',
+  ufHeadEditors: '最近の編集者: {names}',
 } satisfies Record<keyof typeof zh, string>

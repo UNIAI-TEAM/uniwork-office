@@ -4,10 +4,13 @@
 // only the streams begin and end runs, the panel's next stream starts right after the previous one,
 // and a slow tool step is a pause longer than the grace (no real-time race under load).
 import {
+  AgentLoop,
+  createIpcTransport,
   SELECTION_CLAIM_CORRECTION,
   TOOL_ABORTED_OUTPUT,
   TURN_LIMIT_NOTE,
   type AgentMessage,
+  type IpcStreamChunk,
 } from '@genoffice/agent-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setUniworkAiAvailable } from '../../../../packages/ai-provider/src/providers'
@@ -88,12 +91,17 @@ function rig(opts: { caps?: Record<string, boolean> } = {}) {
   // the tracker's grace (and nothing the streams wait on) runs on the test's clock
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const queue: Answer[] = []
-  const posts: Array<{ handoff: string | null; body: { messages: unknown[] } }> = []
+  const posts: Array<{
+    handoff: string | null
+    conversation: string | null
+    body: { messages: unknown[] }
+  }> = []
   const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input)
     if (url === ROUTE) {
       posts.push({
         handoff: new Headers(init.headers).get('X-UniWork-AI-Handoff'),
+        conversation: new Headers(init.headers).get('X-UniWork-AI-Conversation'),
         body: JSON.parse(String(init.body)) as { messages: unknown[] },
       })
       const next = queue.shift()
@@ -246,6 +254,20 @@ describe('ai.start handoff (UNI-2264)', () => {
     expect((refused as DocsProtocolError).code).toBe('unsupported')
     expect(r.presets).toEqual([])
     expect(await r.api.consumeAiPreset()).toBeNull()
+  })
+
+  it('while one job waits, a second is answered busy and the first keeps its id', async () => {
+    const r = rig()
+    r.listen()
+    const second = { handoffId: 'h2', text: 'Another job' }
+    await r.ai.startHandoff({ handoffId: 'h1', text: JOB })
+    await expect(r.ai.startHandoff(second)).rejects.toMatchObject({ code: 'busy' })
+    expect(r.presets.map((p) => p.text)).toEqual([JOB])
+    r.answer(() => ok({ remaining: 0 }))
+    await r.run(() => r.stream(r.question(JOB)))
+    expect(r.posts.map((p) => p.handoff)).toEqual(['h1'])
+    // its run went out: nothing waits, and the next job is taken
+    await expect(r.ai.startHandoff(second)).resolves.toEqual({ queued: true })
   })
 
   it('after an idle run with remaining 1 a continuation preset goes out and its question carries the header', async () => {
@@ -544,5 +566,96 @@ describe('ai.start handoff (UNI-2264)', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('New chat and a package with parts still to come', () => {
+  /** a panel as the editors build it: the real loop and transport over the bridge */
+  function panel(r: ReturnType<typeof rig>) {
+    const api = r.api as typeof r.api & {
+      onAiStream(handler: (chunk: IpcStreamChunk) => void): () => void
+    }
+    let settled: () => void = () => {}
+    const loop = new AgentLoop({
+      transport: createIpcTransport({
+        onStream: (listener) => api.onAiStream(listener),
+        start: (request) => api.aiStream(request),
+        cancel: (requestId) => void api.aiStreamCancel(requestId),
+        getSettings: () => ({ provider: 'uniwork', providers: {} }),
+        unknownErrorText: () => 'unknown',
+      }),
+      skill: {
+        id: 'test',
+        systemPrompt: 'system',
+        tools: [],
+        executeTool: () => ({ output: 'ok', summary: 'done' }),
+      },
+      events: {
+        onDone: () => settled(),
+        onError: (error) => {
+          throw new Error(error)
+        },
+      },
+    })
+    const ask = (words: string) =>
+      new Promise<void>((resolve) => {
+        settled = resolve
+        loop.run(words)
+      })
+    return { loop, ask }
+  }
+
+  it('pressed before the idle, sends no further part and no package id', async () => {
+    const r = rig()
+    r.listen()
+    const chat = panel(r)
+    await r.ai.startHandoff({ handoffId: 'h1', text: JOB })
+    r.answer(() => ok({ remaining: 1 }))
+    await chat.ask(JOB)
+    chat.loop.reset()
+    await r.idle()
+    expect(r.presets).toHaveLength(1)
+    r.answer(() => ok())
+    await chat.ask(continueText())
+    expect(r.posts.map((p) => [p.handoff, p.conversation])).toEqual([
+      ['h1', null],
+      [null, null],
+    ])
+  })
+
+  it('drops a part that waits for a panel', async () => {
+    const r = rig()
+    const chat = panel(r)
+    await r.ai.startHandoff({ handoffId: 'h1', text: JOB })
+    chat.loop.reset()
+    expect(await r.api.consumeAiPreset()).toBeNull()
+  })
+
+  it('is not what a panel does as it opens: a package started first still sends its first part', async () => {
+    const r = rig()
+    await r.ai.startHandoff({ handoffId: 'h1', text: JOB })
+    const chat = panel(r)
+    const preset = await r.api.consumeAiPreset()
+    r.answer(() => ok({ remaining: 0 }))
+    await chat.ask(preset!.text)
+    expect(r.posts.map((p) => p.handoff)).toEqual(['h1'])
+  })
+
+  it('left alone, goes through all its parts in one conversation', async () => {
+    const r = rig()
+    r.listen()
+    const chat = panel(r)
+    await r.ai.startHandoff({ handoffId: 'h1', text: JOB })
+    for (const remaining of [2, 1, 0]) {
+      r.answer(() => ok({ remaining }))
+      await chat.ask(r.presets.at(-1)!.text)
+      await r.idle()
+    }
+    expect(r.posts.map((p) => [p.handoff, p.conversation])).toEqual([
+      ['h1', null],
+      ['h1', 'conv-1'],
+      ['h1', 'conv-1'],
+    ])
+    expect(r.presets).toHaveLength(3)
   })
 })

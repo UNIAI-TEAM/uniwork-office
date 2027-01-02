@@ -96,6 +96,8 @@ export function withSourceViews(
       return true
     },
     // the same verdict without the hint: a state query is not a refused action
+    // a source is no document: it has no organization of its own
+    docOrg: (path) => (registry.has(path) ? { orgId: null } : (seam.docOrg?.(path) ?? null)),
     peekLocked: (path) =>
       registry.has(path) ? true : (seam.peekLocked ?? seam.isLocked)?.call(seam, path) === true,
     consumeCapture: (path) => (registry.has(path) ? false : seam.consumeCapture?.(path) === true),
@@ -108,6 +110,11 @@ export function withSourceViews(
       else seam.onReadOnlySave?.(path)
     },
     refuseLockedPath: (path) => (registry.has(path) ? false : seam.refuseLockedPath(path)),
+    openRefused: () => seam.openRefused?.(),
+    // a source is no copy of a document: the service hears nothing of it
+    openingPath: (path) => {
+      if (!registry.has(path)) seam.openingPath?.(path)
+    },
   }
   if (seam.setClearRecovery) wrapped.setClearRecovery = (clear) => seam.setClearRecovery?.(clear)
   if (seam.setClearOriginals) {

@@ -1,56 +1,18 @@
 import type { UniworkDocErrorCode, UniworkSourceFile } from '../../../shared/home-api'
-import type { StringKey, TFunc } from '../locale'
 
 /**
- * The sub-line wording for the modules this build has a name for (the web's Chat, Tasks, Meetings,
- * Email); a new one has none. These are whole phrases ("Sent in Chat", "From a task"), not the plural
- * nav/filter labels (`uwSourceOrigin*`), which read wrong after "Sent in".
+ * The line under a source file's name, as the web's: the channel or conversation of a chat file
+ * (only a `chat_channel` gets a "#", unless its title has one). Other parents give none.
  */
-export function sourceOriginKeyOf(origin: string): StringKey | null {
-  switch (origin) {
-    case 'chat':
-      return 'dlSourceOriginChat'
-    case 'task':
-      return 'dlSourceOriginTask'
-    case 'meeting':
-      return 'dlSourceOriginMeeting'
-    case 'email':
-      return 'dlSourceOriginEmail'
-    default:
-      return null
-  }
-}
-
-/**
- * The line under a source file's name on Từ nơi khác: where it came from, "Sent in Chat · #channel"
- * (V-STATES F-04, VS-3), from the row's module and its parent's title. Only a `chat_channel` parent
- * gets a "#" (unless its title already has one): a `chat_dm` is a person or a group room. A parent
- * without a title leaves the module alone; a module this build has no name for shows its parent
- * only; neither shows nothing.
- */
-export function sourceOriginLine(
-  source: Pick<UniworkSourceFile, 'source' | 'parent'>,
-  t: TFunc,
+export function sourceLocationOf(
+  source: Pick<UniworkSourceFile, 'parent' | 'unit'>,
 ): string | null {
-  const parts = sourceOriginParts(source, t)
-  return parts ? [parts.module, parts.parent].filter(Boolean).join(' · ') : null
-}
-
-/**
- * The same line in its two pieces, so a screen can set the parent in its own `<bdi>`: in an RTL
- * line (ar, he) the neutral "#" between the module name and a Latin channel name would otherwise
- * resolve to RTL and draw "general#" (UNI-2080 RV-12).
- */
-export function sourceOriginParts(
-  source: Pick<UniworkSourceFile, 'source' | 'parent'>,
-  t: TFunc,
-): { module: string; parent: string } | null {
-  const key = sourceOriginKeyOf(source.source)
   const title = source.parent.title.trim()
-  const parent =
-    source.parent.kind === 'chat_channel' && title && !title.startsWith('#') ? `#${title}` : title
-  const module = key ? t(key) : ''
-  return module || parent ? { module, parent } : null
+  if (source.parent.kind === 'chat_dm') return title || null
+  if (source.parent.kind === 'chat_channel' && title) {
+    return title.startsWith('#') ? title : `#${title}`
+  }
+  return source.unit?.name.trim() || null
 }
 
 /**
@@ -106,9 +68,21 @@ export function sourceOpenExtension(
   return OPEN_EXTENSIONS.has(ext) ? ext : null
 }
 
-/** Open (view only) is the row's primary action; false means Download, as before */
+/** the app can view this file here */
 export function openable(source: SourceOpenFacts): boolean {
   return source.canOpenInApp === true && sourceOpenExtension(source) !== null
+}
+
+/**
+ * What opening a source row does, decided in one place as the web's `sourceOpenAction`: a row that
+ * is a document already is that document; else view only when the server and a module allow it;
+ * else Download.
+ */
+export function sourceOpenAction(
+  source: SourceOpenFacts & Pick<UniworkSourceFile, 'documentId'>,
+): 'document' | 'office' | 'download' {
+  if (source.documentId) return 'document'
+  return openable(source) ? 'office' : 'download'
 }
 
 /** what the Documents list does with a failed open (contract 3.4) */

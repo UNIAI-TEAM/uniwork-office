@@ -11,6 +11,7 @@ import type {
   AskUniConversation,
   AskUniConversationsResult,
   AskUniMessagesResult,
+  AskUniModeResult,
   AskUniOkResult,
 } from '../src/shared/askuni-api'
 
@@ -105,16 +106,22 @@ describe('Ask UNI v2 panel', () => {
   const box = () => host.querySelector('textarea') as HTMLTextAreaElement
   const thread = () => host.querySelector('[data-testid="thread"]')
   const trigger = () => host.querySelector('button.askuni2-title-btn') as HTMLButtonElement
-  async function typeAndSend(q: string): Promise<void> {
+  async function type(q: string): Promise<void> {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box(), q)
       box().dispatchEvent(new Event('input', { bubbles: true }))
     })
+  }
+  async function send(): Promise<void> {
     await act(async () => {
       box().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
       )
     })
+  }
+  async function typeAndSend(q: string): Promise<void> {
+    await type(q)
+    await send()
   }
   async function openHistory(): Promise<void> {
     await act(async () => trigger().click())
@@ -184,7 +191,13 @@ describe('Ask UNI v2 panel', () => {
       const p = mocks.threadProps.current!
       expect(p.workspaceId).toBe('ws-1')
       expect(p.conversationId).toBe('c1')
-      expect(p.stream).toBe(mocks.stream)
+      // the panel's stream, but for "ask again", which sends a message the queue took back
+      expect(p.stream).toMatchObject({
+        state: mocks.stream.state,
+        ask: mocks.stream.ask,
+        stop: mocks.stream.stop,
+        reset: mocks.stream.reset,
+      })
       expect(typeof p.loadMessages).toBe('function')
       expect(typeof p.onRegenerate).toBe('function')
       // feedback is S3's default (the bridge), the panel does not pass one
@@ -206,7 +219,9 @@ describe('Ask UNI v2 panel', () => {
     it('onRegenerate resends the question in the open conversation, without focus or mentions', async () => {
       mocks.stream.state = { status: 'done', conversationId: 'c1' }
       await mount()
+      await typeAndSend('Which tasks are overdue?')
       await adopt('c1')
+      mocks.stream.ask.mockClear()
       const regenerate = mocks.threadProps.current!.onRegenerate as (q: string) => void
       regenerate('Which tasks are overdue?')
       expect(mocks.stream.ask).toHaveBeenCalledTimes(1)
@@ -229,11 +244,11 @@ describe('Ask UNI v2 panel', () => {
   })
 
   describe('empty state', () => {
-    it('shows the web empty state with three suggestions for a new idle conversation', async () => {
+    it('shows the web opening screen with three suggestions for a new idle conversation', async () => {
       await mount()
       expect(thread()).toBeNull()
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
-      expect(host.textContent).toContain(en.askUniEmptyDescription)
+      expect(host.textContent).toContain(en.askUniLede)
+      expect(host.textContent).toContain(en.askUniBand)
       const buttons = [...host.querySelectorAll('[data-slot="askuni-suggestions"] button')]
       expect(buttons.map((b) => b.textContent)).toEqual([
         en.askUniV2SuggestionOverdue,
@@ -271,7 +286,7 @@ describe('Ask UNI v2 panel', () => {
       mocks.stream.state = { status: 'streaming', conversationId: null }
       await mount()
       expect(thread()).not.toBeNull()
-      expect(host.textContent).not.toContain(en.askUniEmptyTitle)
+      expect(host.textContent).not.toContain(en.askUniLede)
     })
 
     it('is not shown for an opened conversation', async () => {
@@ -280,7 +295,7 @@ describe('Ask UNI v2 panel', () => {
       const pick = host.querySelector('[data-slot="askuni-history"] li button') as HTMLButtonElement
       await act(async () => pick.click())
       await flush()
-      expect(host.textContent).not.toContain(en.askUniEmptyTitle)
+      expect(host.textContent).not.toContain(en.askUniLede)
       expect(thread()).not.toBeNull()
     })
   })
@@ -311,12 +326,12 @@ describe('Ask UNI v2 panel', () => {
       await flush()
       expect(mocks.stream.reset).toHaveBeenCalled()
       expect(thread()).toBeNull()
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
+      expect(host.textContent).toContain(en.askUniLede)
     })
 
     it('adopts the id the server gave a new conversation (onConversation)', async () => {
       await mount()
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
+      expect(host.textContent).toContain(en.askUniLede)
       mocks.stream.state = { status: 'streaming', conversationId: 'c-new' }
       await act(async () => hookArgs().onConversation?.('c-new'))
       await flush()
@@ -344,7 +359,7 @@ describe('Ask UNI v2 panel', () => {
       await mount({ workspaceId: 'ws-2' })
       expect(mocks.stream.reset).toHaveBeenCalled()
       expect((mocks.hookArgs.current as { workspaceId: string }).workspaceId).toBe('ws-2')
-      expect(host.textContent).toContain(en.askUniEmptyTitle)
+      expect(host.textContent).toContain(en.askUniLede)
     })
 
     it('reloads the history when a turn settles (onSettled)', async () => {
@@ -362,6 +377,107 @@ describe('Ask UNI v2 panel', () => {
       await act(async () => hookArgs().onConversation?.('c-new'))
       await flush()
       expect(conversations.mock.calls.length).toBe(before + 1)
+    })
+  })
+
+  describe('messages written while Mind answers (UNI-3062)', () => {
+    const running = { status: 'streaming', conversationId: 'c1', proposals: [] }
+    const answered = {
+      status: 'done',
+      conversationId: 'c1',
+      proposals: [],
+      message: { content: 'Done.' },
+    }
+    const queued = () =>
+      [...host.querySelectorAll('.ai-queue-text')].map((el) => el.textContent ?? '')
+    const asked = () => mocks.stream.ask.mock.calls.map((c) => c[0] as Record<string, unknown>)
+    /** a conversation whose answer is running */
+    async function answering(): Promise<void> {
+      mocks.stream.state = answered
+      await mount()
+      await adopt('c1')
+      mocks.stream.state = running
+      await mount()
+      mocks.stream.ask.mockClear()
+    }
+
+    it('wait above the box and go out once, with what they were written with', async () => {
+      localStorage.setItem(ASKUNI_MODEL_KEY, JSON.stringify({ model: 'haiku', effort: '' }))
+      await answering()
+      await typeAndSend('second')
+      expect(queued()).toEqual(['second'])
+      expect(asked()).toEqual([])
+      mocks.stream.state = answered
+      await mount()
+      await mount()
+      expect(asked()).toHaveLength(1)
+      expect(asked()[0]).toMatchObject({
+        question: 'second',
+        conversationId: 'c1',
+        model: 'haiku',
+      })
+      expect(queued()).toEqual([])
+    })
+
+    it('never go into another conversation, and wait held in their own', async () => {
+      await answering()
+      await typeAndSend('second')
+      mocks.stream.state = { status: 'idle', conversationId: null }
+      await openHistory()
+      const other = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        b.textContent?.includes('Budget review'),
+      )!
+      await act(async () => other.click())
+      await flush()
+      await mount()
+      expect(queued()).toEqual([])
+      expect(asked()).toEqual([])
+    })
+
+    it('are written as Ask while the mode is not read yet, whatever it turns out to be', async () => {
+      await answering()
+      await typeAndSend('second')
+      mocks.stream.state = answered
+      await mount()
+      await mount()
+      expect(asked()[0]).toMatchObject({ question: 'second', mode: 'ask' })
+    })
+
+    it('keep the focus in the row being edited when the chat gets its name late', async () => {
+      await mount()
+      mocks.stream.state = { ...running, conversationId: null }
+      await mount()
+      await typeAndSend('second')
+      // Stop before the server named the chat: the name comes once nothing streams
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>(`button[aria-label="${en.askUniStop}"]`)!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      })
+      mocks.stream.state = { status: 'stopped', conversationId: null, proposals: [] }
+      await mount()
+      await act(async () => host.querySelector<HTMLButtonElement>('.ai-queue-open')!.click())
+      const edit = host.querySelector<HTMLTextAreaElement>('.ai-queue-edit')!
+      expect(document.activeElement).toBe(edit)
+      mocks.stream.state = { status: 'stopped', conversationId: 'c9', proposals: [] }
+      await adopt('c9')
+      expect(queued()).toEqual(['second'])
+      expect(document.activeElement).toBe(edit)
+    })
+
+    it('Stop holds them', async () => {
+      await answering()
+      await typeAndSend('second')
+      const stop = host.querySelector<HTMLButtonElement>(`button[aria-label="${en.askUniStop}"]`)!
+      // a pointer click: a bare .click() looks like the tail of the Enter that sent
+      await act(async () => {
+        stop.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      })
+      expect(mocks.stream.stop).toHaveBeenCalledTimes(1)
+      mocks.stream.state = { status: 'stopped', conversationId: 'c1', proposals: [] }
+      await mount()
+      expect(asked()).toEqual([])
+      expect(queued()).toEqual(['second'])
     })
   })
 
@@ -421,6 +537,222 @@ describe('Ask UNI v2 panel', () => {
       expect(JSON.parse(localStorage.getItem(ASKUNI_MODEL_KEY) ?? '{}').model).toBe('haiku')
       await typeAndSend('hi')
       expect(mocks.stream.ask.mock.calls[0]![0].model).toBe('haiku')
+    })
+  })
+
+  describe('asking again, and the page in the box', () => {
+    const page = { kind: 'document' as const, id: 'doc-7', label: 'Q3 plan.docx' }
+    const known = (question: string) =>
+      (mocks.threadProps.current!.canRegenerate as (q: string) => boolean)(question)
+    const again = (question: string) =>
+      act(async () => (mocks.threadProps.current!.onRegenerate as (q: string) => void)(question))
+    const suggestions = () => host.querySelector('[data-slot="askuni-suggestions"]')
+
+    it('sends again with the page the question was first asked about', async () => {
+      mocks.stream.state = { status: 'done', conversationId: 'c1' }
+      await mount({ pendingFocus: page })
+      await typeAndSend('Sum it up')
+      await adopt('c1')
+      mocks.stream.ask.mockClear()
+      expect(known('Sum it up')).toBe(true)
+      await again('Sum it up')
+      expect(mocks.stream.ask.mock.calls[0]![0]).toMatchObject({
+        question: 'Sum it up',
+        conversationId: 'c1',
+        focus: { kind: 'document', id: 'doc-7' },
+      })
+    })
+
+    it('does not offer it for a question whose page is not known', async () => {
+      mocks.stream.state = { status: 'done', conversationId: 'c1' }
+      await mount()
+      await typeAndSend('Sum it up')
+      await adopt('c1')
+      // another conversation, opened from the history
+      await adopt('c2')
+      mocks.stream.ask.mockClear()
+      expect(known('Sum it up')).toBe(false)
+      await again('Sum it up')
+      expect(mocks.stream.ask).not.toHaveBeenCalled()
+    })
+
+    it('offers no suggestion while a page is in the box: it would be sent without it', async () => {
+      await mount({ pendingFocus: page })
+      expect(suggestions()).toBeNull()
+      await act(async () =>
+        (host.querySelector('[data-chip="focus"] button') as HTMLButtonElement).click(),
+      )
+      expect(suggestions()).not.toBeNull()
+    })
+
+    it('drops the old page when another one is refused: nothing goes to it', async () => {
+      mocks.stream.state = { status: 'done', conversationId: 'c1' }
+      await mount({ pendingFocus: page })
+      await typeAndSend('About Q3')
+      await adopt('c1')
+      mocks.stream.ask.mockClear()
+      await type('And this one?')
+
+      await mount({ notice: 'You may not see this.', refusedSeq: 1 })
+
+      expect(host.querySelector('[data-chip="focus"]')).toBeNull()
+      expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('And this one?')
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe('You may not see this.')
+      await send()
+      const asked = mocks.stream.ask.mock.calls[0]![0]
+      expect(asked.question).toBe('And this one?')
+      expect(asked.conversationId).toBeUndefined()
+      expect(asked).not.toHaveProperty('focus')
+    })
+
+    const streaming = { status: 'streaming', conversationId: 'c1' }
+    const finished = { status: 'done', conversationId: 'c1' }
+    /** a conversation whose second answer is running, with the next question already typed */
+    async function whileAnswering(first: Parameters<typeof mount>[0] = {}): Promise<void> {
+      await mount(first)
+      await typeAndSend('About Q3')
+      await adopt('c1')
+      await type('And this one?')
+      mocks.stream.state = streaming
+      await mount(first)
+      mocks.stream.ask.mockClear()
+      mocks.stream.reset.mockClear()
+    }
+
+    it('keeps a refusal that came while an answer ran for the next question', async () => {
+      await whileAnswering({ pendingFocus: page })
+      const refused = { notice: 'You may not see this.', refusedSeq: 1 }
+      await mount(refused)
+      // the answer being read stays
+      expect(mocks.stream.reset).not.toHaveBeenCalled()
+      mocks.stream.state = finished
+      await mount(refused)
+      expect(mocks.stream.reset).not.toHaveBeenCalled()
+      await send()
+      expect(mocks.stream.reset).toHaveBeenCalled()
+      const asked = mocks.stream.ask.mock.calls[0]![0]
+      expect(asked.question).toBe('And this one?')
+      expect(asked.conversationId).toBeUndefined()
+      expect(asked).not.toHaveProperty('focus')
+    })
+
+    it('keeps a page taken while an answer ran for the next question too', async () => {
+      await whileAnswering()
+      await mount({ pendingFocus: page })
+      mocks.stream.state = finished
+      await mount()
+      await send()
+      const asked = mocks.stream.ask.mock.calls[0]![0]
+      expect(asked.conversationId).toBeUndefined()
+      expect(asked.focus).toEqual({ kind: 'document', id: 'doc-7' })
+    })
+
+    it('forgets it once another conversation is picked', async () => {
+      await whileAnswering()
+      await mount({ refusedSeq: 1 })
+      mocks.stream.state = finished
+      await mount({ refusedSeq: 1 })
+      await openHistory()
+      const second = host
+        .querySelectorAll('[data-slot="askuni-history"] li')[1]!
+        .querySelector('button') as HTMLButtonElement
+      await act(async () => second.click())
+      await flush()
+      await send()
+      expect(mocks.stream.ask.mock.calls[0]![0].conversationId).toBe(CONVS[1]!.id)
+    })
+
+    it('says why a page cannot be asked about, until something else is asked', async () => {
+      const done = vi.fn()
+      await mount({ notice: 'You may not see this.', onNoticeDone: done })
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe('You may not see this.')
+      await typeAndSend('Something else')
+      expect(done).toHaveBeenCalled()
+    })
+  })
+
+  describe('the mode and the note of outside text', () => {
+    const modeButton = () =>
+      host.querySelector('.mind-box-end .askuni-mode-trigger') as HTMLButtonElement | null
+    const note = () => host.querySelector('.askuni-mode-note')
+    const withMode = (mode: 'ask' | 'auto') =>
+      capabilities.mockResolvedValue({
+        ok: true,
+        enabled: true,
+        autoModel: 'sonnet',
+        models: [],
+        actions: { enabled: true, ceiling: 'auto', mode },
+      })
+    const saveMode = (result: AskUniModeResult) => {
+      const save = vi.fn(async () => result)
+      Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
+        askUniModeSet: save,
+      })
+      return save
+    }
+    async function choose(index: number): Promise<void> {
+      await act(async () => modeButton()!.click())
+      const items = host.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+      await act(async () => items[index]!.click())
+      await flush()
+    }
+
+    const sentMode = () => (hookArgs() as { mode?: string }).mode
+
+    it('has no button and names no mode while actions are not there', async () => {
+      await mount()
+      expect(modeButton()).toBeNull()
+      expect(sentMode()).toBeUndefined()
+    })
+
+    it('sends the mode it shows, and the newly saved one after a change', async () => {
+      withMode('ask')
+      const save = saveMode({ ok: true, mode: 'auto' })
+      await mount()
+      expect(sentMode()).toBe('ask')
+      await choose(2)
+      expect(save).toHaveBeenCalledExactlyOnceWith({ mode: 'auto' })
+      expect(sentMode()).toBe('auto')
+    })
+
+    it('keeps sending the old mode when the server did not save the new one', async () => {
+      withMode('ask')
+      saveMode({ ok: false, error: 'error' })
+      await mount()
+      await choose(2)
+      expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
+      expect(sentMode()).toBe('ask')
+    })
+
+    it('reads the next workspace only after a save still out, and says one that failed there', async () => {
+      withMode('auto')
+      const save = Promise.withResolvers<AskUniModeResult>()
+      Object.assign((window as unknown as { aiOffice: object }).aiOffice, {
+        askUniModeSet: () => save.promise,
+      })
+      await mount()
+      await choose(0)
+      capabilities.mockClear()
+      await mount({ workspaceId: 'ws-2' })
+      expect(capabilities).not.toHaveBeenCalled()
+      await act(async () => save.resolve({ ok: false, error: 'error' }))
+      await flush()
+      expect(capabilities).toHaveBeenCalledWith({ workspaceId: 'ws-2' })
+      expect(host.querySelector('.askuni-mode-failed')).not.toBeNull()
+    })
+
+    it('notes that Auto is held back only in a conversation that read outside text', async () => {
+      withMode('auto')
+      conversations.mockResolvedValue({
+        ok: true,
+        conversations: [{ ...CONVS[0]!, tainted: true }, CONVS[1]!],
+      })
+      mocks.stream.state = { status: 'done', conversationId: 'c2' }
+      await mount()
+      await adopt('c2')
+      expect(note()).toBeNull()
+      await adopt('c1')
+      expect(note()).not.toBeNull()
     })
   })
 

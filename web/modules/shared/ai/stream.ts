@@ -101,7 +101,7 @@ export function createWebAiStreams(deps: StreamDeps): WebAiStreams {
       emit({
         requestId,
         type: 'error',
-        error: uniwork?.describeFailure(failure) ?? 'UniWork AI does not take this request.',
+        error: uniwork?.describeFailure(failure) ?? 'Mind does not take this request.',
         uniworkCode: failure.code,
       })
       return

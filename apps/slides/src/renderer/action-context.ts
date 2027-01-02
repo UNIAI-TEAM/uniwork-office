@@ -116,7 +116,7 @@ export interface RedactDialogState {
   sourceId: string | null
   /** Run-level mark on the saved text-edit selection */
   run: boolean
-  /** Starting label: the shape's name, or the text the selection covers */
+  /** Starting label; never the hidden text or name, which the label stands in for */
   seed: string
 }
 
@@ -294,4 +294,6 @@ export interface ActionCtx {
   newComment: () => void
   /** Open the "Change Shape" gallery popover for a shape (context menu entry) */
   openChangeShape: (targetId: string, x: number, y: number) => void
+  /** Open a picture's image data in the zoomable viewer (context menu entry) */
+  openPictureViewer: (sourceId: string, dataUrl: string) => void
 }

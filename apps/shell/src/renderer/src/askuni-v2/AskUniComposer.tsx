@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { ASKUNI_MAX_QUESTION as MAX_QUESTION, AskUniComposerBox } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../locale'
 import {
@@ -39,12 +39,24 @@ export interface AskUniComposerProps {
   /** a newly chosen conversation puts the caret in the box */
   conversationId?: string | null
   streaming: boolean
+  /** what the empty box says; the opening screen and a conversation ask in different words */
+  placeholder?: string
   selection: AskUniModelSelection
+  /** one more control for the row, shown before the model picker; nothing is drawn without it */
+  extraControl?: ReactNode
   /** an entry point's focus (the document tab) that becomes the chip once */
   pendingFocus?: { kind: AskUniFocusKind; id: string; label?: string }
   onPendingFocusConsumed?: () => void
+  /** moves when an entry point's question was refused: the page in the box goes */
+  refusedSeq?: number
+  /** told whether a page or a mention chip is in the box */
+  onChips?: (attached: boolean) => void
   onSend: (input: AskUniComposerInput) => void
   onStop: () => void
+  /** messages written while Mind answers wait: `on` = what is written now joins them */
+  queue?: { on: boolean; add: (input: AskUniComposerInput) => void }
+  /** stands on the box's top edge */
+  over?: ReactNode
 }
 
 interface Focus {
@@ -101,11 +113,17 @@ export function AskUniComposer({
   workspaceId,
   conversationId,
   streaming,
+  placeholder,
   selection,
+  extraControl,
   pendingFocus,
   onPendingFocusConsumed,
+  refusedSeq = 0,
   onSend,
   onStop,
+  onChips,
+  queue,
+  over,
 }: AskUniComposerProps): ReactElement {
   const { t, lang } = useI18n()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -119,15 +137,23 @@ export function AskUniComposer({
   const [notice, setNotice] = useState('')
 
   const trigger = findTrigger(value, caret)
-  const pickerOpen = !streaming && trigger !== null && trigger.start !== dismissedAt
+  // with a queue the next message is written, mentions and all, while Mind answers
+  const locked = streaming && !queue
+  const pickerOpen = !locked && trigger !== null && trigger.start !== dismissedAt
   const kindLabel = (kind: string): string => {
     const key = KIND_KEYS[kind]
     return key ? t(key) : kind
   }
 
+  const attached = focus !== null || mentions.length > 0
+  const chipsRef = useRef(onChips)
+  chipsRef.current = onChips
+  useEffect(() => chipsRef.current?.(attached), [attached])
+
   // a chosen conversation puts the caret in the box
   useEffect(() => {
-    if (!streaming) box.current?.focus()
+    // a chat named late (after its Stop) leaves the caret in a queued row being edited
+    if (!streaming && !document.activeElement?.closest('.ai-queue-strip')) box.current?.focus()
     // only a different conversation moves focus, not a streaming flip
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId])
@@ -149,6 +175,13 @@ export function AskUniComposer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingFocus])
 
+  const lastRefusal = useRef(refusedSeq)
+  useEffect(() => {
+    if (lastRefusal.current === refusedSeq) return
+    lastRefusal.current = refusedSeq
+    setFocus(null)
+  }, [refusedSeq])
+
   const pick = (p: MentionPick) => {
     if (!trigger) return
     if (!mentions.some((m) => m.kind === p.kind && m.id === p.id)) {
@@ -167,10 +200,10 @@ export function AskUniComposer({
     box.current?.focus()
   }
 
-  const send = () => {
+  const send = (deliver: (input: AskUniComposerInput) => void = onSend) => {
     const question = value.trim()
-    if (!question || streaming) return
-    onSend({
+    if (!question || (streaming && !queue)) return
+    deliver({
       question,
       locale: lang === 'vi' ? 'vi' : 'en',
       ...(focus ? { focus: { kind: focus.kind, id: focus.id } } : {}),
@@ -190,9 +223,9 @@ export function AskUniComposer({
         slot="askuni-composer"
         value={value}
         streaming={streaming}
+        placeholder={placeholder}
         inputRef={box}
         nextCaretRef={nextCaret}
-        sendClassName="new-chat-send"
         textareaProps={
           pickerOpen
             ? {
@@ -211,8 +244,10 @@ export function AskUniComposer({
           setCaret(at)
         }}
         onCaretChange={setCaret}
-        onSend={send}
+        onSend={() => send()}
         onStop={onStop}
+        queue={queue ? { on: queue.on, add: () => send(queue.add) } : undefined}
+        over={over}
         above={
           <>
             {pickerOpen && trigger ? (
@@ -263,13 +298,14 @@ export function AskUniComposer({
           <AskUniScopePicker
             workspaceId={workspaceId}
             finalFocus={box}
-            disabled={streaming}
+            disabled={locked}
             onPick={(p) =>
               setFocus({ kind: p.kind, id: p.id, label: `${kindLabel(p.kind)}: ${p.title}` })
             }
           />
         }
-        rowEnd={<AskUniModelPicker selection={selection} disabled={streaming} />}
+        extraControl={extraControl}
+        rowEnd={<AskUniModelPicker selection={selection} disabled={locked} />}
       />
     </ShellAskUniScope>
   )

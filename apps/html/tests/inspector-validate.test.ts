@@ -34,6 +34,23 @@ const element = {
 }
 
 describe('parseFromInspector', () => {
+  it('accepts a gx:rect that carries the geometry alone, as a scroll sends it', () => {
+    expect(parseFromInspector({ version: 1, type: 'gx:rect', sid: 7, rect })).toStrictEqual({
+      version: 1,
+      type: 'gx:rect',
+      sid: 7,
+      rect,
+    })
+  })
+
+  it('still refuses a gx:rect whose styles or text run are present but wrong', () => {
+    const base = { version: 1, type: 'gx:rect', sid: 7, rect }
+    expect(parseFromInspector(base)).not.toBeNull()
+    expect(parseFromInspector({ ...base, computed: { color: '#000000' } })).toBeNull()
+    expect(parseFromInspector({ ...base, textRun: 'Hi' })).toBeNull()
+    expect(parseFromInspector({ ...base, textRunIndex: 0, inlineEditable: true })).toBeNull()
+  })
+
   it('accepts every message shape the inspector sends, as a fresh copy', () => {
     const valid = [
       { type: 'gx:ready', title: 't', docHeight: 900 },

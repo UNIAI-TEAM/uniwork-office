@@ -55,14 +55,17 @@ describe('composer footer: model picker and usage chip', () => {
     expect(footerUsage).toMatch(/text-overflow:\s*ellipsis/)
   })
 
-  // F8 (visual r1): at the 360 px panel with the usage chip + Track changes, the floor of 88px cut
-  // "UniWork AI" to "Uni…". The floor now fits the provider name (logo + 10 characters + caret);
-  // the usage chip, which already yields (ellipsis + title), absorbs the squeeze instead.
-  it('keeps the floor wide enough for the "UniWork AI" label next to the usage chip (F8)', () => {
+  // F8 (visual r1): at the 360 px panel the floor must hold the whole label next to the usage chip
+  // and Track changes. The label is now the web's "Auto" (mark, 7 characters at most, caret), so
+  // the floor is lower and the neighbours get the room.
+  it('keeps the floor wide enough for the "Auto" label next to the usage chip (F8)', () => {
     const picker = rule(src('ai-model-picker.css'), '.ai-model-picker')
     const chip = rule(src('ai-model-picker.css'), '.ai-model-chip')
-    expect(Number(/min-width:\s*(\d+)px/.exec(picker)?.[1])).toBeGreaterThanOrEqual(116)
-    expect(Number(/min-width:\s*(\d+)px/.exec(chip)?.[1])).toBeGreaterThanOrEqual(116)
+    for (const floor of [picker, chip]) {
+      const min = Number(/min-width:\s*(\d+)px/.exec(floor)?.[1])
+      expect(min).toBeGreaterThanOrEqual(84)
+      expect(min).toBeLessThanOrEqual(100)
+    }
     // no raw colors sneak in with the change
     expect(picker + chip).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(/)
   })
@@ -82,7 +85,7 @@ describe('composer footer: model picker and usage chip', () => {
       })
       await act(async () => {})
       const chip = host.querySelector('.ai-model-chip') as HTMLButtonElement
-      const expected = `Model: ${longModel}`
+      const expected = `Model: Auto · ${longModel}`
       expect(chip.getAttribute('title')).toBe(expected)
       expect(chip.getAttribute('data-tip')).toBe(expected)
       expect(chip.getAttribute('aria-label')).toBe(expected)

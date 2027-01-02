@@ -148,6 +148,11 @@ import {
   rememberAiPanelOpen,
   UniAiMark,
   useAiSidebarEnabled,
+  useAccountCut,
+  ImageViewer,
+  useHandedFor,
+  useHandedLine,
+  discardHanded,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { IconAiBeautify, IconAiFactCheck, IconAiImage } from './components/icons'
@@ -182,6 +187,11 @@ import { StageRuler } from './components/StageRuler'
 import { useMeasurementUnit } from './measurement-unit'
 import { formatRulerValue, type RulerUnit } from './ruler-ticks'
 import * as fileActions from './file-actions'
+import {
+  captureHistorySelection,
+  restoreHistorySelection,
+  type HistorySelection,
+} from './history-selection'
 import * as clipboardActions from './clipboard-actions'
 import * as insertActions from './insert-actions'
 import * as model3dActions from './model3d/actions'
@@ -199,7 +209,7 @@ import * as redactActions from './redact-actions'
 import * as arrangeActions from './arrange-actions'
 import * as tableActions from './table-actions'
 import * as styleActions from './style-actions'
-import { handleGlobalKeydown, slideRailHasFocus } from './keyboard-actions'
+import { handleGlobalKeydown, slideRailHasFocus, isPictureViewerOpen } from './keyboard-actions'
 import { readingNavKey } from './show-keys'
 import { shortcutPlatform, shortcutSurface } from './shortcuts'
 import { clickSelection, currentAfterHistory, normalizeSelection } from '../shared/slide-selection'
@@ -579,7 +589,7 @@ export function App() {
   const imageGenerationOffered = useImageGenerationOffered(cap('imageGeneration'), aiSettings, () =>
     window.slidesApi?.aiGskStatus(),
   )
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
@@ -587,8 +597,13 @@ export function App() {
     attachments?: AttachmentMeta[]
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
-  const aiPresetSeen = useRef<number | null>(null)
+    /** the panel opens first: taken after this long */
+    delayMs?: number
+  }>()
+  useHandedFor(aiHanded, { path, instance: slides.length > 0 ? aiPanelKey : undefined })
+  // false while the window still loads its deck: no question is taken before that
+  const [booted, setBooted] = useState(false)
+  const startAskedRef = useRef<Promise<typeof aiPreset> | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const consumePendingRef = useRef<ReturnType<typeof window.slidesApi.consumePendingOpen> | null>(
     null,
@@ -721,6 +736,8 @@ export function App() {
   dockYieldsRef.current = { yields: dockYields, preferred: showAi }
   /** the dock the layout shows: the stored preference, unless it yields to the stage */
   const aiDockOpen = showAi && !(dockYields && !dockExpandedByUser)
+  /** these views have the window to themselves: the dock is hidden, its panel goes on collapsed */
+  const aiDockAway = viewMode === 'sorter' || viewMode === 'reading'
   const [commentsFocusNonce, setCommentsFocusNonce] = useState(0)
   /** Notes/comments must be re-fetched after undo/redo (they're not in RenderSlide) */
   const [annotationsNonce, setAnnotationsNonce] = useState(0)
@@ -1232,14 +1249,25 @@ export function App() {
     return !!sel && !sel.isCollapsed
   }
 
-  /** Apply the full slides set after undo/redo, keeping the current slide when it still exists. */
+  /** Apply the full slides set after undo/redo, keeping the current slide and, when
+   *  the undone/redone object still exists, its selection and entered group (so the
+   *  contextual ribbon tab stays on the object instead of dropping back to Home,
+   *  genoffice#3520). */
   const applyHistoryResult = useCallback(
-    (r: RenderSlide[] | null, current: number, partPath?: string) => {
+    (
+      r: RenderSlide[] | null,
+      current: number,
+      partPath: string | undefined,
+      keep: HistorySelection,
+    ) => {
       if (!r) return
+      const nextCurrent = currentAfterHistory(r, current, partPath)
       setSlides(r)
-      setCurrent(currentAfterHistory(r, current, partPath))
+      setCurrent(nextCurrent)
       setSelectedSlides([])
-      setSelectedIds([])
+      const restored = restoreHistorySelection(r[nextCurrent], keep, partPath)
+      setSelectedIds(restored.selectedIds)
+      setEnteredGroupId(restored.enteredGroupId)
       setEditing(null)
       setPasteFloater(null) // The paste the floater refers to may have just been undone
       notesDraftRef.current = null // Undo overrides the unsaved draft, avoiding writing an old draft back
@@ -1249,6 +1277,17 @@ export function App() {
     [],
   )
 
+  /** One deck undo or redo step that keeps the selected objects selected */
+  const stepDeck = useCallback(
+    async (kind: 'undo' | 'redo') => {
+      const { current, slide, selectedIds, enteredGroupId } = ctxRef.current
+      const keep = captureHistorySelection(slide, selectedIds, enteredGroupId)
+      const r = await window.slidesApi[kind]()
+      applyHistoryResult(r, current, slide?.partPath, keep)
+    },
+    [applyHistoryResult],
+  )
+
   const undo = useCallback(async () => {
     // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
     const target = document.activeElement as HTMLElement | null
@@ -1256,9 +1295,8 @@ export function App() {
       document.execCommand('undo')
       return
     }
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.undo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+    await stepDeck('undo')
+  }, [editing, stepDeck])
 
   const redo = useCallback(async () => {
     const target = document.activeElement as HTMLElement | null
@@ -1266,9 +1304,8 @@ export function App() {
       document.execCommand('redo')
       return
     }
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.redo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+    await stepDeck('redo')
+  }, [editing, stepDeck])
 
   // Global shortcuts (keyboard-actions.ts): the handler reads the latest state via ctxRef, so attach once
   useEffect(() => {
@@ -1422,34 +1459,52 @@ export function App() {
           showToast(err instanceof Error ? err.message : String(err), 'error')
         })
       })
-    const off = window.slidesApi.onOpened((r) => applyOpen(r))
+    const dropStartQuestion = () =>
+      void startAskedRef.current?.then((asked) => asked && discardHanded(aiHanded.current, asked))
+    const off = window.slidesApi.onOpened((r) => {
+      // the question of the start was for what the window was opened for, not for this deck
+      dropStartQuestion()
+      applyOpen(r)
+    })
     consumePendingRef.current ??= window.slidesApi.consumePendingOpen(FIT_WIDTH)
+    // into the line the moment it answers, so that a deck or person that changes while the
+    // window still loads does not get it
+    if (aiEnabled)
+      startAskedRef.current ??= window.slidesApi.consumeAiPreset().then(
+        (preset) => {
+          if (!preset?.text) return null
+          setShowAi(() => {
+            localStorage.setItem('ai-slides-show-ai', '1')
+            return true
+          })
+          const asked = {
+            text: preset.text,
+            nonce: Date.now(),
+            autoRun: preset.autoRun !== false,
+            delayMs: 120,
+            ...(preset.displayText ? { displayText: preset.displayText } : {}),
+            ...(isWeb() ? { uniworkOnly: true } : {}),
+          }
+          setAiPreset(asked)
+          return asked
+        },
+        () => null,
+      )
     void consumePendingRef.current
       .then(async (r) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         if (r) applyOpen(r)
         else if (!isWeb()) await bootBlank()
-        const preset = aiEnabled ? await window.slidesApi.consumeAiPreset() : null
-        if (preset?.text) {
-          setShowAi(() => {
-            localStorage.setItem('ai-slides-show-ai', '1')
-            return true
-          })
-          await new Promise((resolve) => setTimeout(resolve, 120))
-          setAiPreset({
-            text: preset.text,
-            nonce: Date.now(),
-            autoRun: preset.autoRun !== false,
-            ...(preset.displayText ? { displayText: preset.displayText } : {}),
-            ...(isWeb() ? { uniworkOnly: true } : {}),
-          })
-        }
+        setBooted(true)
       })
       // Open failures (corrupt file etc.) also land on a blank deck on desktop, or it stays at "Opening…" forever
       .catch(() => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
+        // the deck the window was opened for is not there: its question goes
+        dropStartQuestion()
+        setBooted(true)
         if (!isWeb()) void bootBlank()
       })
     // subscribed before the boot consume above runs: a preset in between is never lost. One that
@@ -1472,7 +1527,7 @@ export function App() {
       off()
       offAiPreset?.()
     }
-  }, [aiEnabled, applyOpen, newBlank])
+  }, [aiEnabled, aiHanded, applyOpen, newBlank, setAiPreset])
 
   // Path changed outside this renderer (shell Home list rename, or an MCP save that
   // wrote the session to disk) → sync the title-bar path and ask the session
@@ -1534,7 +1589,7 @@ export function App() {
         ...(scope ? { scope } : {}),
       })
     },
-    [],
+    [setAiPreset],
   )
 
   // ── AI element edit queue ──────────────────────────────────────────────
@@ -1543,6 +1598,13 @@ export function App() {
 
   /** Open annotation popover; ids are the canvas selection it was opened on */
   const [askState, setAskState] = useState<{ ids: string[]; itemKey?: string } | null>(null)
+  // another account signed in over this tab: the panel starts over, and what this window holds
+  // for the first one goes with it
+  const accountCut = useAccountCut(() => {
+    setEditQueue([])
+    setAiPreset(null)
+    setAskState(null)
+  })
   askOpenRef.current = askState !== null
   /** When the popover last dismissed itself — see the guard in openAskPopover */
   const askClosedAtRef = useRef(0)
@@ -2580,6 +2642,7 @@ export function App() {
         else if (cmd === 'save-in-place') void save(false, 'in-place')
         return
       }
+      if (['undo', 'redo', 'cut', 'copy', 'paste'].includes(cmd) && isPictureViewerOpen()) return
       if (cmd === 'open') void openDialog()
       else if (cmd === 'save') void save()
       else if (cmd === 'save-in-place') void save(false, 'in-place')
@@ -2686,7 +2749,20 @@ export function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [mediaPlay])
-  useEscOverlay(!!mediaPlay || !!drawKind || (viewMode === 'reading' && !uniwork.readOnly))
+  // Picture viewer overlay: the picture's right-click menu, closed on page switch/Escape
+  const [viewImage, setViewImage] = useState<{ sourceId: string; dataUrl: string } | null>(null)
+  useEffect(() => setViewImage(null), [current])
+  useEffect(() => {
+    if (!viewImage) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewImage(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewImage])
+  useEscOverlay(
+    !!mediaPlay || !!viewImage || !!drawKind || (viewMode === 'reading' && !uniwork.readOnly),
+  )
   const overlayOpen = useEscOverlayOpen()
 
   const startEditCell = useCallback((sourceId: string, row: number, col: number) => {
@@ -3438,6 +3514,7 @@ export function App() {
     openFormat,
     newComment,
     openChangeShape: (targetId, x, y) => setShapeGalleryAt({ targetId, x, y }),
+    openPictureViewer: (sourceId, dataUrl) => setViewImage({ sourceId, dataUrl }),
   }
 
   // Context menu items (context-menu-items.ts); the deps list covers all state the builder reads
@@ -3869,17 +3946,20 @@ export function App() {
       />
 
       <div className="app-main">
-        {aiEnabled && slide && viewMode !== 'reading' && viewMode !== 'sorter' && (
+        {aiEnabled && slide && (
           <div
             className={`ai-dock${aiDockOpen && aiSettings ? '' : ' collapsed'}${
-              !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
+              aiDockAway || (!aiSidebarEnabled && !showAi) ? ' ai-dock-off' : ''
             }`}
+            style={aiDockAway ? { display: 'none' } : undefined}
           >
-            {/* always mounted once settings load: collapse must not drop state or in-flight runs */}
+            {/* always mounted once settings load: collapse and another view must not drop state or
+                in-flight runs */}
             {aiSettings ? (
               <Suspense fallback={null}>
                 <AiPanel
-                  key={aiPanelKey}
+                  key={`${aiPanelKey}:${accountCut}`}
+                  restoreHistory={accountCut === 0}
                   slides={slides}
                   current={current}
                   selectedIds={selectedIds}
@@ -3889,10 +3969,12 @@ export function App() {
                   fitWidthPx={FIT_WIDTH}
                   settings={aiSettings}
                   preset={aiPreset}
-                  presetSeen={aiPresetSeen}
-                  open={aiDockOpen}
+                  handed={aiHanded}
+                  presetReady={booted && !aiDockAway}
+                  open={aiDockOpen && !aiDockAway}
+                  viewAway={aiDockAway}
                   dockHidden={!!slideShow || !!presenter}
-                  onExpand={toggleAi}
+                  onExpand={aiDockAway ? undefined : toggleAi}
                   onCollapse={toggleAi}
                   onUndo={() => void undo()}
                   onPathChange={(p) => {
@@ -3930,6 +4012,8 @@ export function App() {
             ) : null}
           </div>
         )}
+        {/* queued selection edits live here: the tab must not sleep over them, panel shown or not */}
+        {editQueue.length > 0 && <span data-ai-held="" hidden />}
         <div className="app-content">
           {cap('fontDownload') && missingFonts.length > 0 && (
             <div className="font-missing-banner">
@@ -4289,7 +4373,7 @@ export function App() {
                                 onClick={toggleAi}
                               >
                                 <UniAiMark variant="glyph" size={14} className="ai-mark" />
-                                <span>AI</span>
+                                <span>Mind</span>
                               </button>
                               {/* Same one-click presets as the Home tab; hidden instead of
                         disabled while the deck has no real content */}
@@ -4908,6 +4992,24 @@ export function App() {
           dataUrl={cutoutTarget.dataUrl}
           onApply={(png) => void applyCutout(png)}
           onCancel={() => setCutoutTarget(null)}
+        />
+      )}
+
+      {viewImage && (
+        <ImageViewer
+          // a metafile shows as its rasterized copy: Chromium cannot decode the original
+          src={images.get(viewImage.dataUrl)?.src ?? viewImage.dataUrl}
+          lang={lang}
+          labels={{
+            zoomIn: t('appImageZoomIn'),
+            zoomOut: t('appImageZoomOut'),
+            actualSize: t('appImageActualSize'),
+            fitToWindow: t('appImageFitWindow'),
+            save: '',
+            close: t('appImageCloseEsc'),
+            closeName: t('appMediaCloseName'),
+          }}
+          onClose={() => setViewImage(null)}
         />
       )}
 

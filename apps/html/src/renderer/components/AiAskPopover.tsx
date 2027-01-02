@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useImeEnterGuard } from '@genoffice/ui'
+import { useImeEnterGuard, MindBox } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { EDIT_INSTRUCTION_MAX, EDIT_QUEUE_MAX, truncate } from '../ai/edit-queue'
 
@@ -162,7 +162,7 @@ export function AiAskPopover({
   const canSubmit = text.trim().length > 0
 
   return (
-    <div
+    <MindBox
       ref={boxRef}
       className="ai-ask-pop"
       style={{ left, top, width: WIDTH }}
@@ -206,7 +206,7 @@ export function AiAskPopover({
       </div>
       <input
         ref={inputRef}
-        className="ai-ask-pop-input"
+        className="mind-box-field ai-ask-pop-input"
         value={text}
         maxLength={EDIT_INSTRUCTION_MAX}
         placeholder={t('aiAskPlaceholder')}
@@ -242,11 +242,11 @@ export function AiAskPopover({
       <div className="ai-ask-pop-foot">
         {mode.kind === 'edit' ? (
           <>
-            <button className="ai-ask-cancel" onClick={onRemove}>
+            <button className="mind-pill ai-ask-cancel" onClick={onRemove}>
               {t('elementDelete')}
             </button>
             <button
-              className="ai-ask-confirm"
+              className="mind-cta ai-ask-confirm"
               disabled={!canSubmit}
               onClick={() => canSubmit && onSubmit(text.trim())}
             >
@@ -256,14 +256,14 @@ export function AiAskPopover({
         ) : (
           <>
             <button
-              className="ai-ask-cancel"
+              className="mind-pill ai-ask-cancel"
               disabled={!canSubmit}
               onClick={() => canSubmit && onSendNow(text.trim())}
             >
               {t('aiAskSendNow')}
             </button>
             <button
-              className="ai-ask-confirm"
+              className="mind-cta ai-ask-confirm"
               disabled={!canSubmit || queueFull}
               data-tip={queueFull ? t('aiQueueFullNotice', { max: EDIT_QUEUE_MAX }) : undefined}
               onClick={() => canSubmit && !queueFull && onSubmit(text.trim())}
@@ -273,6 +273,6 @@ export function AiAskPopover({
           </>
         )}
       </div>
-    </div>
+    </MindBox>
   )
 }

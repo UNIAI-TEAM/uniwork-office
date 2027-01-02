@@ -3,23 +3,24 @@ import type { zh } from './zh'
 
 export const ms = {
   aiComposerPlaceholderBuild: 'Terangkan jadual, data atau carta untuk dijana…',
-  aiEmptyBuildTitle: 'Biarkan AI membina buku kerja ini untuk anda',
-  aiEmptyBuildBody: 'Terangkan jadual, data atau carta yang anda perlukan — AI terus menciptanya.',
+  aiEmptyBuildTitle: 'Biarkan Mind membina buku kerja ini untuk anda',
+  aiEmptyBuildBody:
+    'Terangkan jadual, data atau carta yang anda perlukan — Mind terus menciptanya.',
   aiUndelivered: 'Tidak dihantar',
   aiRetry: 'Cuba lagi',
-  aiOpenAssistant: 'Buka pembantu AI',
-  aiAskBtn: 'Tanya AI',
-  aiCheckBtn: 'Semakan AI',
+  aiOpenAssistant: 'Buka Mind',
+  aiAskBtn: 'Tanya Mind',
+  aiCheckBtn: 'Semakan Mind',
   aiCheckPrompt:
     'Semak helaian ini untuk masalah: 1) ralat formula (#REF!, #DIV/0!, dll.), julat yang tidak meliputi semua data, lajur yang tertinggal dalam baris jumlah; 2) nombor dan teks bercampur dalam satu lajur, format tarikh tidak konsisten, nilai luar biasa yang ketara dan baris pendua; 3) jumlah yang tidak sepadan dengan perincian, lajur peratusan yang tidak berjumlah 100%. Senaraikan masalah yang ditemui dan cadangkan pembetulan',
-  aiAnalyzeBtn: 'Analisis AI',
+  aiAnalyzeBtn: 'Analisis Mind',
   aiAnalyzePrompt:
     'Analisis data dalam helaian ini dan rumuskan penemuan utama, arah aliran dan anomali',
-  aiSetUp: 'Sediakan AI',
+  aiSetUp: 'Sediakan Mind',
   aiNewChat: 'Perbualan baharu',
-  aiCollapsePanel: 'Runtuhkan panel AI',
+  aiCollapsePanel: 'Runtuhkan panel Mind',
   aiHistorySep: '—— Perbualan terdahulu ——',
-  aiEmptyTitle: 'Tanya AI tentang buku kerja ini',
+  aiEmptyTitle: 'Tanya Mind tentang buku kerja ini',
   aiEmptyBodyLine1: 'Terangkan perubahan yang diingini atau tanya tentang data.',
   aiThinkingAria: 'Sedang berfikir',
   aiThinking: 'Sedang berfikir…',
@@ -32,7 +33,7 @@ export const ms = {
   aiFootprintOverwritten: 'Sel berdata yang ditimpa: {count}',
   aiFootprintOverwrittenMin: 'Sel berdata yang ditimpa: sekurang-kurangnya {count}',
   aiFootprintNoOverwrite: 'Tiada data sedia ada ditimpa',
-  aiUndoTitle: 'Buat asal perubahan AI ini (sama seperti {undoKeys})',
+  aiUndoTitle: 'Buat asal perubahan Mind ini (sama seperti {undoKeys})',
   aiUndo: 'Buat asal',
   aiPreviewAria: 'Pratonton perubahan',
   aiProposedChanges: 'Perubahan yang dicadangkan',
@@ -43,13 +44,13 @@ export const ms = {
   aiCellEmpty: 'kosong',
   aiRemoveAttachment: 'Alih keluar lampiran',
   aiAttachTitle: 'Lampirkan fail setempat (atau seret ke panel)',
-  aiComposerPlaceholder: 'Minta AI menganalisis atau mengubah buku kerja ini…',
+  aiComposerPlaceholder: 'Minta Mind menganalisis atau mengubah buku kerja ini…',
   aiHintIdle: 'Enter untuk hantar',
   aiHintBusy: 'Esc untuk henti',
   aiHintIdleTitle: 'Enter untuk hantar · Shift+Enter untuk baris baharu',
   aiSend: 'Hantar',
   aiStop: 'Henti',
-  aiInstructionAria: 'Arahan AI',
+  aiInstructionAria: 'Arahan Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nPenyimpanan hanya menulis semula entri yang diedit; yang lain dikekalkan seperti sedia ada.',
   aiFileMeta: '{sheets} helaian · {entries} entri',
@@ -58,10 +59,10 @@ export const ms = {
   aiSave: 'Simpan',
   aiUnknownError: 'Ralat tidak diketahui',
   aiTimeoutError:
-    'Permintaan AI tamat masa: rangkaian tidak memberi respons, proses dihentikan. Semak sambungan anda dan cuba lagi',
-  aiOverloadedError: 'Perkhidmatan AI sedang sibuk — sila cuba lagi sebentar lagi',
+    'Permintaan Mind tamat masa: rangkaian tidak memberi respons, proses dihentikan. Semak sambungan anda dan cuba lagi',
+  aiOverloadedError: 'Mind sedang sibuk — sila cuba lagi sebentar lagi',
   aiNetworkError:
-    'Masalah rangkaian: tidak dapat menghubungi perkhidmatan AI. Semak sambungan anda dan cuba lagi',
+    'Masalah rangkaian: tidak dapat menghubungi Mind. Semak sambungan anda dan cuba lagi',
   aiToolWorkbookContext: 'Baca maklumat buku kerja',
   aiToolReadRange: 'Baca julat',
   aiToolReadRangeOf: 'Baca julat {range}',
@@ -110,10 +111,10 @@ export const ms = {
   aiScopeColumn: 'Lajur "{name}" dipilih',
   aiScopeColumns: 'Dipilih: {names} ({count} lajur)',
   aiScopeRangeTip:
-    'AI membaca "lajur ini / baris ini / bahagian yang dipilih" sebagai julat ini, dan ia dikunci sepanjang larian selepas anda hantar',
+    'Mind membaca "lajur ini / baris ini / bahagian yang dipilih" sebagai julat ini, dan ia dikunci sepanjang larian selepas anda hantar',
   aiScopeClearTitle: 'Buang skop julat dan gunakan seluruh helaian',
   aiViewOnlyNotice:
-    'Dokumen lihat sahaja: AI boleh membaca dan menjawab soalan, tetapi tidak boleh mengedit.',
+    'Dokumen lihat sahaja: Mind boleh membaca dan menjawab soalan, tetapi tidak boleh mengedit.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

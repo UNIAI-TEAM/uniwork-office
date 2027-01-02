@@ -1,4 +1,4 @@
-import type { RevisionResolution, TrackedChangeRecord } from './revision-xml'
+import type { RevisionResolution, RevisionXmlMode, TrackedChangeRecord } from './revision-xml'
 import type { DocumentProperties } from './doc-properties'
 import type { EffectivePPr, EffectiveRPr } from './resolve-props'
 
@@ -495,6 +495,8 @@ export type ParaBorderSides = Partial<Record<'t' | 'b' | 'l' | 'r', ParaBorderLi
  * instead of clipping.
  */
 export interface ParaFrame {
+  /** Auto-height, unwrapped frame with explicit page coordinates (including zero). */
+  pagePositioned?: true
   /** frame width (w:w); text wraps inside it */
   wTwips: number
   /** frame height (w:h); omit for auto height */
@@ -882,13 +884,30 @@ export interface HfParagraph extends ParaFormat {
   runs: Run[]
   /** the flow line of a paragraph whose only content is a protected drawing
    *  (anchored logo, textbox, picture watermark). Display-only — saving keeps
-   *  that paragraph's original bytes, so the writer must not emit it again. */
+   *  that paragraph's bytes; text typed in the line is a paragraph after it. */
   lineOnly?: boolean
+  /** saving writes the paragraph back there; one without it is new */
+  source?: HfSource
+  /** typed after the paragraph before it, not yet a paragraph of the part: it
+   *  stands in that one's place, so what follows there stays below it */
+  samePlace?: true
   /** layout-table row: one entry per cell, rendered as columns. Saving keeps the
    *  part's original w:tbl bytes and only regenerates cells flagged `rewrite`. */
   cells?: HfTableCell[]
   /** geometry of the layout-table row the cells belong to */
   row?: HfTableRow
+}
+
+export interface HfSource {
+  /** steps from the part's root to the w:p, joined by '/': the index among the
+   *  w:p / w:tbl / w:sdt / w:customXml there; a w:sdt steps into its content */
+  at: string
+  /** text of a text box in that paragraph: shown, never written */
+  box?: true
+  /** in a content control or a field the strip cannot rewrite: its bytes stay */
+  bound?: true
+  /** split off the paragraph at `at`: saved right before / after it, in its control */
+  half?: 'before' | 'after'
 }
 
 /** display geometry of a header/footer layout-table row */
@@ -1095,6 +1114,8 @@ export interface HeaderFooter {
    * set). Absent = legacy single centered line.
    */
   paras?: HfParagraph[]
+  /** set by an edit: `paras` save by source even when none kept one */
+  sourcePlaces?: true
   /** editor-side: bytes of pictures inserted into the part, keyed by the
    *  placeholder token their drawing XML carries (see SaveOptions.newPictures) */
   newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>
@@ -1238,6 +1259,19 @@ export interface NoteRun {
   del?: RevisionInfo
 }
 
+/** Paragraph properties of one note paragraph, resolved through its style chain (display only) */
+export interface NoteParaFormat {
+  /** the visual side: w:jc left / right of a w:bidi paragraph arrive swapped */
+  align?: ParaAlign
+  indentLeftTwips?: number
+  indentRightTwips?: number
+  /** negative = hanging */
+  indentFirstLineTwips?: number
+  /** widow/orphan control turned off: a single line may stay on or move to a page */
+  widowControl?: false
+  keepLines?: true
+}
+
 /** One footnote or endnote (display/edit model; separators are preserved separately). */
 export interface NoteInfo {
   /** original w:id, unique within its part */
@@ -1248,8 +1282,12 @@ export interface NoteInfo {
   created?: true
   /** rich display runs (one group per paragraph); gone when an edit rebuilds the note as plain text */
   richParas?: NoteRun[][]
+  /** paragraph properties, one entry per paragraph; absent when every paragraph has the defaults */
+  paraFormats?: NoteParaFormat[]
   /** no w:footnoteRef/w:endnoteRef run in the note body: Word renders the entry without a number mark */
   noRefMark?: true
+  /** the white space between the number mark and the text, where it is not one space */
+  markGap?: string
   /** w:pStyle of the first note paragraph (notes without one render with Normal metrics) */
   styleId?: string
   /** the note body holds a Zotero citation field (note text is displayed flat, so the
@@ -1544,6 +1582,8 @@ export interface NewChart {
 export interface TableParagraph extends ParaFormat {
   /** A pending tracked paragraph-property change, serialized by the table writer. */
   pPrChange?: string
+  /** the editor's accept / reject of the cell paragraph's w:pPrChange, by the record it had */
+  pPrResolution?: { source: string; mode: RevisionXmlMode }
   runs: Run[]
   /** w:pStyle of the cell paragraph (style CSS: fonts/spacing reach cell content) */
   styleId?: string
@@ -1551,6 +1591,10 @@ export interface TableParagraph extends ParaFormat {
   bookmarks?: string[]
   /** _-prefixed Word-internal bookmark names (_Ref/_Toc/_Hlk), re-emitted for the same reason */
   hiddenBookmarks?: string[]
+  /** comment ids whose w:commentRangeStart / End sit here with no run to ride on: a range
+   *  running into another paragraph, or around nothing (a comment on an empty line) */
+  commentStarts?: string[]
+  commentEnds?: string[]
   /** list paragraph inside the cell (w:numPr) */
   list?: { kind: 'bullet' | 'ordered'; numId: string; ilvl: number }
 }
@@ -1618,6 +1662,11 @@ export interface TableCell {
   /** text colour every run shares, else the table style's; hex without '#' */
   color?: string
   bold?: boolean
+  /** the table style's shading and conditional lines for this cell under the table's
+   *  w:tblLook (table-style-cells.ts): drawn under the cell's own fill / borders and
+   *  never saved, since Word keeps them in the style */
+  styleFill?: string
+  styleBorders?: CellBorders
   /** what the table style's conditional formatting hands to runs without their own rPr;
    *  the cell paints only these (the aggregates above are already carried by the runs) */
   styleColor?: string
@@ -1687,6 +1736,10 @@ export interface TableModel {
   /** literal w:tblLayout type="fixed": Word keeps the declared column widths even when the
    * table runs past the paper edge (content clips there), so display must never narrow them */
   fixedLayout?: boolean
+  /** display only, never saved: an autofit table drawn at the grid Word saved (a pct
+   *  table whose grid is Word's own layout), so the page breaks a too-long word inside
+   *  its column like Word instead of widening the column */
+  drawFixed?: boolean
   /** sum of the column widths w:noWrap cells pin at their w:tcW (twips): over the text column,
    *  Word shrinks every pinned column proportionally and the noWrap cells wrap after all */
   noWrapPinnedTwips?: number
@@ -1698,6 +1751,8 @@ export interface TableModel {
   fill?: string
   /** table-level borders (w:tblBorders); undefined = not declared (default gridlines apply) */
   borders?: TableBorders
+  /** the borders are the table style's (no w:tblBorders of its own): drawn, never saved */
+  bordersFromStyle?: true
   /** table horizontal alignment (tblPr w:jc); default left */
   align?: 'left' | 'center' | 'right'
   /** table left indent (w:tblInd, twips; effective only with left alignment) */
@@ -1739,6 +1794,9 @@ export interface TableModel {
   tblStyleId?: string
   /** conditional table-style switches (w:tblLook) */
   tableLook?: TableLook
+  /** the table's own band sizes, over its style's; display only, the tblPr keeps them */
+  rowBandSize?: number
+  colBandSize?: number
   /** RTL table (tblPr w:bidiVisual): columns display right to left */
   bidiVisual?: boolean
   /** tracked table-property change (tblPr w:tblPrChange); null = accepted */
@@ -1935,6 +1993,17 @@ export interface Block {
   revisionRecords?: TrackedChangeRecord[]
   /** data URL for inline display (type === 'image', or the packaged OLE preview on passthrough) */
   imageDataUrl?: string
+  /** further VML pictures sharing one paragraph (PDF-to-DOCX page-anchored table grids), display-only */
+  vmlExtraPictures?: Array<{
+    imageDataUrl: string
+    imageWidthPx: number
+    imageHeightPx: number
+    imageOffsetXEmu: number
+    imageOffsetYEmu: number
+    imageWrap: 'behind' | 'front'
+    imageRelH: 'page' | 'margin'
+    imageRelV: 'page' | 'margin'
+  }>
   /** OLE embed ProgID (o:OLEObject), e.g. "Excel.Sheet.12"; drives the friendly type caption */
   oleProgId?: string
   /** display size from wp:extent in CSS px (type === 'image') */
@@ -2348,6 +2417,8 @@ export interface GeneratedBlock {
   format?: ParaFormat
   /** emit this exact <w:pPr> instead of rebuilding it (see Block.rawPPr) */
   rawPPr?: string
+  /** a text-only edit: emit this start tag and content instead of rebuilding the runs (see patchParagraphText) */
+  rawParagraph?: { open: string; content: string }
   /** bookmark names to re-emit at the paragraph start (w:bookmarkStart/End pair) */
   bookmarks?: string[]
   /** internal (_-prefixed) bookmark names, re-emitted before `bookmarks` */
@@ -2356,6 +2427,10 @@ export interface GeneratedBlock {
   commentStarts?: string[]
   /** cross-paragraph comment range ends (+reference) to re-emit at paragraph end */
   commentEnds?: string[]
+  /** ids in `runs` whose range goes on into a later paragraph: only its start is written */
+  commentOpens?: string[]
+  /** ids in `runs` whose range began in an earlier paragraph: only its end and reference are */
+  commentCloses?: string[]
   runs: Run[]
   /**
    * When this block was originally wrapped in a w:sdt, re-wrap the generated
@@ -2386,6 +2461,8 @@ export interface StyleDisplay {
   sizeHalfPoints?: number
   /** w:kern threshold in half-points (0 = explicitly off) */
   kernHalfPoints?: number
+  /** w14 OpenType typography (ligatures, number forms, stylistic sets, contextual alternates) */
+  otf?: RunOpenType
   /** hex without '#', or 'auto' (explicit w:color auto resetting a basedOn colour) */
   color?: string
   bold?: boolean
@@ -2533,6 +2610,11 @@ export interface TableStyleDisplay {
   band2Horz?: TableCondFormat
   /** rows per horizontal band (style-level w:tblStyleRowBandSize) */
   rowBandSize?: number
+  /** banded-column formats (band1Vert / band2Vert), drawn under the row bands */
+  band1Vert?: TableCondFormat
+  band2Vert?: TableCondFormat
+  /** columns per vertical band (style-level w:tblStyleColBandSize) */
+  colBandSize?: number
   /** style-level table borders (w:tblPr w:tblBorders); fallback when the document level has none */
   borders?: TableBorders
   /** style-level cell margins (w:tblPr w:tblCellMar) */
@@ -2595,6 +2677,8 @@ export interface DocDefaults {
   indentChars?: CharIndents
   /** rPrDefault w:kern threshold in half-points (0 = explicitly off) */
   kernHalfPoints?: number
+  /** rPrDefault w14 OpenType typography */
+  otf?: RunOpenType
   /** default Latin font (rPrDefault w:rFonts w:ascii) */
   asciiFont?: string
   /** default Chinese font (rPrDefault w:rFonts w:eastAsia) — determines the CJK line-height factor */
@@ -2810,6 +2894,8 @@ export interface ParsedDoc {
   writeProtection: WriteProtection | null
   /** settings.xml w:removePersonalInformation — remove author/organization metadata on save */
   removePersonalInfo: boolean
+  /** settings.xml w:removeDateAndTime: comments and tracked changes are saved without dates */
+  removeDateAndTime?: boolean
   /** plain text of the default page header, null when the document has none */
   headerText?: string | null
   /** rich paragraphs of the default header (PAGE fields appear as PAGE_MARK runs) */

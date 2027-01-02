@@ -85,6 +85,15 @@ describe('document actions from a background tab context menu', () => {
     },
   )
 
+  it('asks a page to write what it holds, and nothing else of it', () => {
+    const { deps, contents } = fixture('note' as TabKind)
+    runTabDocumentAction(deps, 'clicked', 'saveAs')
+    runTabDocumentAction(deps, 'clicked', 'print')
+    expect(contents.send).not.toHaveBeenCalled()
+    runTabDocumentAction(deps, 'clicked', 'save')
+    expect(contents.send).toHaveBeenCalledWith('note:flush')
+  })
+
   it.each(['home', 'help'] as const)('does not send editor commands to a %s tab', (kind) => {
     const { deps, contents } = fixture(kind)
     runTabDocumentAction(deps, 'clicked', 'print')

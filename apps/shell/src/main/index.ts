@@ -1,5 +1,8 @@
 import './stdio-guard'
-import { openNativeNote } from './uninote/window'
+import { notePageOf, noteRenamed, openNativeNote, type NoteHost } from './uninote/view'
+import { blankLeaving, workedOnShown } from './uniwork-docs/blank-leaving'
+import { createHomeRequests } from './home-requests'
+import { createInstallOnQuit } from './install-on-quit'
 import { execSync } from 'node:child_process'
 import {
   cpSync,
@@ -13,7 +16,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { readFile as readFileAsync } from 'node:fs/promises'
+import { readFile as readFileAsync, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import {
@@ -47,6 +50,8 @@ import {
   fullScreenAccelerator,
   interfaceScaleAccelerators,
   interfaceScaleAliasAccelerators,
+  matchShellKey,
+  shortcutPlatform,
 } from './shell-shortcuts'
 import menuDocxIcon1x from './assets/menu-docx.png?asset'
 import menuDocxIcon2x from './assets/menu-docx@2x.png?asset'
@@ -102,6 +107,8 @@ import {
   toggleDevToolsItem,
   installRendererProtocol,
   uniquePathIn,
+  isHiddenExport,
+  isHiddenExportPath,
 } from '@genoffice/electron-utils'
 import {
   readAppSettings,
@@ -207,6 +214,7 @@ import {
   recordRecentFile as recordRecentFileRaw,
   removeRecentFiles,
   removeStarredFiles,
+  addStarredFiles,
   replaceRecentFile,
   registerAiIpc,
   registerProjectIpc,
@@ -261,6 +269,7 @@ import {
   installSheetsMenu,
   markSheetsShuttingDown,
   resolveSheetsSessionPath,
+  discardSheetsRecovery,
   markSheetsUnsavedNew,
   markSheetsUntitledPath,
   pendingUnsavedNewRecoveries,
@@ -288,6 +297,7 @@ import {
   installSlidesMenu,
   isSlidesAudienceWebContents,
   noteSlidesRewrite,
+  forgetSlidesRecentFile,
   readSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
@@ -401,6 +411,7 @@ import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
 import { flushPdfForExport } from './pdf-flush'
 import { startRendererWatchdog } from './renderer-watchdog'
+import { handleRendererGone, reopenPathFor } from './renderer-gone'
 import {
   capStatPaths,
   enrichWithUniwork,
@@ -495,6 +506,7 @@ import {
 } from './window-bounds'
 import { installShellCloseGuard } from './window-close-guard'
 import { scrubFileSearchSetting } from './app-settings-scrub'
+import { aiPanelPrefsFromSettings, aiPanelPrefsToSettings } from './app-settings-ai-panel'
 import { openShellSettingsView } from './settings-view'
 import {
   beginEditLockWillQuit,
@@ -506,8 +518,10 @@ import {
   closeDetachedByPath,
   closeDetachedByPathNow,
   confirmCloseDetachedByPath,
+  closeDetachedViewNow,
   closeDetachedWithoutPrompt,
   createDetachedEditorWindow,
+  describeDetached,
   detachedFilePaths,
   detachedOpenDocuments,
   detachedEditorStates,
@@ -515,10 +529,13 @@ import {
   detachedSetFileFor,
   detachedWebContentsFor,
   detachedRetitleFile,
+  detachedDocKeys,
   detachedFilePathFor,
+  detachedShownBy,
   captureDetachedQuitPaths,
   setDetachedTitleDecorator,
   detachedSetTitleFor,
+  focusDetachedByDocKey,
   detachedWindowsOf,
   holdDocking,
   releaseDetachedOf,
@@ -535,6 +552,7 @@ import {
   isDetachedWebContents,
   isTearingOff,
   setDetachedChangedListener,
+  setDetachedClosedListener,
   setDetachedQuitVetoedListener,
   setDockHost,
   takeTornTab,
@@ -780,6 +798,12 @@ function currentCsvImportLimitMb(): number {
   return csvImportLimitMb(readAppSettings(APP_SETTINGS_PATH()))
 }
 
+/** "Stay on Home when opening a document" (#2990); off unless turned on */
+let cachedStayOnHome: boolean | undefined
+function stayOnHomeEnabled(): boolean {
+  return (cachedStayOnHome ??= readAppSettings(APP_SETTINGS_PATH()).stayOnHomeWhenOpening === true)
+}
+
 let cachedTabSleep: boolean | undefined
 function tabSleepEnabled(): boolean {
   return (cachedTabSleep ??= readAppSettings(APP_SETTINGS_PATH()).tabSleepEnabled !== false)
@@ -817,15 +841,7 @@ let cachedAiPanelPrefs: AiPanelPrefs | null = null
 function currentAiPanelPrefs(): AiPanelPrefs {
   if (cachedAiPanelPrefs) return cachedAiPanelPrefs
   const saved = readAppSettings(APP_SETTINGS_PATH())
-  cachedAiPanelPrefs = normalizeAiPanelPrefs({
-    side: saved.aiPanelSide,
-    fontSize: saved.aiPanelFontSize,
-    customFontSize: saved.aiPanelCustomFontSize,
-    spellcheck: saved.aiPanelSpellcheck,
-    openInNewDocs: saved.aiPanelOpenInNewDocs,
-    showAiSidebar: saved.aiPanelShowSidebar,
-    showAiAskTrigger: saved.aiPanelShowAskTrigger,
-  })
+  cachedAiPanelPrefs = aiPanelPrefsFromSettings(saved)
   return cachedAiPanelPrefs
 }
 
@@ -840,6 +856,16 @@ const tMain = createI18n({
     watchdogWait: '继续等待',
     watchdogClose: '关闭文档',
     watchdogIgnore: '本次不再提醒',
+    watchdogSharedTitle: '多个文档占用资源过高',
+    watchdogSharedBody:
+      '此窗口中的 {count} 个文档共用同一个渲染进程，已持续数分钟占用大量内存或 CPU（合计内存 {memory} MB，CPU {cpu}%）。可以继续等待，或关闭其中任意一个（有未保存的改动会先询问是否保存）。诊断信息已记录。', // public-hygiene: allow
+    watchdogCloseNamed: '关闭“{title}”',
+    rendererGoneTitle: '文档意外停止',
+    rendererGoneBody:
+      '“{title}” 意外关闭（{reason}）。很大的文档可能需要比这台电脑剩余更多的内存。', // public-hygiene: allow
+    rendererGoneRetry: '可以重新打开再试，或关闭它。',
+    rendererGoneRecorded: '诊断信息已记录。',
+    rendererGoneReopen: '重新打开',
     errFolderRootUnusable: '无法读取所选文件夹',
     menuFile: '文件',
     menuSectionNew: '新建',
@@ -956,6 +982,16 @@ const tMain = createI18n({
     watchdogWait: 'Keep Waiting',
     watchdogClose: 'Close Document',
     watchdogIgnore: "Don't Remind Again",
+    watchdogSharedTitle: 'Documents are using too many resources',
+    watchdogSharedBody:
+      'The {count} documents in this window share one renderer, which has been using a lot of memory or CPU for several minutes ({memory} MB, {cpu}% CPU in total). You can keep waiting, or close any one of them (you will be asked to save unsaved changes first). Diagnostics have been recorded.',
+    watchdogCloseNamed: 'Close “{title}”',
+    rendererGoneTitle: 'A document stopped unexpectedly',
+    rendererGoneBody:
+      '“{title}” closed unexpectedly ({reason}). A very large document can need more memory than this computer has free.',
+    rendererGoneRetry: 'Reopen it to try again, or close it.',
+    rendererGoneRecorded: 'Diagnostics have been recorded.',
+    rendererGoneReopen: 'Reopen',
     errFolderRootUnusable: 'The selected folder cannot be read',
     menuFile: 'File',
     menuSectionNew: 'New',
@@ -1081,6 +1117,16 @@ const tMain = createI18n({
     watchdogWait: 'Várakozás folytatása',
     watchdogClose: 'Dokumentum bezárása',
     watchdogIgnore: 'Ne emlékeztessen többé',
+    watchdogSharedTitle: 'A dokumentumok túl sok erőforrást használnak',
+    watchdogSharedBody:
+      'Az ablakban lévő {count} dokumentum ugyanazt a renderelőt használja, amely már több perce jelentős memória- vagy CPU-használatot mutat (összesen {memory} MB, {cpu}% CPU). Várhatsz tovább, vagy bezárhatod bármelyiket (a bezárás előtt megkérdezzük az elmentetlen módosítások mentését). A diagnosztikai adatok rögzítésre kerültek.',
+    watchdogCloseNamed: '„{title}” bezárása',
+    rendererGoneTitle: 'Egy dokumentum váratlanul leállt',
+    rendererGoneBody:
+      '„{title}” váratlanul bezárult ({reason}). Egy nagyon nagy dokumentumnak több memória kellhet, mint amennyi ezen a gépen szabad.',
+    rendererGoneRetry: 'Nyissa meg újra, vagy zárja be.',
+    rendererGoneRecorded: 'A diagnosztikai adatok rögzítve.',
+    rendererGoneReopen: 'Újranyitás',
     errFolderRootUnusable: 'A kijelölt mappa nem olvasható',
     menuFile: 'Fájl',
     menuSectionNew: 'Új',
@@ -1206,7 +1252,17 @@ const tMain = createI18n({
       '"{title}" đã dùng nhiều bộ nhớ hoặc CPU trong vài phút ({memory} MB, {cpu}% CPU). Bạn có thể tiếp tục chờ hoặc đóng tài liệu này (sẽ hỏi lưu các thay đổi chưa lưu trước). Thông tin chẩn đoán đã được ghi lại.',
     watchdogWait: 'Tiếp tục chờ',
     watchdogClose: 'Đóng tài liệu',
-    watchdogIgnore: 'Không nhắc lại cho tài liệu này',
+    watchdogIgnore: 'Không nhắc lại nữa',
+    watchdogSharedTitle: 'Nhiều tài liệu đang dùng quá nhiều tài nguyên',
+    watchdogSharedBody:
+      '{count} tài liệu trong cửa sổ này chạy chung một tiến trình, và tiến trình đó đã dùng nhiều bộ nhớ hoặc CPU trong vài phút (tổng {memory} MB, {cpu}% CPU). Bạn có thể tiếp tục chờ hoặc đóng bất kỳ tài liệu nào trong số đó (sẽ hỏi lưu các thay đổi chưa lưu trước). Thông tin chẩn đoán đã được ghi lại.',
+    watchdogCloseNamed: 'Đóng "{title}"',
+    rendererGoneTitle: 'Tài liệu đã dừng đột ngột',
+    rendererGoneBody:
+      '“{title}” đã đóng đột ngột ({reason}). Một tài liệu rất lớn có thể cần nhiều bộ nhớ hơn mức máy tính này còn trống.',
+    rendererGoneRetry: 'Hãy mở lại để thử lần nữa hoặc đóng nó.',
+    rendererGoneRecorded: 'Thông tin chẩn đoán đã được ghi lại.',
+    rendererGoneReopen: 'Mở lại',
     errFolderRootUnusable: 'Không thể đọc thư mục đã chọn',
     menuFile: 'Tệp',
     menuSectionNew: 'Mới',
@@ -1332,6 +1388,16 @@ const tMain = createI18n({
     watchdogWait: '待つ',
     watchdogClose: 'ドキュメントを閉じる',
     watchdogIgnore: '今回は再通知しない',
+    watchdogSharedTitle: '複数のドキュメントのリソース使用量が過大です',
+    watchdogSharedBody:
+      'このウィンドウの {count} 個のドキュメントが同じレンダラーを共有しており、数分間にわたり大量のメモリまたは CPU を使用しています（合計メモリ {memory} MB、CPU {cpu}%）。そのまま待つか、いずれかを閉じることができます（未保存の変更がある場合は保存を確認します）。診断情報を記録しました。',
+    watchdogCloseNamed: '「{title}」を閉じる',
+    rendererGoneTitle: 'ドキュメントが予期せず停止しました',
+    rendererGoneBody:
+      '「{title}」が予期せず閉じました（{reason}）。非常に大きなドキュメントは、このコンピューターの空きメモリより多くを必要とする場合があります。',
+    rendererGoneRetry: 'もう一度開くか、閉じてください。',
+    rendererGoneRecorded: '診断情報を記録しました。',
+    rendererGoneReopen: 'もう一度開く',
     errFolderRootUnusable: '選択したフォルダーを読み取れません',
     menuFile: 'ファイル',
     menuSectionNew: '新規作成',
@@ -1458,6 +1524,16 @@ const tMain = createI18n({
     watchdogWait: '계속 기다리기',
     watchdogClose: '문서 닫기',
     watchdogIgnore: '다시 알리지 않음',
+    watchdogSharedTitle: '여러 문서가 리소스를 과도하게 사용하고 있습니다',
+    watchdogSharedBody:
+      '이 창의 문서 {count}개가 하나의 렌더러를 공유하며 몇 분 동안 많은 메모리 또는 CPU를 사용하고 있습니다(총 메모리 {memory} MB, CPU {cpu}%). 계속 기다리거나 원하는 문서를 닫을 수 있습니다(저장되지 않은 변경 사항이 있으면 먼저 저장 여부를 묻습니다). 진단 정보가 기록되었습니다.',
+    watchdogCloseNamed: '"{title}" 닫기',
+    rendererGoneTitle: '문서가 예기치 않게 중지됨',
+    rendererGoneBody:
+      '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 매우 큰 문서는 이 컴퓨터의 여유 메모리보다 많은 메모리가 필요할 수 있습니다.',
+    rendererGoneRetry: '다시 열어 시도하거나 닫으세요.',
+    rendererGoneRecorded: '진단 정보가 기록되었습니다.',
+    rendererGoneReopen: '다시 열기',
     errFolderRootUnusable: '선택한 폴더를 읽을 수 없습니다',
     menuFile: '파일',
     menuSectionNew: '새로 만들기',
@@ -1582,6 +1658,16 @@ const tMain = createI18n({
     watchdogWait: 'Continuer d’attendre',
     watchdogClose: 'Fermer le document',
     watchdogIgnore: 'Ne plus rappeler',
+    watchdogSharedTitle: 'Les documents consomment trop de ressources',
+    watchdogSharedBody:
+      'Les {count} documents de cette fenêtre partagent un même moteur de rendu, qui utilise beaucoup de mémoire ou de processeur depuis plusieurs minutes ({memory} Mo, {cpu} % CPU au total). Vous pouvez continuer à attendre ou fermer l’un d’eux (il vous sera d’abord demandé d’enregistrer les modifications non sauvegardées). Les diagnostics ont été enregistrés.',
+    watchdogCloseNamed: 'Fermer « {title} »',
+    rendererGoneTitle: 'Un document s’est arrêté de façon inattendue',
+    rendererGoneBody:
+      '« {title} » s’est fermé de façon inattendue ({reason}). Un très gros document peut demander plus de mémoire que cet ordinateur n’en a de libre.',
+    rendererGoneRetry: 'Rouvrez-le pour réessayer, ou fermez-le.',
+    rendererGoneRecorded: 'Les diagnostics ont été enregistrés.',
+    rendererGoneReopen: 'Rouvrir',
     errFolderRootUnusable: 'Le dossier sélectionné ne peut pas être lu',
     menuFile: 'Fichier',
     menuSectionNew: 'Nouveau',
@@ -1711,6 +1797,16 @@ const tMain = createI18n({
     watchdogWait: 'Weiter warten',
     watchdogClose: 'Dokument schließen',
     watchdogIgnore: 'Nicht mehr erinnern',
+    watchdogSharedTitle: 'Dokumente beanspruchen zu viele Ressourcen',
+    watchdogSharedBody:
+      'Die {count} Dokumente in diesem Fenster teilen sich einen Renderer, der seit mehreren Minuten viel Arbeitsspeicher oder CPU belegt ({memory} MB, {cpu} % CPU insgesamt). Sie können weiter warten oder eines davon schließen (bei ungespeicherten Änderungen werden Sie zuerst zum Speichern gefragt). Diagnosedaten wurden aufgezeichnet.',
+    watchdogCloseNamed: '„{title}“ schließen',
+    rendererGoneTitle: 'Ein Dokument wurde unerwartet beendet',
+    rendererGoneBody:
+      '„{title}“ wurde unerwartet geschlossen ({reason}). Ein sehr großes Dokument kann mehr Speicher brauchen, als dieser Computer frei hat.',
+    rendererGoneRetry: 'Öffnen Sie es erneut oder schließen Sie es.',
+    rendererGoneRecorded: 'Diagnosedaten wurden gespeichert.',
+    rendererGoneReopen: 'Erneut öffnen',
     errFolderRootUnusable: 'Der ausgewählte Ordner kann nicht gelesen werden',
     menuFile: 'Datei',
     menuSectionNew: 'Neu',
@@ -1839,6 +1935,16 @@ const tMain = createI18n({
     watchdogWait: 'Seguir esperando',
     watchdogClose: 'Cerrar documento',
     watchdogIgnore: 'No recordar de nuevo',
+    watchdogSharedTitle: 'Los documentos consumen demasiados recursos',
+    watchdogSharedBody:
+      'Los {count} documentos de esta ventana comparten un mismo renderizador, que lleva varios minutos usando mucha memoria o CPU ({memory} MB, {cpu} % de CPU en total). Puedes seguir esperando o cerrar cualquiera de ellos (antes se te pedirá guardar los cambios sin guardar). Se ha registrado el diagnóstico.',
+    watchdogCloseNamed: 'Cerrar «{title}»',
+    rendererGoneTitle: 'Un documento se detuvo inesperadamente',
+    rendererGoneBody:
+      '«{title}» se cerró inesperadamente ({reason}). Un documento muy grande puede necesitar más memoria de la que este equipo tiene libre.',
+    rendererGoneRetry: 'Vuelve a abrirlo para intentarlo de nuevo o ciérralo.',
+    rendererGoneRecorded: 'Se registraron los diagnósticos.',
+    rendererGoneReopen: 'Volver a abrir',
     errFolderRootUnusable: 'No se puede leer la carpeta seleccionada',
     menuFile: 'Archivo',
     menuSectionNew: 'Nuevo',
@@ -1966,6 +2072,16 @@ const tMain = createI18n({
     watchdogWait: 'รอต่อไป',
     watchdogClose: 'ปิดเอกสาร',
     watchdogIgnore: 'ไม่ต้องเตือนอีก',
+    watchdogSharedTitle: 'เอกสารหลายฉบับใช้ทรัพยากรมากเกินไป',
+    watchdogSharedBody:
+      'เอกสาร {count} ฉบับในหน้าต่างนี้ใช้ตัวเรนเดอร์เดียวกัน ซึ่งใช้หน่วยความจำหรือ CPU จำนวนมากติดต่อกันหลายนาที (รวมหน่วยความจำ {memory} MB, CPU {cpu}%) คุณสามารถรอต่อไปหรือปิดฉบับใดฉบับหนึ่งได้ (หากมีการเปลี่ยนแปลงที่ยังไม่บันทึกจะถามให้บันทึกก่อน) บันทึกข้อมูลวินิจฉัยแล้ว',
+    watchdogCloseNamed: 'ปิด "{title}"',
+    rendererGoneTitle: 'เอกสารหยุดทำงานโดยไม่คาดคิด',
+    rendererGoneBody:
+      '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) เอกสารที่ใหญ่มากอาจต้องใช้หน่วยความจำมากกว่าที่คอมพิวเตอร์เครื่องนี้มีว่าง',
+    rendererGoneRetry: 'เปิดใหม่เพื่อลองอีกครั้ง หรือปิดเอกสาร',
+    rendererGoneRecorded: 'บันทึกข้อมูลวินิจฉัยไว้แล้ว',
+    rendererGoneReopen: 'เปิดใหม่',
     errFolderRootUnusable: 'ไม่สามารถอ่านโฟลเดอร์ที่เลือกได้',
     menuFile: 'ไฟล์',
     menuSectionNew: 'สร้างใหม่',
@@ -2088,6 +2204,16 @@ const tMain = createI18n({
     watchdogWait: 'Terus Menunggu',
     watchdogClose: 'Tutup Dokumen',
     watchdogIgnore: 'Jangan ingatkan lagi',
+    watchdogSharedTitle: 'Beberapa dokumen menggunakan terlalu banyak sumber daya',
+    watchdogSharedBody:
+      '{count} dokumen di jendela ini berbagi satu perender, yang telah menggunakan banyak memori atau CPU selama beberapa menit (total {memory} MB, CPU {cpu}%). Anda dapat terus menunggu atau menutup salah satunya (perubahan yang belum disimpan akan ditanyakan lebih dulu). Diagnostik telah dicatat.',
+    watchdogCloseNamed: 'Tutup "{title}"',
+    rendererGoneTitle: 'Dokumen berhenti tiba-tiba',
+    rendererGoneBody:
+      '“{title}” tertutup tiba-tiba ({reason}). Dokumen yang sangat besar bisa membutuhkan memori lebih banyak daripada yang masih kosong di komputer ini.',
+    rendererGoneRetry: 'Buka ulang untuk mencoba lagi, atau tutup.',
+    rendererGoneRecorded: 'Diagnostik sudah dicatat.',
+    rendererGoneReopen: 'Buka Ulang',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'File',
     menuSectionNew: 'Baru',
@@ -2214,6 +2340,16 @@ const tMain = createI18n({
     watchdogWait: 'Подождать',
     watchdogClose: 'Закрыть документ',
     watchdogIgnore: 'Больше не напоминать',
+    watchdogSharedTitle: 'Документы потребляют слишком много ресурсов',
+    watchdogSharedBody:
+      '{count} документов в этом окне используют общий процесс рендеринга, который уже несколько минут потребляет много памяти или процессора (всего {memory} МБ, {cpu}% CPU). Можно подождать ещё или закрыть любой из них (при несохранённых изменениях сначала будет предложено сохранить). Диагностика записана.',
+    watchdogCloseNamed: 'Закрыть «{title}»',
+    rendererGoneTitle: 'Документ неожиданно остановлен',
+    rendererGoneBody:
+      '«{title}» неожиданно закрылся ({reason}). Очень большому документу может требоваться больше памяти, чем свободно на этом компьютере.',
+    rendererGoneRetry: 'Откройте его снова или закройте.',
+    rendererGoneRecorded: 'Диагностика записана.',
+    rendererGoneReopen: 'Открыть снова',
     errFolderRootUnusable: 'Не удалось прочитать выбранную папку',
     menuFile: 'Файл',
     menuSectionNew: 'Создать',
@@ -2340,6 +2476,16 @@ const tMain = createI18n({
     watchdogWait: 'مواصلة الانتظار',
     watchdogClose: 'إغلاق المستند',
     watchdogIgnore: 'عدم التذكير مجددًا',
+    watchdogSharedTitle: 'المستندات تستهلك موارد كثيرة جدًا',
+    watchdogSharedBody:
+      'تتشارك {count} مستندات في هذه النافذة في محرك عرض واحد، يستهلك قدرًا كبيرًا من الذاكرة أو المعالج منذ عدة دقائق (الإجمالي {memory} م.ب، المعالج {cpu}%). يمكنك مواصلة الانتظار أو إغلاق أي منها (سيُطلب حفظ التغييرات غير المحفوظة أولًا). تم تسجيل بيانات التشخيص.',
+    watchdogCloseNamed: 'إغلاق "{title}"',
+    rendererGoneTitle: 'توقف مستند بشكل غير متوقع',
+    rendererGoneBody:
+      'أُغلق «{title}» بشكل غير متوقع ({reason}). قد يحتاج المستند الكبير جدًا إلى ذاكرة أكثر مما هو متاح على هذا الكمبيوتر.',
+    rendererGoneRetry: 'أعد فتحه للمحاولة مجددًا أو أغلقه.',
+    rendererGoneRecorded: 'تم تسجيل معلومات التشخيص.',
+    rendererGoneReopen: 'إعادة الفتح',
     errFolderRootUnusable: 'لا يمكن قراءة المجلد المحدد',
     menuFile: 'ملف',
     menuSectionNew: 'جديد',
@@ -2462,6 +2608,16 @@ const tMain = createI18n({
     watchdogWait: 'Continuar aguardando',
     watchdogClose: 'Fechar documento',
     watchdogIgnore: 'Não lembrar novamente',
+    watchdogSharedTitle: 'Os documentos estão consumindo muitos recursos',
+    watchdogSharedBody:
+      'Os {count} documentos nesta janela compartilham um único renderizador, que está usando muita memória ou CPU há vários minutos ({memory} MB, {cpu}% de CPU no total). Você pode aguardar ou fechar qualquer um deles (será solicitado que salve as alterações pendentes primeiro). O diagnóstico foi registrado.',
+    watchdogCloseNamed: 'Fechar "{title}"',
+    rendererGoneTitle: 'Um documento parou inesperadamente',
+    rendererGoneBody:
+      '“{title}” fechou inesperadamente ({reason}). Um documento muito grande pode precisar de mais memória do que este computador tem livre.',
+    rendererGoneRetry: 'Reabra-o para tentar de novo ou feche-o.',
+    rendererGoneRecorded: 'Os diagnósticos foram registrados.',
+    rendererGoneReopen: 'Reabrir',
     errFolderRootUnusable: 'Não é possível ler a pasta selecionada',
     menuFile: 'Arquivo',
     menuSectionNew: 'Novo',
@@ -2588,6 +2744,16 @@ const tMain = createI18n({
     watchdogWait: 'Continua ad attendere',
     watchdogClose: 'Chiudi documento',
     watchdogIgnore: 'Non ricordare più',
+    watchdogSharedTitle: 'I documenti stanno usando troppe risorse',
+    watchdogSharedBody:
+      'I {count} documenti in questa finestra condividono un unico renderer, che sta usando molta memoria o CPU da diversi minuti ({memory} MB, {cpu}% CPU in totale). Puoi continuare ad attendere o chiudere uno di essi (ti verrà chiesto prima di salvare le modifiche non salvate). La diagnostica è stata registrata.',
+    watchdogCloseNamed: 'Chiudi "{title}"',
+    rendererGoneTitle: 'Un documento si è interrotto inaspettatamente',
+    rendererGoneBody:
+      '«{title}» si è chiuso inaspettatamente ({reason}). Un documento molto grande può richiedere più memoria di quella libera su questo computer.',
+    rendererGoneRetry: 'Riaprilo per riprovare oppure chiudilo.',
+    rendererGoneRecorded: 'La diagnostica è stata registrata.',
+    rendererGoneReopen: 'Riapri',
     errFolderRootUnusable: 'Impossibile leggere la cartella selezionata',
     menuFile: 'File',
     menuSectionNew: 'Nuovo',
@@ -2715,6 +2881,16 @@ const tMain = createI18n({
     watchdogWait: 'Czekaj dalej',
     watchdogClose: 'Zamknij dokument',
     watchdogIgnore: 'Nie przypominaj ponownie',
+    watchdogSharedTitle: 'Dokumenty zużywają zbyt dużo zasobów',
+    watchdogSharedBody:
+      'Dokumenty w tym oknie ({count}) współdzielą jeden proces renderowania, który od kilku minut zużywa dużo pamięci lub procesora (łącznie {memory} MB, {cpu}% CPU). Możesz dalej czekać albo zamknąć dowolny z nich (najpierw pojawi się pytanie o zapisanie niezapisanych zmian). Dane diagnostyczne zostały zapisane.',
+    watchdogCloseNamed: 'Zamknij „{title}”',
+    rendererGoneTitle: 'Dokument nieoczekiwanie przestał działać',
+    rendererGoneBody:
+      '„{title}” zamknął się nieoczekiwanie ({reason}). Bardzo duży dokument może potrzebować więcej pamięci, niż ten komputer ma wolnej.',
+    rendererGoneRetry: 'Otwórz go ponownie albo zamknij.',
+    rendererGoneRecorded: 'Diagnostyka została zapisana.',
+    rendererGoneReopen: 'Otwórz ponownie',
     errFolderRootUnusable: 'Nie można odczytać wybranego folderu',
     menuFile: 'Plik',
     menuSectionNew: 'Nowy',
@@ -2842,6 +3018,16 @@ const tMain = createI18n({
     watchdogWait: 'Dál čekat',
     watchdogClose: 'Zavřít dokument',
     watchdogIgnore: 'Znovu nepřipomínat',
+    watchdogSharedTitle: 'Dokumenty spotřebovávají příliš mnoho prostředků',
+    watchdogSharedBody:
+      'Dokumenty v tomto okně ({count}) sdílejí jeden renderer, který už několik minut využívá hodně paměti nebo procesoru (celkem {memory} MB, {cpu} % CPU). Můžete dál čekat, nebo zavřít kterýkoli z nich (u neuložených změn se nejdřív zeptáme na uložení). Diagnostika byla zaznamenána.',
+    watchdogCloseNamed: 'Zavřít „{title}“',
+    rendererGoneTitle: 'Dokument se neočekávaně zastavil',
+    rendererGoneBody:
+      '„{title}“ se neočekávaně zavřel ({reason}). Velmi velký dokument může potřebovat víc paměti, než má tento počítač volné.',
+    rendererGoneRetry: 'Otevřete ho znovu, nebo ho zavřete.',
+    rendererGoneRecorded: 'Diagnostika byla zaznamenána.',
+    rendererGoneReopen: 'Otevřít znovu',
     errFolderRootUnusable: 'Vybranou složku nelze načíst',
     menuFile: 'Soubor',
     menuSectionNew: 'Nový',
@@ -2966,6 +3152,16 @@ const tMain = createI18n({
     watchdogWait: 'Blijven wachten',
     watchdogClose: 'Document sluiten',
     watchdogIgnore: 'Niet opnieuw herinneren',
+    watchdogSharedTitle: 'Documenten gebruiken te veel systeembronnen',
+    watchdogSharedBody:
+      'De {count} documenten in dit venster delen één renderer, die al enkele minuten veel geheugen of CPU gebruikt (samen {memory} MB, {cpu}% CPU). U kunt blijven wachten of een van de documenten sluiten (bij niet-opgeslagen wijzigingen wordt eerst gevraagd of u wilt opslaan). Diagnostische gegevens zijn vastgelegd.',
+    watchdogCloseNamed: '"{title}" sluiten',
+    rendererGoneTitle: 'Een document is onverwacht gestopt',
+    rendererGoneBody:
+      '‘{title}’ is onverwacht gesloten ({reason}). Een heel groot document kan meer geheugen nodig hebben dan deze computer vrij heeft.',
+    rendererGoneRetry: 'Open het opnieuw of sluit het.',
+    rendererGoneRecorded: 'De diagnose is vastgelegd.',
+    rendererGoneReopen: 'Opnieuw openen',
     errFolderRootUnusable: 'De geselecteerde map kan niet worden gelezen',
     menuFile: 'Bestand',
     menuSectionNew: 'Nieuw',
@@ -3093,6 +3289,16 @@ const tMain = createI18n({
     watchdogWait: 'Terus Menunggu',
     watchdogClose: 'Tutup Dokumen',
     watchdogIgnore: 'Jangan ingatkan lagi',
+    watchdogSharedTitle: 'Dokumen menggunakan terlalu banyak sumber',
+    watchdogSharedBody:
+      '{count} dokumen dalam tetingkap ini berkongsi satu penyampai, yang telah menggunakan banyak memori atau CPU selama beberapa minit (jumlah {memory} MB, CPU {cpu}%). Anda boleh terus menunggu atau menutup mana-mana satu daripadanya (perubahan yang belum disimpan akan ditanya dahulu). Diagnostik telah direkodkan.',
+    watchdogCloseNamed: 'Tutup "{title}"',
+    rendererGoneTitle: 'Dokumen berhenti tanpa diduga',
+    rendererGoneBody:
+      '“{title}” tertutup tanpa diduga ({reason}). Dokumen yang sangat besar mungkin memerlukan lebih banyak memori daripada yang kosong pada komputer ini.',
+    rendererGoneRetry: 'Buka semula untuk mencuba lagi, atau tutupnya.',
+    rendererGoneRecorded: 'Diagnostik telah direkodkan.',
+    rendererGoneReopen: 'Buka Semula',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'Fail',
     menuSectionNew: 'Baharu',
@@ -3218,6 +3424,16 @@ const tMain = createI18n({
     watchdogWait: 'להמשיך לחכות',
     watchdogClose: 'סגירת המסמך',
     watchdogIgnore: 'לא להזכיר שוב',
+    watchdogSharedTitle: 'מסמכים צורכים יותר מדי משאבים',
+    watchdogSharedBody:
+      '{count} המסמכים בחלון הזה חולקים אותו מרנדר, שמשתמש בהרבה זיכרון או מעבד כבר כמה דקות (בסך הכול {memory} MB, מעבד {cpu}%). אפשר להמשיך לחכות או לסגור כל אחד מהם (אם יש שינויים שלא נשמרו, תתבקשו לשמור קודם). נתוני האבחון נרשמו.',
+    watchdogCloseNamed: 'סגירת "{title}"',
+    rendererGoneTitle: 'מסמך נעצר באופן בלתי צפוי',
+    rendererGoneBody:
+      '‏„{title}” נסגר באופן בלתי צפוי ({reason}). מסמך גדול מאוד עשוי לדרוש יותר זיכרון ממה שפנוי במחשב זה.',
+    rendererGoneRetry: 'פתחו אותו מחדש כדי לנסות שוב, או סגרו אותו.',
+    rendererGoneRecorded: 'פרטי האבחון נרשמו.',
+    rendererGoneReopen: 'פתיחה מחדש',
     errFolderRootUnusable: 'לא ניתן לקרוא את התיקייה שנבחרה',
     menuFile: 'קובץ',
     menuSectionNew: 'חדש',
@@ -3340,6 +3556,16 @@ const tMain = createI18n({
     watchdogWait: 'इंतज़ार जारी रखें',
     watchdogClose: 'दस्तावेज़ बंद करें',
     watchdogIgnore: 'दोबारा याद न दिलाएँ',
+    watchdogSharedTitle: 'कई दस्तावेज़ बहुत अधिक संसाधन ले रहे हैं',
+    watchdogSharedBody:
+      'इस विंडो के {count} दस्तावेज़ एक ही रेंडरर साझा करते हैं, जो कई मिनटों से बहुत अधिक मेमोरी या CPU इस्तेमाल कर रहा है (कुल मेमोरी {memory} MB, CPU {cpu}%)। आप इंतज़ार जारी रख सकते हैं या इनमें से कोई भी दस्तावेज़ बंद कर सकते हैं (बिना सहेजे बदलाव होने पर पहले सहेजने के लिए पूछा जाएगा)। निदान जानकारी दर्ज कर ली गई है।',
+    watchdogCloseNamed: '"{title}" बंद करें',
+    rendererGoneTitle: 'दस्तावेज़ अचानक रुक गया',
+    rendererGoneBody:
+      '“{title}” अचानक बंद हो गया ({reason})। बहुत बड़े दस्तावेज़ को इस कंप्यूटर में खाली मेमोरी से अधिक मेमोरी चाहिए हो सकती है।',
+    rendererGoneRetry: 'फिर से कोशिश करने के लिए इसे दोबारा खोलें, या बंद करें।',
+    rendererGoneRecorded: 'निदान जानकारी दर्ज कर ली गई है।',
+    rendererGoneReopen: 'फिर से खोलें',
     errFolderRootUnusable: 'चयनित फ़ोल्डर पढ़ा नहीं जा सका',
     menuFile: 'फ़ाइल',
     menuSectionNew: 'नया',
@@ -3467,6 +3693,16 @@ const tMain = createI18n({
     watchdogWait: '繼續等待',
     watchdogClose: '關閉文件',
     watchdogIgnore: '本次不再提醒',
+    watchdogSharedTitle: '多個文件佔用資源過高',
+    watchdogSharedBody:
+      '此視窗中的 {count} 個文件共用同一個渲染程序，已持續數分鐘佔用大量記憶體或 CPU（合計記憶體 {memory} MB，CPU {cpu}%）。可以繼續等待，或關閉其中任意一個（有未儲存的變更會先詢問是否儲存）。診斷資訊已記錄。', // public-hygiene: allow
+    watchdogCloseNamed: '關閉「{title}」',
+    rendererGoneTitle: '文件意外停止',
+    rendererGoneBody:
+      '「{title}」意外關閉（{reason}）。非常大的文件可能需要比這台電腦剩餘更多的記憶體。', // public-hygiene: allow
+    rendererGoneRetry: '可以重新開啟再試，或關閉它。',
+    rendererGoneRecorded: '診斷資訊已記錄。',
+    rendererGoneReopen: '重新開啟',
     errFolderRootUnusable: '無法讀取所選資料夾',
     menuFile: '檔案',
     menuSectionNew: '新增',
@@ -3754,7 +3990,9 @@ function lastSessionFilterDeps(): LastSessionFilterDeps {
   return createLastSessionFilterDeps({
     userDataDir: app.getPath('userData'),
     extraRoots: extraFolderRoots(),
-    excludedFolders: excludedFolderPaths(),
+    // A new spreadsheet is in the import root until its first save. That file goes
+    // with the tab, and the next launch offers the recovery copy instead.
+    excludedFolders: [...excludedFolderPaths(), join(app.getPath('temp'), 'genoffice-imports')],
     inStore: (path) => uniworkDocs?.service.store.isInside(path) === true,
     inSourceViews: (path) => uniworkDocs?.service.sourceViews.has(path) === true,
   })
@@ -4019,6 +4257,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'html':
       buildHtmlMenu()
       break
+    case 'note':
+      buildHomeMenu({ page: true })
+      break
     default:
       buildHomeMenu()
   }
@@ -4067,6 +4308,25 @@ function moduleViewMenuTemplate(): MenuItemConstructorOptions {
 
 /// Interface scale (genoffice#1913). Read once at boot, then replaced by the View menu.
 let currentUiScale = 1
+
+/** Ctrl+W and Ctrl+F4 close a detached editor window before its page sees the key; the
+ *  shell window's tabs take theirs in the tab manager. A slide show or a dialog keeps its own. */
+function installDetachedCloseKey(): void {
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('before-input-event', (event, input) => {
+      const key = matchShellKey(input, {
+        platform: shortcutPlatform(),
+        devTools: false,
+        activeKind: 'home',
+      })
+      if (key?.command !== 'close-tab') return
+      const owner = BrowserWindow.fromWebContents(contents)
+      if (!owner || !isDetachedEditorWindow(owner)) return
+      event.preventDefault()
+      owner.close()
+    })
+  })
+}
 
 /**
  * Stamp the stored interface scale into every renderer — now, and for any
@@ -4236,6 +4496,13 @@ function createShellWindow(): void {
   manager.setClosedListener((closed) => {
     if (!isUniworkBoundPath(closed.filePath)) recentlyClosed.push(closed)
   })
+  // UNI-3062 point 9: a document made blank from New and closed as it is goes away by itself.
+  // Only a close by the user's own hand: never a quit, a sign-out or an update.
+  manager.setLeavingListener(blankLeaving(() => uniworkDocs?.service))
+  manager.setWorkListener((wc) => {
+    const shown = manager.shownByView(wc.id) ?? detachedShownBy(wc.id)
+    workedOnShown(() => uniworkDocs?.service, shown)
+  })
 
   // Docking: a detached window dragged over this window's tab strip hands its
   // document back. The strip reports the insertion slot for each preview
@@ -4343,12 +4610,14 @@ function createShellWindow(): void {
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
   setSheetsWorkbookOpenedHook((wc, path) => {
+    if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingProject(wc.id, path)
   })
   setSlidesOpenedHook((wc, path) => {
+    if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -4367,6 +4636,7 @@ function createShellWindow(): void {
   // contract as the sheets/slides opened hooks (a plain save to the original
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
+    if (isHiddenExport(wcId) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wcId, path)
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
@@ -4418,7 +4688,7 @@ function createShellWindow(): void {
     const stale = manager.findDocsTabByPath(path)
     if (!stale) return true
     const active = manager.list().find((t) => t.active)?.id
-    await manager.closeTab(stale)
+    await manager.closeTab(stale, { byShell: true })
     if (active && active !== stale) manager.activateTab(active)
     return !manager.findDocsTabByPath(path)
   })
@@ -4639,7 +4909,7 @@ async function saveActiveTabToUniWork(): Promise<boolean> {
  * can host the drop target, so the shell must reveal itself after opening.
  */
 const droppedFilesDeps = () => ({
-  openDocumentPath,
+  openDocumentPath: (path: string) => openDocumentPath(path, false, true),
   revealShellWindow,
   showWarning: showAppWarning,
   unsupportedMessage: (exts: string[]) => tm('errUnsupportedExt', { ext: exts.join(', ') }),
@@ -4747,6 +5017,11 @@ function uniworkDocsWiring() {
     openPath: (path: string) => openDocumentPath(path),
     // G5-04g: a newer-store working copy is locked, never routed to a module
     refuseLockedPath: (path: string) => refuseLockedOpenPath(uniworkDocs?.service, path),
+    // an editor covers Home, where the panel of a refused open is
+    showHome: () => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+    },
     isPathOpen: (path: string) => webContentsForPath(path) !== undefined,
     convertLegacy: (input: CloudLegacyConvertInput) => cloudLegacyConverter.convert(input),
     // the module's own Save (same path as the menu), which ends in the user-save hook
@@ -4818,6 +5093,14 @@ function uniworkDocsWiring() {
       tabManager?.closeTabsShowingNow(path)
       closeDetachedByPathNow(path)
     },
+    isPageOpen: (documentId: string) =>
+      tabManager?.hasPage(documentId) === true ||
+      detachedDocKeys().some((key) => notePageOf(key)?.documentId === documentId),
+    forgetFile: (path: string) => {
+      removeRecentFiles([path])
+      removeStarredFiles([path])
+      forgetSlidesRecentFile(path)
+    },
     aiHistoryPaths: () => projectFilePaths(),
     forgetAiHistory: (paths: string[]) => projectForgetFiles(paths),
     // S18: a document renamed on the server renamed its working copy on disk;
@@ -4828,6 +5111,7 @@ function uniworkDocsWiring() {
     // the copy kept its name (an editor holds it): re-title the open tab/window
     // by path and tell the editor, without moving any file
     notifyTitleRenamed: (path: string, title: string) => afterTitleChanged(path, title),
+    notifyDocumentRenamed: (documentId: string, title: string) => noteRenamed(documentId, title),
     isAiRunning: (path: string) => {
       const target = webContentsForPath(path)
       return !!target && !target.webContents.isDestroyed() && isAiRunning(target.webContents.id)
@@ -4848,14 +5132,21 @@ function registerDroppedFilesIpc(): void {
   guardedIpc.on(USER_FILE_PATHS_SEEN_CHANNEL, (event, raw: unknown) => {
     rememberUserFiles(event.sender, seenFilePaths(raw))
   })
+  // a new Docs view reports ready, and only then replaces the view on screen (#3457)
+  guardedIpc.on('app:tab-ready', (event) => tabManager?.revealReadyTab(event.sender.id))
   guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
     handleDroppedFiles(raw, droppedFilesDeps()),
   )
+  guardedIpc.on(UNIWORK_DOC_CHANNELS.homeReady, (event) => {
+    if (event.sender === shellWindow?.webContents) homeRequests.ready(event.sender)
+  })
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
-function openDocumentPath(filePath: string): boolean {
-  return routeDocumentPath(filePath)
+function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+  // UNI-3062: a blank document about to be moved to the trash stays once it is opened
+  uniworkDocs?.service.openingPath(filePath)
+  return routeDocumentPath(filePath, background, deferReveal)
 }
 
 /**
@@ -4866,6 +5157,7 @@ function openDocumentPath(filePath: string): boolean {
  * overwrite the file we just exported.
  */
 function openGeneratedDocument(filePath: string): boolean {
+  if (isHiddenExportPath(filePath)) return true
   if (tabManager && PDF_RE.test(filePath)) {
     const existing = tabManager.findPdfTabByPath(filePath)
     if (existing) {
@@ -5020,13 +5312,22 @@ const cloudLegacyConverter = createCloudLegacyConverter({
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
 })
 
-function routeDocumentPath(filePath: string): boolean {
+function routeDocumentPath(
+  filePath: string,
+  /** add the tab without showing it; an already open one stays where it is (#2990) */
+  background = false,
+  /** keep the current view on screen until a new Docs view is ready (OS drops, #3457) */
+  deferReveal = false,
+): boolean {
   // G5-04g: every open route (File > Open, recents, argv, drag, MCP, a module
   // asking for another file) passes through here, so a working copy whose folder
   // declares a store this build does not read is refused in one place: main
   // records the lock, pushes it to the shell renderer and opens nothing. The
   // decision itself lives in refuseLockedOpenPath, which is exercised at runtime.
-  if (refuseLockedOpenPath(uniworkDocs?.service, filePath)) return false
+  if (refuseLockedOpenPath(uniworkDocs?.service, filePath)) {
+    if (!background) uniworkDocs?.service.openRefused()
+    return false
+  }
   if (!existsSync(filePath)) return false
   // a detached editor window already shows this file — focus it, never a second copy
   if (focusDetachedByPath(filePath)) return true
@@ -5039,15 +5340,19 @@ function routeDocumentPath(filePath: string): boolean {
   if (DOCX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findDocsTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
-    else tabManager.openDocsTab(filePath)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('docs', filePath)
+    else tabManager.openDocsTab(filePath, { deferReveal })
     return true
   }
   if (XLSX_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findSheetsTabByPath(filePath)
     if (existing) {
-      tabManager.activateTab(existing)
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) {
+      tabManager.addBackgroundTab('sheets', filePath)
     } else {
       tabManager.openSheetsTab(filePath)
       startQueuedWorkbookNudge()
@@ -5058,7 +5363,9 @@ function routeDocumentPath(filePath: string): boolean {
     recordRecentFile(filePath)
     const existing = tabManager.findSlidesTabByPath(filePath)
     if (existing) {
-      tabManager.activateTab(existing)
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) {
+      tabManager.addBackgroundTab('slides', filePath)
     } else {
       // For a new tab the path goes through the pending queue; the renderer consumes it after mounting
       tabManager.openSlidesTab(filePath)
@@ -5068,21 +5375,27 @@ function routeDocumentPath(filePath: string): boolean {
   if (PDF_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findPdfTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('pdf', filePath)
     else tabManager.openPdfTab(filePath)
     return true
   }
   if (TEXT_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findMarkdownTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('markdown', filePath)
     else tabManager.openMarkdownTab(filePath)
     return true
   }
   if (HTML_RE.test(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findHtmlTabByPath(filePath)
-    if (existing) tabManager.activateTab(existing)
+    if (existing) {
+      if (!background) tabManager.activateTab(existing)
+    } else if (background) tabManager.addBackgroundTab('html', filePath)
     else tabManager.openHtmlTab(filePath)
     return true
   }
@@ -5401,7 +5714,12 @@ function registerHomeIpc(): void {
   uniworkDocs = createUniworkDocs(guardedIpc, uniworkDocsWiring())
   guardedIpc.handle(UNIWORK_DOC_CHANNELS.openNote, async (_event, ref) => {
     try {
-      return await openNativeNote(ref, currentLang)
+      const open = () => openNativeNote(ref, currentLang, noteHost())
+      const documentId = String((ref as { documentId?: unknown } | null)?.documentId ?? '')
+      // UNI-3062: a page being discarded is called off, or waited for, before it opens
+      return await (uniworkDocs && documentId
+        ? uniworkDocs.service.whileOpening(documentId, open)
+        : open())
     } catch {
       return false
     }
@@ -5466,6 +5784,10 @@ function registerHomeIpc(): void {
       onSourceSave: (path) => sourceViewHint(path),
       onSourceLocked: (path) => sourceViewHint(path, true),
     },
+    (orgId) =>
+      uniworkAccount()
+        .status()
+        .orgs?.find((org) => org.id === orgId)?.name,
   )
   // the chip reads "Unsaved changes" while an editor holds edits not saved yet
   startEditorStatePoll({
@@ -5594,7 +5916,13 @@ function registerHomeIpc(): void {
       !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)
     )
       return
-    openDocumentPath(path)
+    // "Stay on Home when opening a document" (#2990): a document opened from the
+    // Home page while Home is on screen is added as a tab without switching to it
+    const background =
+      stayOnHomeEnabled() &&
+      event.sender === shellWindow?.webContents &&
+      tabManager?.homeIsActive() === true
+    openDocumentPath(path, background)
     fileIndexer?.refresh()
   })
 
@@ -5779,6 +6107,13 @@ function registerHomeIpc(): void {
     // an unavailable entry's star must go with it, or the Starred view keeps
     // a dead dimmed row the recents list no longer shows
     removeStarredFiles(list.filter((p) => !existsSync(p)))
+  })
+
+  // "Star all files in this folder" (#3167): the documents the folder's table
+  // lists (its own files, not its subfolders'), so Ask AI can answer from them
+  guardedIpc.handle(HOME_CHANNELS.starFolderFiles, (_event, dir: unknown): number => {
+    if (!insideRoot(dir)) return 0
+    return addStarredFiles(listFolder(dir, new Set()).files.map((file) => file.path))
   })
 
   // Bulk unstar from the Starred view: every row there is a favorite, so the
@@ -6065,6 +6400,13 @@ function registerHomeIpc(): void {
     writeAppSettings(APP_SETTINGS_PATH(), { tabSleepEnabled: on })
     cachedTabSleep = on
   })
+  guardedIpc.handle(HOME_CHANNELS.getStayOnHome, stayOnHomeEnabled)
+  guardedIpc.handle(HOME_CHANNELS.setStayOnHome, (_event, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    writeAppSettings(APP_SETTINGS_PATH(), { stayOnHomeWhenOpening: on })
+    cachedStayOnHome = on
+  })
+
   guardedIpc.handle(HOME_CHANNELS.getAutoSaveDefault, (): AutoSaveDefault =>
     currentAutoSaveDefault(),
   )
@@ -6202,15 +6544,7 @@ function registerHomeIpc(): void {
     })
     if (sameAiPanelPrefs(next, prev)) return prev
     cachedAiPanelPrefs = next
-    writeAppSettings(APP_SETTINGS_PATH(), {
-      aiPanelSide: next.side,
-      aiPanelFontSize: next.fontSize,
-      aiPanelCustomFontSize: next.customFontSize,
-      aiPanelSpellcheck: next.spellcheck,
-      aiPanelOpenInNewDocs: next.openInNewDocs,
-      aiPanelShowSidebar: next.showAiSidebar,
-      aiPanelShowAskTrigger: next.showAiAskTrigger,
-    })
+    writeAppSettings(APP_SETTINGS_PATH(), aiPanelPrefsToSettings(next))
     for (const wc of webContents.getAllWebContents()) wc.send('app:ai-panel-prefs-changed', next)
     return next
   }
@@ -6464,6 +6798,8 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   pdf: 'pdf',
   markdown: 'md',
   html: 'html',
+  // a page has no file type of its own; this is its export format
+  note: 'md',
 }
 
 // tab views see neither DOM events nor a focus change when the user clicks the
@@ -6484,6 +6820,65 @@ function ensureTabManager(): TabManager {
   if (!tabManager) createShellWindow()
   if (!tabManager) throw new Error('the shell window could not be created')
   return tabManager
+}
+
+const homeRequests = createHomeRequests(() => JSON.stringify(uniworkSessionIdentity()))
+
+/** where a UniWork page lives: the tab strip, or a window of its own once moved out */
+function noteHost(): NoteHost {
+  return {
+    show: (docKey) => {
+      if (focusDetachedByDocKey(docKey)) return true
+      if (!tabManager?.activateByDocKey(docKey)) return false
+      revealShellWindow()
+      return true
+    },
+    open: (view, page) => {
+      ensureTabManager().openNoteTab(view, page)
+      revealShellWindow()
+    },
+    drop: (wcId) => {
+      // a window of its own may be the only one: the app stays open, so that the page's unsaved
+      // words, kept in memory, wait for their owner instead of going with a quit
+      const stayOpen = () => {
+        if (!shellWindow) createShellWindow()
+      }
+      if (!closeDetachedWithoutPrompt(`detached:${wcId}`, stayOpen)) tabManager?.closeNoteView(wcId)
+    },
+    retitle: (wcId, title) => {
+      tabManager?.setTabTitleFor(wcId, title)
+      detachedSetTitleFor(wcId, title)
+    },
+    goToDocuments: (workspaceId, folderId) => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+      homeRequests.send(shellWindow?.webContents, UNIWORK_DOC_CHANNELS.showDocuments, {
+        workspaceId,
+        folderId,
+      })
+    },
+    canAskMind: (workspaceId) => uniworkDocs?.mindAvailable(workspaceId) ?? Promise.resolve(false),
+    askMind: (about) => {
+      revealShellWindow()
+      tabManager?.openHomeTab()
+      homeRequests.send(shellWindow?.webContents, UNIWORK_DOC_CHANNELS.showMind, about)
+    },
+    starred: async (documentId) => {
+      const stars = await uniworkDocs?.service.listStars()
+      return stars?.ok ? stars.value.some((star) => star.documentId === documentId) : null
+    },
+    setStar: async (documentId, on) => {
+      const service = uniworkDocs?.service
+      if (!service) return false
+      const result = await (on
+        ? service.favoriteDocument(documentId)
+        : service.unfavoriteDocument(documentId))
+      return result.ok
+    },
+    holdLock: (key, lock, owner) =>
+      uniworkDocs?.service.holdEditLock(key, lock, owner) ??
+      (() => void lock.release().finally(() => lock.dispose())),
+  }
 }
 
 /** "Open in New Window": reparent the tab's live view into a detached editor
@@ -6927,7 +7322,8 @@ async function openFileViaDialog(): Promise<void> {
   if (!result.canceled) for (const path of result.filePaths) openDocumentPath(path)
 }
 
-function buildHomeMenu(): void {
+/** `page`: a UniWork page is in front, so File > Close closes it as it closes any document */
+function buildHomeMenu({ page = false } = {}): void {
   const a = fileMenuAccelerators('home')
   const labels = appMenuLabels(currentLang())
   // macOS only: the application menu is spelled out so it can carry a
@@ -6963,7 +7359,9 @@ function buildHomeMenu(): void {
           click: () => void openFileViaDialog(),
         },
         { type: 'separator' },
-        { role: 'close', label: tm('menuClose'), ...acc(a.close) },
+        page
+          ? { label: tm('menuClose'), ...acc(a.close), click: () => closeFocusedEditor() }
+          : { role: 'close', label: tm('menuClose'), ...acc(a.close) },
         { type: 'separator' },
         settingsMenuItem(labels),
       ],
@@ -7447,7 +7845,7 @@ async function convertPdfToOffice(
         // instead of leaving a stale tab whose next save would clobber the result.
         const staleTabId = officeTabByPath(kind, target)
         if (staleTabId) {
-          await tabManager?.closeTab(staleTabId)
+          await tabManager?.closeTab(staleTabId, { byShell: true })
           if (returnTo) tabManager?.activateTab(returnTo)
           if (officeTabByPath(kind, target)) return null
         }
@@ -8091,6 +8489,7 @@ app.whenReady().then(async () => {
       sheets: mcpSheetsControl,
       slides: mcpSlidesControl,
       slidesDiscard: discardSlidesRecovery,
+      sheetsDiscard: discardSheetsRecovery,
       markdown: {
         read: markdownReadText,
         save: markdownSaveToPath,
@@ -8138,6 +8537,7 @@ app.whenReady().then(async () => {
   installUiScale()
   app.on('web-contents-created', (_event, contents) => trackUniworkActivity(contents))
   installEditorSessionReload()
+  installDetachedCloseKey()
   createShellWindow()
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   if (!app.isPackaged) {
@@ -8150,7 +8550,12 @@ app.whenReady().then(async () => {
   setUpdateCheckInvoker(() => void checkForUpdatesNow())
   // every app's Settings entry (⌘, / Ctrl+,) lands on the shell's Settings view
   setSettingsInvoker(() => openSettingsView())
-  initAutoUpdater(() => shellWindow, currentUpdateChannel(), autoUpdateCheckEnabled)
+  initAutoUpdater(
+    () => shellWindow,
+    currentUpdateChannel(),
+    autoUpdateCheckEnabled,
+    installOnQuit.request,
+  )
   persistUniWorkApiOriginFromEnv(APP_SETTINGS_PATH())
   // UniWork account: register the active channel's sign-in scheme, restore the
   // session in the background (after the proxy install), then route held callbacks
@@ -8202,14 +8607,54 @@ app.whenReady().then(async () => {
   // are short-lived and unattended)
   if (headlessArgv.kind === 'none') {
     startRendererWatchdog({
-      describe: (wc) => tabManager?.describeWebContents(wc.id) ?? null,
-      parentWindow: (wc) => BrowserWindow.fromWebContents(wc) ?? shellWindow,
+      describe: (wc) => tabManager?.describeWebContents(wc.id) ?? describeDetached(wc.id),
+      parentWindow: (wc) =>
+        detachedWindowForWebContents(wc.id) ?? BrowserWindow.fromWebContents(wc) ?? shellWindow,
       closeDocument: async (wc) => {
         const id = tabManager?.tabIdForWebContents(wc.id)
         if (id && tabManager) await tabManager.closeTab(id)
-        else BrowserWindow.fromWebContents(wc)?.close()
+        else (detachedWindowForWebContents(wc.id) ?? BrowserWindow.fromWebContents(wc))?.close()
       },
       t: (key, params) => tm(key, params),
+    })
+    // a document renderer that dies leaves a blank tab: say so, record what is
+    // known, and offer to reopen the file or close the tab
+    app.on('render-process-gone', (_event, wc, details) => {
+      const wcId = wc.id
+      void handleRendererGone(wcId, details, {
+        describe: (id) => tabManager?.describeWebContents(id) ?? describeDetached(id),
+        record: (name, data) =>
+          writeFile(join(app.getPath('userData'), name), JSON.stringify(data, null, 2)),
+        ask: async (options) => {
+          const shell = shellWindow && !shellWindow.isDestroyed() ? shellWindow : null
+          const parent = detachedWindowForWebContents(wcId) ?? shell
+          const box = { type: 'warning' as const, ...options }
+          const { response } = parent
+            ? await dialog.showMessageBox(parent, box)
+            : await dialog.showMessageBox(box)
+          return response
+        },
+        // the renderer is gone: there is nothing left to ask about unsaved changes
+        closeTab: (id) => {
+          const tabId = tabManager?.tabIdForWebContents(id)
+          if (tabId) tabManager?.closeDeadTab(tabId)
+          else closeDetachedViewNow(id)
+        },
+        reopen: (filePath) => {
+          openDocumentPath(filePath)
+        },
+        reopenPath: (document) =>
+          reopenPathFor(document, {
+            originalOf: (filePath) => convertedDocumentFor(filePath)?.originalPath,
+            isStaged: (filePath) => filePath.includes('genoffice-imports'),
+            exists: existsSync,
+          }),
+        t: (key, params) => tm(key, params),
+        metrics: () => ({
+          app: app.getAppMetrics(),
+          systemMemory: process.getSystemMemoryInfo(),
+        }),
+      })
     })
   }
 
@@ -8294,11 +8739,18 @@ app.on('window-all-closed', () => {
 
 /** set by before-quit, cleared when a close prompt vetoes the quit: lets the shell close guard resume a quit its async prompt path cancelled */
 let appQuitInFlight = false
+const installOnQuit = createInstallOnQuit(() => app.quit())
 function clearQuitInFlight(): void {
   appQuitInFlight = false
+  installOnQuit.callOff()
   sessionSnapshot.onQuitVetoed()
 }
 setDetachedQuitVetoedListener(clearQuitInFlight)
+setDetachedClosedListener(() => {
+  // The close prompt of a detached window cancelled the quit it belongs to. Elsewhere the
+  // last window to go quits the app; on macOS it does not
+  if (appQuitInFlight && process.platform === 'darwin') app.quit()
+})
 app.on('before-quit', () => {
   appQuitInFlight = true
   finishRestore?.()
@@ -8306,7 +8758,6 @@ app.on('before-quit', () => {
   sessionSnapshot.onBeforeQuit(tabManager ? tabManager.openFilePaths() : null, detached(), detached)
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()
-  stopSheetsSidecar()
   killAllPdfConvertJobs()
   // release the MCP port synchronously (macOS keeps the process alive after
   // the last window closes, so window-all-closed is not enough)
@@ -8317,11 +8768,22 @@ app.on('before-quit', () => {
 // never released the lock. Token is still valid: stopUniworkAccount is after
 // the bounded release on the second pass.
 app.on('will-quit', (event) => {
+  // not in before-quit: Save in a workbook's close prompt needs the engine. And before the
+  // installer starts: it replaces the engine's file
+  stopSheetsSidecar()
   if (beginEditLockWillQuit(uniworkDocs?.service.hasEditLocksToRelease() ?? false) === 'hold') {
     event.preventDefault()
     void finishEditLockWillQuit(
       (capMs) => uniworkDocs?.service.releaseAllEditLocks(capMs) ?? Promise.resolve(),
     ).then(() => quitAgainAfterWillQuit(() => app.quit()))
+    return
+  }
+  // every window closed and the locks went back: now the installer may start. It quits the app
+  // again, and that quit goes on below
+  const install = installOnQuit.take()
+  if (install) {
+    event.preventDefault()
+    quitAgainAfterWillQuit(install)
     return
   }
   sessionSnapshot.onQuitCommitted()

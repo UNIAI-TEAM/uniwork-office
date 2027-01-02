@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const ms = {
-  redactMenuLabel: 'Sembunyikan pilihan daripada AI',
+  redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
   redactDialogDesc:
     'Perkataan kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya untuk AI dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
+    'Penyembunyian ini hanya untuk Mind dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
   redactDialogPlaceholder: 'Nama placeholder, cth. telefon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
@@ -63,7 +63,7 @@ export const ms = {
   previewNeedsSave: 'Imej dan gaya relatif akan dipaparkan dalam pratonton selepas fail disimpan',
   inspectHint: 'Klik elemen dalam pratonton untuk memilih, klik dua kali untuk menyunting teks',
   nodeDynamic:
-    'Elemen ini dicipta oleh skrip halaman dan tiada dalam sumber; sunting melalui sumber atau AI',
+    'Elemen ini dicipta oleh skrip halaman dan tiada dalam sumber; sunting melalui sumber atau Mind',
   nodeDynamicShort: 'dijana skrip',
   nodeDirty: 'Skrip halaman telah mengubah elemen ini; suntingan ke sumber mungkin ditindih skrip',
   nodeDirtyShort: 'diubah skrip',
@@ -175,6 +175,7 @@ export const ms = {
   imageRemoveBg: 'Alih Keluar Latar Belakang',
   imageResetSize: 'Set Semula Saiz',
   imageCutoutTolerance: 'Toleransi',
+  imageCutoutAlmostAll: 'Hampir keseluruhan imej akan dialih keluar; kurangkan toleransi.',
   imageCutoutHint:
     'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa. Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
   imageCropHint:
@@ -191,6 +192,8 @@ export const ms = {
   presentInTab: 'Dalam tab ini',
   presentFullscreen: 'Skrin penuh',
   presentNewTab: 'Tab baharu',
-  aiNotEnabled: 'AI belum dihidupkan untuk ruang kerja anda',
+  aiNotEnabled: 'Mind belum dihidupkan untuk ruang kerja anda',
   viewOnly: 'Lihat sahaja',
+  base64Badge: '[data Base64 · {size}]',
+  base64Tooltip: 'Data Base64 (~{size})',
 } satisfies Record<keyof typeof zh, string>

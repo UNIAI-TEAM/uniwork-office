@@ -69,6 +69,80 @@ describe('AskUniEditorBody', () => {
     host.remove()
   })
 
+  describe('messages written while Mind answers (UNI-3062)', () => {
+    const asked = () => fake.stream.mock.calls.map((c) => (c[0] as { question: string }).question)
+    const queued = () =>
+      [...host.querySelectorAll('.ai-queue-text')].map((el) => el.textContent ?? '')
+    async function running(): Promise<void> {
+      await mount()
+      await ask('first')
+      await emit(ev.run())
+    }
+
+    it('wait above the box and go one by one, each once, into the conversation', async () => {
+      await running()
+      await ask('second')
+      await ask('third')
+      expect(queued()).toEqual(['second', 'third'])
+      expect(asked()).toEqual(['first'])
+      await emit(ev.done({ content: 'Done.' }))
+      await flush()
+      expect(asked()).toEqual(['first', 'second'])
+      expect(fake.stream.mock.calls[1]![0]).toMatchObject({ conversationId: 'conv-1' })
+      expect(queued()).toEqual(['third'])
+    })
+
+    it('Escape stops and holds them; the server is asked to end the run', async () => {
+      await running()
+      await ask('second')
+      await act(async () => {
+        box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
+      await emit(ev.done({ content: 'Part', notice: 'stopped' }))
+      await flush()
+      expect(asked()).toEqual(['first'])
+      expect(queued()).toEqual(['second'])
+      expect(text()).toContain('Stopped, on hold')
+    })
+
+    it('Send now stops the run and sends that one only after the server ended it', async () => {
+      await running()
+      await ask('second')
+      await ask('third')
+      const sendNow = host.querySelectorAll<HTMLButtonElement>('.ai-queue-send-now')[1]!
+      await act(async () => sendNow.click())
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
+      await flush()
+      expect(asked()).toEqual(['first'])
+      await emit(ev.done({ content: 'Part', notice: 'stopped' }))
+      await flush()
+      expect(asked()).toEqual(['first', 'third'])
+      expect(queued()).toEqual(['second'])
+    })
+
+    it('a question from Mind holds them', async () => {
+      await running()
+      await ask('second')
+      await emit(ev.done({ content: 'Which budget do you mean?' }))
+      await flush()
+      expect(asked()).toEqual(['first'])
+      expect(text()).toContain('Mind asked you')
+    })
+
+    it('a refusal keeps the message, and nothing else is sent into it', async () => {
+      await running()
+      await ask('second')
+      await ask('third')
+      fake.stream.mockResolvedValueOnce({ ok: false, error: 'quota' })
+      await emit(ev.done({ content: 'Done.' }))
+      await flush()
+      await flush()
+      expect(asked()).toEqual(['first', 'second'])
+      expect(queued()).toEqual(['second', 'third'])
+    })
+  })
+
   describe('a bound document', () => {
     it('shows the this-document chip with the file name only, and the composer', async () => {
       await mount()
@@ -81,7 +155,7 @@ describe('AskUniEditorBody', () => {
 
     it('starts with a short empty state, not a blank panel', async () => {
       await mount()
-      expect(text()).toContain('Ask UNI about this document')
+      expect(text()).toContain('Ask Mind about this document')
       expect(host.querySelector('.askuni-v2-thread')).toBeNull()
     })
 
@@ -108,7 +182,7 @@ describe('AskUniEditorBody', () => {
     it.each([
       ['local', 'Save to UniWork first'],
       ['hidden', 'No access to this document'],
-      ['signed_out', 'Sign in to ask UNI'],
+      ['signed_out', 'Sign in to ask Mind'],
     ] as const)('%s shows its own state and no composer', async (bound, title) => {
       await mount({ streamEnabled: true, bound })
       expect(text()).toContain(title)
@@ -132,7 +206,7 @@ describe('AskUniEditorBody', () => {
     it('says the feature is off when the host still mounts it with the stream disabled', async () => {
       await mount({ streamEnabled: false, bound: 'document' })
       expect(box()).toBeNull()
-      expect(text()).toContain('AI is not configured on this server.')
+      expect(text()).toContain('Mind is not configured on this server.')
     })
 
     it('goes from a state to the composer when the binding changes (saved to UniWork)', async () => {
@@ -199,12 +273,12 @@ describe('AskUniEditorBody', () => {
     it('Stop cancels the running request through the adapter', async () => {
       await mount()
       await ask('Slow one')
-      expect(box()!.disabled).toBe(true)
+      expect(box()!.disabled).toBe(false)
       // a pointer click (detail 1): a bare .click() looks like the tail of the Enter that sent
       await act(async () => {
         buttonByLabel('Stop')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
       })
-      expect(fake.cancel).toHaveBeenCalledWith('r1')
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
     })
 
     it('New chat cancels what runs, clears the thread and starts the next question fresh', async () => {
@@ -215,7 +289,7 @@ describe('AskUniEditorBody', () => {
       await act(async () => buttonByLabel('New chat')!.click())
       expect(fake.cancel).toHaveBeenCalledWith('r1')
       expect(text()).not.toContain('Partial')
-      expect(text()).toContain('Ask UNI about this document')
+      expect(text()).toContain('Ask Mind about this document')
       await ask('Fresh')
       expect(fake.stream.mock.calls[1]![0]).toEqual({ question: 'Fresh', locale: 'en' })
     })
@@ -223,7 +297,7 @@ describe('AskUniEditorBody', () => {
     it('sends in Vietnamese when the adapter language is vi', async () => {
       fake = fakeAdapter('vi')
       await mount()
-      expect(text()).toContain('Hỏi UNI về tài liệu này')
+      expect(text()).toContain('Hỏi Mind về tài liệu này')
       await ask('Ai giữ ngân sách?')
       expect(fake.stream.mock.calls[0]![0]).toMatchObject({ locale: 'vi' })
     })
@@ -242,7 +316,7 @@ describe('AskUniEditorBody', () => {
       await mount(DOC, { onLiveStatus })
       await ask('Q')
       expect(host.querySelectorAll('[aria-live]')).toHaveLength(0)
-      expect(onLiveStatus).toHaveBeenLastCalledWith('UNI is thinking…')
+      expect(onLiveStatus).toHaveBeenLastCalledWith('Mind is thinking…')
       await emit(ev.run())
       await emit(ev.done())
       expect(onLiveStatus).toHaveBeenLastCalledWith(expect.stringContaining('answer'))
@@ -251,6 +325,6 @@ describe('AskUniEditorBody', () => {
 
   it('has one labelled region so the panel can find the body', async () => {
     await mount()
-    expect(host.querySelector('section[aria-label="Ask UNI"]')).not.toBeNull()
+    expect(host.querySelector('section[aria-label="Ask Mind"]')).not.toBeNull()
   })
 })

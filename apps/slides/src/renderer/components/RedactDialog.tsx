@@ -12,7 +12,7 @@ import { useModalDialog } from './modal-dialog'
 import { useI18n } from '../i18n/locale'
 
 interface Props {
-  /** the text the span covers, or the shape's name — offered as a starting label */
+  /** starting label; never the hidden text or name, which the label stands in for */
   seed: string
   onSubmit: (label: string) => void
   onCancel: () => void
@@ -22,8 +22,6 @@ export function RedactDialog({ seed, onSubmit, onCancel }: Props) {
   const { t } = useI18n()
   const field = useRedactLabelField(seed, onSubmit, onCancel)
   const { titleId, dialogProps } = useModalDialog(onCancel)
-
-  // The seed is a starting point to replace, not a default to keep
 
   return (
     // data-keep-edit: opening over a live text edit must not commit it — the mark applies to

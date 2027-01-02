@@ -29,9 +29,12 @@ import {
   MAX_CREATE_DOCUMENT_CONTENT_CHARS,
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
+  MAX_PDF_EXPORT_PARTS,
   MAX_PDF_TEMPLATE_CHARS,
+  MAX_PRINT_HTML_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
+  MAX_SAVE_STRUCTURAL_OPS,
   SAVE_EDITS_CHUNK_JSON_MAX,
   SAVE_EDITS_CHUNK_MAX,
 } from './ipc-channels'
@@ -162,6 +165,51 @@ const protectedRangesSchema = z
   )
   .max(1_024)
 
+/// OOXML customFilter comparison operators; absent means "equal". Wildcard
+/// matching (contains / begins with) is encoded in the value string itself.
+const customFilterOperatorSchema = z.enum([
+  'equal',
+  'notEqual',
+  'greaterThan',
+  'greaterThanOrEqual',
+  'lessThan',
+  'lessThanOrEqual',
+])
+
+/// One filter column's criteria — shared by the save snapshot
+/// (WorkbookFilterState) and the open-time restore (WorkbookRangeResult).
+const filterColumnStateSchema = z
+  .object({
+    /// 0-based offset from the filter range's first column, per OOXML.
+    colId: z.number().int().nonnegative().max(16_383),
+    /// Filter values are cell texts, so they share the cell's 32,767 cap.
+    values: z.array(z.string().max(32_767)).max(10_000).optional(),
+    blank: z.boolean().optional(),
+    customs: z
+      .object({
+        and: z.boolean().optional(),
+        filters: z
+          .array(
+            z
+              .object({
+                val: z.union([z.string().max(32_767), z.number().finite()]),
+                operator: customFilterOperatorSchema.optional(),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(2),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (column) =>
+      column.values !== undefined || column.blank !== undefined || column.customs !== undefined,
+    { message: 'A filter column needs values, a blank flag, or custom criteria.' },
+  )
+
 const worksheetMetadataSchema = z
   .object({
     id: z.string().min(1),
@@ -244,6 +292,10 @@ const worksheetMetadataSchema = z
           /// autoFilter has live criteria: Excel re-ranks row stripes by
           /// visible order while a filter hides rows.
           filterActive: z.boolean().optional(),
+          /// The table part's own per-column criteria (same shape as the
+          /// sheet level's autoFilterColumns), read back for the open-time
+          /// restore so an Excel-table filter survives the round trip.
+          filterColumns: z.array(filterColumnStateSchema).max(1_000).optional(),
           /// table/@displayName (falling back to @name) — the structured-reference token.
           name: z.string().optional(),
           /// tableColumn/@name in column order, for the formula engine's titleMap.
@@ -864,6 +916,11 @@ export const workbookFileSchema = z
     /// workbookView/@activeTab — sheet index Excel had active on save.
     /// Defaulted so a stale sidecar binary keeps opening on the first sheet.
     activeTab: z.number().int().nonnegative().default(0),
+    /// `<calcPr fullCalcOnLoad="1"/>`: the file marks its own cached formula
+    /// results stale and asks every reader to recompute before showing them.
+    /// The main process reads it out of the package; absent means "caches are
+    /// the file's own results", which is what an older build reports.
+    fullCalcOnLoad: z.boolean().optional(),
     styles: z.array(cellStyleSchema),
     dxfStyles: z.array(cellStyleSchema),
     visuals: z.array(visualObjectSchema),
@@ -1086,51 +1143,6 @@ const workbookCellRecordSchema = z
     rich: z.array(richRunSchema).optional(),
   })
   .strict()
-
-/// OOXML customFilter comparison operators; absent means "equal". Wildcard
-/// matching (contains / begins with) is encoded in the value string itself.
-const customFilterOperatorSchema = z.enum([
-  'equal',
-  'notEqual',
-  'greaterThan',
-  'greaterThanOrEqual',
-  'lessThan',
-  'lessThanOrEqual',
-])
-
-/// One filter column's criteria — shared by the save snapshot
-/// (WorkbookFilterState) and the open-time restore (WorkbookRangeResult).
-const filterColumnStateSchema = z
-  .object({
-    /// 0-based offset from the filter range's first column, per OOXML.
-    colId: z.number().int().nonnegative().max(16_383),
-    /// Filter values are cell texts, so they share the cell's 32,767 cap.
-    values: z.array(z.string().max(32_767)).max(10_000).optional(),
-    blank: z.boolean().optional(),
-    customs: z
-      .object({
-        and: z.boolean().optional(),
-        filters: z
-          .array(
-            z
-              .object({
-                val: z.union([z.string().max(32_767), z.number().finite()]),
-                operator: customFilterOperatorSchema.optional(),
-              })
-              .strict(),
-          )
-          .min(1)
-          .max(2),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
-  .refine(
-    (column) =>
-      column.values !== undefined || column.blank !== undefined || column.customs !== undefined,
-    { message: 'A filter column needs values, a blank flag, or custom criteria.' },
-  )
 
 export const workbookRangeResultSchema = z
   .object({
@@ -1482,14 +1494,15 @@ export const workbookBulkConstantFillSchema = z
   })
 
 /// One structural operation, in the coordinate space produced by all
-/// preceding operations (they replay in order at save time).
+/// preceding operations (they replay in order at save time). One operation can
+/// insert, delete or move every row of a sheet.
 export const workbookStructuralOpSchema = z.union([
   z
     .object({
       sheetId: z.string().min(1),
       kind: z.enum(['insert-rows', 'remove-rows', 'insert-cols', 'remove-cols']),
       index: z.number().int().nonnegative().max(1_048_575),
-      count: z.number().int().positive().max(10_000),
+      count: z.number().int().positive().max(1_048_576),
       /// The tables an undone row delete had shortened.
       undo: z.array(z.number().int().nonnegative()).readonly().optional(),
     })
@@ -1499,7 +1512,7 @@ export const workbookStructuralOpSchema = z.union([
       sheetId: z.string().min(1),
       kind: z.literal('move-rows'),
       index: z.number().int().nonnegative().max(1_048_575),
-      count: z.number().int().positive().max(10_000),
+      count: z.number().int().positive().max(1_048_576),
       /// Pre-move insertion row; must lie outside the moved block.
       before: z.number().int().nonnegative().max(1_048_576),
       undo: z
@@ -2348,7 +2361,7 @@ const workbookSavePayloadSchema = z
     /// splices the accumulated chunks back in before applying.
     editsTransferId: z.string().uuid().optional(),
     bulkConstantFills: z.array(workbookBulkConstantFillSchema).max(1_000).optional(),
-    structuralOps: z.array(workbookStructuralOpSchema).max(1_000),
+    structuralOps: z.array(workbookStructuralOpSchema).max(MAX_SAVE_STRUCTURAL_OPS),
     chartEdits: z.array(workbookChartEditSchema).max(100),
     visualEdits: z.array(workbookVisualEditSchema).max(100),
     visualAdditions: z.array(workbookVisualAddSchema).max(50),
@@ -2528,8 +2541,17 @@ const workbookSavePayloadSchema = z
               })
               .strict(),
           )
-          .max(2_000),
-        preserveNames: z.array(z.string().min(1).max(255)).max(2_000),
+          .max(100_000),
+        preserveNames: z
+          .array(
+            z
+              .object({
+                name: z.string().min(1).max(255),
+                sheetIndex: z.number().int().nonnegative().optional(),
+              })
+              .strict(),
+          )
+          .max(100_000),
       })
       .strict()
       .nullable(),
@@ -3167,7 +3189,7 @@ const pdfPageVariantSchema = z
 export const workbookExportPdfRequestSchema = z
   .object({
     fileName: z.string().min(1).max(255),
-    html: z.string().min(1).max(20_000_000),
+    html: z.string().min(1).max(MAX_PRINT_HTML_CHARS),
     landscape: z.boolean(),
     pageSize: z.union([
       z.enum(['A3', 'A4', 'A5', 'Legal', 'Letter', 'Tabloid']),
@@ -3203,6 +3225,19 @@ export const workbookExportPdfRequestSchema = z
     /// Headless export mode only (--headless-export): write here instead of
     /// opening the save dialog. Ignored by a normal GUI session.
     outPath: z.string().min(1).max(4096).optional(),
+    /// Export only: one of the consecutive parts a job too large for one
+    /// request is sent in, each under the html cap. The main process keeps
+    /// the parts in order and writes the joined PDF when the last arrives;
+    /// the save dialog (or `outPath`) belongs to part 0.
+    part: z
+      .object({
+        id: z.string().min(1).max(64),
+        index: z.number().int().min(0),
+        count: z.number().int().min(1).max(MAX_PDF_EXPORT_PARTS),
+      })
+      .strict()
+      .refine((part) => part.index < part.count)
+      .optional(),
     /// Print only: silent print on this printer ('' = the system default);
     /// absent opens the system print dialog.
     deviceName: z.string().max(255).optional(),
@@ -3544,7 +3579,8 @@ export interface DesktopApi {
   /// emits the new file name.
   onWorkbookRenamed(callback: (newName: string) => void): () => void
   /// Mirrors the pending-edit badge to the main process for the close guard.
-  notifyPendingEdits(count: number): void
+  /// `revision` moves with every edit, also one that leaves the count as it is.
+  notifyPendingEdits(count: number, revision?: number): void
   /// Main asks the renderer to save before closing; reply via reportCloseSaveResult.
   onCloseSaveRequest(callback: () => void): () => void
   reportCloseSaveResult(ok: boolean): void
@@ -3589,7 +3625,12 @@ export interface DesktopApi {
   /// Absent outside the shell, where the author never changes.
   onCommentAuthorChanged?(handler: () => void): () => void
   /// EL-1(b) fix6: whether the open workbook is bound to UniWork and read-only
-  uniworkState?(): Promise<{ bound: boolean; readOnly: boolean }>
+  uniworkState?(): Promise<{
+    bound: boolean
+    readOnly: boolean
+    orgId?: string | null
+    orgName?: string
+  } | null>
   /// EL-1(b) fix6: pushed (`{ path }`) when `isReadOnly(path)` or `isBound(path)` may have changed
   /**
    * `newPath` is set when the workbook moved into its UniWork working copy: the renderer's file

@@ -13,11 +13,13 @@ import type { EditorView } from '@tiptap/pm/view'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   PAGE_MARK,
+  hfLineSlots,
   SECTION_PAGES_MARK,
   TOTAL_PAGES_MARK,
   type HeaderFooter,
   type HfCellParaProps,
   type HfParagraph,
+  type HfSource,
   type HfTableCell,
   type HfTableRow,
   type Run,
@@ -28,9 +30,10 @@ import { setDkBackground, setDkBackgroundImage, setDkBorder } from './dark-page'
 import { TextboxParagraph, textboxSubExtensions } from './extensions'
 import { TWIPS_PER_PX } from './anchor-geometry'
 import { hfCellGeometry, hfRowStyle } from './hf-dom'
-import { hfIsBlank, hfParasOf } from './hf-text'
+import { hfIsBlank, hfParasOf, hfNewLike } from './hf-text'
 
 import { hfFieldNumbersKey, type HfFieldKind, type HfFieldNumbers } from './hf-field-lock'
+import { modelAttrs } from './pasted-values'
 export type { HfFieldKind } from './hf-field-lock'
 
 const FIELD_MARKS: Record<HfFieldKind, string> = {
@@ -48,7 +51,7 @@ const HfFieldNode = Node.create({
   selectable: true,
   marks: '_',
   addAttributes() {
-    return { kind: { default: 'PAGE' as HfFieldKind } }
+    return modelAttrs({ kind: { default: 'PAGE' as HfFieldKind } })
   },
   parseHTML() {
     return [
@@ -152,13 +155,13 @@ export function hfStopReachCss(tabStops: unknown, indentRight: unknown): string 
 
 const HfParagraphNode = TextboxParagraph.extend({
   addAttributes() {
-    return {
+    return modelAttrs({
       ...this.parent?.(),
       bidi: { default: null as boolean | null },
       tabStops: { default: null as string | null },
       /** index of the source HfParagraph (its unmodeled fields survive the round trip) */
       hfIndex: { default: null as number | null, rendered: false },
-    }
+    })
   },
   renderHTML(props) {
     const spec = this.parent?.(props) as [string, Record<string, string>, ...unknown[]]
@@ -181,10 +184,10 @@ const HfRowNode = Node.create({
   isolating: true,
   defining: true,
   addAttributes() {
-    return {
+    return modelAttrs({
       hfIndex: { default: null as number | null, rendered: false },
       row: { default: null as HfTableRow | null, rendered: false },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'div.page-hf-row' }]
@@ -283,7 +286,7 @@ const HfCellNode = Node.create({
   isolating: true,
   defining: true,
   addAttributes() {
-    return { cell: { default: null as HfCellGeom | null, rendered: false } }
+    return modelAttrs({ cell: { default: null as HfCellGeom | null, rendered: false } })
   },
   parseHTML() {
     return [{ tag: 'div.page-hf-cell' }]
@@ -321,6 +324,7 @@ export const hfSubExtensions = [
  *  rows flattened out of nested tables stay display-only */
 export function hfEditablePara(para: HfParagraph): boolean {
   if (para.box || para.boxAnchored || para.preserveXml) return false
+  if (para.source?.box || para.source?.bound) return false
   return !para.cells?.some((cell) => cell.locked)
 }
 
@@ -527,28 +531,203 @@ function paraFromNode(node: PmNode, template: HfParagraph): HfParagraph {
   return para
 }
 
+/** the place of each of a strip's paragraphs: one typed after another shares its place */
+function hfParaPlaces(paras: readonly Pick<HfParagraph, 'samePlace'>[]): number[] {
+  let place = -1
+  return paras.map((para) => (para.samePlace && place >= 0 ? place : ++place))
+}
+
+/** a paragraph of the strip a doc commits: one the editor holds, or one it leaves as it was */
+interface HfStripEntry {
+  edited?: number
+  kept?: number
+  samePlace?: true
+}
+
+/** the paragraph of the part a node of the doc holds, was split off, or was moved away from */
+interface HfNodeOwner {
+  idx?: number
+  half?: 'before' | 'after'
+  moved?: true
+}
+
+/**
+ * Enter leaves one hfIndex on both halves: the half with the content keeps the
+ * paragraph (its place, field and drawing), the other was split off before or
+ * after it. A half stays one while it stands next to its paragraph; moved away
+ * it is a new line where it stands.
+ */
+function hfNodeOwners(nodes: readonly PmNode[], paras: readonly HfParagraph[]): HfNodeOwner[] {
+  const groups = new Map<string, number[]>()
+  const idxOf = (i: number) => nodes[i].attrs?.hfIndex as number
+  nodes.forEach((node, i) => {
+    const idx = node.attrs?.hfIndex
+    if (typeof idx !== 'number' || !paras[idx] || !hfEditablePara(paras[idx])) return
+    const key = paras[idx].cells ? `row ${idx}` : (paras[idx].source?.at ?? `new ${idx}`)
+    groups.set(key, [...(groups.get(key) ?? []), i])
+  })
+  const out: HfNodeOwner[] = nodes.map(() => ({}))
+  const holds = (i: number) => (nodes[i].content?.length ?? 0) > 0
+  for (const at of groups.values()) {
+    const whole = at.filter((i) => !paras[idxOf(i)].source?.half)
+    const own = whole.length > 0 ? whole.filter((i) => idxOf(i) === idxOf(whole[0])) : at
+    const para = paras[idxOf(own[0])]
+    // the line of a drawing is the first: what is typed there stays in its paragraph
+    const keeper = para.cells || para.lineOnly ? own[0] : (own.find(holds) ?? own[0])
+    const member = new Set(at)
+    const beside = (i: number) => {
+      for (let k = Math.min(i, keeper) + 1; k < Math.max(i, keeper); k++)
+        if (!member.has(k)) return false
+      return true
+    }
+    for (const i of at) {
+      const idx = idxOf(i)
+      const half = i < keeper ? 'before' : 'after'
+      if (i === keeper) out[i] = { idx }
+      else if (para.cells) continue
+      else if (!beside(i)) out[i] = { idx, moved: true }
+      else if (idx !== idxOf(keeper) && paras[idx].source?.half === half) out[i] = { idx }
+      else out[i] = { idx, half }
+    }
+  }
+  return out
+}
+
+function hfHalfSource(para: HfParagraph, half: 'before' | 'after'): HfSource | undefined {
+  const source = para.source
+  if (!source || source.box || source.bound) return undefined
+  return { at: source.at, half }
+}
+
+/** what the save goes by for a node: the place of its paragraph, or of the one it was split off */
+function hfNodeSources(
+  owners: readonly HfNodeOwner[],
+  paras: readonly HfParagraph[],
+): Array<Pick<HfParagraph, 'source' | 'cells'>> {
+  return owners.map(({ idx, half, moved }) => {
+    if (idx === undefined || moved) return {}
+    const para = paras[idx]
+    const source = half ? hfHalfSource(para, half) : para.source
+    return { ...(source ? { source } : {}), ...(para.cells ? { cells: para.cells } : {}) }
+  })
+}
+
+function hfStripCounted(nodes: readonly PmNode[], base: HeaderFooter): HfStripEntry[] {
+  const paras = hfParasOf(base)
+  const places = hfParaPlaces(paras)
+  const seen = new Set<number>()
+  const from = nodes.map((node) => {
+    const idx = node.attrs?.hfIndex
+    if (typeof idx !== 'number' || !paras[idx] || !hfEditablePara(paras[idx])) return undefined
+    if (seen.has(idx)) return undefined
+    seen.add(idx)
+    return idx
+  })
+  const own = from.map((idx) => (idx === undefined ? undefined : places[idx]))
+  const groups: Array<{ entries: HfStripEntry[]; from?: number }> = []
+  let last = own.find((place) => place !== undefined)
+  nodes.forEach((node, i) => {
+    const place = own[i] ?? last
+    // a row lives in its table: what is typed after it has a place of its own
+    const joins = i > 0 && place === last && node.type !== 'hfRow' && nodes[i - 1].type !== 'hfRow'
+    if (joins) {
+      const group = groups[groups.length - 1]
+      group.entries.push({ edited: i, samePlace: true })
+      group.from ??= from[i]
+    } else
+      groups.push({ entries: [{ edited: i }], ...(from[i] !== undefined ? { from: from[i] } : {}) })
+    last = place
+  })
+  const out: HfStripEntry[] = []
+  let next = 0
+  paras.forEach((para, i) => {
+    if (!hfEditablePara(para)) {
+      out.push({ kept: i })
+      return
+    }
+    const at = groups.findIndex((group, k) => k >= next && group.from === i)
+    if (at < 0) return
+    for (const group of groups.slice(next, at + 1)) out.push(...group.entries)
+    next = at + 1
+  })
+  for (const group of groups.slice(next)) out.push(...group.entries)
+  return out
+}
+
+/**
+ * The strip an editor's doc commits: its nodes in their order, and between
+ * them the paragraphs the save keeps whatever the doc holds (display-only
+ * ones, and the line of a drawing taken out of the doc), each where the save
+ * leaves it (hfLineSlots), so the strip shows what is saved.
+ */
+function hfStripOf(nodes: readonly PmNode[], base: HeaderFooter): HfStripEntry[] {
+  const paras = hfParasOf(base)
+  const owners = hfNodeOwners(nodes, paras)
+  const held = new Set(owners.map((owner) => owner.idx))
+  const stays = (para: HfParagraph, i: number) =>
+    !hfEditablePara(para) || (!held.has(i) && !!para.lineOnly && para.runs.length === 0)
+  const fixed = paras.flatMap((para, i) => (stays(para, i) ? [i] : []))
+  const firstText = paras.findIndex((p) => hfEditablePara(p) && !p.cells && !p.lineOnly)
+  const slots = paras.some((para) => para.source)
+    ? hfLineSlots(
+        hfNodeSources(owners, paras),
+        fixed.map((i) => ({
+          at: paras[i].source?.at,
+          ...(firstText < 0 || i < firstText ? { lead: true as const } : {}),
+        })),
+      )
+    : null
+  if (!slots) return hfStripCounted(nodes, base)
+  const out: HfStripEntry[] = []
+  for (let at = 0; at <= nodes.length; at++) {
+    fixed.forEach((i, k) => {
+      if (slots[k] === at) out.push({ kept: i })
+    })
+    if (at === nodes.length) break
+    const own = owners[at].idx !== undefined && !owners[at].half && !owners[at].moved
+    const joins =
+      at > 0 &&
+      !own &&
+      out[out.length - 1]?.edited === at - 1 &&
+      nodes[at].type !== 'hfRow' &&
+      nodes[at - 1].type !== 'hfRow'
+    out.push({ edited: at, ...(joins ? { samePlace: true as const } : {}) })
+  }
+  return out
+}
+
 /** editor doc → part paragraphs: rows/boxes go back to their original slots, like applyHfText */
 export function hfValueFromDoc(doc: PmNode, base: HeaderFooter, initial?: PmNode): HeaderFooter {
   const paras = hfParasOf(base)
+  const loaded = new Map<unknown, PmNode>()
+  for (const node of initial?.content ?? []) loaded.set(node.attrs?.hfIndex, node)
   const initialRow = (hfIndex: unknown) =>
     initial?.content?.find((n) => n.type === 'hfRow' && n.attrs?.hfIndex === hfIndex)
   const editable = paras.filter(hfEditablePara)
-  const fallback: HfParagraph = editable[editable.length - 1] ?? { align: 'center', runs: [] }
-  const edited: HfParagraph[] = (doc.content ?? []).map((node) => {
-    const idx = node.attrs?.hfIndex
-    const source =
-      typeof idx === 'number' && paras[idx] && hfEditablePara(paras[idx]) ? paras[idx] : null
+  const fallback = hfNewLike(editable[editable.length - 1] ?? { align: 'center', runs: [] })
+  const nodes = doc.content ?? []
+  const owners = hfNodeOwners(nodes, paras)
+  const edited: HfParagraph[] = nodes.map((node, i) => {
+    const { idx, half, moved } = owners[i]
+    const source = idx === undefined ? null : paras[idx]
     if (node.type === 'hfRow')
       return rowFromNode(node, source?.cells ? source : { runs: [] }, initialRow(idx))
-    return paraFromNode(node, source && !source.cells ? source : fallback)
+    if (!source || source.cells) return paraFromNode(node, fallback)
+    if (moved) return paraFromNode(node, hfNewLike(source))
+    if (half) {
+      const beside = hfHalfSource(source, half)
+      return paraFromNode(node, { ...hfNewLike(source), ...(beside ? { source: beside } : {}) })
+    }
+    // a paragraph the user left as it was loaded stays the part's own: its bytes are kept
+    const was = loaded.get(idx)
+    if (was && JSON.stringify(canonical(was)) === JSON.stringify(canonical(node))) return source
+    return paraFromNode(node, source)
   })
-  const next: HfParagraph[] = []
-  let ei = 0
-  for (const p of paras) {
-    if (!hfEditablePara(p)) next.push(p)
-    else if (ei < edited.length) next.push(edited[ei++])
-  }
-  next.push(...edited.slice(ei))
+  const next = hfStripOf(nodes, base).map((entry): HfParagraph => {
+    if (entry.edited === undefined) return paras[entry.kept!]
+    const { samePlace: _was, ...para } = edited[entry.edited]
+    return entry.samePlace ? { ...para, samePlace: true } : para
+  })
   const text = edited
     .filter((p) => !p.cells)
     .map((p) => p.runs.map((r: Run) => r.text).join(''))
@@ -563,7 +742,14 @@ export function hfValueFromDoc(doc: PmNode, base: HeaderFooter, initial?: PmNode
   const newPictures = newPicturesOf(next, base.newPictures)
   // a typed edit regenerates the part: the resolved-bytes shortcut no longer applies
   const { newPictures: _prev, keepContent: _keep, ...rest } = base
-  return { ...rest, text, paras: next, pageNumber, ...(newPictures ? { newPictures } : {}) }
+  return {
+    ...rest,
+    text,
+    paras: next,
+    pageNumber,
+    ...(newPictures ? { newPictures } : {}),
+    ...(paras.some((p) => p.source) ? { sourcePlaces: true as const } : {}),
+  }
 }
 
 /** Picture from File: an inline picture at the caret, fitted to the cell or strip width */

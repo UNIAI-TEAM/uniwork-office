@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const vi = {
-  redactMenuLabel: 'Ẩn phần đã chọn khỏi AI',
+  redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
   redactDialogDesc:
     'Văn bản vẫn còn trong tài liệu và tệp; mô hình chỉ thấy placeholder bên dưới. Đặt tên để mô hình biết nó đại diện cho điều gì.',
   redactDialogScope:
-    'Điều này chỉ áp dụng cho AI trong ứng dụng này. CLI, các công cụ MCP và bản xuất không có cửa sổ đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
+    'Điều này chỉ áp dụng cho Mind trong ứng dụng này. CLI, các công cụ MCP và bản xuất không có cửa sổ đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
   redactDialogPlaceholder: 'Tên placeholder, ví dụ: số điện thoại khách hàng',
   redactCancel: 'Hủy',
   redactInsert: 'Ẩn',
@@ -64,7 +64,7 @@ export const vi = {
     'Hình ảnh và kiểu dáng có đường dẫn tương đối sẽ hiển thị trong bản xem trước sau khi tệp được lưu',
   inspectHint: 'Nhấp vào một phần tử trong bản xem trước để chọn, nhấp đúp để chỉnh sửa văn bản',
   nodeDynamic:
-    'Phần tử này được tạo bởi tập lệnh trang và không có mã nguồn; hãy chỉnh sửa qua mã nguồn hoặc AI',
+    'Phần tử này được tạo bởi tập lệnh trang và không có mã nguồn; hãy chỉnh sửa qua mã nguồn hoặc Mind',
   nodeDynamicShort: 'tạo bởi tập lệnh',
   nodeDirty:
     'Tập lệnh trang đã thay đổi phần tử này; các chỉnh sửa ghi vào mã nguồn có thể bị tập lệnh ghi đè',
@@ -177,6 +177,7 @@ export const vi = {
   imageRemoveBg: 'Xóa nền',
   imageResetSize: 'Đặt lại kích thước',
   imageCutoutTolerance: 'Độ dung sai',
+  imageCutoutAlmostAll: 'Gần như toàn bộ hình ảnh sẽ bị xóa; hãy giảm độ dung sai.',
   imageCutoutHint:
     'Màu nền được lấy mẫu từ các cạnh của hình ảnh; độ dung sai cao hơn sẽ xóa nhiều màu tương đồng hơn. Đã xóa khoảng {pct}% số pixel trong bản xem trước này.',
   imageCropHint:
@@ -193,6 +194,8 @@ export const vi = {
   presentInTab: 'Trong thẻ này',
   presentFullscreen: 'Toàn màn hình',
   presentNewTab: 'Thẻ mới',
-  aiNotEnabled: 'AI chưa được bật cho không gian làm việc của bạn',
+  aiNotEnabled: 'Mind chưa được bật cho không gian làm việc của bạn',
   viewOnly: 'Chỉ xem',
+  base64Badge: '[dữ liệu Base64 · {size}]',
+  base64Tooltip: 'Dữ liệu Base64 (khoảng {size})',
 } satisfies Record<keyof typeof zh, string>

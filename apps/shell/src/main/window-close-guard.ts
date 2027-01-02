@@ -1,13 +1,18 @@
 import type { BrowserWindow } from 'electron'
 
 import { docsQueryDirty, requestDocsClose } from '../../../docs/src/main/docs-main'
-import { requestSheetsClose, resetSheetsShuttingDown } from '../../../sheets/src/main/sheets-main'
+import {
+  keepSheetsWork,
+  requestSheetsClose,
+  resetSheetsShuttingDown,
+  sheetsEditVersion,
+} from '../../../sheets/src/main/sheets-main'
 import { requestSlidesClose } from '../../../slides/src/main/slides-main'
 import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
+import { keepNotes, noteEdits, requestNoteClose } from './uninote/view'
 import type { TabManager } from './tab-manager'
-import type { TabKind } from '../shared/tabs-api'
 import {
   confirmUniworkClose,
   isUniworkCloseGuarded,
@@ -50,23 +55,29 @@ async function staysDirty(dirty: () => Promise<boolean>): Promise<boolean> {
  */
 export async function confirmDocumentClose(
   doc: {
-    kind: TabKind
     path(): string | undefined
     dirty(): Promise<boolean>
     ask(onDiscard: () => void): Promise<boolean>
+    /** moves with every edit: "Don't save" covers only the edits it was given about */
+    version?(): number
+    /** the close was called off after its save prompt */
+    kept?(): void
   },
   dirty: boolean,
 ): Promise<boolean> {
-  let discarded = false
+  const version = () => doc.version?.() ?? 0
   for (;;) {
-    if (dirty && !(await doc.ask(() => (discarded = true)))) return false
+    let discarded: number | null = null
+    if (dirty && !(await doc.ask(() => (discarded = version())))) return false
     const path = doc.path()
     if (!isUniworkCloseGuarded(path)) return true
-    if (!(await confirmUniworkClose(path, true))) return false
-    if (discarded || !(await staysDirty(doc.dirty))) return true
+    // "Save" was the answer: its upload is not a second question
+    if (!(await confirmUniworkClose(path, true, dirty && discarded === null))) {
+      doc.kept?.()
+      return false
+    }
+    if (discarded === null ? !(await staysDirty(doc.dirty)) : discarded === version()) return true
     dirty = true
-    // Sheets says yes without a question once a quit is on, also about this new edit
-    if (doc.kind === 'sheets') resetSheetsShuttingDown()
   }
 }
 
@@ -90,39 +101,53 @@ export function installShellCloseGuard(
   type Tab = ReturnType<TabManager['docsTabs']>[number]
   type Check = {
     key: string
-    ask?: typeof requestSheetsClose
+    /** the tab itself: its key moves on when more is typed into it */
+    tab?: string
     dirty(): Promise<boolean>
     confirm(onDiscard: () => void): Promise<boolean>
   }
+  /** tabs whose own prompt was answered with Save: their upload asks nothing more */
+  const savedTabs = new Set<string>()
   const editor = (
     tabs: Tab[],
     ask: typeof requestSheetsClose,
     query?: typeof docsQueryDirty,
+    // the state of the edits, where main knows it: "drop the changes" covers only those
+    version?: (wcId: number) => number,
   ): Check[] =>
     tabs.map(({ id, webContents }) => ({
-      key: id + ':' + webContents.id,
-      ask,
+      key: id + ':' + webContents.id + (version ? ':' + version(webContents.id) : ''),
+      tab: id + ':' + webContents.id,
       dirty: async () => !query || query(webContents),
       async confirm(onDiscard) {
-        // Sheets says yes without a question once a quit is on (it keeps a recovery copy)
-        if (ask === requestSheetsClose && quit?.inFlight()) onDiscard()
+        let gaveUp = false
+        const giveUp = () => {
+          gaveUp = true
+          onDiscard()
+        }
         if (query && !(await query(webContents))) return true
         manager.activateTab(id)
-        return ask(webContents, win, onDiscard)
+        const yes = await ask(webContents, win, giveUp)
+        // the last answer counts: words given up are not the ones an earlier Save spoke of
+        if (gaveUp) savedTabs.delete(id)
+        else if (yes) savedTabs.add(id)
+        return yes
       },
     }))
   const checks = (): Check[] => [
-    ...editor(manager.dirtySheetsTabs(), requestSheetsClose),
+    ...editor(manager.dirtySheetsTabs(), requestSheetsClose, undefined, sheetsEditVersion),
     ...editor(manager.dirtyPdfTabs(), requestPdfClose),
     ...editor(manager.dirtyMarkdownTabs(), requestMarkdownClose),
     ...editor(manager.dirtyHtmlTabs(), requestHtmlClose),
     ...editor(manager.dirtySlidesTabs(), requestSlidesClose),
+    ...editor(manager.dirtyNoteTabs(), requestNoteClose, undefined, noteEdits),
     ...editor(manager.docsTabs(), requestDocsClose, docsQueryDirty),
     ...manager.uniworkGuardedTabs().map(({ id, path }) => ({
       key: 'bound:' + id + ':' + path,
       dirty: async () => true,
       async confirm(onDiscard: () => void) {
-        if (!(await confirmUniworkClose(path, true))) {
+        // one Save answers one upload: what is typed after it is asked about again
+        if (!(await confirmUniworkClose(path, true, savedTabs.delete(id)))) {
           manager.activateTab(id)
           return false
         }
@@ -146,6 +171,8 @@ export function installShellCloseGuard(
   const veto = () => {
     pending = false
     approval = undefined
+    keepNotes(manager.dirtyNoteTabs().map((t) => t.webContents.id))
+    keepSheetsWork(manager.dirtySheetsTabs().map((t) => t.webContents.id))
     resetSheetsShuttingDown()
     quit?.clear()
   }
@@ -166,6 +193,7 @@ export function installShellCloseGuard(
       return
     event.preventDefault()
     pending = true
+    savedTabs.clear()
     void (async () => {
       try {
         // only what the user gave up needs no other question: a saved document is
@@ -185,16 +213,10 @@ export function installShellCloseGuard(
         // Answering can bring up a new question: a UniWork document saved from its
         // prompt now waits for the upload, and anything can be edited during that wait.
         for (let open = targets; open.length; open = await unanswered()) {
-          // Sheets would not ask about an edit made since the quit began, so it can
-          // only be kept by dropping the quit
-          const late = open.some(
-            (t) =>
-              t.ask === requestSheetsClose &&
-              (open !== targets || (replay && !replay.keys.has(t.key))),
-          )
-          if (late && quit?.inFlight()) return veto()
           const saved: Promise<unknown>[] = []
-          for (const target of open) {
+          for (const item of open) {
+            // the words asked about are those held now, not those of when the walk began
+            const target = (item.tab && checks().find((t) => t.tab === item.tab)) || item
             if (!(await target.confirm(() => discarded.add(target.key)))) return veto()
             if (!discarded.has(target.key)) saved.push(cleanReported(target.key).catch(() => {}))
           }

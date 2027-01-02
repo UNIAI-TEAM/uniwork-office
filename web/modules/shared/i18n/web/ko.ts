@@ -102,11 +102,11 @@ export const ko = {
   uwRemoteNewerDirty:
     'UniWork에 최신 버전이 있습니다(버전 {n}). 저장하지 않은 변경 사항이 있어 문서를 다시 불러오지 않았습니다.',
   uwRemoteNewerAi:
-    'UniWork에 최신 버전이 있습니다(버전 {n}). UniWork AI가 실행 중이라 문서를 다시 불러오지 않았으며, AI 결과는 열린 사본에만 적용됩니다.',
+    'UniWork에 최신 버전이 있습니다(버전 {n}). Mind가 실행 중이라 문서를 다시 불러오지 않았으며, Mind 결과는 열린 사본에만 적용됩니다.',
   uwRemoteNowClean:
     '모든 변경 사항을 실행 취소했습니다. UniWork의 버전 {n}이(가) 열린 사본보다 최신입니다.',
   uwRemoteStopAiConfirm:
-    '다시 불러오기 위해 실행 중인 UniWork AI를 중지할까요? AI가 이미 적용한 변경 사항은 열린 사본에 속합니다.',
+    '다시 불러오기 위해 실행 중인 Mind를 중지할까요? Mind가 이미 적용한 변경 사항은 열린 사본에 속합니다.',
   uwRemoteWaitCommit: '진행 중인 저장이 끝나기를 기다리는 중입니다. 그 후 다시 불러올 수 있습니다.',
   uwRemoteReload: '최신 버전 다시 불러오기…',
   uwRemoteLater: '나중에',

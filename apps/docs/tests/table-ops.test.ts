@@ -454,6 +454,23 @@ describe('table structure ops', () => {
     expect(pmTableToModel(editor.getJSON().content![1] as never).tblStyleId).toBe('')
   })
 
+  it('removing the table style keeps the shading and lines the table has itself', () => {
+    const editor = createEditor(doc())
+    const line = { style: 'single', widthEighthPt: 8, color: 'FF0000' }
+    const r = executeOps(editor, [
+      { op: 'setTableCellFormat', target, range: { row: 0, col: 0 }, fill: '#FFFF00' },
+      { op: 'setTableCellFormat', target, range: { row: 0, col: 0 }, borders: { top: line } },
+    ])
+    expect(r.ok, r.error).toBe(true)
+    const before = tableNode(editor).child(0).child(0).attrs
+    expect(before.fill).toBeTruthy()
+    const cleared = executeOps(editor, [{ op: 'setTableStyle', target, styleId: null }])
+    expect(cleared.ok, cleared.error).toBe(true)
+    const after = tableNode(editor).child(0).child(0).attrs
+    expect(after.fill).toBe(before.fill)
+    expect(after.borders).toEqual(before.borders)
+  })
+
   it('a later op in the batch sees the earlier structural change', () => {
     const editor = createEditor(doc())
     const r = executeOps(editor, [

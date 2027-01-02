@@ -13,11 +13,13 @@ import { basename, join, resolve } from 'node:path'
 import { convertedDocumentFor } from '@genoffice/electron-utils'
 import { LANGS } from '@genoffice/i18n'
 import { convertOdpToPptx, convertOdtToDocx } from '@genoffice/odf2ooxml'
+import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   convertLegacyFile,
   detectOoxmlKindFromZipBytes,
   LegacyConvertError,
+  preflightLegacyBytes,
   validateOoxmlOutputBytes,
   type ConvertLegacyResult,
 } from '../src/main/legacy-converter'
@@ -379,6 +381,20 @@ describe('createLegacyOpener', () => {
     createLegacyOpener(h.deps).open('/w/old.xls')
     await vi.waitFor(() => expect(h.notices).toHaveLength(1))
     expect(h.xlsOpened).toEqual([])
+  })
+
+  it('hands a protected .xls to the Sheets reader, which asks for the password', async () => {
+    // LibreOffice Calc saved this file with the password "sesame".
+    const fixture = resolve(import.meta.dirname, '../../sheets/tests/fixtures/password-to-open.xls')
+    const h = harness(async () => {
+      preflightLegacyBytes(readFileSync(fixture), 'xls')
+      throw new Error('the preflight accepted an encrypted workbook')
+    })
+    createLegacyOpener(h.deps).open('/w/prices.xls')
+    await vi.waitFor(() => expect(h.notices).toHaveLength(1))
+    expect(h.xlsOpened).toEqual(['/w/prices.xls'])
+    expect(h.notices[0]).toMatch(/is protected.*formulas, charts and sheet protection are not/)
+    expect(h.progress.ended).toBe(1)
   })
 
   it('an unexpected error reads as a plain failure and cleans the temp dir', async () => {
@@ -1095,7 +1111,50 @@ describe('ODF pure-JS fallback when LibreOffice converter is missing (Slice 2a)'
     createLegacyOpener(hWriter.deps).open(writerPath)
     await vi.waitFor(() => expect(hWriter.opened).toHaveLength(1))
     expect(hWriter.notices).toEqual([
-      'Some parts of “native-writer.odt” could not be carried over: comments (1), footnotes (1), headers and footers (2), text boxes (1, kept as plain text), tracked changes (2). To convert it in full, reinstall the app and open the file again.',
+      'Some parts of “native-writer.odt” could not be carried over: comments (1), footnotes (1), text boxes (1, kept as plain text), tracked changes (2). To convert it in full, reinstall the app and open the file again.',
+    ])
+    // the notice names no header or footer because the section of the converted file shows both
+    const writerDocx = await JSZip.loadAsync(readFileSync(hWriter.opened[0]!.tempPath))
+    const xmlOf = (name: string) => writerDocx.file(`word/${name}`)!.async('string')
+    const documentXml = await xmlOf('document.xml')
+    const relsXml = await xmlOf('_rels/document.xml.rels')
+    // the section in force, not one a tracked change remembers
+    const section =
+      /<w:sectPr(?: [^>]*)?>((?:(?!<w:sectPr[\s>])[\s\S])*)<\/w:sectPr><\/w:body>/.exec(
+        documentXml.replace(/<w:sectPrChange[\s>][\s\S]*?<\/w:sectPrChange>/g, ''),
+      )![1]!
+    /** the text and the complete fields of the section's default part, in order */
+    const shown = async (kind: 'header' | 'footer') => {
+      const reference = new RegExp(`<w:${kind}Reference w:type="default" r:id="([^"]+)"/>`)
+      const id = reference.exec(section)![1]
+      const target = new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(relsXml)![1]!
+      const tokens =
+        /<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:instrText(?: [^>]*)?>([^<]*)<\/w:instrText>|<w:fldChar [^>]*w:fldCharType="(begin|separate|end)"/g
+      const read: Array<{ text: string } | { field: string }> = []
+      let field: { instruction: string; result: boolean } | null = null
+      for (const [, text, instruction, mark] of (await xmlOf(target)).matchAll(tokens)) {
+        if (mark === 'begin') {
+          expect(field).toBeNull()
+          field = { instruction: '', result: false }
+        } else if (mark === 'separate') field!.result = true
+        else if (mark === 'end') {
+          read.push({ field: field!.instruction.trim() })
+          field = null
+        } else if (instruction !== undefined) {
+          expect(field?.result).toBe(false)
+          field!.instruction += instruction
+        } else if (!field) read.push({ text: text! })
+        else expect(field.result).toBe(true)
+      }
+      expect(field).toBeNull()
+      return read
+    }
+    expect(await shown('header')).toEqual([{ text: 'TRƯỜNG ĐẠI HỌC — Biểu mẫu ODF (đầu trang)' }])
+    expect(await shown('footer')).toEqual([
+      { text: 'Trang ' },
+      { field: 'PAGE' },
+      { text: ' / ' },
+      { field: 'NUMPAGES' },
     ])
   })
 

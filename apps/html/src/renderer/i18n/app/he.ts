@@ -61,7 +61,7 @@ export const he = {
   charCount: '{n} תווים',
   previewNeedsSave: 'תמונות וסגנונות יחסיים יוצגו בתצוגה המקדימה לאחר שמירת הקובץ',
   inspectHint: 'לחצו על אלמנט בתצוגה המקדימה לבחירה, לחיצה כפולה לעריכת טקסט',
-  nodeDynamic: 'אלמנט זה נוצר על ידי סקריפט הדף ואינו קיים במקור; ערכו דרך המקור או ה-AI',
+  nodeDynamic: 'אלמנט זה נוצר על ידי סקריפט הדף ואינו קיים במקור; ערכו דרך המקור או Mind',
   nodeDynamicShort: 'נוצר בסקריפט',
   nodeDirty: 'סקריפט הדף שינה אלמנט זה; עריכות במקור עלולות להידרס',
   nodeDirtyShort: 'שונה בסקריפט',
@@ -173,6 +173,7 @@ export const he = {
   imageRemoveBg: 'הסרת רקע',
   imageResetSize: 'איפוס גודל',
   imageCutoutTolerance: 'סבילות',
+  imageCutoutAlmostAll: 'כמעט כל התמונה תוסר; אפשר להקטין את הסבילות.',
   imageCutoutHint:
     'צבעי הרקע נדגמים משולי התמונה; סבילות גבוהה יותר מסירה יותר צבעים דומים. כ-{pct}% מהפיקסלים הוסרו בתצוגה מקדימה זו.',
   imageCropHint:
@@ -189,6 +190,8 @@ export const he = {
   presentInTab: 'בכרטיסייה זו',
   presentFullscreen: 'מסך מלא',
   presentNewTab: 'כרטיסייה חדשה',
-  aiNotEnabled: 'ה-AI אינו מופעל במרחב העבודה שלך',
+  aiNotEnabled: 'Mind אינו מופעל במרחב העבודה שלך',
   viewOnly: 'צפייה בלבד',
+  base64Badge: '[נתוני Base64 · {size}]',
+  base64Tooltip: 'נתוני Base64 (כ-{size})',
 } satisfies Record<keyof typeof zh, string>

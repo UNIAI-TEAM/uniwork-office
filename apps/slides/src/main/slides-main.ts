@@ -12,6 +12,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
@@ -37,7 +38,7 @@ import { isSlidesScreenRecordingSource } from './display-media-gate'
 import { execFile } from 'node:child_process'
 import { readFile, writeFile, rm, stat, mkdir, open } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
@@ -406,6 +407,17 @@ export function readSlidesRecentFiles(): string[] {
     return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : []
   } catch {
     return []
+  }
+}
+
+/** takes a path whose file is gone out of the slides recents */
+export function forgetSlidesRecentFile(path: string): void {
+  const cur = readSlidesRecentFiles()
+  if (!cur.includes(path)) return
+  try {
+    writeFileSync(RECENT_PATH(), JSON.stringify(cur.filter((p) => p !== path)), 'utf8')
+  } catch {
+    // best effort, as pushRecent
   }
 }
 
@@ -1204,6 +1216,7 @@ export function registerSlidesIpc(): void {
     return {
       bound: uniworkIsBound(path),
       readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
       converted: path ? convertedDocumentFor(path) !== undefined : false,
     }
   })
@@ -1721,6 +1734,15 @@ export function registerSlidesIpc(): void {
             : {}),
           webPreferences: { sandbox: true },
         })
+      const paperIn = printPageSizeIn(op.layout ?? 'full', op.orientation, op.widthPx / op.heightPx)
+      const landscape = paperIn.width > paperIn.height
+      const paperOptions = {
+        landscape,
+        pageSize: {
+          width: Math.round(Math.min(paperIn.width, paperIn.height) * 25_400),
+          height: Math.round(Math.max(paperIn.width, paperIn.height) * 25_400),
+        },
+      }
       const opts = printJobOptions(op.job)
       if (opts.silent) {
         const win = buildWindow(false)
@@ -1732,24 +1754,20 @@ export function registerSlidesIpc(): void {
             // Chromium's silent print can drop a job outright on macOS — no
             // queue entry, no callback error (genoffice#2347). Bake the sheets
             // at the layout's own paper and spool through lp instead.
-            const size = printPageSizeIn(
-              op.layout ?? 'full',
-              op.orientation,
-              op.widthPx / op.heightPx,
-            )
             const printed = await win.webContents.printToPDF(
               printToPdfOptionsFor({
                 marginsIn: { top: 0, bottom: 0, left: 0, right: 0 },
-                widthIn: size.width,
-                heightIn: size.height,
+                widthIn: paperIn.width,
+                heightIn: paperIn.height,
               }),
             )
             return printPdfViaCups(printed, opts)
           }
           const result = await new Promise<{ success: boolean; failureReason: string }>(
             (resolve) => {
-              win.webContents.print({ ...opts, printBackground: true }, (success, failureReason) =>
-                resolve({ success, failureReason }),
+              win.webContents.print(
+                { ...opts, ...paperOptions, printBackground: true },
+                (success, failureReason) => resolve({ success, failureReason }),
               )
             },
           )
@@ -1762,7 +1780,7 @@ export function registerSlidesIpc(): void {
         }
       }
       const win = buildWindow(true)
-      return printSlidesHtml(html, win)
+      return printSlidesHtml(html, win, process.platform, paperOptions)
     },
   )
 
@@ -1889,6 +1907,7 @@ export function registerProjectIpc(): void {
         }>
         attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
         scope?: { label: string; text?: string }
+        askedFor?: { account: string; org: string }
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -1908,6 +1927,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.askedFor) msg.askedFor = args.askedFor
 
       getSlidesProjectStore().appendChatMessage(args.projectId, args.chatId, msg)
     },

@@ -46,6 +46,7 @@ export const nl = {
   ufTrashImpactError:
     'De inhoud van de map kon niet worden geteld. Probeer het opnieuw voordat je verwijdert.',
   ufFolderGone: 'Deze map is hier niet meer.',
+  ufFolderShelved: 'Deze map is gearchiveerd en alleen-lezen.',
   ufFolderNoAccess: 'Je hebt geen toegang meer tot deze map.',
   ufNoPermission: 'Je hebt geen toestemming om deze map te wijzigen.',
   ufEmptyFolder: 'Deze map is leeg',
@@ -76,4 +77,9 @@ export const nl = {
   ufCreateWorkspaceNote:
     'De mapnaam is zichtbaar voor iedereen in de werkruimte. Documenten erin blijven alleen voor jou zichtbaar totdat je ze deelt.',
   ufCardEmpty: 'Leeg',
+  ufCardFoldersOne: '{n} map',
+  ufCardFoldersOther: '{n} mappen',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} items',
+  ufHeadEditors: 'Onlangs bewerkt door {names}',
 } satisfies Record<keyof typeof zh, string>

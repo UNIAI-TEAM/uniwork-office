@@ -14,6 +14,7 @@ import {
   showDataAsIsPercent,
   showDataAsNeedsBaseField,
   showDataAsNeedsBaseItem,
+  showDataAsReadsEmptyAsZero,
   type PivotAggregation,
   type PivotShowDataAs,
 } from './pivot-value-modes'
@@ -25,8 +26,12 @@ export type PivotScalar = string | number | boolean | null
 /// refresh total the same thing. A cell holding the text "42" is a number to
 /// both; blank, empty and unparseable cells are not.
 function numericValue(value: PivotScalar): number | null {
-  if (value === null || value === '') return null
-  const numeric = typeof value === 'number' ? value : Number(String(value).trim())
+  if (value === null) return null
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  const text = String(value).trim()
+  // Number('') is 0: whitespace-only text is a string cell, not the number zero.
+  if (text === '') return null
+  const numeric = Number(text)
   return Number.isFinite(numeric) ? numeric : null
 }
 
@@ -156,6 +161,8 @@ export interface ResolvedShowAsBase {
   readonly level: number
   readonly items: readonly string[]
   readonly visible: readonly number[]
+  /** visible member label -> its position in `visible` */
+  readonly visiblePositions: ReadonlyMap<string, number>
   readonly baseItemIndex: number | undefined
 }
 
@@ -419,12 +426,16 @@ export function buildPivotLayout(
     const labelRows = dataRows.filter(rowVisible)
     const hidden = hiddenByField.get(filter.field) ?? new Set<string>()
     const candidates = membersOfField(filter.field).filter((member) => !hidden.has(member))
+    const rowsByMember = new Map<string, (readonly PivotScalar[])[]>()
+    for (const row of labelRows) {
+      const member = dimValue(filter.field, row)
+      const group = rowsByMember.get(member)
+      if (group) group.push(row)
+      else rowsByMember.set(member, [row])
+    }
     const totals = candidates.map((member) => ({
       key: member,
-      total: aggregate(
-        labelRows.filter((row) => dimValue(filter.field, row) === member),
-        spec,
-      ),
+      total: aggregate(rowsByMember.get(member) ?? [], spec),
     }))
     const kept = allowedByValueFilter(filter, totals)
     for (const member of candidates) {
@@ -471,11 +482,13 @@ export function buildPivotLayout(
         throw new PivotLayoutError('baseItemMissing', { item: itemLabel, label })
       }
     }
+    const visible = items.flatMap((_, index) => (hidden.has(index) ? [] : [index]))
     spec.base = {
       axis,
       level,
       items,
-      visible: items.flatMap((_, index) => (hidden.has(index) ? [] : [index])),
+      visible,
+      visiblePositions: new Map(visible.map((index, position) => [items[index]!, position])),
       baseItemIndex,
     }
   }
@@ -527,28 +540,69 @@ export function buildPivotLayout(
       ...colPrefix.map((key, level) => ({ field: columnFieldIndices[level]!, key })),
     ])
 
+  /// For a bucket that aggregates to null: 0 when it holds no numbers, null when
+  /// the result cannot be calculated (one-value sample variance, a formula
+  /// dividing by 0). Keep in sync with pivot-engine's emptyAsZero.
+  const emptyAsZero = (
+    prefix: readonly string[],
+    colPrefix: readonly string[],
+    spec: (typeof valueSpecs)[number],
+  ): 0 | null => {
+    if (spec.ast) return null
+    const hasNumber = bucketRows(prefix, colPrefix).some(
+      (row) => numericValue(row[spec.fieldIndex] ?? null) !== null,
+    )
+    return hasNumber ? null : 0
+  }
+
+  // "Show values as" cells share denominators, so each bucket is totalled once per value.
+  const bucketTotals = new Map(
+    valueSpecs.map((spec) => [spec, new Map<readonly unknown[], number | null>()]),
+  )
+  const aggregateBucket = (
+    prefix: readonly string[],
+    colPrefix: readonly string[],
+    spec: (typeof valueSpecs)[number],
+  ): number | null => {
+    const rows = bucketRows(prefix, colPrefix)
+    if (spec.showDataAs === undefined || rows.length === 0) return aggregate(rows, spec)
+    const totals = bucketTotals.get(spec)!
+    let total = totals.get(rows)
+    if (total === undefined) {
+      total = aggregate(rows, spec)
+      totals.set(rows, total)
+    }
+    return total
+  }
+
   // Running-total / rank accumulations per (value spec × group): the group is
   // every coordinate except the base-field level, so the cumulative restarts
   // for each new outer member of the base axis and each other-axis group —
   // Excel's reset rule.
-  const showAsAccumulations = new Map<string, { cum: number[]; values: (number | null)[] }>()
+  const showAsAccumulations = new Map<
+    string,
+    { cum: number[]; values: (number | null)[]; sorted?: number[] }
+  >()
   const axisAggregate = (
     spec: (typeof valueSpecs)[number],
     ownPrefix: readonly string[],
     otherPrefix: readonly string[],
   ): number | null =>
     spec.base?.axis === 'row'
-      ? aggregate(bucketRows(ownPrefix, otherPrefix), spec)
-      : aggregate(bucketRows(otherPrefix, ownPrefix), spec)
+      ? aggregateBucket(ownPrefix, otherPrefix, spec)
+      : aggregateBucket(otherPrefix, ownPrefix, spec)
 
   const applyShowDataAs = (
-    raw: number | null,
+    value: number | null,
     spec: (typeof valueSpecs)[number],
     prefix: readonly string[],
     colPrefix: readonly string[],
   ): number | null => {
     const mode = spec.showDataAs
-    if (mode === undefined || raw === null) return raw
+    if (mode === undefined) return value
+    const raw =
+      value ?? (showDataAsReadsEmptyAsZero(mode) ? emptyAsZero(prefix, colPrefix, spec) : null)
+    if (raw === null) return null
     const ratio = (base: number | null): number | null =>
       base === null || base === 0 ? null : raw / base
     const base = spec.base
@@ -565,19 +619,19 @@ export function buildPivotLayout(
     const parentScope = (): readonly string[] => ownPrefix.slice(0, base!.level)
     switch (mode) {
       case 'percentOfTotal':
-        return ratio(aggregate(bucketRows([], []), spec))
+        return ratio(aggregateBucket([], [], spec))
       case 'percentOfRow':
-        return ratio(aggregate(bucketRows(prefix, []), spec))
+        return ratio(aggregateBucket(prefix, [], spec))
       case 'percentOfCol':
-        return ratio(aggregate(bucketRows([], colPrefix), spec))
+        return ratio(aggregateBucket([], colPrefix, spec))
       case 'percentOfParentRow':
-        return ratio(aggregate(bucketRows(prefix.slice(0, -1), colPrefix), spec))
+        return ratio(aggregateBucket(prefix.slice(0, -1), colPrefix, spec))
       case 'percentOfParentCol':
-        return ratio(aggregate(bucketRows(prefix, colPrefix.slice(0, -1)), spec))
+        return ratio(aggregateBucket(prefix, colPrefix.slice(0, -1), spec))
       case 'index': {
-        const grand = aggregate(bucketRows([], []), spec)
-        const rowTotal = aggregate(bucketRows(prefix, []), spec)
-        const colTotal = aggregate(bucketRows([], colPrefix), spec)
+        const grand = aggregateBucket([], [], spec)
+        const rowTotal = aggregateBucket(prefix, [], spec)
+        const colTotal = aggregateBucket([], colPrefix, spec)
         if (grand === null || rowTotal === null || colTotal === null) return null
         const denominator = rowTotal * colTotal
         return denominator === 0 ? null : (raw * grand) / denominator
@@ -590,7 +644,17 @@ export function buildPivotLayout(
         // Difference and % difference are blank for the base item itself;
         // "% Of" shows the natural raw/raw = 100%.
         if (mode !== 'percentOf' && ownPrefix[base.level] === baseItem) return null
-        const baseValue = axisAggregate(spec, replaceItem(baseItem), otherPrefix)
+        const basePrefix = replaceItem(baseItem)
+        const baseRow = base.axis === 'row' ? basePrefix : otherPrefix
+        const baseCol = base.axis === 'row' ? otherPrefix : basePrefix
+        let baseValue = aggregate(bucketRows(baseRow, baseCol), spec)
+        if (baseValue === null) {
+          // An empty base cell is 0; a base item without any rows (filtered
+          // out, or never paired with these outer/inner members) stays blank.
+          const baseLine =
+            base.axis === 'row' ? bucketRows(basePrefix, []) : bucketRows([], basePrefix)
+          if (baseLine.length > 0) baseValue = emptyAsZero(baseRow, baseCol, spec)
+        }
         if (baseValue === null) return null
         if (mode === 'difference') return raw - baseValue
         if (baseValue === 0) return null
@@ -605,8 +669,6 @@ export function buildPivotLayout(
       case 'rankAscending':
       case 'rankDescending': {
         if (!base || !ownFixed) return null
-        const ownIndex = base.items.indexOf(ownPrefix[base.level]!)
-        if (ownIndex < 0) return null
         const groupKey = JSON.stringify([
           valueSpecs.indexOf(spec),
           otherPrefix,
@@ -624,21 +686,31 @@ export function buildPivotLayout(
           acc = { cum, values }
           showAsAccumulations.set(groupKey, acc)
         }
-        const at = base.visible.indexOf(ownIndex)
-        if (at < 0) return null
+        const at = base.visiblePositions.get(ownPrefix[base.level]!)
+        if (at === undefined) return null
         if (mode === 'runTotal') return acc.cum[at] ?? null
         if (mode === 'percentOfRunningTotal') {
           const denominator = axisAggregate(spec, parentScope(), otherPrefix)
           return denominator === null || denominator === 0 ? null : acc.cum[at]! / denominator
         }
         // RANK.EQ-style ties: equal values share the smaller rank.
-        const better = acc.values.filter(
-          (value, index) =>
-            index !== at &&
-            value !== null &&
-            (mode === 'rankAscending' ? value < raw : value > raw),
-        ).length
-        return better + 1
+        const ascending = mode === 'rankAscending'
+        const isBetter = (value: number): boolean => (ascending ? value < raw : value > raw)
+        acc.sorted ??= acc.values
+          .filter((value): value is number => value !== null && !Number.isNaN(value))
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        const { sorted } = acc
+        // binary search for the edge of the better values
+        let low = 0
+        let high = sorted.length
+        while (low < high) {
+          const middle = (low + high) >> 1
+          if (isBetter(sorted[middle]!) === ascending) low = middle + 1
+          else high = middle
+        }
+        const own = acc.values[at]
+        const better = ascending ? low : sorted.length - low
+        return better + (own != null && isBetter(own) ? 0 : 1)
       }
     }
   }
@@ -646,16 +718,16 @@ export function buildPivotLayout(
   const valueCells = (prefix: readonly string[]): (number | null)[] => {
     if (colLevels === 0) {
       return valueSpecs.map((spec) =>
-        applyShowDataAs(aggregate(bucketRows(prefix, []), spec), spec, prefix, []),
+        applyShowDataAs(aggregateBucket(prefix, [], spec), spec, prefix, []),
       )
     }
     const spec = valueSpecs[0]
     if (!spec) throw new PivotLayoutError('needsValues')
     return [
       ...colLinePaths.map((colPrefix) =>
-        applyShowDataAs(aggregate(bucketRows(prefix, colPrefix), spec), spec, prefix, colPrefix),
+        applyShowDataAs(aggregateBucket(prefix, colPrefix, spec), spec, prefix, colPrefix),
       ),
-      applyShowDataAs(aggregate(bucketRows(prefix, []), spec), spec, prefix, []),
+      applyShowDataAs(aggregateBucket(prefix, [], spec), spec, prefix, []),
     ]
   }
 

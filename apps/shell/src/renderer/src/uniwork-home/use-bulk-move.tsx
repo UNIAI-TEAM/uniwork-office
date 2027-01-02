@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react'
-import type { UniworkFolderNode } from '../../../shared/home-api'
+import type { UniworkFolderNode, UniworkWriteOwner } from '../../../shared/home-api'
 import { useI18n } from '../locale'
-import { bulkActionsFor, bulkSummary, bulkWorkFor, runBulkAction } from '../doclist/bulk'
+import { bulkRowsFor, bulkSummary, bulkWorkFor, runBulkAction, withSkipped } from '../doclist/bulk'
 import type { DocListScreen } from '../doclist/columns'
 import { UniworkFolderPicker } from '../uniwork-folders/UniworkFolderPicker'
 import type { MovingItem } from '../uniwork-folders/uniwork-folders-model'
 import { loadFolderTree } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 import type { DocumentsHomeDoc } from './documents-home-model'
 
 /** where the picker starts: the folder every item sits in, else the root */
@@ -55,22 +56,34 @@ export function useBulkMove({
   const [batch, setBatch] = useState<{
     docs: readonly DocumentsHomeDoc[]
     moving: MovingItem[]
+    /** UNI-3045: who the picker opened for; every item of the batch is sent for them alone */
+    owner: UniworkWriteOwner
   } | null>(null)
   const [busy, setBusy] = useState(false)
   // the ref answers a second pick that lands before React re-renders
   const busyRef = useRef(false)
 
-  const run = async (docs: readonly DocumentsHomeDoc[], folderId: string | null) => {
+  // rows of one other workspace (Được chia sẻ với tôi) move among its folders; a mixed selection
+  // keeps this one's, and the server refuses the rows that cannot follow
+  const homes = new Set(batch?.docs.map((doc) => doc.workspaceId || workspaceId))
+  const home = homes.size === 1 ? [...homes][0]! : workspaceId
+
+  const run = async (
+    docs: readonly DocumentsHomeDoc[],
+    skipped: readonly DocumentsHomeDoc[],
+    folderId: string | null,
+    owner: UniworkWriteOwner,
+  ) => {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
     try {
       const result = await runBulkAction({
         docs,
-        work: bulkWorkFor('move', screen, folderId),
+        work: bulkWorkFor('move', screen, { parentId: folderId, owner }),
         refresh,
       })
-      onSettled(bulkSummary('move', result, t))
+      onSettled(bulkSummary('move', withSkipped(result, skipped), t))
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -79,9 +92,11 @@ export function useBulkMove({
 
   return {
     busy,
-    open: (docs) => {
+    open: (selected) => {
+      const { docs } = bulkRowsFor('move', screen, selected)
       if (busyRef.current || docs.length === 0) return
       setBatch({
+        owner: writeOwner(),
         docs,
         moving: docs.map((doc) => ({
           id: doc.id,
@@ -97,18 +112,18 @@ export function useBulkMove({
         })}
         description={t('dlBulkMoveDescription')}
         confirmLabel={t('ufMove')}
-        workspaceId={workspaceId}
+        workspaceId={home}
         loadTree={loadFolderTree}
-        nodes={nodes}
+        nodes={home === workspaceId ? nodes : undefined}
         moving={batch.moving}
         initialFolderId={sharedParent(batch.moving)}
         onPick={(picked) => {
           setBatch(null)
-          // rows may have changed level under the open picker: run only while every one still
-          // offers Move (the same guard the other bulk actions re-run at execution)
-          const docs = currentDocs()
-          if (docs.length === 0 || !bulkActionsFor(screen, docs).includes('move')) return
-          void run(docs, picked.folderId)
+          // rows may have changed level under the open picker: move those that still offer Move
+          // (the same rule the other bulk actions re-read at execution)
+          const { docs, skipped } = bulkRowsFor('move', screen, currentDocs())
+          if (docs.length === 0) return
+          void run(docs, skipped, picked.folderId, batch.owner)
         }}
         onCancel={() => setBatch(null)}
       />

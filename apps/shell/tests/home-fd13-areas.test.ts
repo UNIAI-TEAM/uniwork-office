@@ -20,9 +20,25 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { Home } from '../src/renderer/src/Home'
+import { WorkbenchAccountGate } from '../src/renderer/src/WorkbenchAccountGate'
+import {
+  resetZipDownloadStore,
+  isZipDownloadBusy,
+  runZipDownload,
+  zipRuns,
+} from '../src/renderer/src/uniwork-zip-download/zip-download-store'
+import { fakeZipBridge } from './uniwork-zip-fake-bridge'
+import {
+  attachFolderUploadStore,
+  folderUploadRuns,
+  resetFolderUploadStore,
+  startFolderUploadRun,
+} from '../src/renderer/src/uniwork-folder-upload/folder-upload-store'
+import { createFakeFolderUploadBridge, progressOf } from './folder-upload-fake-bridge'
 import * as docsModel from '../src/renderer/src/uniwork-docs-model'
 import * as uniworkOpen from '../src/renderer/src/uniwork-open'
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
+import { watchWriteOwner } from '../src/renderer/src/write-owner'
 import { wbStoreGetRaw, wbStoreSetRaw } from '../src/renderer/src/workbench-store-client'
 import { en as wbEn } from '../src/renderer/src/i18n/workbench/en'
 import { vi as wbVi } from '../src/renderer/src/i18n/workbench/vi'
@@ -30,6 +46,24 @@ import { zh as wbZh } from '../src/renderer/src/i18n/workbench/zh'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+
+/** an upload whose bar and report name files */
+function uploadUnderWay() {
+  const bridge = createFakeFolderUploadBridge()
+  attachFolderUploadStore(bridge)
+  startFolderUploadRun(bridge, {
+    runId: 'run-1',
+    mode: 'folder',
+    name: 'Bảng lương',
+    targetLabel: 'My Folder',
+    phase: 'uploading',
+    done: 0,
+    failed: 0,
+    total: 40,
+    failures: [],
+  })
+  return bridge
+}
 
 function makeEntry(
   path: string,
@@ -540,7 +574,6 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       'recent',
       'starred',
       'shared-with-me',
-      'shared-by-me',
       'archive',
       'trash',
     ])
@@ -1841,5 +1874,242 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
     ).toBe('workspace')
     expect(host.querySelector('.dh-main h1')?.textContent).not.toBe('Alpha Folder')
     expect(host.textContent).toContain('Root Cloud Doc.docx')
+  })
+
+  it.each([
+    [
+      'another account',
+      { accountId: 'acc-2', email: 'mai@example.com', displayName: 'Mai' },
+      'org-1',
+    ],
+    [
+      'another organization',
+      { accountId: 'acc-1', email: 'linh@example.com', displayName: 'Linh' },
+      'org-2',
+    ],
+    ['a sign-out', null, null],
+  ])(
+    'forgets the downloads and uploads of the bars on %s (UNI-3045)',
+    async (_n, profile, orgId) => {
+      // main.tsx does this as the window starts
+      watchWriteOwner()
+      await mountHome()
+      const uploads = uploadUnderWay()
+      const download = () =>
+        runZipDownload({
+          bridge: fakeZipBridge(),
+          workspaceId: 'ws-1',
+          screen: 'workspace',
+          docs: [
+            {
+              id: 'a',
+              workspaceId: 'ws-1',
+              title: 'Bảng lương.docx',
+              format: 'docx',
+              updatedAt: '2026-10-21T02:00:00.000Z',
+              kind: 'file',
+              parentId: null,
+            },
+          ],
+        })
+      try {
+        await act(async () => {
+          await download()
+        })
+        // the same person in the same organization keeps them
+        await act(async () => {
+          pushAccountStatus({ ...accountStatus })
+        })
+        expect(zipRuns()).toHaveLength(1)
+        expect(folderUploadRuns(uploads)).toHaveLength(1)
+
+        await act(async () => {
+          pushAccountStatus(
+            profile
+              ? {
+                  state: 'signed-in',
+                  loggedIn: true,
+                  email: profile.email,
+                  profile,
+                  org: { id: orgId!, name: 'Khác' },
+                }
+              : { state: 'signed-out', loggedIn: false },
+          )
+        })
+        await flush()
+        expect(zipRuns()).toEqual([])
+        // nor does a late word of it bring it back
+        act(() => uploads.emit(progressOf({ done: 3 })))
+        expect(folderUploadRuns(uploads)).toEqual([])
+      } finally {
+        resetFolderUploadStore()
+        resetZipDownloadStore()
+      }
+    },
+  )
+
+  it('closes Save to folder when the organization changes under the same name (UNI-3045)', async () => {
+    // main.tsx does this as the window starts
+    watchWriteOwner()
+    const save = vi.fn(async () => ok({ id: 'd-new' }))
+    Object.assign(api, {
+      uniworkSaveSource: save,
+      uniworkListOtherWorkspaces: vi.fn(async () =>
+        ok({
+          items: [
+            {
+              kind: 'file',
+              facts: {
+                source: 'chat',
+                title: 'khoi-kho',
+                sentBy: null,
+                sentAt: '2026-10-21T02:00:00Z',
+                level: 'view',
+              },
+              file: {
+                id: 'chat:att-1',
+                source: 'chat',
+                parent: { kind: 'chat_channel', id: 'room-1', title: 'khoi-kho' },
+                name: 'bang-cong.xlsx',
+                mimeType: '',
+                extension: 'xlsx',
+                sizeBytes: 100,
+                updatedAt: '2026-10-21T02:00:00Z',
+                owner: null,
+                canOpenInApp: true,
+                canSave: true,
+              },
+            },
+          ],
+          nextCursor: null,
+          searchable: false,
+        }),
+      ),
+    })
+    await mountHome()
+    const click = async (selector: string) => {
+      const el = document.querySelector<HTMLElement>(selector)
+      expect(el, selector).not.toBeNull()
+      await act(async () => {
+        el!.click()
+      })
+      await flush()
+    }
+    await click('[data-other-strip] .dh-continue-all')
+    const openPicker = async () => {
+      await click('.dh-doc-row[data-source-id="chat:att-1"] .uw-row-menu-btn')
+      await click('[data-folder-action="save"]')
+      expect(document.querySelector('.uwf-picker')).not.toBeNull()
+    }
+    // the pick names the account and organization of Home's status, by id
+    await openPicker()
+    await click('.uwf-picker-confirm')
+    expect(save.mock.calls).toEqual([
+      [expect.objectContaining({ accountId: 'acc-1', organizationId: accountStatus.org!.id })],
+    ])
+    await openPicker()
+    await act(async () => {
+      pushAccountStatus({ ...accountStatus, org: { id: 'org-2', name: 'UniWork Corp' } })
+    })
+    await flush()
+    expect(document.querySelector('.uwf-picker')).toBeNull()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // UNI-3045: the account gate takes Home down in the same pass as the new account's status, so
+  // Home's own reset never runs; both events come in one pass here, with the real gate
+  it.each([
+    ['a result on screen', 1],
+    ['a download still running', 2],
+  ])('another account behind the real gate sees nothing of %s', async (_name, files) => {
+    let bucket = 'a-1'
+    const signedIn = accountStatus
+    const bucketListeners = new Set<() => void>()
+    Object.assign(api, {
+      wb: new Proxy(
+        {
+          loadAll: async () => ({
+            keys: {},
+            keyCount: 0,
+            dbPath: '',
+            bucket,
+            legacyPending: false,
+          }),
+          onBucketChanged: (cb: () => void) => {
+            bucketListeners.add(cb)
+            return () => bucketListeners.delete(cb)
+          },
+        },
+        { get: (known, key) => Reflect.get(known, key) ?? (async () => ({ ok: true })) },
+      ),
+    })
+    const bridge = fakeZipBridge()
+    watchWriteOwner()
+    await act(async () => {
+      root.render(
+        createElement(
+          LocaleProvider,
+          { initial: 'en' },
+          createElement(WorkbenchAccountGate, null, createElement(Home)),
+        ),
+      )
+    })
+    await flush(8)
+    const uploads = uploadUnderWay()
+    const doc = (id: string) => ({
+      id,
+      workspaceId: 'ws-1',
+      title: `Bảng lương ${id}.docx`,
+      format: 'docx' as const,
+      updatedAt: '2026-10-21T02:00:00.000Z',
+      kind: 'file' as const,
+      parentId: null,
+    })
+    try {
+      await act(async () => {
+        await runZipDownload({
+          bridge,
+          workspaceId: 'ws-1',
+          screen: 'workspace',
+          docs: Array.from({ length: files }, (_, i) => doc(`d${i}`)),
+        })
+      })
+      expect(zipRuns()).toHaveLength(1)
+      expect(document.querySelector('[data-testid="zip-download-bar"]')).not.toBeNull()
+
+      // the organization list fails for a moment: another bucket, the same person
+      for (const next of [{ org: undefined, orgsError: 'network' as const }, {}]) {
+        await act(async () => {
+          bucket = bucket === 'a-1' ? 'a-' : 'a-1'
+          for (const cb of [...bucketListeners]) cb()
+          pushAccountStatus({ ...signedIn, ...next })
+        })
+        await flush(8)
+        expect(folderUploadRuns(uploads)).toHaveLength(1)
+      }
+
+      await act(async () => {
+        bucket = 'a-2'
+        for (const cb of [...bucketListeners]) cb()
+        pushAccountStatus({
+          state: 'signed-in',
+          loggedIn: true,
+          email: 'mai@example.com',
+          profile: { accountId: 'acc-2', email: 'mai@example.com', displayName: 'Mai' },
+          org: { id: 'org-1', name: 'UniWork Corp' },
+        })
+      })
+      await flush(8)
+      act(() => bridge.push({ runId: 'run-1', phase: 'done' }))
+      act(() => uploads.emit(progressOf({ phase: 'done', done: 40 })))
+      expect(folderUploadRuns(uploads)).toEqual([])
+      expect(host.querySelector('.uwf-browser.uwf-pane')).not.toBeNull()
+      expect(zipRuns()).toEqual([])
+      expect(isZipDownloadBusy()).toBe(false)
+      expect(document.querySelector('[data-testid="zip-download-bar"]')).toBeNull()
+    } finally {
+      resetFolderUploadStore()
+      resetZipDownloadStore()
+    }
   })
 })

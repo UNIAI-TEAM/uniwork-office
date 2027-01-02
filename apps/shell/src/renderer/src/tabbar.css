@@ -136,6 +136,18 @@ body.overlay-title-bar .tab-bar-drag-spacer {
    * label gets a real 24px of breathing room (the 9px the other tabs' icons
    * get reads too tight after a word) */
   padding-right: 27px;
+  /* Home never scrolls out of the strip (#2990): it sticks at the strip's
+   * start, opaque, and the other tabs pass under it. The strip's 10px edge
+   * padding is covered by the shadow, so nothing peeks out beside it. */
+  position: sticky;
+  inset-inline-start: 10px;
+  z-index: 2;
+  background: var(--tabstrip-bg);
+  box-shadow: -10px 0 0 0 var(--tabstrip-bg);
+}
+
+.tab-bar:dir(rtl) .tab-item.tab-home {
+  box-shadow: 10px 0 0 0 var(--tabstrip-bg);
 }
 
 /* thin separator between adjacent inactive tabs */
@@ -280,6 +292,21 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .tab-item.tab-dormant .tab-title {
   font-style: italic;
+}
+
+/* lightweight loading state while a newly opened editor view paints */
+.tab-item.tab-loading .tab-icon {
+  animation: tab-loading-pulse 1s ease-in-out infinite;
+}
+
+@keyframes tab-loading-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
 }
 
 .tab-title {
@@ -893,7 +920,12 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   font-weight: 600;
 }
 
-.uw-lock-title:focus-visible {
+/* tabindex -1: only code focuses it, so the frame is the keyboard's alone (UniworkLockPanel.tsx) */
+.uw-lock-title:focus {
+  outline: none;
+}
+
+.uw-lock-title[data-uw-keyboard]:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -908,6 +940,28 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .uw-lock-action {
   min-width: 24px;
   min-height: 24px;
+}
+
+/* the dialogs' primary, as the folder picker's confirm: home.css redefines .btn-primary dark later */
+.uw-lock-panel .uw-lock-action {
+  border-radius: 8px;
+  background: var(--color-dialog-primary);
+  color: var(--color-dialog-primary-text);
+}
+
+.uw-lock-panel .uw-lock-action:hover:not([aria-disabled='true']) {
+  background: var(--color-dialog-primary-hover);
+}
+
+/* no glow of .btn-primary; a focused button keeps its shadow, which is its ring */
+.uw-lock-panel .uw-lock-action:not(:focus-visible),
+.uw-lock-panel .uw-lock-action:hover:not(:focus-visible):not([aria-disabled='true']) {
+  box-shadow: none;
+}
+/* the ring stays under the mouse: home.css's hover shadow outweighs .btn:focus-visible */
+.uw-lock-panel .uw-lock-action:focus-visible,
+.uw-lock-panel .uw-lock-action:focus-visible:hover:not([aria-disabled='true']) {
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .uw-lock-action[aria-disabled='true'] {

@@ -15,6 +15,7 @@ import type {
   AskUniStreamStart,
 } from '@genoffice/ai-provider/askuni'
 import type { AskUniStringKey } from '../strings-ask-uni'
+import type { AskUniProposalApi } from './proposals/api'
 
 /**
  * What a turn is asked with. Home sends the workspace, focus, mentions and model; an editor sends
@@ -38,8 +39,11 @@ export interface AskUniFeedbackApi {
 export interface AskUniAdapter {
   /** starts one streamed turn; events then arrive through onEvent */
   stream(req: AskUniAdapterRequest): Promise<AskUniStreamStart>
-  /** stops one of this host's own requests */
-  cancel(requestId: string): Promise<unknown> | undefined | void
+  /**
+   * Stops one of this host's own requests. `stop` is the person's Stop: the server ends the run
+   * too and the request still gets its terminal event; without it the request is only dropped.
+   */
+  cancel(requestId: string, stop?: boolean): Promise<unknown> | undefined | void
   /** one subscription for the hook's life; returns the unsubscribe */
   onEvent(cb: (ev: AskUniStreamEvent) => void): (() => void) | undefined | void
   /** the stored messages of a conversation */
@@ -51,6 +55,11 @@ export interface AskUniAdapter {
    * leaves it out, and the answer shows its sources as plain chips with no Open action.
    */
   openCitation?(c: { kind: AskUniCitationKind; href: string }): Promise<boolean>
+  /**
+   * The commands of Mind's proposal card. Left out (an editor), rows are not decided here: the
+   * answer says where to do it.
+   */
+  proposals?: AskUniProposalApi
   t(key: AskUniStringKey, params?: Params): string
   lang: Lang
 }
@@ -91,7 +100,8 @@ export function createAskUniDocAdapter(
       }
       return bridge.askUniDocStream(doc)
     },
-    cancel: (requestId) => bridge.askUniDocStreamCancel({ requestId }),
+    cancel: (requestId, stop) =>
+      bridge.askUniDocStreamCancel({ requestId, ...(stop ? { stop } : {}) }),
     onEvent: (cb) => bridge.onAskUniDocStreamEvent(cb),
     loadMessages: (conversationId) => bridge.askUniDocMessages({ conversationId }),
     feedbackSet: (req) => bridge.askUniDocFeedbackSet(req),

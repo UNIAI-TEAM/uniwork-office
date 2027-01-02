@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const ru = {
-  redactMenuLabel: 'Скрыть выделение от ИИ',
+  appImageZoomIn: 'Увеличить',
+  appImageZoomOut: 'Уменьшить',
+  appImageActualSize: 'Реальный размер',
+  appImageFitWindow: 'По размеру окна',
+  appImageCloseEsc: 'Закрыть (Esc)',
+  redactMenuLabel: 'Скрыть выделение от Mind',
   redactDialogDesc:
     'Выбранное остается в документе и в файле, а модель видит только метку. Дайте ей имя, чтобы было понятно, что она обозначает.',
   redactDialogScope:
-    'Это касается только ИИ в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
+    'Это касается только Mind в этом приложении. CLI, инструменты MCP и экспорт без интерфейса читают файл напрямую и по-прежнему видят эти слова.',
   redactDialogPlaceholder: 'Имя метки, напр. телефон клиента',
   redactCancel: 'Отмена',
   redactInsert: 'Скрыть',
@@ -213,6 +218,7 @@ export const ru = {
   appCtxResetSlide: 'Сбросить слайд',
   appCtxSizePosition: 'Размер и положение…',
   appCtxSetDefaultShape: 'Сделать фигурой по умолчанию',
+  appCtxViewPicture: 'Просмотреть рисунок',
   appCtxChangeShape: 'Изменить фигуру…',
   appCtxEditPoints: 'Начать изменение узлов',
   appCtxGroup: 'Группировать',
@@ -258,8 +264,8 @@ export const ru = {
   appNotesPlaceholder: 'Щелкните, чтобы добавить заметки докладчика (сохраняются в .pptx)',
   appNotesShow: 'Показать заметки',
   appNotesHide: 'Скрыть заметки',
-  appAiRailExpand: 'Развернуть ИИ-помощника',
-  appAiRailText: 'ИИ',
+  appAiRailExpand: 'Развернуть Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Слайд {current} из {total}',
   appStatusBarReady: 'Готово',
   appMediaCloseTitle: 'Закрыть (Esc)',

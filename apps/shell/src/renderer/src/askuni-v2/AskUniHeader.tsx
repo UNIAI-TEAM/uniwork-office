@@ -4,8 +4,9 @@ import type { AskUniWorkspace } from '../../../shared/askuni-api'
 import { AskUniHistory, type AskUniConversationsApi } from './AskUniHistory'
 
 /**
- * One line: the workspace (a label, or a select with several), the conversation title that opens the
- * history, and a New conversation button. There is no full page button: the app has no dock to widen.
+ * One line, as the web's answer page draws it: back to the opening screen (Esc) and the workspace (a
+ * label, or a select with several) at the start; history and New conversation at the end. The web's
+ * "open in the side panel" has no place here: the app has no dock.
  */
 export function AskUniHeader({
   workspaceId,
@@ -15,6 +16,7 @@ export function AskUniHeader({
   conversations,
   onSelect,
   onNew,
+  onBack,
 }: {
   workspaceId: string
   workspaces?: AskUniWorkspace[]
@@ -23,6 +25,8 @@ export function AskUniHeader({
   conversations: AskUniConversationsApi
   onSelect: (id: string | null) => void
   onNew: () => void
+  /** set in a conversation; the opening screen has nowhere to go back to */
+  onBack?: () => void
 }): ReactElement {
   const { t } = useI18n()
   const current = conversations.items.find((c) => c.id === activeId)
@@ -30,6 +34,29 @@ export function AskUniHeader({
   const workspaceName = workspaces?.find((w) => w.id === workspaceId)?.name
   return (
     <header className="askuni2-header">
+      {onBack ? (
+        <button type="button" className="askuni2-pill" data-action="back" onClick={onBack}>
+          <svg
+            className="askuni2-back-arrow"
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M13 8H3M7 4 3 8l4 4" />
+          </svg>
+          <span>{t('askUniBack')}</span>
+          <kbd className="askuni2-kbd" aria-hidden="true">
+            Esc
+          </kbd>
+        </button>
+      ) : null}
       {workspaces && workspaces.length > 1 ? (
         <label className="askuni-workspace">
           <span className="askuni-workspace-label">{t('askUniWorkspace')}</span>

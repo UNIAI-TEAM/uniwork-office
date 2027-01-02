@@ -32,7 +32,9 @@ import {
   type UniworkRemoteAction,
   type UniworkResult,
   type UniworkSearchQuery,
+  type UniworkSaveSourceInput,
   type UniworkSourceDownloadInput,
+  type UniworkOtherQuery,
   type UniworkSourceListQuery,
   type UniworkUploadDocInput,
   type UniworkSharedQuery,
@@ -67,6 +69,7 @@ import {
   createDocHistoryService,
   registerDocHistoryIpc,
 } from './doc-history-service'
+import type { AskUniFlagsReader } from '../uniwork-askuni/stream-service'
 import { registerUniworkAskUni } from '../uniwork-askuni'
 import { askUniDocBinding } from '../uniwork-askuni/doc-binding'
 import {
@@ -158,7 +161,11 @@ export interface UniworkDocsWiring {
    * module, and nothing is downloaded or written.
    */
   refuseLockedPath(path: string): boolean
+  /** show the shell window on its Home tab. Optional: a wiring without tabs leaves it out. */
+  showHome?(): void
   isPathOpen(path: string): boolean
+  /** UNI-3062: a tab or window shows the UniWork page of this id */
+  isPageOpen?(documentId: string): boolean
   /** UNI-2212: the app's legacy converter for a downloaded cloud .doc/.xls/.ppt (absent = not openable) */
   convertLegacy?(input: CloudLegacyConvertInput): Promise<CloudConvertOutcome>
   /** EL-1(b) fix6 (VEL-2): broadcast `{ path }` to every renderer webContents */
@@ -216,6 +223,8 @@ export interface UniworkDocsWiring {
   confirmClosePath(path: string): Promise<boolean>
   /** closes the tab or window showing `path` with no prompt */
   closePathNow(path: string): void
+  /** takes the path out of the recent and starred lists */
+  forgetFile?(path: string): void
   /** every file path the AI chat store knows */
   aiHistoryPaths(): string[]
   /** deletes the AI chat history and project entries of these paths */
@@ -231,6 +240,8 @@ export interface UniworkDocsWiring {
    * its own rename IPC; no file moves. Absent in tests that do not open tabs.
    */
   notifyTitleRenamed?(path: string, title: string): void
+  /** the person renamed a document here; an open page has no file that would say so */
+  notifyDocumentRenamed?(documentId: string, title: string): void
   /** G5-09 S5: whether an AI turn is running in the editor showing `path` */
   isAiRunning?(path: string): boolean
   /** G5-09 S5: stops the AI turn running in the editor showing `path` */
@@ -521,6 +532,9 @@ export interface UniworkDocsHandle {
   /** G5-05u: the offline library (S3 tab, the tab menu's pin/unpin, S11 refusals) */
   offline: OfflineLibraryApi
   mayRevealDownload(sender: WebContents, path: string): boolean
+  /** true when this account's Ask UNI streams, which is what takes a document to ask about, and
+   *  the workspace is one of the account's: Mind cannot stand in any other */
+  mindAvailable(workspaceId: string): Promise<boolean>
   /** UNI-2068: quit - ends the zip downloads in flight and removes their temp files synchronously */
   disposeZipDownloads(): void
 }
@@ -939,7 +953,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       if (wiring.refuseLockedPath(path)) return false
       return wiring.openPath(path)
     },
+    showOpenRefused: () => wiring.showHome?.(),
     isPathOpen: (path) => wiring.isPathOpen(path),
+    isPageOpen: (documentId) => wiring.isPageOpen?.(documentId) === true,
     ...(wiring.convertLegacy ? { convertLegacy: (input) => wiring.convertLegacy!(input) } : {}),
     requestModuleSave: (path, onNotWritten, mode) =>
       wiring.requestModuleSave(path, onNotWritten, mode),
@@ -955,6 +971,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     // account's views without a prompt too
     stopRuntime: () => stopFeed(),
     openPaths: () => wiring.openPaths(),
+    forgetFile: (path) => wiring.forgetFile?.(path),
     closePathNow: (path) => wiring.closePathNow(path),
     sourceViewStartupSweep: previewStartupSweep,
     aiHistoryPaths: () => wiring.aiHistoryPaths(),
@@ -1078,6 +1095,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   ipcMain.handle(UNIWORK_DOC_CHANNELS.listFavorites, (_event, query: unknown) =>
     service.listFavorites((query ?? {}) as Parameters<typeof service.listFavorites>[0]),
   )
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.listStars, () => service.listStars())
   ipcMain.handle(UNIWORK_DOC_CHANNELS.favoriteDocument, (_event, documentId: unknown) =>
     service.favoriteDocument(documentId as string),
   )
@@ -1169,7 +1187,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     }),
   )
   // UNI-2069: Ask UNI (`uniwork:askuni:*`); its workspace list and current pick are the doclist's
-  registerUniworkAskUni(ipcMain, {
+  let mindFlags: AskUniFlagsReader | null = null
+  const askUni = registerUniworkAskUni(ipcMain, {
+    onFlags: (flags) => (mindFlags = flags),
     profile: () => uniworkDeploymentProfile(),
     authorized: (call) => authorizedRequest(call),
     isSignedIn: () => uniworkSessionIdentity() !== null,
@@ -1189,6 +1209,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     editorPath: (sender) => wiring.commentsPathFor?.(sender) ?? null,
     docBinding: (path) => askUniDocBinding(service, path),
   })
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, (_event, query: unknown) =>
+    service.listOtherWorkspaces((query ?? {}) as UniworkOtherQuery),
+  )
   ipcMain.handle(UNIWORK_DOC_CHANNELS.listSources, (_event, query: unknown) =>
     service.listSources((query ?? {}) as UniworkSourceListQuery),
   )
@@ -1208,6 +1231,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     if (result.ok) rememberDownload(event?.sender, result.value.path)
     return result
   })
+  ipcMain.handle(UNIWORK_DOC_CHANNELS.saveSource, (_event, input: unknown) =>
+    service.saveSource((input ?? {}) as UniworkSaveSourceInput),
+  )
   ipcMain.handle(ZIP_DOWNLOAD_CHANNELS.start, (event, input: unknown) => {
     const sender = event?.sender
     return zipDownloads.start(input, (progress) => {
@@ -1284,13 +1310,19 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   )
   ipcMain.handle(
     UNIWORK_DOC_CHANNELS.renameDocument,
-    (_event, documentId: unknown, name: unknown, options: unknown) =>
-      service.renameDocument(documentId as string, name as string, {
-        shareWithWorkspace:
-          typeof options === 'object' &&
-          options !== null &&
-          (options as { shareWithWorkspace?: unknown }).shareWithWorkspace === true,
-      }),
+    async (_event, documentId: unknown, name: unknown, options: unknown) => {
+      const given = (options && typeof options === 'object' ? options : {}) as Record<
+        string,
+        unknown
+      >
+      const result = await service.renameDocument(documentId as string, name as string, {
+        accountId: given.accountId as string,
+        organizationId: given.organizationId as string,
+        shareWithWorkspace: given.shareWithWorkspace === true,
+      })
+      if (result.ok) wiring.notifyDocumentRenamed?.(documentId as string, result.value.title)
+      return result
+    },
   )
   ipcMain.handle(UNIWORK_DOC_CHANNELS.archiveDocument, (_event, documentId: unknown) =>
     service.archiveDocument(documentId as string),
@@ -1305,6 +1337,8 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   ipcMain.handle(UNIWORK_DOC_CHANNELS.copyDocument, (_event, input: unknown) => {
     const body = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
     return service.copyDocument({
+      accountId: body.accountId as string,
+      organizationId: body.organizationId as string,
       documentId: body.documentId as string,
       title: body.title as string | undefined,
       idempotencyKey: body.idempotencyKey as string | undefined,
@@ -1646,6 +1680,9 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
     service,
     boundary,
     comments,
+    mindAvailable: async (workspaceId) =>
+      (await mindFlags?.flags())?.streamEnabled === true &&
+      (await askUni.checkWorkspace(workspaceId)) === null,
     aiBinding: (path) => uniworkAiBinding(service, path),
     capabilityRead: (orgId) => runtime.capabilityRead(orgId),
     offline: offlineApi,

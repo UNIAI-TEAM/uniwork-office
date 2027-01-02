@@ -93,6 +93,8 @@ vi.mock('../../sheets/src/main/sheets-main', () => ({
   setActiveSheetsWebContents: vi.fn(),
   sheetsPendingEditCount: vi.fn(() => 0),
   resetSheetsShuttingDown: vi.fn(),
+  sheetsEditVersion: vi.fn(() => 0),
+  keepSheetsWork: vi.fn(),
 }))
 
 vi.mock('../../slides/src/main/slides-main', () => ({
@@ -114,6 +116,13 @@ vi.mock('../../markdown/src/main/markdown-main', () => ({
 vi.mock('../../html/src/main/html-main', () => ({
   htmlIsDirty: vi.fn(() => false),
   requestHtmlClose: vi.fn(() => Promise.resolve(true)),
+}))
+
+const noteIsDirty = vi.fn((_wcId: number) => false)
+const requestNoteClose = vi.fn((..._args: unknown[]) => Promise.resolve(true))
+vi.mock('../src/main/uninote/view', () => ({
+  noteIsDirty: (wcId: number) => noteIsDirty(wcId),
+  requestNoteClose: (...args: unknown[]) => requestNoteClose(...args),
 }))
 
 vi.mock('../src/main/tab-manager', () => ({
@@ -157,6 +166,26 @@ afterEach(() => {
 })
 
 describe('detachedOpenDocuments', () => {
+  it('describes a detached document by its view and closes it, for the crash notice', () => {
+    const view = fakeView(31)
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'sheets',
+      title: 'Budget.xlsx',
+      filePath: '/d/Budget.xlsx',
+      applyMenuFor: vi.fn(),
+    })
+    expect(detached.describeDetached(31)).toEqual({
+      kind: 'sheets',
+      title: 'Budget.xlsx',
+      filePath: '/d/Budget.xlsx',
+    })
+    expect(detached.describeDetached(32)).toBeNull()
+    expect(detached.closeDetachedViewNow(31)).toBe(true)
+    expect(detached.describeDetached(31)).toBeNull()
+    expect(detached.closeDetachedViewNow(31)).toBe(false)
+  })
+
   it('captures a formerly untitled detached editor at its final saved path after close', () => {
     detached.createDetachedEditorWindow({
       view: fakeView(22) as never,
@@ -400,7 +429,7 @@ describe('close guard', () => {
       await vi.waitFor(() => expect(requestHtmlClose).toHaveBeenCalledTimes(1))
       await flush()
       expect(win.destroyed).toBe(false)
-      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true)
+      expect(confirmClose).toHaveBeenLastCalledWith('/uw/renamed.html', true, false)
       expect(dropped).not.toHaveBeenCalled()
 
       vi.mocked(requestHtmlClose).mockImplementation(async (_wc, _win, onDiscard) => {
@@ -415,6 +444,45 @@ describe('close guard', () => {
       setUniworkCloseGuard(null)
       setUniworkPathDropHook(null)
       vi.mocked(requestHtmlClose).mockReset().mockResolvedValue(true)
+    }
+  })
+
+  it('reports once that a window closed after its questions, so a held quit can go on', async () => {
+    const closed = vi.fn()
+    detached.setDetachedClosedListener(closed)
+    try {
+      vi.mocked(htmlIsDirty).mockReturnValue(true)
+      let answer!: (ok: boolean) => void
+      vi.mocked(requestHtmlClose).mockClear()
+      vi.mocked(requestHtmlClose).mockImplementation(() => new Promise((r) => (answer = r)))
+      detached.createDetachedEditorWindow({
+        view: fakeView(89) as never,
+        kind: 'html',
+        title: 'd.html',
+        applyMenuFor: () => {},
+      })
+      const win = instances[0]!
+      // the quit closes every window; a quit resumed by another window comes by again
+      win.emit('close', { preventDefault: vi.fn() })
+      await flush()
+      const again = { preventDefault: vi.fn() }
+      win.emit('close', again)
+      expect(again.preventDefault).toHaveBeenCalled()
+      await flush()
+      answer(false)
+      await flush()
+      expect(closed).not.toHaveBeenCalled()
+
+      win.emit('close', { preventDefault: vi.fn() })
+      await flush()
+      win.emit('close', { preventDefault: vi.fn() })
+      answer(true)
+      await flush()
+      expect(win.destroyed).toBe(true)
+      expect(requestHtmlClose).toHaveBeenCalledTimes(2)
+      expect(closed).toHaveBeenCalledTimes(1)
+    } finally {
+      detached.setDetachedClosedListener(() => {})
     }
   })
 
@@ -609,6 +677,61 @@ describe('isDetachedWebContents (IPC sender guard registry)', () => {
     instances[0]!.emit('close', { preventDefault: vi.fn() })
     await flush()
     expect(detached.isDetachedWebContents(21)).toBe(false)
+  })
+})
+
+describe('a page moved out keeps its question about unsaved words', () => {
+  it('asks as a page tab does, and keeps the window when told to stay', async () => {
+    noteIsDirty.mockReturnValue(true)
+    requestNoteClose.mockResolvedValueOnce(false)
+    const view = fakeView(32)
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+    expect(requestNoteClose).toHaveBeenCalledWith(view.webContents, win, expect.any(Function))
+    expect(win.destroyed).toBe(false)
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+    expect(win.destroyed).toBe(true)
+    noteIsDirty.mockReturnValue(false)
+  })
+})
+
+describe('a window of its own dropped without a question', () => {
+  // the last window: with none left the app quits, and words kept in memory go with it
+  it('lets the app open a window to stay in before it goes', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(33) as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    const stayOpen = vi.fn(() => expect(win.destroyed).toBe(false))
+    expect(detached.closeDetachedWithoutPrompt('detached:33', stayOpen)).toBe(true)
+    expect(stayOpen).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+    // nothing to close, nothing to open
+    expect(detached.closeDetachedWithoutPrompt('detached:33', stayOpen)).toBe(false)
+    expect(stayOpen).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a page moved out is no editor view', () => {
+  it('is refused by the IPC sender guard registry', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(31) as never,
+      kind: 'note',
+      title: 'Weekly notes',
+      applyMenuFor: () => {},
+    })
+    expect(detached.isDetachedWebContents(31)).toBe(false)
   })
 })
 

@@ -7,6 +7,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkPeekLocked,
   uniworkIsReadOnly,
@@ -14,16 +15,8 @@ import {
   uniworkSaveDecision,
   uniworkSamePath,
 } from './uniwork-policy'
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -60,6 +53,8 @@ import {
   printHtmlDocument,
   type PrintDialogOutcome,
   observeStandaloneUserFiles,
+  isHiddenExport,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -680,6 +675,7 @@ const dirtyByWc = new Set<number>()
 /** Latest buffer text pushed by each renderer; served by html-preview:// to the preview iframe */
 const previewTextByWc = new Map<number, string>()
 const saves = createTextSaveRequests(HTML_CHANNELS)
+const previewBytesCacheByWc = new Map<number, { baseHref: string | null; bytes: Buffer }>()
 /** Resolvers for MCP reads of the live document source, resolved by the renderer's reply */
 const readTextWaiters = new Map<number, (result: { text: string } | { error: string }) => void>()
 /** one read per tab at a time: concurrent callers share this promise */
@@ -1028,7 +1024,11 @@ function registerImageProtocol(): void {
     if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
     target = resolve(target)
     const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
-    if (!existsSync(target)) return previewRefusal(404)
+    try {
+      if (!(await stat(target)).isFile()) return previewRefusal(404)
+    } catch {
+      return previewRefusal(404)
+    }
     let inDocDir = false
     for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
       const dir = resolve(dirname(doc))
@@ -1074,7 +1074,14 @@ function registerHtmlIpc(): void {
     const text = previewTextByWc.get(wcId)
     if (text === undefined) return null
     const doc = savePathByWc.get(wcId)
-    return { text, baseHref: doc ? assetBaseHref(dirname(doc)) : null }
+    const baseHref = doc ? assetBaseHref(dirname(doc)) : null
+    let cached = previewBytesCacheByWc.get(wcId)
+    if (!cached || cached.baseHref !== baseHref) {
+      const bytes = Buffer.from(buildPreviewDocument(text, baseHref), 'utf8')
+      cached = { baseHref, bytes }
+      previewBytesCacheByWc.set(wcId, cached)
+    }
+    return { text, baseHref, bytes: cached.bytes }
   })
 
   ipcMain.handle(HTML_CHANNELS.consumePending, (e) => openPathByWc.get(e.sender.id) ?? null)
@@ -1099,7 +1106,10 @@ function registerHtmlIpc(): void {
   })
 
   ipcMain.on(HTML_CHANNELS.previewUpdate, (e, text: unknown) => {
-    if (typeof text === 'string') previewTextByWc.set(e.sender.id, text)
+    if (typeof text === 'string') {
+      previewTextByWc.set(e.sender.id, text)
+      previewBytesCacheByWc.delete(e.sender.id)
+    }
   })
 
   ipcMain.handle(HTML_CHANNELS.previewInfo, (e) => ({
@@ -1181,6 +1191,7 @@ function registerHtmlIpc(): void {
     return {
       bound: uniworkIsBound(path),
       readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
       // a query, not a refused action: it must not raise the shell's view-only hint
       ...(uniworkPeekLocked(path) ? { locked: true } : {}),
     }
@@ -1290,6 +1301,7 @@ function registerHtmlIpc(): void {
           }
         }
         savePathByWc.set(e.sender.id, target)
+        previewBytesCacheByWc.delete(e.sender.id)
         // keep the reload path in sync — a stale openPathByWc would make a
         // reloaded renderer load the OLD file and then save it over the new one
         openPathByWc.set(e.sender.id, target)
@@ -1402,30 +1414,33 @@ function registerHtmlIpc(): void {
     },
   )
 
-  ipcMain.handle(HTML_CHANNELS.filesReadImage, (e, filePath: string): AttachmentImageResult => {
-    if (
-      !canReadAttachment(
-        e.sender,
-        filePath,
-        savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id),
-        uniworkIsBound,
+  ipcMain.handle(
+    HTML_CHANNELS.filesReadImage,
+    async (e, filePath: string): Promise<AttachmentImageResult> => {
+      if (
+        !canReadAttachment(
+          e.sender,
+          filePath,
+          savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id),
+          uniworkIsBound,
+        )
       )
-    )
-      return { ok: false, error: 'html: path not granted to this view' }
-    const name = basename(filePath)
-    const ext = name.split('.').pop()?.toLowerCase() ?? ''
-    const mime = ATTACHMENT_IMAGE_MIME[ext]
-    if (!mime) return { ok: false, error: `${name}: ${tm('errNotImage')}` }
-    try {
-      const stat = statSync(filePath)
-      if (stat.size > ATTACHMENT_IMAGE_MAX_BYTES) {
-        return { ok: false, error: `${name}: ${tm('errImageTooLarge')}` }
+        return { ok: false, error: 'html: path not granted to this view' }
+      const name = basename(filePath)
+      const ext = name.split('.').pop()?.toLowerCase() ?? ''
+      const mime = ATTACHMENT_IMAGE_MIME[ext]
+      if (!mime) return { ok: false, error: `${name}: ${tm('errNotImage')}` }
+      try {
+        const info = await stat(filePath)
+        if (info.size > ATTACHMENT_IMAGE_MAX_BYTES) {
+          return { ok: false, error: `${name}: ${tm('errImageTooLarge')}` }
+        }
+        return { ok: true, base64: (await readFile(filePath)).toString('base64'), mime }
+      } catch {
+        return { ok: false, error: `${name}: ${tm('errUnreadable')}` }
       }
-      return { ok: true, base64: readFileSync(filePath).toString('base64'), mime }
-    } catch {
-      return { ok: false, error: `${name}: ${tm('errUnreadable')}` }
-    }
-  })
+    },
+  )
 
   ipcMain.handle(HTML_CHANNELS.pickImage, async (e): Promise<string | null> => {
     const docPath = savePathByWc.get(e.sender.id)
@@ -1543,7 +1558,9 @@ function registerHtmlIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1587,7 +1604,7 @@ function registerHtmlIpc(): void {
           }),
         ]).finally(() => clearTimeout(watchdog))
         await writeFile(picked.filePath, docx)
-        openExportedDocx(picked.filePath)
+        if (!isHiddenExport(e.sender.id)) openExportedDocx(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1612,7 +1629,9 @@ function registerHtmlIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1628,7 +1647,7 @@ function registerHtmlIpc(): void {
       try {
         const docPath = savePathByWc.get(e.sender.id)
         await writeFile(picked.filePath, await renderPrintPdf(request.html, docPath, workDir))
-        openExportedPdf(picked.filePath)
+        if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1670,7 +1689,9 @@ function registerHtmlIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1690,7 +1711,8 @@ function registerHtmlIpc(): void {
       try {
         const { html, skipped } = await inlineImagesForSingleFile(request.html, docPath)
         await writeFile(picked.filePath, html, 'utf8')
-        if (!isHeadlessMode()) shell.showItemInFolder(picked.filePath)
+        if (!isHeadlessMode() && !isHiddenExport(e.sender.id))
+          shell.showItemInFolder(picked.filePath)
         return skipped.length
           ? { ok: true, path: picked.filePath, skipped }
           : { ok: true, path: picked.filePath }
@@ -1759,6 +1781,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     savePathByWc.delete(wcId)
     dirtyByWc.delete(wcId)
     previewTextByWc.delete(wcId)
+    previewBytesCacheByWc.delete(wcId)
     saves.destroy(wcId)
   })
 }
@@ -1849,6 +1872,7 @@ export async function exportHtmlHeadless(
   const wcId = win.webContents.id
   grantAndTrack(win.webContents, input)
   headlessExportTargets.set(wcId, { outPath, format })
+  setHiddenExport(wcId, true)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const report = await new Promise<HeadlessHtmlReport>((resolve) => {
@@ -1867,6 +1891,7 @@ export async function exportHtmlHeadless(
     if (timer) clearTimeout(timer)
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }

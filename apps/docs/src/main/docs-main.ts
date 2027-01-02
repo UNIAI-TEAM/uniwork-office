@@ -100,6 +100,9 @@ import {
   newerCopyMtime,
   RecoveryClearEpochs,
   observeStandaloneUserFiles,
+  isHiddenExport,
+  isHiddenExportPath,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { isDraftPreviewPath } from '@genoffice/electron-utils/draft-preview'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
@@ -204,7 +207,9 @@ import {
 } from './docx-encryption'
 import { isExternallyModified, type DiskFileState } from './external-change'
 import { copyImageDisplaySize, validCopyImageDataUrl } from './copy-image-guard'
+import { createCloseStateQuery } from './close-state-query'
 import {
+  cupsPrintToPdfOptions,
   hasNoPrinter,
   htmlExportPath,
   markdownExportPath,
@@ -213,10 +218,10 @@ import {
   printPaperOption,
   printScaleOption,
   validPrintGeometry,
-  validPrintPaper,
 } from './print-args'
 import { printPdfViaCups } from '@genoffice/electron-utils/print-cups'
 import { printOutcome } from '@genoffice/electron-utils/print-job'
+import { openPrinterPreferences } from './print-preferences'
 import { addPdfInternalLinks } from './pdf-links'
 import {
   assignStarredGroup,
@@ -227,6 +232,7 @@ import {
   starredGroupNames,
   toggleStarredItem,
   writeStarredItems,
+  addStarredItems,
 } from './starred-files'
 import { initDocsAutoUpdater } from './updater'
 import { registerZoteroIpc, teardownZoteroIpc } from './zotero-ipc'
@@ -295,7 +301,7 @@ const tMain = createI18n({
     menuPageWidth: '页宽',
     menuWholePage: '整页',
     menuMultiPage: '多页',
-    menuAiSidebar: 'AI 侧栏',
+    menuAiSidebar: 'Mind 侧栏',
     menuDarkMode: '深色模式',
     menuFullscreen: '进入全屏',
     menuInsert: '插入',
@@ -349,7 +355,7 @@ const tMain = createI18n({
     menuWordCount: '字数统计…',
     menuAutoCorrect: '自动更正选项…',
     menuPreferences: '偏好设置…',
-    menuAiProofread: 'AI 校对',
+    menuAiProofread: 'Mind 校对',
     menuWindow: '窗口',
     menuHelp: '帮助',
     menuShortcuts: '键盘快捷键',
@@ -411,7 +417,7 @@ const tMain = createI18n({
     menuPageWidth: 'Page Width',
     menuWholePage: 'Whole Page',
     menuMultiPage: 'Multiple Pages',
-    menuAiSidebar: 'AI Sidebar',
+    menuAiSidebar: 'Mind Sidebar',
     menuDarkMode: 'Dark Mode',
     menuFullscreen: 'Enter Full Screen',
     menuInsert: 'Insert',
@@ -465,7 +471,7 @@ const tMain = createI18n({
     menuWordCount: 'Word Count…',
     menuAutoCorrect: 'AutoCorrect Options…',
     menuPreferences: 'Preferences…',
-    menuAiProofread: 'AI Proofread',
+    menuAiProofread: 'Proofread with Mind',
     menuWindow: 'Window',
     menuHelp: 'Help',
     menuShortcuts: 'Keyboard Shortcuts',
@@ -529,7 +535,7 @@ const tMain = createI18n({
     menuPageWidth: 'Oldalszélesség',
     menuWholePage: 'Teljes oldal',
     menuMultiPage: 'Több oldal',
-    menuAiSidebar: 'AI-oldalsáv',
+    menuAiSidebar: 'Mind-oldalsáv',
     menuDarkMode: 'Sötét mód',
     menuFullscreen: 'Teljes képernyő',
     menuInsert: 'Beszúrás',
@@ -583,7 +589,7 @@ const tMain = createI18n({
     menuWordCount: 'Szavak száma…',
     menuAutoCorrect: 'Automatikus javítás beállításai…',
     menuPreferences: 'Beállítások…',
-    menuAiProofread: 'AI nyelvi ellenőrzés',
+    menuAiProofread: 'Mind nyelvi ellenőrzés',
     menuWindow: 'Ablak',
     menuHelp: 'Súgó',
     menuShortcuts: 'Billentyűparancsok',
@@ -645,7 +651,7 @@ const tMain = createI18n({
     menuPageWidth: 'Chiều rộng trang',
     menuWholePage: 'Toàn bộ trang',
     menuMultiPage: 'Nhiều trang',
-    menuAiSidebar: 'Thanh bên AI',
+    menuAiSidebar: 'Thanh bên Mind',
     menuDarkMode: 'Chế độ tối',
     menuFullscreen: 'Vào chế độ toàn màn hình',
     menuInsert: 'Chèn',
@@ -699,7 +705,7 @@ const tMain = createI18n({
     menuWordCount: 'Đếm từ…',
     menuAutoCorrect: 'Tùy chọn tự sửa lỗi…',
     menuPreferences: 'Tùy chọn…',
-    menuAiProofread: 'Hiệu đính bằng AI',
+    menuAiProofread: 'Mind hiệu đính',
     menuWindow: 'Cửa sổ',
     menuHelp: 'Trợ giúp',
     menuShortcuts: 'Phím tắt bàn phím',
@@ -760,7 +766,7 @@ const tMain = createI18n({
     menuPageWidth: 'ページ幅',
     menuWholePage: 'ページ全体',
     menuMultiPage: '複数ページ',
-    menuAiSidebar: 'AI サイドバー',
+    menuAiSidebar: 'Mind サイドバー',
     menuDarkMode: 'ダークモード',
     menuFullscreen: 'フルスクリーンにする',
     menuInsert: '挿入',
@@ -814,7 +820,7 @@ const tMain = createI18n({
     menuWordCount: '文字カウント…',
     menuAutoCorrect: 'オートコレクトのオプション…',
     menuPreferences: '環境設定…',
-    menuAiProofread: 'AI 校正',
+    menuAiProofread: 'Mind 校正',
     menuWindow: 'ウィンドウ',
     menuHelp: 'ヘルプ',
     menuShortcuts: 'キーボードショートカット',
@@ -876,7 +882,7 @@ const tMain = createI18n({
     menuPageWidth: '페이지 너비',
     menuWholePage: '전체 페이지',
     menuMultiPage: '여러 페이지',
-    menuAiSidebar: 'AI 사이드바',
+    menuAiSidebar: 'Mind 사이드바',
     menuDarkMode: '다크 모드',
     menuFullscreen: '전체 화면 시작',
     menuInsert: '삽입',
@@ -930,7 +936,7 @@ const tMain = createI18n({
     menuWordCount: '단어 개수…',
     menuAutoCorrect: '자동 고침 옵션…',
     menuPreferences: '기본 설정…',
-    menuAiProofread: 'AI 교정',
+    menuAiProofread: 'Mind 교정',
     menuWindow: '창',
     menuHelp: '도움말',
     menuShortcuts: '키보드 바로 가기',
@@ -993,7 +999,7 @@ const tMain = createI18n({
     menuPageWidth: 'Largeur de page',
     menuWholePage: 'Page entière',
     menuMultiPage: 'Plusieurs pages',
-    menuAiSidebar: 'Volet IA',
+    menuAiSidebar: 'Volet Mind',
     menuDarkMode: 'Mode sombre',
     menuFullscreen: 'Activer le mode plein écran',
     menuInsert: 'Insertion',
@@ -1047,7 +1053,7 @@ const tMain = createI18n({
     menuWordCount: 'Statistiques…',
     menuAutoCorrect: 'Options de correction automatique…',
     menuPreferences: 'Préférences…',
-    menuAiProofread: 'Relecture IA',
+    menuAiProofread: 'Relecture avec Mind',
     menuWindow: 'Fenêtre',
     menuHelp: 'Aide',
     menuShortcuts: 'Raccourcis clavier',
@@ -1110,7 +1116,7 @@ const tMain = createI18n({
     menuPageWidth: 'Seitenbreite',
     menuWholePage: 'Ganze Seite',
     menuMultiPage: 'Mehrere Seiten',
-    menuAiSidebar: 'KI-Seitenleiste',
+    menuAiSidebar: 'Mind-Seitenleiste',
     menuDarkMode: 'Dunkelmodus',
     menuFullscreen: 'Vollbild ein',
     menuInsert: 'Einfügen',
@@ -1164,7 +1170,7 @@ const tMain = createI18n({
     menuWordCount: 'Wörter zählen…',
     menuAutoCorrect: 'AutoKorrektur-Optionen…',
     menuPreferences: 'Einstellungen…',
-    menuAiProofread: 'KI-Korrektur',
+    menuAiProofread: 'Mind-Korrektur',
     menuWindow: 'Fenster',
     menuHelp: 'Hilfe',
     menuShortcuts: 'Tastenkombinationen',
@@ -1226,7 +1232,7 @@ const tMain = createI18n({
     menuPageWidth: 'Ancho de página',
     menuWholePage: 'Página completa',
     menuMultiPage: 'Varias páginas',
-    menuAiSidebar: 'Barra lateral de IA',
+    menuAiSidebar: 'Barra lateral de Mind',
     menuDarkMode: 'Modo oscuro',
     menuFullscreen: 'Usar pantalla completa',
     menuInsert: 'Insertar',
@@ -1280,7 +1286,7 @@ const tMain = createI18n({
     menuWordCount: 'Contar palabras…',
     menuAutoCorrect: 'Opciones de autocorrección…',
     menuPreferences: 'Preferencias…',
-    menuAiProofread: 'Corrección con IA',
+    menuAiProofread: 'Corrección con Mind',
     menuWindow: 'Ventana',
     menuHelp: 'Ayuda',
     menuShortcuts: 'Atajos de teclado',
@@ -1341,7 +1347,7 @@ const tMain = createI18n({
     menuPageWidth: 'ความกว้างของหน้า',
     menuWholePage: 'ทั้งหน้า',
     menuMultiPage: 'หลายหน้า',
-    menuAiSidebar: 'แถบข้าง AI',
+    menuAiSidebar: 'แถบข้าง Mind',
     menuDarkMode: 'โหมดมืด',
     menuFullscreen: 'เข้าสู่โหมดเต็มหน้าจอ',
     menuInsert: 'แทรก',
@@ -1395,7 +1401,7 @@ const tMain = createI18n({
     menuWordCount: 'นับจำนวนคำ…',
     menuAutoCorrect: 'ตัวเลือกการแก้ไขอัตโนมัติ…',
     menuPreferences: 'การตั้งค่า…',
-    menuAiProofread: 'พิสูจน์อักษรด้วย AI',
+    menuAiProofread: 'พิสูจน์อักษรด้วย Mind',
     menuWindow: 'หน้าต่าง',
     menuHelp: 'วิธีใช้',
     menuShortcuts: 'แป้นพิมพ์ลัด',
@@ -1457,7 +1463,7 @@ const tMain = createI18n({
     menuPageWidth: 'Lebar Halaman',
     menuWholePage: 'Seluruh Halaman',
     menuMultiPage: 'Beberapa halaman',
-    menuAiSidebar: 'Bilah Samping AI',
+    menuAiSidebar: 'Bilah Samping Mind',
     menuDarkMode: 'Mode Gelap',
     menuFullscreen: 'Masuk Layar Penuh',
     menuInsert: 'Sisipkan',
@@ -1511,7 +1517,7 @@ const tMain = createI18n({
     menuWordCount: 'Hitungan Kata…',
     menuAutoCorrect: 'Opsi Koreksi Otomatis…',
     menuPreferences: 'Preferensi…',
-    menuAiProofread: 'Koreksi AI',
+    menuAiProofread: 'Koreksi Mind',
     menuWindow: 'Jendela',
     menuHelp: 'Bantuan',
     menuShortcuts: 'Pintasan Papan Ketik',
@@ -1573,7 +1579,7 @@ const tMain = createI18n({
     menuPageWidth: 'По ширине страницы',
     menuWholePage: 'Страница целиком',
     menuMultiPage: 'Несколько страниц',
-    menuAiSidebar: 'Боковая панель ИИ',
+    menuAiSidebar: 'Боковая панель Mind',
     menuDarkMode: 'Темный режим',
     menuFullscreen: 'Перейти в полноэкранный режим',
     menuInsert: 'Вставка',
@@ -1627,7 +1633,7 @@ const tMain = createI18n({
     menuWordCount: 'Статистика…',
     menuAutoCorrect: 'Параметры автозамены…',
     menuPreferences: 'Параметры…',
-    menuAiProofread: 'ИИ-корректура',
+    menuAiProofread: 'Корректура с Mind',
     menuWindow: 'Окно',
     menuHelp: 'Справка',
     menuShortcuts: 'Сочетания клавиш',
@@ -1689,7 +1695,7 @@ const tMain = createI18n({
     menuPageWidth: 'عرض الصفحة',
     menuWholePage: 'صفحة كاملة',
     menuMultiPage: 'صفحات متعددة',
-    menuAiSidebar: 'الشريط الجانبي للذكاء الاصطناعي',
+    menuAiSidebar: 'الشريط الجانبي لـ Mind',
     menuDarkMode: 'الوضع الداكن',
     menuFullscreen: 'الدخول إلى ملء الشاشة',
     menuInsert: 'إدراج',
@@ -1743,7 +1749,7 @@ const tMain = createI18n({
     menuWordCount: 'عدد الكلمات…',
     menuAutoCorrect: 'خيارات التصحيح التلقائي…',
     menuPreferences: 'التفضيلات…',
-    menuAiProofread: 'تدقيق بالذكاء الاصطناعي',
+    menuAiProofread: 'تدقيق باستخدام Mind',
     menuWindow: 'نافذة',
     menuHelp: 'تعليمات',
     menuShortcuts: 'اختصارات لوحة المفاتيح',
@@ -1805,7 +1811,7 @@ const tMain = createI18n({
     menuPageWidth: 'Largura da Página',
     menuWholePage: 'Página Inteira',
     menuMultiPage: 'Várias páginas',
-    menuAiSidebar: 'Barra Lateral de IA',
+    menuAiSidebar: 'Barra Lateral do Mind',
     menuDarkMode: 'Modo Escuro',
     menuFullscreen: 'Entrar em Tela Cheia',
     menuInsert: 'Inserir',
@@ -1859,7 +1865,7 @@ const tMain = createI18n({
     menuWordCount: 'Contagem de Palavras…',
     menuAutoCorrect: 'Opções de Correção Automática…',
     menuPreferences: 'Preferências…',
-    menuAiProofread: 'Revisão com IA',
+    menuAiProofread: 'Revisão com Mind',
     menuWindow: 'Janela',
     menuHelp: 'Ajuda',
     menuShortcuts: 'Atalhos de Teclado',
@@ -1921,7 +1927,7 @@ const tMain = createI18n({
     menuPageWidth: 'Larghezza pagina',
     menuWholePage: 'Pagina intera',
     menuMultiPage: 'Più pagine',
-    menuAiSidebar: 'Barra laterale IA',
+    menuAiSidebar: 'Barra laterale Mind',
     menuDarkMode: 'Modalità scura',
     menuFullscreen: 'Attiva schermo intero',
     menuInsert: 'Inserisci',
@@ -1975,7 +1981,7 @@ const tMain = createI18n({
     menuWordCount: 'Conteggio parole…',
     menuAutoCorrect: 'Opzioni correzione automatica…',
     menuPreferences: 'Preferenze…',
-    menuAiProofread: 'Correzione IA',
+    menuAiProofread: 'Correzione con Mind',
     menuWindow: 'Finestra',
     menuHelp: 'Aiuto',
     menuShortcuts: 'Scelte rapide da tastiera',
@@ -2037,7 +2043,7 @@ const tMain = createI18n({
     menuPageWidth: 'Szerokość strony',
     menuWholePage: 'Cała strona',
     menuMultiPage: 'Wiele stron',
-    menuAiSidebar: 'Pasek boczny AI',
+    menuAiSidebar: 'Pasek boczny Mind',
     menuDarkMode: 'Tryb ciemny',
     menuFullscreen: 'Przejdź do pełnego ekranu',
     menuInsert: 'Wstaw',
@@ -2091,7 +2097,7 @@ const tMain = createI18n({
     menuWordCount: 'Statystyka wyrazów…',
     menuAutoCorrect: 'Opcje Autokorekty…',
     menuPreferences: 'Preferencje…',
-    menuAiProofread: 'Korekta AI',
+    menuAiProofread: 'Korekta z Mind',
     menuWindow: 'Okno',
     menuHelp: 'Pomoc',
     menuShortcuts: 'Skróty klawiaturowe',
@@ -2153,7 +2159,7 @@ const tMain = createI18n({
     menuPageWidth: 'Šířka stránky',
     menuWholePage: 'Celá stránka',
     menuMultiPage: 'Více stránek',
-    menuAiSidebar: 'Boční panel AI',
+    menuAiSidebar: 'Boční panel Mind',
     menuDarkMode: 'Tmavý režim',
     menuFullscreen: 'Přejít na celou obrazovku',
     menuInsert: 'Vložení',
@@ -2207,7 +2213,7 @@ const tMain = createI18n({
     menuWordCount: 'Počet slov…',
     menuAutoCorrect: 'Možnosti automatických oprav…',
     menuPreferences: 'Předvolby…',
-    menuAiProofread: 'Korektura AI',
+    menuAiProofread: 'Korektura s Mind',
     menuWindow: 'Okno',
     menuHelp: 'Nápověda',
     menuShortcuts: 'Klávesové zkratky',
@@ -2269,7 +2275,7 @@ const tMain = createI18n({
     menuPageWidth: 'Paginabreedte',
     menuWholePage: 'Hele pagina',
     menuMultiPage: "Meerdere pagina's",
-    menuAiSidebar: 'AI-zijbalk',
+    menuAiSidebar: 'Mind-zijbalk',
     menuDarkMode: 'Donkere modus',
     menuFullscreen: 'Schermvullende weergave',
     menuInsert: 'Invoegen',
@@ -2323,7 +2329,7 @@ const tMain = createI18n({
     menuWordCount: 'Woorden tellen…',
     menuAutoCorrect: 'AutoCorrectie-opties…',
     menuPreferences: 'Voorkeuren…',
-    menuAiProofread: 'AI-proeflezen',
+    menuAiProofread: 'Proeflezen met Mind',
     menuWindow: 'Venster',
     menuHelp: 'Help',
     menuShortcuts: 'Sneltoetsen',
@@ -2385,7 +2391,7 @@ const tMain = createI18n({
     menuPageWidth: 'Lebar Halaman',
     menuWholePage: 'Seluruh Halaman',
     menuMultiPage: 'Beberapa halaman',
-    menuAiSidebar: 'Bar Sisi AI',
+    menuAiSidebar: 'Bar Sisi Mind',
     menuDarkMode: 'Mod Gelap',
     menuFullscreen: 'Masuk Skrin Penuh',
     menuInsert: 'Sisip',
@@ -2439,7 +2445,7 @@ const tMain = createI18n({
     menuWordCount: 'Kiraan Perkataan…',
     menuAutoCorrect: 'Pilihan AutoBetul…',
     menuPreferences: 'Keutamaan…',
-    menuAiProofread: 'Pembacaan Pruf AI',
+    menuAiProofread: 'Pembacaan Pruf Mind',
     menuWindow: 'Tetingkap',
     menuHelp: 'Bantuan',
     menuShortcuts: 'Pintasan Papan Kekunci',
@@ -2500,7 +2506,7 @@ const tMain = createI18n({
     menuPageWidth: 'רוחב עמוד',
     menuWholePage: 'עמוד שלם',
     menuMultiPage: 'עמודים מרובים',
-    menuAiSidebar: 'סרגל צד AI',
+    menuAiSidebar: 'סרגל צד Mind',
     menuDarkMode: 'מצב כהה',
     menuFullscreen: 'מעבר למסך מלא',
     menuInsert: 'הוספה',
@@ -2554,7 +2560,7 @@ const tMain = createI18n({
     menuWordCount: 'ספירת מילים…',
     menuAutoCorrect: 'אפשרויות תיקון אוטומטי…',
     menuPreferences: 'העדפות…',
-    menuAiProofread: 'הגהת AI',
+    menuAiProofread: 'הגהה עם Mind',
     menuWindow: 'חלון',
     menuHelp: 'עזרה',
     menuShortcuts: 'קיצורי מקלדת',
@@ -2616,7 +2622,7 @@ const tMain = createI18n({
     menuPageWidth: 'पृष्ठ चौड़ाई',
     menuWholePage: 'पूरा पृष्ठ',
     menuMultiPage: 'एकाधिक पृष्ठ',
-    menuAiSidebar: 'AI साइडबार',
+    menuAiSidebar: 'Mind साइडबार',
     menuDarkMode: 'डार्क मोड',
     menuFullscreen: 'पूर्ण स्क्रीन में जाएँ',
     menuInsert: 'सम्मिलित करें',
@@ -2670,7 +2676,7 @@ const tMain = createI18n({
     menuWordCount: 'शब्द गणना…',
     menuAutoCorrect: 'स्वतः सुधार विकल्प…',
     menuPreferences: 'प्राथमिकताएँ…',
-    menuAiProofread: 'AI प्रूफ़रीडिंग',
+    menuAiProofread: 'Mind प्रूफ़रीडिंग',
     menuWindow: 'विंडो',
     menuHelp: 'सहायता',
     menuShortcuts: 'कीबोर्ड शॉर्टकट',
@@ -2730,7 +2736,7 @@ const tMain = createI18n({
     menuPageWidth: '頁面寬度',
     menuWholePage: '整頁',
     menuMultiPage: '多頁',
-    menuAiSidebar: 'AI 側邊欄',
+    menuAiSidebar: 'Mind 側邊欄',
     menuDarkMode: '深色模式',
     menuFullscreen: '進入全螢幕',
     menuInsert: '插入',
@@ -2784,7 +2790,7 @@ const tMain = createI18n({
     menuWordCount: '字數統計…',
     menuAutoCorrect: '自動校正選項…',
     menuPreferences: '偏好設定…',
-    menuAiProofread: 'AI 校對',
+    menuAiProofread: 'Mind 校對',
     menuWindow: '視窗',
     menuHelp: '說明',
     menuShortcuts: '鍵盤快速鍵',
@@ -2966,6 +2972,7 @@ const RECENT_PATH = () => userDataPath('recent.json')
 const RECENT_LIMIT = 100
 
 function pushRecent(filePath: string): void {
+  if (isHiddenExportPath(filePath)) return
   // A kept-draft preview is a temporary decrypted copy opened through loadDocx, which lands
   // here too: it is not a file the user opened, so it never becomes a recent entry.
   if (isDraftPreviewPath(app.getPath('userData'), filePath)) return
@@ -3066,6 +3073,14 @@ export function toggleStarredFile(filePath: string): void {
   writeStarredItems(STARRED_PATH(), toggleStarredItem(readStarredItems(STARRED_PATH()), filePath))
 }
 
+/** Bulk star (Home's "Star all files in this folder", genoffice#3167); returns how many were new */
+export function addStarredFiles(filePaths: string[]): number {
+  const items = readStarredItems(STARRED_PATH())
+  const next = addStarredItems(items, filePaths)
+  if (next) writeStarredItems(STARRED_PATH(), next)
+  return next ? next.length - items.length : 0
+}
+
 /** Bulk unstar (in-app delete, bulk unfollow from the Starred view, or
  *  removing an unavailable entry from the recents list): the star must not
  *  outlive the row it pointed at (r158) */
@@ -3103,9 +3118,15 @@ async function archiveOriginal(filePath: string, hash: string, size: number): Pr
   // a copy larger than the whole cap would only evict every other original
   if (size > ORIGINALS_MAX_BYTES) return
   const dir = userDataPath('originals')
-  await mkdir(dir, { recursive: true })
-  const target = join(dir, `${hash}.docx`)
-  if (!existsSync(target)) await copyFile(filePath, target)
+  try {
+    await mkdir(dir, { recursive: true })
+    const target = join(dir, `${hash}.docx`)
+    if (!existsSync(target)) await copyFile(filePath, target)
+  } catch (err) {
+    // a safety copy only: a full disk or read-only profile must not fail the open
+    console.warn('[docs] original archive write failed:', err)
+    return
+  }
   void pruneOriginals(dir)
 }
 
@@ -3179,6 +3200,7 @@ const docWritablePaths = new Map<number, Set<string>>()
 /** per-renderer PDF export targets authorized via the export save dialog */
 const pdfWritablePaths = new Map<number, Set<string>>()
 const tornDownWcIds = new Set<number>()
+const crashedWcIds = new Set<number>()
 
 // Current document used by the view-scoped file and media policies.
 const openDocByWc = new Map<number, string>()
@@ -3283,8 +3305,7 @@ function dropDocWriter(wcId: number): void {
   // destruction must still fail its re-check (wcIds are never reused, so the
   // set only accumulates a few integers per session).
   tornDownWcIds.add(wcId)
-  closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
-  closeCheckWaiters.delete(wcId)
+  closeState.answer(wcId, { dirty: false, autoSave: false })
   closeSaveWaiters.get(wcId)?.(false)
   closeSaveWaiters.delete(wcId)
 }
@@ -3338,7 +3359,9 @@ export function teardownDocsRenderer(contents: WebContents): void {
   // Sweep recovery copies for this renderer's documents: every non-crash close
   // either saved (docs:save already cleared it) or explicitly discarded, so a
   // copy still on disk here is a leftover from an in-flight recovery write.
-  for (const p of docWritablePaths.get(contents.id) ?? []) clearRecoveryCopy(p)
+  // A crashed renderer saved nothing: its copy is what the next open restores.
+  if (!contents.isDestroyed() && contents.isCrashed()) crashedWcIds.add(contents.id)
+  else for (const p of docWritablePaths.get(contents.id) ?? []) clearRecoveryCopy(p)
   // reclaim every per-wcId grant, not just doc saves — the orphaned renderer
   // must also lose its dialog-authorized PDF targets and disk-state cache
   dropDocWriter(contents.id)
@@ -3552,7 +3575,9 @@ async function loadExistingDocx(
   // the archive keeps the on-disk original as-is (encrypted ones included: they
   // reopen with the user's password), so a bad save never loses the source file
   const hash = lazy?.hash ?? sha256Hex(original)
-  await archiveOriginal(filePath, hash, size)
+  // what a hidden export window reads is not a document the user opened
+  const hidden = isHiddenExport(wcId) || isHiddenExportPath(filePath)
+  if (!hidden) await archiveOriginal(filePath, hash, size)
   if (tornDownWcIds.has(wcId)) return null
   // an export window must never ask about, or discard, crash recovery (it exports the saved file)
   const recovery = headlessExportWaiters.has(wcId)
@@ -3575,7 +3600,7 @@ async function loadExistingDocx(
   // Record the disk file, not a restored draft, before publishing any open result.
   await rememberDiskState(wcId, filePath, hash)
   if (tornDownWcIds.has(wcId)) return null
-  pushRecent(filePath)
+  if (!hidden) pushRecent(filePath)
   allowDocWrite(wcId, filePath)
   rememberOpenDoc(wcId, filePath)
   if (fileOpenedHook) fileOpenedHook(wcId, filePath)
@@ -3751,7 +3776,7 @@ export function registerAiIpc(): void {
       send({
         requestId,
         type: 'error',
-        error: 'UniWork AI is not available here.',
+        error: 'Mind is not available here.',
         uniworkCode: 'ai_disabled',
       })
       return
@@ -3965,7 +3990,7 @@ export function registerProjectIpc(): void {
       if (!resolvedPath && args.sessionId && sessionPathResolver) {
         resolvedPath = sessionPathResolver(event.sender.id, args.sessionId)
       }
-      if (!resolvedPath) {
+      if (!resolvedPath || isHiddenExportPath(resolvedPath)) {
         return {
           projectId: 'default',
           chatId: args.tempChatId ?? `unsaved-${Date.now()}`,
@@ -3994,6 +4019,7 @@ export function registerProjectIpc(): void {
         }>
         attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
         scope?: { label: string; text?: string }
+        askedFor?: { account: string; org: string }
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -4014,6 +4040,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.askedFor) msg.askedFor = args.askedFor
 
       store.appendChatMessage(args.projectId, args.chatId, msg)
     },
@@ -4651,11 +4678,11 @@ export function registerDocsIpc(): void {
         // revokes access) or the document saved (docs:save clears the copy) while
         // the write was in flight. A write that lost either race would offer
         // discarded or already-saved content as recovery on the next open — undo it.
-        if (
-          tornDownWcIds.has(event.sender.id) ||
-          !canDocWrite(event.sender.id, filePath) ||
-          recoveryClearEpochs.cleared(ticket)
-        ) {
+        // A renderer that crashed during the write discarded nothing: the copy stays.
+        const closed =
+          !crashedWcIds.has(event.sender.id) &&
+          (tornDownWcIds.has(event.sender.id) || !canDocWrite(event.sender.id, filePath))
+        if (closed || recoveryClearEpochs.cleared(ticket)) {
           clearRecoveryCopy(filePath)
           return { ok: false }
         }
@@ -5219,6 +5246,10 @@ export function registerDocsIpc(): void {
     return printers.map((p) => ({ name: p.name, displayName: p.displayName || p.name }))
   })
 
+  ipcMain.handle('docs:print-preferences', (_event, deviceName?: unknown) =>
+    openPrinterPreferences(typeof deviceName === 'string' ? deviceName : undefined),
+  )
+
   ipcMain.handle('docs:print', async (event, scale?: number, job?: unknown, paper?: unknown) => {
     // G5-03a: a locked working copy prints nothing
     if (uniworkRefusesExport(event.sender.id)) return { ok: false }
@@ -5243,20 +5274,7 @@ export function registerDocsIpc(): void {
     // bakes the pages at the document's own paper size, and lp spools a
     // real job whose queue state and failures are diagnosable.
     if (process.platform === 'darwin' && printOpts.silent) {
-      const geometry = validPrintPaper(paper)
-      const printed = await event.sender.printToPDF({
-        printBackground: true,
-        margins: { top: 0, bottom: 0, left: 0, right: 0 },
-        ...(geometry
-          ? {
-              pageSize: {
-                width: geometry.widthTwips / TWIPS_PER_INCH,
-                height: geometry.heightTwips / TWIPS_PER_INCH,
-              },
-            }
-          : {}),
-        ...printScaleOption(scale),
-      })
+      const printed = await event.sender.printToPDF(cupsPrintToPdfOptions(paper, scale))
       return printPdfViaCups(printed, printOpts)
     }
     return new Promise<{ ok: boolean; error?: string; noPrinter?: boolean }>((resolve) => {
@@ -5316,7 +5334,9 @@ export function registerDocsIpc(): void {
         })
         const data = await withInternalLinks(printed, links)
         await atomicWriteFile(filePath, data)
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath) && !isHiddenExport(event.sender.id)) {
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         // path is already authorized, so the renderer can retry chunked to the same target
@@ -5422,7 +5442,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(await inlineLazyMediaInHtml(html, readLazyMedia), 'utf8'),
         )
-        openGeneratedFile(filePath)
+        if (!isHiddenExport(event.sender.id)) openGeneratedFile(filePath)
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err), path: filePath }
@@ -5468,7 +5488,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(markdown.split(`${MARKDOWN_MEDIA_DIR_TOKEN}/`).join(`${mediaDir}/`), 'utf8'),
         )
-        openGeneratedFile(filePath)
+        if (!isHiddenExport(event.sender.id)) openGeneratedFile(filePath)
         return { ok: true, path: filePath, imagesDropped: images.length - written }
       } catch (err) {
         return { ok: false, error: String(err), path: filePath }
@@ -5541,7 +5561,9 @@ export function registerDocsIpc(): void {
         }
         if (Array.isArray(links) && links.length > 0) addPdfInternalLinks(merged, links)
         await atomicWriteFile(filePath, Buffer.from(await merged.save()))
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath) && !isHiddenExport(event.sender.id)) {
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6165,6 +6187,7 @@ export async function exportDocsHeadless(
   const wcId = win.webContents.id
   pendingWindowOpens.set(wcId, input)
   headlessExportTargets.set(wcId, { outPath, format })
+  setHiddenExport(wcId, true)
   allowPdfWrite(wcId, outPath)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -6185,6 +6208,7 @@ export async function exportDocsHeadless(
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
     pendingWindowOpens.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }
@@ -6259,15 +6283,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
 /** tab-mode equivalent of createDocsWindow: same runtime/IPC wiring, no BrowserWindow of its own. */
 // ── Close guard (aligned with sheets/pdf/slides): dirty documents prompt Save/Don't Save/Cancel before closing a tab/window ──
 // docs' dirty state is a composite flag in the renderer; the main process doesn't mirror it and queries once at close time.
-interface DocsCloseState {
-  dirty: boolean
-  autoSave: boolean
-  /** Open file path (for recovery-copy cleanup on "Don't Save") */
-  filePath?: string | null
-  /** The renderer never replied to the close check (busy or wedged) */
-  unresponsive?: boolean
-}
-const closeCheckWaiters = new Map<number, (state: DocsCloseState) => void>()
+const closeState = createCloseStateQuery()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 
 ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
@@ -6289,11 +6305,9 @@ ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
 })
 
 ipcMain.on('docs:close-check-result', (event, state: unknown) => {
-  const waiter = closeCheckWaiters.get(event.sender.id)
-  if (!waiter) return
-  closeCheckWaiters.delete(event.sender.id)
   const s = state as { dirty?: unknown; autoSave?: unknown; filePath?: unknown } | boolean
-  waiter(
+  closeState.answer(
+    event.sender.id,
     typeof s === 'boolean'
       ? { dirty: s, autoSave: false }
       : {
@@ -6311,38 +6325,13 @@ ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
   waiter(ok === true)
 })
 
-/** Ask the renderer for pre-close state (dirty flag + autosave switch); no reply within 2s
- * fails CLOSED — a busy or wedged renderer may well hold unsaved changes, so the caller
- * prompts instead of closing silently. Concurrent callers share one query: a second
- * request must not overwrite the pending waiter (that stranded the first until timeout). */
-const closeStateQueries = new Map<number, Promise<DocsCloseState>>()
-
-function queryCloseState(contents: WebContents): Promise<DocsCloseState> {
-  if (contents.isDestroyed()) return Promise.resolve({ dirty: false, autoSave: false })
-  const pending = closeStateQueries.get(contents.id)
-  if (pending) return pending
-  const query = new Promise<DocsCloseState>((resolve) => {
-    const timer = setTimeout(() => {
-      closeCheckWaiters.delete(contents.id)
-      resolve({ dirty: true, autoSave: false, unresponsive: true })
-    }, 2000)
-    closeCheckWaiters.set(contents.id, (state) => {
-      clearTimeout(timer)
-      resolve(state)
-    })
-    contents.send('docs:close-check')
-  }).finally(() => closeStateQueries.delete(contents.id))
-  closeStateQueries.set(contents.id, query)
-  return query
-}
-
 export async function docsQueryDirty(contents: WebContents): Promise<boolean> {
-  return (await queryCloseState(contents)).dirty
+  return (await closeState.query(contents)).dirty
 }
 
 /** Same answer for a status display: null when the renderer did not answer (busy saving), never a guessed "dirty". */
 export async function docsQueryEditorDirty(contents: WebContents): Promise<boolean | null> {
-  const state = await queryCloseState(contents)
+  const state = await closeState.query(contents)
   return state.unresponsive ? null : state.dirty
 }
 
@@ -6391,7 +6380,7 @@ async function performDocsClose(
   parent?: BrowserWindow | null,
   onDiscard?: () => void,
 ): Promise<boolean> {
-  const state = await queryCloseState(contents)
+  const state = await closeState.query(contents)
   if (!state.dirty || contents.isDestroyed()) return true
   if (state.unresponsive) {
     // No reply: saving through the renderer won't work either — offer Close Anyway / Cancel

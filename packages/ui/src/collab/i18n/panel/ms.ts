@@ -70,7 +70,7 @@ export const ms = {
   collabDiscardBody: 'Apa yang telah anda tulis akan hilang.',
   collabDiscard: 'Buang',
   collabKeepWriting: 'Teruskan menulis',
-  collabAiDraftLabel: 'Draf yang dicadangkan oleh UniWork AI. Semak, kemudian hantar.',
+  collabAiDraftLabel: 'Draf yang dicadangkan oleh Mind. Semak, kemudian hantar.',
   collabInFileSection: 'Komen dalam fail',
   collabInFileHint:
     'Disimpan dalam fail dan baca sahaja: anda tidak boleh mengedit atau membalas di sini.',

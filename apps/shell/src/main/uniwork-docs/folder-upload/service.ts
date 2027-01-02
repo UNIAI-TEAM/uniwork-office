@@ -529,6 +529,9 @@ export function createFolderUploadService(deps: FolderUploadServiceDeps): Folder
         workspaceId: held.workspaceId,
         parentId: held.parentId,
         shareWithWorkspace: body.shareWithWorkspace,
+        // who pressed Upload; the queued files are sent for nobody else
+        accountId: typeof body.accountId === 'string' ? body.accountId : '',
+        organizationId: typeof body.organizationId === 'string' ? body.organizationId : '',
         filePath: (index) => held.paths[index] ?? '',
         onProgress: emit,
       })

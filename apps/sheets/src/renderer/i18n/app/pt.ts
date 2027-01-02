@@ -11,15 +11,15 @@ export const pt = {
   appQueriesConnections: 'Consultas e conexões',
   appQueriesConnectionsTitle: 'Listar as consultas e conexões de dados da pasta de trabalho',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Ocultar a seleção da IA',
+  redactMenuLabel: 'Ocultar a seleção do Mind',
   redactDialogDesc:
     'O conteúdo selecionado continua no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
   redactDialogScope:
-    'Isso se aplica apenas à IA deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
+    'Isso se aplica apenas ao Mind deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
   redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
-  redactEnable: 'Clique com o botão direito em uma seleção para ocultá-la da IA.',
+  redactEnable: 'Clique com o botão direito em uma seleção para ocultá-la do Mind.',
   redactNeedsSavedRow:
     'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
   redactRecoveredFromNames:
@@ -54,7 +54,21 @@ export const pt = {
   appBreakInserted: 'quebra de página inserida na seleção',
   appBreakRemoved: 'quebra de página removida',
   appBreakNoneHere: 'Não há quebra de página manual na seleção.',
-  appCrossHighlight: 'Realçar linha e coluna ativas',
+  appCrossHighlight: 'Célula de Foco',
+  appFocusCellTip: 'Realçar a linha e a coluna da célula ativa',
+  appZoomTo100: 'Zoom em 100%',
+  appSplit: 'Dividir',
+  appSplitTip: 'Dividir a janela em painéis que rolam separadamente',
+  appPageLayoutView: 'Layout da Página',
+  appPageLayoutViewTitle:
+    'Ver a planilha página a página como será impressa e adicionar cabeçalhos e rodapés',
+  appPageLayoutAddHeader: 'Clique para adicionar cabeçalho',
+  appPageLayoutAddFooter: 'Clique para adicionar rodapé',
+  appPageLayoutLoading: 'Organizando as páginas…',
+  appPageLayoutUnavailable: 'Não é possível mostrar as páginas desta planilha agora.',
+  appRuler: 'Régua',
+  appRulerTip: 'Mostrar réguas ao longo das páginas (modo Layout da Página)',
+  appSheetRightToLeft: 'Planilha da Direita para a Esquerda',
   appCrossHighlightOn: 'Realce de linha e coluna ativado.',
   appCrossHighlightOff: 'Realce de linha e coluna desativado.',
   appPageBreakPreviewTitle: 'Mostrar os limites de página na grade',
@@ -334,16 +348,16 @@ export const pt = {
   appLargeFilterApplying: 'Aplicando o filtro no arquivo…',
   appLargeFilterSelectValues:
     'Desmarque tudo e marque os valores que deseja manter. A pesquisa abrange a coluna inteira.',
-  appReadyInitial: 'Pronto para um comando de IA local e determinístico.',
-  appAiThinking: 'A IA está pensando…',
-  appAiDone: 'A IA terminou',
+  appReadyInitial: 'Pronto para um comando de Mind local e determinístico.',
+  appAiThinking: 'O Mind está pensando…',
+  appAiDone: 'O Mind terminou',
   appAiTurnLimit:
     '(Limite de chamadas de ferramentas atingido para esta solicitação; a resposta acima se baseia no que foi lido até agora e pode estar incompleta.)',
   appAiTruncatedNote:
     '(A resposta foi cortada pelo limite de comprimento e pode estar incompleta.)',
   appAiStopped: '(interrompido)',
-  appAiNoSummary: 'A IA terminou sem gerar um resumo.',
-  appAiNoAction: 'A IA não realizou nenhuma ação nem deu resposta. Tente novamente ou reformule.',
+  appAiNoSummary: 'O Mind terminou sem gerar um resumo.',
+  appAiNoAction: 'O Mind não realizou nenhuma ação nem deu resposta. Tente novamente ou reformule.',
   appNewConversation: 'Nova conversa iniciada.',
   appPivotCellNoEdit:
     'Esta célula faz parte de uma Tabela Dinâmica — a edição ainda não é suportada.',
@@ -680,6 +694,8 @@ export const pt = {
     'Este tipo de gráfico não suporta essa edição; salvamento cancelado — desfaça a alteração do gráfico.',
   appSaveErrMoveOverlap:
     'Uma fórmula, um intervalo formatado, uma forma ou uma tabela atravessa as linhas movidas; salvamento cancelado — desfaça a movimentação.',
+  appSaveErrPushedOff:
+    'As linhas ou colunas inseridas empurram células em uso para além do fim da planilha; salvamento cancelado — desfaça a inserção.',
   appFromTextCsvTitle: 'Importar um arquivo CSV/texto para a seleção atual',
   appCsvImported: '{rows} linhas × {columns} colunas importadas do arquivo para {cell}.',
   appCsvEmpty: 'O arquivo CSV não contém dados.',
@@ -693,7 +709,7 @@ export const pt = {
   appStructuralShiftBlocked:
     'Um gráfico ou tabela nesta planilha está ancorado às linhas/colunas afetadas; não é possível deslocá-las e a alteração estrutural não foi salva. Desfaça ({undoKeys}) e salve novamente.',
   appAiChangesNotSaved:
-    'Alterações de IA aplicadas (não salvas). Desfaça com {undoKeys}; salve com {saveKeys}.',
+    'Alterações de Mind aplicadas (não salvas). Desfaça com {undoKeys}; salve com {saveKeys}.',
   appChartUpdated: 'Gráfico atualizado.',
   appChartNotEditable: 'Este gráfico não é editável.',
   appChartEditRecorded: 'Edição do gráfico registrada — salve com {saveKeys}.',
@@ -718,6 +734,8 @@ export const pt = {
   appNamesNeedFile: 'Abra primeiro um arquivo XLSX — os nomes definidos são salvos no arquivo.',
   appNameGone: 'Esse nome não existe mais.',
   appNameApplyFailed: 'Não foi possível aplicar o nome.',
+  appNameInvalid:
+    'Este nome não é permitido. Deve começar com uma letra, um sublinhado ou uma barra invertida, não conter espaços e não parecer uma célula, como A1, R ou C, nem ser TRUE ou FALSE.',
   appNamesUpdated: 'Nomes definidos atualizados — salve com {saveKeys}.',
   appLinkInternal: 'O link aponta para dentro da pasta de trabalho: {location}',
   appLinkSheetNotFound: 'A planilha "{name}" não foi encontrada.',
@@ -776,7 +794,7 @@ export const pt = {
   appRibbonExpand: 'Expandir a Faixa de Opções',
   appRibbonCompact: 'Faixa compacta (somente ícones)',
   appTabView: 'Exibir',
-  appTabAi: 'IA',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Design do Gráfico',
   appAutoSave: 'Salvamento Automático',
   appAutoSaveTitle: 'O Salvamento Automático está disponível apenas para arquivos na nuvem',
@@ -793,8 +811,8 @@ export const pt = {
   appRevisionChip: 'Revisão {revision}',
   appOpenWorkbookTitle: 'Abrir Pasta de Trabalho',
   appOpenXlsx: 'Abrir XLSX',
-  appHideAi: 'Ocultar IA',
-  appShowAi: 'Mostrar IA',
+  appHideAi: 'Ocultar Mind',
+  appShowAi: 'Mostrar Mind',
   appCategoryAxisTitle: 'Título do Eixo de Categorias',
   appValueAxisTitle: 'Título do Eixo de Valores',
   appTitleText: 'Texto do título',
@@ -864,10 +882,10 @@ export const pt = {
   appFormatPaneDetail: 'Eixos, espaçamento, separação',
   appGroupChartActions: 'Ações do gráfico',
   appRemoveFromSheet: 'Remover da planilha',
-  appGroupAiAssistant: 'Assistente de IA',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Barra lateral de chat',
   appGroupAiStarters: 'Início rápido',
-  appAiStarterDetail: 'Enviar ao painel de IA',
+  appAiStarterDetail: 'Enviar ao painel de Mind',
   appGroupTables: 'Tabelas',
   appFromSelection: 'Da seleção',
   appEditPivotTable: 'Editar Tabela Dinâmica',
@@ -1248,7 +1266,7 @@ export const pt = {
   appSheetsCellsFormulas: 'Planilhas, células, fórmulas',
   appTranslate: 'Traduzir',
   appGroupLanguage: 'Idioma',
-  appTranslateTitle: 'Traduzir a seleção com IA',
+  appTranslateTitle: 'Traduzir a seleção com Mind',
   appTranslatePrompt:
     'Traduza o texto do intervalo selecionado para {language} e escreva as traduções nas mesmas células.',
   appNewCommentDetail: 'Adicionar ou editar',
@@ -1400,6 +1418,10 @@ export const pt = {
   appFindTitle: 'Localizar e Selecionar',
   appReplace: 'Substituir',
   appGoTo: 'Ir para',
+  appFindSelect: 'Localizar e Selecionar',
+  appModeReady: 'Pronto',
+  appModeEnter: 'Inserir',
+  appModeEdit: 'Editar',
   appInsertCells: 'Inserir células…',
   appDeleteCells: 'Excluir células…',
   appProtectedCellBlocked:

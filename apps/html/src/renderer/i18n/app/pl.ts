@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const pl = {
-  redactMenuLabel: 'Ukryj zaznaczenie przed AI',
+  redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
   redactDialogDesc:
     'Słowa zostają w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:
-    'Ukrywanie dotyczy tylko AI w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
+    'Ukrywanie dotyczy tylko Mind w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
   redactDialogPlaceholder: 'Nazwa symbolu, np. telefon klienta',
   redactCancel: 'Anuluj',
   redactInsert: 'Ukryj',
@@ -62,7 +62,7 @@ export const pl = {
   previewNeedsSave: 'Względne obrazy i style pojawią się w podglądzie po zapisaniu pliku',
   inspectHint: 'Kliknij element w podglądzie, aby go zaznaczyć; dwukrotne kliknięcie edytuje tekst',
   nodeDynamic:
-    'Ten element został utworzony przez skrypt strony i nie istnieje w źródle; edytuj przez źródło lub AI',
+    'Ten element został utworzony przez skrypt strony i nie istnieje w źródle; edytuj przez źródło lub Mind',
   nodeDynamicShort: 'wygenerowany skryptem',
   nodeDirty: 'Skrypt strony zmienił ten element; zmiany zapisane w źródle mogą zostać nadpisane',
   nodeDirtyShort: 'zmieniony skryptem',
@@ -174,6 +174,7 @@ export const pl = {
   imageRemoveBg: 'Usuń tło',
   imageResetSize: 'Resetuj rozmiar',
   imageCutoutTolerance: 'Tolerancja',
+  imageCutoutAlmostAll: 'Zostałby usunięty prawie cały obraz; zmniejsz tolerancję.',
   imageCutoutHint:
     'Kolory tła są próbkowane z krawędzi obrazu; większa tolerancja usuwa więcej podobnych kolorów. W tym podglądzie usunięto około {pct}% pikseli.',
   imageCropHint:
@@ -190,6 +191,8 @@ export const pl = {
   presentInTab: 'W tej karcie',
   presentFullscreen: 'Pełny ekran',
   presentNewTab: 'Nowa karta',
-  aiNotEnabled: 'AI nie jest włączone w Twojej przestrzeni roboczej',
+  aiNotEnabled: 'Mind nie jest włączony w Twojej przestrzeni roboczej',
   viewOnly: 'Tylko do odczytu',
+  base64Badge: '[dane Base64 · {size}]',
+  base64Tooltip: 'Dane Base64 (ok. {size})',
 } satisfies Record<keyof typeof zh, string>

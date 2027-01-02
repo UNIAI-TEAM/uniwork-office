@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const id = {
-  redactMenuLabel: 'Sembunyikan pilihan dari AI',
+  redactMenuLabel: 'Sembunyikan pilihan dari Mind',
   redactDialogDesc:
     'Kata-kata tetap ada di dokumen dan berkas; model hanya melihat placeholder di bawah. Beri nama agar model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya berlaku untuk AI di aplikasi ini. CLI, alat MCP, dan ekspor tanpa antarmuka membaca berkas secara langsung, sehingga kata-kata ini tetap terlihat olehnya.',
+    'Penyembunyian ini hanya berlaku untuk Mind di aplikasi ini. CLI, alat MCP, dan ekspor tanpa antarmuka membaca berkas secara langsung, sehingga kata-kata ini tetap terlihat olehnya.',
   redactDialogPlaceholder: 'Nama placeholder, mis. telepon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
@@ -63,7 +63,7 @@ export const id = {
   previewNeedsSave: 'Gambar dan gaya relatif akan tampil di pratinjau setelah file disimpan',
   inspectHint: 'Klik elemen di pratinjau untuk memilih, klik dua kali untuk mengedit teks',
   nodeDynamic:
-    'Elemen ini dibuat oleh skrip halaman dan tidak ada di sumber; edit lewat sumber atau AI',
+    'Elemen ini dibuat oleh skrip halaman dan tidak ada di sumber; edit lewat sumber atau Mind',
   nodeDynamicShort: 'dibuat skrip',
   nodeDirty:
     'Skrip halaman mengubah elemen ini; perubahan yang ditulis ke sumber mungkin ditimpa oleh skrip',
@@ -176,6 +176,7 @@ export const id = {
   imageRemoveBg: 'Hapus Latar Belakang',
   imageResetSize: 'Atur Ulang Ukuran',
   imageCutoutTolerance: 'Toleransi',
+  imageCutoutAlmostAll: 'Hampir seluruh gambar akan dihapus; turunkan toleransi.',
   imageCutoutHint:
     'Warna latar belakang diambil otomatis dari tepi gambar; makin besar toleransinya, makin banyak warna serupa yang dihapus. Sekitar {pct}% piksel telah dihapus pada pratinjau ini.',
   imageCropHint:
@@ -192,6 +193,8 @@ export const id = {
   presentInTab: 'Di tab ini',
   presentFullscreen: 'Layar penuh',
   presentNewTab: 'Tab baru',
-  aiNotEnabled: 'AI belum diaktifkan untuk ruang kerja Anda',
+  aiNotEnabled: 'Mind belum diaktifkan untuk ruang kerja Anda',
   viewOnly: 'Hanya lihat',
+  base64Badge: '[data Base64 · {size}]',
+  base64Tooltip: 'Data Base64 (~{size})',
 } satisfies Record<keyof typeof zh, string>

@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const pt = {
-  redactMenuLabel: 'Ocultar a seleção da IA',
+  appImageZoomIn: 'Ampliar',
+  appImageZoomOut: 'Reduzir',
+  appImageActualSize: 'Tamanho real',
+  appImageFitWindow: 'Ajustar à janela',
+  appImageCloseEsc: 'Fechar (Esc)',
+  redactMenuLabel: 'Ocultar a seleção do Mind',
   redactDialogDesc:
     'O conteúdo selecionado continua no documento e no arquivo; o modelo vê apenas o marcador. Dê-lhe um nome para que saiba o que representa.',
   redactDialogScope:
-    'Isso se aplica apenas à IA deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
+    'Isso se aplica apenas ao Mind deste aplicativo. A CLI, as ferramentas MCP e a exportação sem interface leem o arquivo diretamente e ainda veem essas palavras.',
   redactDialogPlaceholder: 'Nome do marcador, ex.: telefone do cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
@@ -218,6 +223,7 @@ export const pt = {
   appCtxResetSlide: 'Redefinir slide',
   appCtxSizePosition: 'Tamanho e posição…',
   appCtxSetDefaultShape: 'Definir como forma padrão',
+  appCtxViewPicture: 'Exibir Imagem',
   appCtxChangeShape: 'Alterar Forma…',
   appCtxEditPoints: 'Editar Pontos',
   appCtxGroup: 'Agrupar',
@@ -263,8 +269,8 @@ export const pt = {
   appNotesPlaceholder: 'Clique para adicionar anotações do orador (salvas no .pptx)',
   appNotesShow: 'Mostrar anotações',
   appNotesHide: 'Ocultar anotações',
-  appAiRailExpand: 'Expandir assistente de IA',
-  appAiRailText: 'IA',
+  appAiRailExpand: 'Expandir Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Slide {current} de {total}',
   appStatusBarReady: 'Pronto',
   appMediaCloseTitle: 'Fechar (Esc)',

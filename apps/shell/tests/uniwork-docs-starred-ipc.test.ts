@@ -220,7 +220,8 @@ describe('UNI-2047 B6: the Starred list over IPC', () => {
     expect(params.get('order')).toBe('desc')
     expect(params.get('cursor')).toBe('c9')
     expect(params.get('limit')).toBe('25')
-    expect(params.get('kind')).toBe('document')
+    // no kind: a folder is starred like any other row (web listFavoriteDocuments)
+    expect(params.has('kind')).toBe(false)
     expect(params.has('activity')).toBe(false)
     expect(params.has('updated_by')).toBe(false)
     expect(params.has('updated_from')).toBe(false)
@@ -271,6 +272,33 @@ describe('UNI-2047 B6: star and unstar over IPC', () => {
     expect(seen.map((s) => `${s.method} ${s.url.pathname}`)).toEqual([
       'POST /api/v1/documents/d1/favorite',
     ])
+  })
+
+  // the workspace route never holds the stars of rows Được chia sẻ với tôi lists from elsewhere
+  it('lists every star of the organization with its workspace, as the web', async () => {
+    const call = await setup()
+    const seen: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init?: RequestInit) => {
+        seen.push(`${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`)
+        return reply(200, {
+          favorites: [
+            { document_id: 'd1', workspace_id: 'ws_1', favorited_at: '2026-10-20T08:00:00Z' },
+            { document_id: 'd2', workspace_id: 'ws_2', favorited_at: '2026-10-21T08:00:00Z' },
+            { title: 'no id' },
+          ],
+        })
+      }),
+    )
+    expect(await call(UNIWORK_DOC_CHANNELS.listStars)).toEqual({
+      ok: true,
+      value: [
+        { documentId: 'd1', workspaceId: 'ws_1', favoritedAt: '2026-10-20T08:00:00Z' },
+        { documentId: 'd2', workspaceId: 'ws_2', favoritedAt: '2026-10-21T08:00:00Z' },
+      ],
+    })
+    expect(seen).toEqual(['GET /api/v1/orgs/org_a/documents/favorites'])
   })
 
   it('unfavoriteDocument DELETEs once', async () => {

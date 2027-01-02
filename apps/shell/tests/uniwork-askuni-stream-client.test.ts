@@ -169,6 +169,7 @@ describe('askUniStream: request', () => {
       mentions: [{ kind: 'member', id: 'usr_1' }],
       model: 'sonnet',
       effort: 'high',
+      mode: 'ask',
     })
   })
 
@@ -176,7 +177,12 @@ describe('askUniStream: request', () => {
     const fetch = vi.fn<FetchLike>(async () => sse([frame('done', DONE)]))
     await run(fetch)
     const body = JSON.parse(await new Response(fetch.mock.calls[0][1].body as Blob).text())
-    expect(body).toEqual({ conversation_id: '', question: 'task nào quá hạn?', locale: 'vi' })
+    expect(body).toEqual({
+      conversation_id: '',
+      question: 'task nào quá hạn?',
+      locale: 'vi',
+      mode: 'ask',
+    })
   })
 })
 
@@ -340,6 +346,30 @@ describe('askUniStream: events', () => {
     expect(terminal).toEqual({ type: 'error', code: 'stream_ended' })
   })
 
+  it('tells a terminal the server sent from one the connection made up', async () => {
+    const ends = async (answer: string[] | (() => Promise<Response>)) => {
+      const onServerEnd = vi.fn()
+      await client(Array.isArray(answer) ? async () => sse(answer) : answer).stream(REQ, {
+        signal: new AbortController().signal,
+        onEvent: () => undefined,
+        onServerEnd,
+      })
+      return onServerEnd.mock.calls.length
+    }
+    expect(await ends([frame('done', DONE)])).toBe(1)
+    expect(await ends([frame('error', { code: 'ai_cancelled' })])).toBe(1)
+    expect(await ends([frame('delta', { text: 'half' })])).toBe(0)
+    // the server's own refusal starts no run; a gateway's or a lost connection may have
+    expect(await ends(async () => envelope(429, 'ai_rate_limited'))).toBe(1)
+    expect(await ends(async () => envelope(402, 'ai_quota_exceeded'))).toBe(1)
+    expect(await ends(async () => new Response('bad gateway', { status: 502 }))).toBe(0)
+    expect(
+      await ends(async () => {
+        throw new TypeError('fetch failed')
+      }),
+    ).toBe(0)
+  })
+
   it('maps a mid-stream error event code and stops reading', async () => {
     const { events, terminal } = await run(async () =>
       sse([
@@ -352,6 +382,11 @@ describe('askUniStream: events', () => {
     expect(terminal).toEqual({ type: 'error', code: 'provider_error' })
     const unknown = await run(async () => sse([frame('error', { code: 'ai_new_thing' })]))
     expect(unknown.terminal).toEqual({ type: 'error', code: 'error' })
+  })
+
+  it('a used-up quota said in the stream is quota', async () => {
+    const { terminal } = await run(async () => sse([frame('error', { code: 'quota_exceeded' })]))
+    expect(terminal).toEqual({ type: 'error', code: 'quota' })
   })
 
   it('a 2xx that is not an event stream is an error', async () => {
@@ -369,6 +404,8 @@ describe('askUniStream: events', () => {
 describe('askUniStream: errors before the first event', () => {
   it.each([
     [402, 'ai_quota_exceeded', 'quota'],
+    [403, 'quota_exceeded', 'quota'],
+    [403, 'forbidden', 'forbidden'],
     [503, 'ai_disabled', 'disabled'],
     [403, 'ai_context_forbidden', 'forbidden'],
     [403, 'ai_tool_not_allowed', 'tool_not_allowed'],

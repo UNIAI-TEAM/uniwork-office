@@ -28,10 +28,13 @@ import {
   type Binding,
 } from '../src/main/uniwork-docs/binding-store'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import { EditLockSession } from '../src/main/uniwork-edit-lock/session'
+import { UniworkDocError } from '../src/main/uniwork-docs/errors'
 import { INTENT_STORE_REGISTRATION, createIntentStore } from '../src/main/uniwork-sync/intent-store'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { PARKED_STORE_REGISTRATION, createParkedStore } from '../src/main/uniwork-sync/queue/parked'
 import { SIGN_OUT_RECEIPT_WAIT_MS } from '../src/main/uniwork-sync/queue/limits'
+import { FEED_CURSORS_REGISTRATION } from '../src/main/uniwork-sync/runtime'
 import {
   SYNC_STORE_REGISTRATIONS,
   createSyncStoreAccess,
@@ -141,6 +144,8 @@ function setup(
     fetch?: (url: string, init?: RequestInit) => Promise<Response>
     /** wires the service's own no-prompt close (lockSession step 3) to the open set */
     closeNow?: boolean
+    /** runs while a write of the sync store has its temp file and not yet its record */
+    storeWriting?: (tempFile: string) => Promise<void>
   } = {},
 ) {
   const statuses: UniworkDocStatus[] = []
@@ -158,6 +163,15 @@ function setup(
     keys: createSafeStorageKeyProvider({ safeStorage, dir: join(dir, 'uniwork-sync', 'keys') }),
     budgetBytes: opts.budgetBytes ?? 1 << 20,
     clock: () => 1_700_000_000_000,
+    ...(opts.storeWriting
+      ? {
+          fs: {
+            syncFile: async (path: string) => {
+              if (path.endsWith('.tmp')) await opts.storeWriting!(path)
+            },
+          },
+        }
+      : {}),
   })
   for (const reg of SYNC_STORE_REGISTRATIONS) layer.register(reg)
 
@@ -460,6 +474,257 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     expect(readFileSync(path, 'utf8')).toBe('x'.repeat(2048))
   })
 
+  /** an open UniWork page: a lock with no working copy, on a server that always grants */
+  const openPage = async (service: UniworkDocsService) => {
+    const acquire = vi.fn(async () => ({
+      lockId: 'l1',
+      expiresAt: '2030-01-01T00:00:00Z',
+      heartbeatIntervalMs: 30_000,
+      ttlMs: 120_000,
+    }))
+    const session = new EditLockSession({
+      documentId: 'page1',
+      path: '',
+      editorId: 'e1',
+      transport: {
+        acquire,
+        release: async () => {},
+        heartbeat: vi.fn(),
+        getState: vi.fn(),
+      } as never,
+    })
+    const close = service.holdEditLock('page1', session)
+    await session.acquire()
+    return { session, acquire, close }
+  }
+
+  it.each([
+    ['is refused: an open page takes its right back', 256, 'held', 2],
+    ['goes through: an open page stays released', 1 << 20, 'none', 1],
+  ])('a sign-out that %s', async (_case, budgetBytes, phase, acquired) => {
+    const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+    const ctx = setup({ openPaths: [path], budgetBytes })
+    const page = await openPage(ctx.service)
+
+    await ctx.service.lockSession(ownerA)
+
+    await vi.waitFor(() => expect(page.session.view().phase).toBe(phase))
+    expect(page.acquire).toHaveBeenCalledTimes(acquired)
+    page.close()
+  })
+
+  // the server gives one editor one tenure, so both requests are answered with the same lock
+  it.each([
+    ['before', [0, 1]],
+    ['after', [1, 0]],
+  ])(
+    'a refused sign-out asks again for a lock still on its way, the old answer coming %s the new one',
+    async (_case, order) => {
+      const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+      const ctx = setup({ openPaths: [path], budgetBytes: 256 })
+      const answers: (() => void)[] = []
+      const release = vi.fn(async () => {})
+      const session = new EditLockSession({
+        documentId: 'page1',
+        path: '',
+        editorId: 'e1',
+        transport: {
+          acquire: () =>
+            new Promise((resolve) =>
+              answers.push(() =>
+                resolve({
+                  lockId: 'l1',
+                  expiresAt: '2030-01-01T00:00:00Z',
+                  heartbeatIntervalMs: 30_000,
+                  ttlMs: 120_000,
+                }),
+              ),
+            ),
+          release,
+          heartbeat: vi.fn(),
+          getState: vi.fn(),
+        } as never,
+      })
+      const close = ctx.service.holdEditLock('page1', session)
+      void session.acquire()
+
+      expect(await ctx.service.lockSession(ownerA)).toMatchObject({ ok: false })
+      await vi.waitFor(() => expect(answers).toHaveLength(2))
+      for (const i of order) {
+        answers[i]!()
+        await new Promise((r) => setTimeout(r, 0))
+      }
+
+      expect(session.lockId()).toBe('l1')
+      expect(release).not.toHaveBeenCalled()
+      close()
+    },
+  )
+
+  const pageOf = (
+    service: UniworkDocsService,
+    key: string,
+    accountId: string,
+    acquire: () => Promise<unknown>,
+    deviceSessionId?: string,
+  ) => {
+    const release = vi.fn(async () => {})
+    const session = new EditLockSession({
+      documentId: key,
+      path: '',
+      editorId: 'e-' + key,
+      transport: { acquire, release, heartbeat: vi.fn(), getState: vi.fn() } as never,
+    })
+    const close = service.holdEditLock(key, session, {
+      deploymentId: 'default',
+      accountId,
+      ...(deviceSessionId ? { deviceSessionId } : {}),
+    })
+    return { session, release, close }
+  }
+  const granted = async () => ({
+    lockId: 'l1',
+    expiresAt: '2030-01-01T00:00:00Z',
+    heartbeatIntervalMs: 30_000,
+    ttlMs: 120_000,
+  })
+
+  it('a change of account leaves the new account pages their locks', async () => {
+    const ctx = setup()
+    const old = pageOf(ctx.service, 'page-old', 'acc_1', granted)
+    const next = pageOf(ctx.service, 'page-new', 'acc_2', granted)
+    await old.session.acquire()
+    await next.session.acquire()
+
+    await ctx.service.lockSession(ownerA, undefined, { switch: true })
+
+    expect(old.release).toHaveBeenCalledTimes(1)
+    expect(next.release).not.toHaveBeenCalled()
+    expect(next.session.lockId()).toBe('l1')
+    old.close()
+    next.close()
+  })
+
+  it('the clean-up of a session that left spares the same account signed in again', async () => {
+    const ctx = setup()
+    const left = pageOf(ctx.service, 'page-left', 'acc_1', granted, 's1')
+    const back = pageOf(ctx.service, 'page-back', 'acc_1', granted, 's2')
+    await left.session.acquire()
+    await back.session.acquire()
+
+    const gone = { ...ownerA, deviceSessionId: 's1' }
+    await ctx.service.lockSession(gone, undefined, { switch: true })
+
+    expect(left.release).toHaveBeenCalledTimes(1)
+    expect(back.release).not.toHaveBeenCalled()
+    expect(back.session.lockId()).toBe('l1')
+    left.close()
+    back.close()
+  })
+
+  it('a refused sign-out asks for nothing on behalf of a page that held no lock', async () => {
+    const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+    const ctx = setup({ openPaths: [path], budgetBytes: 256 })
+    const acquire = vi.fn(async () => {
+      throw new UniworkDocError('edit_locked', {
+        editLock: { holderName: 'Lan', since: 's', heldByMe: false } as never,
+      })
+    })
+    const page = pageOf(ctx.service, 'page-busy', 'acc_1', acquire)
+    await page.session.acquire()
+    expect(page.session.view().phase).toBe('other')
+
+    expect(await ctx.service.lockSession(ownerA)).toMatchObject({ ok: false })
+
+    expect(acquire).toHaveBeenCalledTimes(1)
+    expect(page.session.view()).toMatchObject({ phase: 'other', holderName: 'Lan' })
+    page.close()
+  })
+
+  it('a lock that arrives after its page was closed is given back', async () => {
+    const ctx = setup()
+    let answer: () => void = () => {}
+    const release = vi.fn(async () => {})
+    const session = new EditLockSession({
+      documentId: 'page1',
+      path: '',
+      editorId: 'e1',
+      transport: {
+        acquire: () =>
+          new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                lockId: 'l1',
+                expiresAt: '2030-01-01T00:00:00Z',
+                heartbeatIntervalMs: 30_000,
+                ttlMs: 120_000,
+              })
+          }),
+        release,
+        heartbeat: vi.fn(),
+        getState: vi.fn(),
+      } as never,
+    })
+    const close = ctx.service.holdEditLock('page1', session)
+    void session.acquire()
+    close()
+    await new Promise((r) => setTimeout(r, 0))
+    answer()
+    await vi.waitFor(() =>
+      expect(release).toHaveBeenCalledWith({ documentId: 'page1', lockId: 'l1' }),
+    )
+  })
+
+  it('a refused sign-out leaves a page closed before it alone', async () => {
+    const path = seedWorkingCopy({ bytes: 'x'.repeat(2048), state: 'dirty' })
+    const ctx = setup({ openPaths: [path], budgetBytes: 256 })
+    const page = await openPage(ctx.service)
+    page.close()
+
+    expect(await ctx.service.lockSession(ownerA)).toMatchObject({ ok: false })
+
+    expect(page.acquire).toHaveBeenCalledTimes(1)
+    expect(ctx.service.hasEditLocksToRelease()).toBe(false)
+  })
+
+  it('window focus wakes a page that was offline, and checks a held one for expiry', async () => {
+    const ctx = setup()
+    let now = 0
+    let online = false
+    const session = new EditLockSession({
+      documentId: 'page1',
+      path: '',
+      editorId: 'e1',
+      clock: { now: () => now },
+      transport: {
+        acquire: async () => {
+          if (!online) throw new Error('offline')
+          return {
+            lockId: 'l1',
+            expiresAt: '2030-01-01T00:00:00Z',
+            heartbeatIntervalMs: 30_000,
+            ttlMs: 120_000,
+          }
+        },
+        release: async () => {},
+        heartbeat: vi.fn(),
+        getState: vi.fn(),
+      } as never,
+    })
+    const close = ctx.service.holdEditLock('page1', session)
+    await session.acquire()
+    expect(session.view().phase).toBe('unreachable')
+
+    online = true
+    ctx.service.noteWindowFocus()
+    await vi.waitFor(() => expect(session.view().phase).toBe('held'))
+
+    now = 120_001
+    ctx.service.noteWindowFocus()
+    expect(session.view().phase).toBe('lost')
+    close()
+  })
+
   it('5. in-flight upload/commit during sign-out: emits waiting/done, bounds wait to 30s, transitions to reconciling (or settles committed if within 30s), ignores late response', async () => {
     expect(SIGN_OUT_RECEIPT_WAIT_MS).toBe(30_000)
     const path = seedWorkingCopy({ bytes: 'v4 uploading', baseBytes: 'v3 base', state: 'saving' })
@@ -544,6 +809,96 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     releaseUpload?.()
     await Promise.resolve()
     expect(existsSync(docDir())).toBe(false)
+  })
+
+  it.each([
+    ['queued', 1, 'signed-out'],
+    ['reconciling', 5, 'reconciling'],
+  ] as const)(
+    'UNI-3045: a switch that comes while a save writes %s keeps the intent and its key',
+    async (state, nth, shown) => {
+      const path = seedWorkingCopy({ bytes: 'v4 restored', baseBytes: 'v3 base', state: 'dirty' })
+      let writes = 0
+      let locking: Promise<unknown> | undefined
+      const ctx = setup({
+        // the lock waits for the save, up to its limit, as in the app
+        sleep: (ms) => new Promise((resolve) => void setTimeout(resolve, ms).unref()),
+        // queued, validating, uploading, committing, and reconciling as the answer is lost
+        storeWriting: async (tempFile) => {
+          if (!tempFile.includes(INTENT_STORE_REGISTRATION.name)) return
+          writes += 1
+          if (writes !== nth) return
+          ctx.setAccount('acc_2')
+          locking = ctx.service.lockSession(ownerA, undefined, { switch: true })
+          await Promise.race([
+            vi.waitFor(() => expect(existsSync(tempFile)).toBe(false), 200).catch(() => undefined),
+            locking,
+          ])
+        },
+      })
+      const answer = vi.mocked(ctx.fetch).getMockImplementation()!
+      vi.mocked(ctx.fetch).mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/versions/commit')) throw new TypeError('fetch failed')
+        return answer(url, init)
+      })
+      const mint = vi.spyOn(
+        ctx.service.coordinator as unknown as {
+          mintIntent(...args: unknown[]): { idempotencyKey: string }
+        },
+        'mintIntent',
+      )
+      expect((await ctx.service.coordinator.save(path))?.binding.state).toBe(shown)
+      expect(await locking).toEqual({ ok: true, captureFailed: [] })
+
+      const reopen = await ctx.layer.open(ownerA)
+      if (reopen.kind !== 'ok') throw new Error(reopen.kind)
+      const intents = createIntentStore(reopen.store.records(INTENT_STORE_REGISTRATION.name))
+      const kept = await intents.get(DOC)
+      expect(mint).toHaveBeenCalledTimes(1)
+      expect(kept?.intent).toMatchObject({
+        state,
+        idempotencyKey: mint.mock.results[0]!.value.idempotencyKey,
+      })
+      expect(Buffer.from(kept!.payload).toString()).toBe('v4 restored')
+    },
+  )
+
+  it('UNI-3045: a switch closes the clean document and the store though a write hangs', async () => {
+    const path = seedWorkingCopy({ state: 'saved' })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const ctx = setup({
+      openPaths: [path],
+      closeNow: true,
+      storeWriting: (tempFile) =>
+        tempFile.includes(FEED_CURSORS_REGISTRATION.name) ? held : Promise.resolve(),
+    })
+    const opened = await ctx.service.openSyncStore()
+    if (opened.kind !== 'ok') throw new Error(opened.kind)
+    const cursors = opened.records(FEED_CURSORS_REGISTRATION.name)
+    const writing = cursors.write('cursor', enc('1'))
+    const cursorDir = join(dir, 'uniwork-sync', 'store', 'default', 'acc_1')
+    await vi.waitFor(() =>
+      expect(readdirSync(join(cursorDir, FEED_CURSORS_REGISTRATION.name))).toHaveLength(1),
+    )
+
+    ctx.setAccount('acc_2')
+    ctx.service.noteSessionIdentity()
+    const plan = ctx.service.planSignOut(ownerA)
+    const locking = plan.then(() => ctx.service.lockSession(ownerA, undefined, { switch: true }))
+    try {
+      await vi.waitFor(async () => {
+        expect(ctx.openSet.has(path)).toBe(false)
+        expect(await cursors.read('cursor')).toEqual({ kind: 'interrupted' })
+      })
+      expect(existsSync(docDir())).toBe(false)
+    } finally {
+      release()
+    }
+    expect(await writing).toEqual({ kind: 'interrupted' })
+    expect(await locking).toEqual({ ok: true, captureFailed: [] })
   })
 
   it('5b. in-flight commit that answers within the 30s bound settles committed before lock', async () => {

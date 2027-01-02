@@ -10,7 +10,7 @@ import { HF_PAGE_MARK, type FurnitureHf } from '../analyze/furniture'
 import type { Span, TableBlock, TableCellBlock, TextBlock, IrPage } from '../ir'
 import { measureTableGrid } from '../table-grid'
 import { blockRuns } from '../rebuild-pptx/text'
-import { parseCellValue } from './numbers'
+import { detectDecimalMark, parseCellValue, type DecimalMark } from './numbers'
 import { splitBandRows } from './rowsplit'
 import {
   buildXlsxPackage,
@@ -167,6 +167,7 @@ interface SheetBuilder {
   row: number
   /** page x-position → sheet column mapping (P27) */
   slots: number[]
+  decimalMark: DecimalMark
 }
 
 /** x-anchors closer than this merge into one sheet column (chained clustering;
@@ -301,7 +302,7 @@ function emitTable(
       }
 
       const text = cell.blocks.map(flattenBlockText).join('\n')
-      const parsed = parseCellValue(text)
+      const parsed = parseCellValue(text, sheet.decimalMark)
       const align: AlignmentSpec = { vertical: cell.vAlign ?? 'top' }
       if (text.includes('\n')) align.wrapText = true
       if (parsed.kind === 'text') {
@@ -350,7 +351,7 @@ function emitCoveredCells(
 function emitTextRow(sheet: SheetBuilder, styles: StylePool, block: TextBlock): void {
   const text = flattenBlockText(block)
   if (text.trim() === '') return
-  const parsed = parseCellValue(text)
+  const parsed = parseCellValue(text, sheet.decimalMark)
   const style: CellStyleSpec = {}
   const font = dominantFont([block])
   if (font && Object.keys(font).length > 0) style.font = font
@@ -364,7 +365,22 @@ function emitTextRow(sheet: SheetBuilder, styles: StylePool, block: TextBlock): 
   sheet.row += 1
 }
 
-function emitGroup(groupPages: readonly IrPage[], styles: StylePool): SheetSpec {
+/** the decimal mark of the document's figures, from the tables and text of every page */
+function decimalMarkOf(pages: readonly IrPage[]): DecimalMark {
+  const cells: string[] = []
+  const prose: string[] = []
+  for (const block of pages.flatMap((p) => p.blocks)) {
+    if (block.kind === 'table') cells.push(...block.rows.flat().map(tableCellText))
+    else if (block.kind === 'text') prose.push(flattenBlockText(block))
+  }
+  return detectDecimalMark(cells, prose)
+}
+
+function emitGroup(
+  groupPages: readonly IrPage[],
+  styles: StylePool,
+  decimalMark: DecimalMark,
+): SheetSpec {
   const first = groupPages[0]!
   const last = groupPages[groupPages.length - 1]!
   const name =
@@ -389,6 +405,7 @@ function emitGroup(groupPages: readonly IrPage[], styles: StylePool): SheetSpec 
     colWidthsPt: [],
     row: 0,
     slots: planColumnSlots(groupPages, runBounds),
+    decimalMark,
   }
 
   // scanned/degraded pages never continue a run — always a singleton group
@@ -526,10 +543,12 @@ export async function rebuildXlsx(
 ): Promise<RebuildXlsxResult> {
   const styles = new StylePool()
   const groups = planPageGroups(pages)
+  const decimalMark = decimalMarkOf(pages)
   let sheets: SheetSpec[] = groups.map((g) =>
     emitGroup(
       g.map((i) => pages[i]!),
       styles,
+      decimalMark,
     ),
   )
   // an empty workbook is invalid — a PDF with zero pages still ships one sheet

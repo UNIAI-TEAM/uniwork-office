@@ -1,7 +1,12 @@
 import { scanChildren } from './scan'
 import { sourcePartForRels } from './resource-cleanup'
 import { slideIdList, nextSlideId, idAttributes } from './slide-ids'
-import { hasContentTypeOverride, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
+import {
+  escapeXmlAttr,
+  hasContentTypeOverride,
+  hasDefaultFor,
+  maxRelationshipIdNumber,
+} from './xml-utils'
 import { relsPathFor, resolveTarget, type PackageArchive } from './zip'
 
 const CONTENT_TYPES = '[Content_Types].xml'
@@ -31,7 +36,8 @@ export function addContentTypeOverride(
 ): void {
   const ct = archive.readText(CONTENT_TYPES)
   if (!ct || hasContentTypeOverride(ct, partPath)) return
-  appendContentType(archive, ct, `<Override PartName="/${partPath}" ContentType="${contentType}"/>`)
+  const partName = escapeXmlAttr(`/${partPath}`)
+  appendContentType(archive, ct, `<Override PartName="${partName}" ContentType="${contentType}"/>`)
 }
 
 const EMPTY_RELS =

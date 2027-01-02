@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDropOnAccountChange } from '../use-drop-on-account-change'
 import type { ReactElement } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
@@ -8,16 +9,17 @@ import { AskUniEditorBody, useAskUniSession, type AskUniSession } from './AskUni
 import { useAskUniDocFlags } from './use-ask-uni-doc-flags'
 import './ask-uni-panel-mode.css'
 
-// Ask UNI as a mode of an editor AI panel (contract E1; one component for every editor): a toggle in
-// the panel header, a body that takes the place of the chat while it is on, and the panel's one polite live region. The chat stays mounted but
+// Ask UNI as a mode of an editor AI panel (contract E1; one component for every editor; no panel
+// mounts it today, and the switch that opened it is gone): a body that takes the place of the chat
+// while it is on, and the panel's one polite live region. The chat stays mounted but
 // hidden, so its draft, scroll and any running turn survive. The Ask UNI side survives too, also when
 // the dock collapses and the panel renders a rail in place of everything: its conversation, draft and
 // running turn live in the mode (the panel instance outlives the collapse), not in the body. Everything is behind the editor bridge
-// (`window.uniworkAskUniDoc`, installed by the preload): without it, as in the web build, the toggle
-// is not there. The renderer never names a workspace or a document: main derives both from the tab.
+// (`window.uniworkAskUniDoc`, installed by the preload): without it, as in the web build, the mode
+// is not offered. The renderer never names a workspace or a document: main derives both from the tab.
 
 export interface AskUniMode {
-  /** the editor bridge is there and the stream is on: the panel shows the toggle */
+  /** the editor bridge is there and the stream is on */
   offered: boolean
   /** Ask UNI is showing in place of the chat */
   active: boolean
@@ -37,6 +39,8 @@ export interface AskUniMode {
   opened: boolean
   /** the conversation, draft and running turn: owned here so a collapsed dock does not drop them */
   session: AskUniSession
+  /** words are typed in the Ask Mind box and not sent */
+  holds: boolean
 }
 
 /** what the session talks to while there is no editor bridge (nothing is offered then) */
@@ -91,12 +95,24 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     flags !== null && (flags.bound !== 'document' || flags.streamEnabled !== true)
   const { reset: resetStream } = session.stream
   const { setConversationId, setValue } = session
+  // a queued message goes with the account and the document it was written for
+  const resetQueue = useRef(session.queue.reset)
+  resetQueue.current = session.queue.reset
   useEffect(() => {
     if (!chatUnavailable) return
+    resetQueue.current()
     resetStream()
     setConversationId(null)
     setValue('')
   }, [chatUnavailable, resetStream, setConversationId, setValue])
+  // a local file's tab outlives a sign-out: the next account starts empty, and the binding is read again
+  useDropOnAccountChange(() => {
+    resetQueue.current()
+    resetStream()
+    setConversationId(null)
+    setValue('')
+    setTick((n) => n + 1)
+  })
   const offered = adapter !== null && flags?.streamEnabled === true
   const active = on && offered
   const toggle = useCallback(() => {
@@ -135,47 +151,8 @@ export function useAskUniMode(lang: Lang, bindingKey?: string | null): AskUniMod
     setStatus,
     opened: opened && offered,
     session,
+    holds: session.value.trim() !== '' || session.queue.queued.length > 0,
   }
-}
-
-function AskUniIcon(): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11h-.5A.5.5 0 0 1 3 10.5z" />
-      <path d="M8 5.2v3.2M6.4 6.8h3.2" />
-    </svg>
-  )
-}
-
-/** the header button: not rendered unless Ask UNI is offered for this panel */
-export function AskUniModeToggle(props: { mode: AskUniMode; lang: Lang }): ReactElement | null {
-  const { mode, lang } = props
-  if (!mode.offered) return null
-  const label = askUniText(lang, 'askUniDocRegion')
-  return (
-    <button
-      type="button"
-      className="ai-header-btn ai-askuni-toggle"
-      data-ask-uni-toggle=""
-      data-tip={label}
-      aria-label={label}
-      aria-pressed={mode.active}
-      onClick={mode.toggle}
-    >
-      <AskUniIcon />
-    </button>
-  )
 }
 
 /** the Ask UNI body; kept mounted (hidden) after the first open so its view survives a toggle */

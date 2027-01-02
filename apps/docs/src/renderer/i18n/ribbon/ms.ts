@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const ms = {
   ...ribbonCommonMs,
-  ribbonAiCreditNote: 'Menggunakan AI dan menggunakan kredit',
+  ribbonAiCreditNote: 'Menggunakan Mind dan menggunakan kredit',
   ribbonAiRewriteConfirm:
-    'Tindakan ini memanggil AI: menggunakan kredit dan mungkin menulis semula keseluruhan kandungan. Teruskan? (Tidak akan ditanya lagi.)',
+    'Tindakan ini memanggil Mind: menggunakan kredit dan mungkin menulis semula keseluruhan kandungan. Teruskan? (Tidak akan ditanya lagi.)',
   ribbonTabHome: 'Laman Utama',
   ribbonTabDraw: 'Lukis',
   ribbonTabLayout: 'Tataletak',
@@ -50,6 +50,7 @@ export const ms = {
   ribbonImageLoadFail: 'Gagal memuatkan imej',
   ribbonImageProcessFail: 'Pemprosesan imej gagal',
   ribbonCutoutTolerance: 'Toleransi',
+  ribbonCutoutAlmostAll: 'Hampir keseluruhan imej akan dialih keluar; kurangkan toleransi.',
   ribbonCutoutHint:
     'Warna latar belakang disampel daripada tepi imej; toleransi yang lebih tinggi mengalih keluar lebih banyak warna yang serupa. Kira-kira {pct}% piksel dialih keluar dalam pratonton ini.',
   ribbonOk: 'OK',
@@ -63,7 +64,7 @@ export const ms = {
   ribbonOpen: 'Buka…',
   ribbonSave: 'Simpan',
   ribbonSaveAs: 'Simpan Sebagai…',
-  ribbonNameWithAi: 'Namakan dengan AI…',
+  ribbonNameWithAi: 'Namakan dengan Mind…',
   ribbonConvert: 'Tukar',
   ribbonConvertTip: 'Tukar kepada PDF, HTML, Markdown atau imej',
   ribbonConvertPdf: 'Tukar kepada PDF…',
@@ -189,7 +190,7 @@ export const ms = {
   ribbonReplaceTip: 'Cari dan ganti teks',
   ribbonSelectAll: 'Pilih Semua',
   ribbonSelectAllTip: 'Pilih seluruh dokumen',
-  ribbonAiAssistantTip: 'Buka pembantu AI',
+  ribbonAiAssistantTip: 'Buka Mind',
   ribbonRemoveTableStyleTip: 'Alih keluar gaya jadual',
   ribbonNoStyle: 'Tiada Gaya',
   ribbonApplyTableStyleTip: 'Gunakan gaya jadual {name}',
@@ -600,7 +601,7 @@ export const ms = {
   ribbonSourceSiteName: 'Nama Laman',
   ribbonSourcePublisher: 'Penerbit',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'AI menyemak ejaan, tatabahasa dan tanda baca',
+  ribbonEditorTip: 'Mind menyemak ejaan, tatabahasa dan tanda baca',
   ribbonEditorPrompt:
     'Semak keseluruhan dokumen: betulkan kesalahan taip, tanda baca dan tatabahasa tanpa mengubah maksud asal dan struktur perenggan.',
   ribbonGroupProofing: 'Pembacaan Pruf',
@@ -608,7 +609,7 @@ export const ms = {
   ribbonSpellcheckTip:
     'Semak ejaan semasa menaip — menggariskan merah perkataan yang mungkin salah eja',
   ribbonTranslate: 'Terjemah',
-  ribbonTranslateTip: 'AI menterjemah dokumen',
+  ribbonTranslateTip: 'Mind menterjemah dokumen',
   ribbonTranslatePrompt:
     'Terjemahkan keseluruhan dokumen ke {lang}, sambil mengekalkan struktur perenggan dan aras tajuk.',
   ribbonTranslateSelectionPrompt:
@@ -654,14 +655,14 @@ export const ms = {
   ribbonPrevCommentTip: 'Pergi ke komen sebelumnya',
   ribbonNextComment: 'Seterusnya',
   ribbonNextCommentTip: 'Pergi ke komen seterusnya',
-  ribbonAiComments: 'Komen dengan AI',
-  ribbonAiRevisions: 'Ringkasan semakan AI',
+  ribbonAiComments: 'Komen dengan Mind',
+  ribbonAiRevisions: 'Ringkasan semakan Mind',
   ribbonAiRevisionsTip:
-    'AI membaca {count} semakan tertunda, meringkaskan perubahan mengikut bahagian dan menandakan risiko',
+    'Mind membaca {count} semakan tertunda, meringkaskan perubahan mengikut bahagian dan menandakan risiko',
   ribbonAiRevisionsPrompt:
     'Ringkaskan semua semakan tertunda dalam dokumen: mulakan dengan statistik keseluruhan (bilangan sisipan/pemadaman, pengarang, julat tarikh), kemudian terangkan perubahan bahagian demi bahagian (nyatakan indeks blok), dan akhiri dengan senarai perkara yang perlu diberi perhatian (kewajipan atau syarat yang dipadamkan, nombor/tarikh/amaun yang diubah). Ringkaskan sahaja — jangan ubah dokumen atau terima/tolak sebarang semakan.',
   ribbonAiCommentsTip:
-    'AI memproses {count} komen yang belum selesai: ubah, balas, kemudian selesaikan',
+    'Mind memproses {count} komen yang belum selesai: ubah, balas, kemudian selesaikan',
   ribbonAiCommentsPrompt:
     'Uruskan semua komen yang belum selesai dalam dokumen: bagi setiap satu, buat perubahan yang diminta, balas dengan menerangkan perubahan, kemudian tandakan selesai; jika komen berupa soalan atau kabur, balas sahaja tanpa mengubah dokumen.',
   ribbonShowCommentsTip: 'Tunjukkan komen ({count})',
@@ -845,6 +846,27 @@ export const ms = {
   ribbonTextDirectionRotate90: 'Putar semua teks 90°',
   ribbonTextDirectionRotate270: 'Putar semua teks 270°',
   ribbonBorderStyle: 'Gaya sempadan',
+  ribbonBorderLineStyle: 'Gaya Garis',
+  ribbonThemeBorders: 'Sempadan Tema',
+  ribbonBorderPainter: 'Pelukis Sempadan',
+  ribbonBorderPainterTip: 'Lukis pen pada tepi sel yang anda klik atau seret. Esc berhenti.',
+  ribbonPenSingle: 'Garis tunggal',
+  ribbonPenDotted: 'Titik-titik',
+  ribbonPenDashed: 'Sengkang',
+  ribbonPenDotDash: 'Sengkang titik',
+  ribbonPenDotDotDash: 'Sengkang titik titik',
+  ribbonPenDouble: 'Garis berganda',
+  ribbonPenTriple: 'Garis tiga',
+  ribbonPenThick: 'Garis tebal',
+  ribbonPenSwatch: '{style}, {weight} pt, warna {color}',
+  ribbonTableStylesCustom: 'Tersuai',
+  ribbonTableStylesPlain: 'Jadual Biasa',
+  ribbonTableStylesGrid: 'Jadual Grid',
+  ribbonTableStylesList: 'Jadual Senarai',
+  ribbonTableStyleClear: 'Kosongkan',
+  ribbonTableStylesMore: 'Lagi gaya jadual',
+  ribbonTableStylesPrev: 'Gaya sebelumnya',
+  ribbonTableStylesNext: 'Gaya seterusnya',
   ribbonViewGridlines: 'Lihat Garis Grid',
   ribbonViewGridlinesTip:
     'Tunjukkan garis grid putus-putus di jadual tanpa sempadan (skrin sahaja)',
@@ -1002,8 +1024,8 @@ export const ms = {
   ribbonTcColorPalePink: 'Merah jambu pucat',
   ribbonTcColorLightYellow: 'Kuning muda',
   ribbonTcColorLightOrange: 'Jingga muda',
-  ribbonAiPanel: 'Panel AI',
-  ribbonAiPanelTip: 'Tunjukkan/sembunyikan panel AI',
+  ribbonAiPanel: 'Panel Mind',
+  ribbonAiPanelTip: 'Tunjukkan/sembunyikan panel Mind',
   ribbonDocDefault: 'Lalai…',
   ribbonRenameTitle: 'Namakan Semula',
   ribbonStyleOrganizer: 'Penyusun…',

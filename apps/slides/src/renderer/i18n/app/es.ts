@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const es = {
-  redactMenuLabel: 'Ocultar la selección a la IA',
+  appImageZoomIn: 'Acercar',
+  appImageZoomOut: 'Alejar',
+  appImageActualSize: 'Tamaño real',
+  appImageFitWindow: 'Ajustar a la ventana',
+  appImageCloseEsc: 'Cerrar (Esc)',
+  redactMenuLabel: 'Ocultar la selección a Mind',
   redactDialogDesc:
     'Lo seleccionado sigue en el documento y en el archivo; el modelo solo ve el marcador. Ponle un nombre para que sepa qué representa.',
   redactDialogScope:
-    'Ocultar solo se aplica a la IA de esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
+    'Ocultar solo se aplica a Mind en esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
   redactDialogPlaceholder: 'Nombre del marcador, p. ej.: teléfono del cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
@@ -217,6 +222,7 @@ export const es = {
   appCtxResetSlide: 'Restablecer diapositiva',
   appCtxSizePosition: 'Tamaño y posición…',
   appCtxSetDefaultShape: 'Establecer como forma predeterminada',
+  appCtxViewPicture: 'Ver imagen',
   appCtxChangeShape: 'Cambiar forma…',
   appCtxEditPoints: 'Modificar puntos',
   appCtxGroup: 'Agrupar',
@@ -262,8 +268,8 @@ export const es = {
   appNotesPlaceholder: 'Haga clic para agregar notas del orador (se guardan en el .pptx)',
   appNotesShow: 'Mostrar notas',
   appNotesHide: 'Ocultar notas',
-  appAiRailExpand: 'Expandir el asistente de IA',
-  appAiRailText: 'IA',
+  appAiRailExpand: 'Expandir Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Diapositiva {current} de {total}',
   appStatusBarReady: 'Listo',
   appMediaCloseTitle: 'Cerrar (Esc)',

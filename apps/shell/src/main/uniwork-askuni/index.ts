@@ -6,11 +6,14 @@ import {
   METADATA_TIMEOUT_MS,
   type UniworkDocsClientOptions,
 } from '../uniwork-docs/client'
+import { UniworkDocError } from '../uniwork-docs/errors'
 import { createAskUniClient } from './client'
 import { createAskUniDocService, registerAskUniDocIpc, type AskUniDocBinding } from './doc-service'
 import { askUniFakeEnabled, createFakeAskUni } from './fake'
 import { createAskUniOpener, registerAskUniOpenIpc, type AskUniOpenDeps } from './open-citation'
 import { createAskUniLookupClient, type AskUniLookupClient } from './lookup-client'
+import { createAskUniProposalClient, type AskUniProposalClient } from './proposal-client'
+import { createAskUniProposalService, registerAskUniProposalIpc } from './proposal-service'
 import { createAskUniRestClient, type AskUniRestClient } from './rest-client'
 import { createFakeAskUniRest, createFakeAskUniStore } from './rest-fake'
 import { createAskUniRestService, registerAskUniRestIpc } from './rest-service'
@@ -25,6 +28,8 @@ import {
 } from './stream-service'
 
 export interface UniworkAskUniWiring {
+  /** told the flag reader once it exists: a UniWork page asks it before offering Mind */
+  onFlags?(flags: AskUniFlagsReader): void
   profile(): DeploymentProfile | null
   /** the auth module's authorizedRequest */
   authorized<T>(call: (token: string) => Promise<T>): Promise<T>
@@ -51,11 +56,15 @@ export interface UniworkAskUniWiring {
   fakeStreamDelayMs?: number
 }
 
-/** `GET /api/v1/config` for the selected org: the public `ask_uni_stream` flag */
-async function readStreamFlag(
+/**
+ * `GET /api/v1/config` for the selected org: the Mind's one public flag, `ask_uni_agent`
+ * (ADR 0114). Published and not true is Mind off. A server that does not publish it still names
+ * the old `ask_uni_stream`, which only picks the pane.
+ */
+async function readMindFlag(
   options: UniworkDocsClientOptions,
   orgId: string | null,
-): Promise<boolean> {
+): Promise<boolean | 'off'> {
   const query = new URLSearchParams()
   if (orgId) query.set('organization_id', orgId)
   return createUniworkSend(options)({
@@ -65,7 +74,9 @@ async function readStreamFlag(
     timeoutMs: METADATA_TIMEOUT_MS,
     read: async (response) => {
       const body = (await response.json()) as { flags?: Record<string, unknown> } | null
-      return body?.flags?.ask_uni_stream === true
+      const flags = body?.flags
+      if (flags?.ask_uni_agent === undefined) return flags?.ask_uni_stream === true
+      return flags.ask_uni_agent === true ? true : 'off'
     },
   })
 }
@@ -92,6 +103,8 @@ export function registerUniworkAskUni(
   let scopeKey: () => string | null
   let rest: AskUniRestClient
   let lookup: AskUniLookupClient
+  // none in fake mode: the fake answers propose nothing
+  let proposals: AskUniProposalClient | null = null
   if (askUniFakeEnabled(wiring.env, wiring.packaged)) {
     const fake = createFakeAskUni()
     // one store: a fake streamed answer shows up in the fake history
@@ -154,13 +167,17 @@ export function registerUniworkAskUni(
           ? createAskUniStreamClient(opts).stream(req, streamOpts)
           : Promise.resolve({ type: 'error' as const, code: 'signed_out' as const })
       },
+      stop: async (workspaceId, runId) => {
+        const opts = options()
+        return opts ? createAskUniStreamClient(opts).stop(workspaceId, runId) : false
+      },
     }
     flags = createAskUniFlags({
       isSignedIn,
       scopeKey,
       read: async () => {
         const opts = options()
-        return opts ? readStreamFlag(opts, wiring.selectedOrgId()) : false
+        return opts ? readMindFlag(opts, wiring.selectedOrgId()) : false
       },
     })
     // the service checks the sign-in first; a profile lost on the way is signed_out
@@ -190,8 +207,26 @@ export function registerUniworkAskUni(
         return opts ? createAskUniLookupClient(opts).lookup(req) : signedOut
       },
     }
+    const proposalClient = (): AskUniProposalClient => {
+      const opts = options()
+      if (!opts) throw new UniworkDocError('not_signed_in')
+      return createAskUniProposalClient(opts)
+    }
+    proposals = {
+      command: async (id, command) => proposalClient().command(id, command),
+      applyMany: async (cid, mid, ids) => proposalClient().applyMany(cid, mid, ids),
+      rows: async (cid, mid) => proposalClient().rows(cid, mid),
+      setMode: async (mode) => proposalClient().setMode(mode),
+    }
+  }
+  if (proposals) {
+    registerAskUniProposalIpc(
+      ipcMain,
+      createAskUniProposalService({ isSignedIn, scopeKey, client: proposals }),
+    )
   }
   registerAskUniIpc(ipcMain, service)
+  wiring.onFlags?.(flags)
   registerAskUniStreamIpc(ipcMain, {
     stream: createAskUniStreamService({
       isSignedIn,

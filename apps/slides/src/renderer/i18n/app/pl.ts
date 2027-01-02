@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const pl = {
-  redactMenuLabel: 'Ukryj zaznaczenie przed AI',
+  appImageZoomIn: 'Powiększ',
+  appImageZoomOut: 'Pomniejsz',
+  appImageActualSize: 'Rzeczywisty rozmiar',
+  appImageFitWindow: 'Dopasuj do okna',
+  appImageCloseEsc: 'Zamknij (Esc)',
+  redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
   redactDialogDesc:
     'Zaznaczona zawartość zostaje w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:
-    'Ukrywanie dotyczy tylko AI w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
+    'Ukrywanie dotyczy tylko Mind w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
   redactDialogPlaceholder: 'Nazwa symbolu, np. telefon klienta',
   redactCancel: 'Anuluj',
   redactInsert: 'Ukryj',
@@ -217,6 +222,7 @@ export const pl = {
   appCtxResetSlide: 'Resetuj slajd',
   appCtxSizePosition: 'Rozmiar i położenie…',
   appCtxSetDefaultShape: 'Ustaw jako kształt domyślny',
+  appCtxViewPicture: 'Wyświetl obraz',
   appCtxChangeShape: 'Zmień kształt…',
   appCtxEditPoints: 'Edytuj punkty',
   appCtxGroup: 'Grupuj',
@@ -262,8 +268,8 @@ export const pl = {
   appNotesPlaceholder: 'Kliknij, aby dodać notatki prelegenta (zapisywane w pliku .pptx)',
   appNotesShow: 'Pokaż notatki',
   appNotesHide: 'Ukryj notatki',
-  appAiRailExpand: 'Rozwiń asystenta AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Rozwiń Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Slajd {current} z {total}',
   appStatusBarReady: 'Gotowe',
   appMediaCloseTitle: 'Zamknij (Esc)',

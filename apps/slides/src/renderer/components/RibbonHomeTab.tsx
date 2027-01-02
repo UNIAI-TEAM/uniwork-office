@@ -8,6 +8,7 @@ import {
   ColorPicker,
   isSymbolFontFamily,
   partitionFontFamilies,
+  MindRibbonButton,
   UniAiMark,
   useScrollWindow,
 } from '@genoffice/ui'
@@ -250,57 +251,57 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     <>
       {cap('ai') && (
         <>
-          <Group label="AI">
-            <button
+          <Group label="Mind">
+            <MindRibbonButton
               className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
-              data-tip={t('aiOpenAssistant')}
-              onClick={onToggleAi}
+              name="Mind"
+              tip={t('aiOpenAssistant')}
+              onPress={onToggleAi}
             >
               <span className="rb-big-icon">
                 <UniAiMark size={26} />
               </span>
-              <span>AI</span>
-            </button>
-            <button
+            </MindRibbonButton>
+            <MindRibbonButton
               className="rb-big ai-entry"
               disabled={!hasDoc || deckEmpty || uniworkReadOnly}
-              data-tip={uniworkReadOnly ? t('aiViewOnlyNotice') : t('aiBeautifyBtn')}
-              onClick={() => onAiPreset(t('aiBeautifyPrompt'))}
+              name={t('aiBeautifyBtn')}
+              notice={uniworkReadOnly ? t('aiViewOnlyNotice') : undefined}
+              onPress={() => onAiPreset(t('aiBeautifyPrompt'))}
             >
               <span className="rb-big-icon">
                 <span className="ai-feature-icon" aria-hidden="true">
                   <IconAiBeautify />
                 </span>
               </span>
-              <span>{t('aiBeautifyBtn')}</span>
-            </button>
-            <button
+            </MindRibbonButton>
+            <MindRibbonButton
               className="rb-big ai-entry"
               disabled={!hasDoc || deckEmpty || uniworkReadOnly}
-              data-tip={uniworkReadOnly ? t('aiViewOnlyNotice') : t('aiFactCheckBtn')}
-              onClick={() => onAiPreset(t('aiFactCheckPrompt'))}
+              name={t('aiFactCheckBtn')}
+              notice={uniworkReadOnly ? t('aiViewOnlyNotice') : undefined}
+              onPress={() => onAiPreset(t('aiFactCheckPrompt'))}
             >
               <span className="rb-big-icon">
                 <span className="ai-feature-icon" aria-hidden="true">
                   <IconAiFactCheck />
                 </span>
               </span>
-              <span>{t('aiFactCheckBtn')}</span>
-            </button>
+            </MindRibbonButton>
             {imageGenerationOffered && (
-              <button
+              <MindRibbonButton
                 className="rb-big ai-entry"
                 disabled={!hasDoc || deckEmpty || uniworkReadOnly}
-                data-tip={uniworkReadOnly ? t('aiViewOnlyNotice') : t('aiImageBtn')}
-                onClick={() => onAiPreset(t('aiImagePrompt'))}
+                name={t('aiImageBtn')}
+                notice={uniworkReadOnly ? t('aiViewOnlyNotice') : undefined}
+                onPress={() => onAiPreset(t('aiImagePrompt'))}
               >
                 <span className="rb-big-icon">
                   <span className="ai-feature-icon" aria-hidden="true">
                     <IconAiImage />
                   </span>
                 </span>
-                <span>{t('aiImageBtn')}</span>
-              </button>
+              </MindRibbonButton>
             )}
           </Group>
           <div className="ribbon-sep" />
@@ -577,6 +578,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     if (editing) saveEditSelection()
                   }}
                   onFocus={(e) => {
+                    // Keyboard/Tab focus bypasses onMouseDown, so save the Range here too
+                    if (editing) saveEditSelection()
                     setFontDraft(curFontFamily ?? '')
                     setFontFilter('')
                     e.target.select()
@@ -635,6 +638,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               {fontOpen && (
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-font-menu"
+                  // picking a row must not commit the text being edited
+                  data-keep-edit=""
                   ref={fontMenuWindow.ref}
                   onScroll={fontMenuWindow.onScroll}
                   onMouseDown={(e) => e.stopPropagation()}
@@ -774,6 +779,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     if (editing) saveEditSelection()
                   }}
                   onFocus={(e) => {
+                    if (editing) saveEditSelection()
                     setSizeDraft(curFontSizePt != null ? String(curFontSizePt) : '')
                     e.target.select()
                   }}
@@ -810,6 +816,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               {sizeOpen && (
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-size-menu"
+                  // picking a row must not commit the text being edited
+                  data-keep-edit=""
                   onMouseDown={(e) => e.stopPropagation()}
                 >
                   {FONT_SIZES.map((s) => (

@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const it = {
   ...ribbonCommonIt,
-  ribbonAiCreditNote: "Usa l'IA e consuma crediti",
+  ribbonAiCreditNote: 'Usa Mind e consuma crediti',
   ribbonAiRewriteConfirm:
-    "Questa azione richiama l'IA: consuma crediti e può riscrivere l'intero contenuto. Continuare? (Non verrà più chiesto.)",
+    "Questa azione richiama Mind: consuma crediti e può riscrivere l'intero contenuto. Continuare? (Non verrà più chiesto.)",
   ribbonTabHome: 'Home',
   ribbonTabDraw: 'Disegno',
   ribbonTabLayout: 'Layout',
@@ -51,6 +51,7 @@ export const it = {
   ribbonImageLoadFail: "Impossibile caricare l'immagine",
   ribbonImageProcessFail: "Elaborazione dell'immagine non riuscita",
   ribbonCutoutTolerance: 'Tolleranza',
+  ribbonCutoutAlmostAll: "Verrebbe rimossa quasi tutta l'immagine; riduci la tolleranza.",
   ribbonCutoutHint:
     "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili. Circa il {pct}% dei pixel rimossi in questa anteprima.",
   ribbonOk: 'OK',
@@ -64,7 +65,7 @@ export const it = {
   ribbonOpen: 'Apri…',
   ribbonSave: 'Salva',
   ribbonSaveAs: 'Salva con nome…',
-  ribbonNameWithAi: 'Assegna un nome con IA…',
+  ribbonNameWithAi: 'Assegna un nome con Mind…',
   ribbonConvert: 'Converti',
   ribbonConvertTip: 'Converti in PDF, HTML, Markdown o immagini',
   ribbonConvertPdf: 'Converti in PDF…',
@@ -190,7 +191,7 @@ export const it = {
   ribbonReplaceTip: 'Trova e sostituisci testo',
   ribbonSelectAll: 'Seleziona tutto',
   ribbonSelectAllTip: 'Seleziona l’intero documento',
-  ribbonAiAssistantTip: "Apri l'assistente IA",
+  ribbonAiAssistantTip: 'Apri Mind',
   ribbonRemoveTableStyleTip: 'Rimuovi stile tabella',
   ribbonNoStyle: 'Nessuno stile',
   ribbonApplyTableStyleTip: 'Applica stile tabella {name}',
@@ -608,7 +609,7 @@ export const it = {
   ribbonSourceSiteName: 'Nome del sito',
   ribbonSourcePublisher: 'Editore',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: "L'IA controlla ortografia, grammatica e punteggiatura",
+  ribbonEditorTip: 'Mind controlla ortografia, grammatica e punteggiatura',
   ribbonEditorPrompt:
     "Correggi l'intero documento: sistema refusi, punteggiatura ed errori grammaticali mantenendo il significato originale e la struttura dei paragrafi.",
   ribbonGroupProofing: 'Strumenti di correzione',
@@ -616,7 +617,7 @@ export const it = {
   ribbonSpellcheckTip:
     "Controlla l'ortografia durante la digitazione — sottolinea in rosso le parole forse errate",
   ribbonTranslate: 'Traduci',
-  ribbonTranslateTip: "L'IA traduce il documento",
+  ribbonTranslateTip: 'Mind traduce il documento',
   ribbonTranslatePrompt:
     "Traduci l'intero documento in {lang}, mantenendo la struttura dei paragrafi e i livelli dei titoli.",
   ribbonTranslateSelectionPrompt:
@@ -662,13 +663,13 @@ export const it = {
   ribbonPrevCommentTip: 'Vai al commento precedente',
   ribbonNextComment: 'Successivo',
   ribbonNextCommentTip: 'Vai al commento successivo',
-  ribbonAiComments: 'Commenti con IA',
-  ribbonAiRevisions: 'Riepilogo revisioni IA',
+  ribbonAiComments: 'Commenti con Mind',
+  ribbonAiRevisions: 'Riepilogo revisioni Mind',
   ribbonAiRevisionsTip:
-    "L'IA legge le {count} revisioni in sospeso, riassume le modifiche per sezione e segnala i rischi",
+    'Mind legge le {count} revisioni in sospeso, riassume le modifiche per sezione e segnala i rischi',
   ribbonAiRevisionsPrompt:
     'Riassumi tutte le revisioni in sospeso del documento: inizia con le statistiche generali (numero di inserimenti/eliminazioni, autori, intervallo di date), poi descrivi le modifiche sezione per sezione (cita gli indici dei blocchi) e chiudi con i punti di attenzione (obblighi o riserve eliminati, numeri/date/importi modificati). Solo riassunto: non modificare il documento né accettare/rifiutare alcuna revisione.',
-  ribbonAiCommentsTip: "L'IA elabora i {count} commenti non risolti: modifica, risponde e risolve",
+  ribbonAiCommentsTip: 'Mind elabora i {count} commenti non risolti: modifica, risponde e risolve',
   ribbonAiCommentsPrompt:
     'Gestisci tutti i commenti non risolti del documento: per ciascuno applica la modifica richiesta, rispondi descrivendo il cambiamento e segnalo come risolto; se un commento è una domanda o è ambiguo, rispondi senza modificare il documento.',
   ribbonShowCommentsTip: 'Mostra commenti ({count})',
@@ -856,6 +857,28 @@ export const it = {
   ribbonTextDirectionRotate90: 'Ruota tutto il testo di 90°',
   ribbonTextDirectionRotate270: 'Ruota tutto il testo di 270°',
   ribbonBorderStyle: 'Stile bordo',
+  ribbonBorderLineStyle: 'Stile linea',
+  ribbonThemeBorders: 'Bordi del tema',
+  ribbonBorderPainter: 'Copia bordo',
+  ribbonBorderPainterTip:
+    'Disegna la penna sui bordi delle celle su cui fai clic o trascini. Esc interrompe.',
+  ribbonPenSingle: 'Linea singola',
+  ribbonPenDotted: 'Punteggiata',
+  ribbonPenDashed: 'Tratteggiata',
+  ribbonPenDotDash: 'Tratto punto',
+  ribbonPenDotDotDash: 'Tratto punto punto',
+  ribbonPenDouble: 'Linea doppia',
+  ribbonPenTriple: 'Linea tripla',
+  ribbonPenThick: 'Linea spessa',
+  ribbonPenSwatch: '{style}, {weight} pt, colore {color}',
+  ribbonTableStylesCustom: 'Personalizzato',
+  ribbonTableStylesPlain: 'Tabelle semplici',
+  ribbonTableStylesGrid: 'Tabelle griglia',
+  ribbonTableStylesList: 'Tabelle elenco',
+  ribbonTableStyleClear: 'Cancella',
+  ribbonTableStylesMore: 'Altri stili tabella',
+  ribbonTableStylesPrev: 'Stili precedenti',
+  ribbonTableStylesNext: 'Stili successivi',
   ribbonViewGridlines: 'Mostra griglia',
   ribbonViewGridlinesTip:
     'Mostra una griglia tratteggiata dove la tabella non ha bordi (solo schermo)',
@@ -1014,8 +1037,8 @@ export const it = {
   ribbonTcColorPalePink: 'Rosa pallido',
   ribbonTcColorLightYellow: 'Giallo chiaro',
   ribbonTcColorLightOrange: 'Arancione chiaro',
-  ribbonAiPanel: 'Pannello IA',
-  ribbonAiPanelTip: 'Mostra/nascondi il pannello IA',
+  ribbonAiPanel: 'Pannello Mind',
+  ribbonAiPanelTip: 'Mostra/nascondi il pannello Mind',
   ribbonDocDefault: 'Predefinito…',
   ribbonRenameTitle: 'Rinomina',
   ribbonStyleOrganizer: 'Libreria…',

@@ -2,10 +2,14 @@ import { useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type { ReactElement } from 'react'
 import type { AskUniDocFlags } from '@genoffice/ai-provider/askuni'
+import { AiQueueStrip } from '../AiQueueStrip'
+import type { ChatRunQueue } from '../chat-run-queue'
+import { AI_QUEUE_LABELS } from '../strings-ai-queue'
 import { AskUniAdapterProvider, useAskUniAdapter, type AskUniAdapter } from './adapter'
-import { AskUniComposerBox } from './AskUniComposerBox'
+import { ASKUNI_MAX_QUESTION, AskUniComposerBox } from './AskUniComposerBox'
 import { AskUniThread } from './AskUniThread'
 import { useAskUniStream, type AskUniStreamHandle } from './use-ask-uni-stream'
+import { useAskUniQueue } from './queue'
 import './ask-uni.css'
 
 /**
@@ -19,14 +23,23 @@ export interface AskUniSession {
   value: string
   setValue: Dispatch<SetStateAction<string>>
   stream: AskUniStreamHandle
+  /** the messages written while Mind answers, and whether the next one joins them */
+  queue: ChatRunQueue<void>
+  queueing: boolean
 }
 
 export function useAskUniSession(adapter: AskUniAdapter): AskUniSession {
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [value, setValue] = useState('')
   // an editor has no workspace to name: the hook adds none, and main derives it from the tab
-  const stream = useAskUniStream(adapter, { onConversation: setConversationId })
-  return { conversationId, setConversationId, value, setValue, stream }
+  const turns = useAskUniStream(adapter, { onConversation: setConversationId })
+  // the conversation is read as the message is sent: the first answer names it
+  const { queue, stream, queueing } = useAskUniQueue<void>({
+    stream: turns,
+    scope: conversationId ?? '',
+    submit: (question) => turns.ask({ question, ...(conversationId ? { conversationId } : {}) }),
+  })
+  return { conversationId, setConversationId, value, setValue, stream, queue, queueing }
 }
 
 export interface AskUniEditorBodyProps {
@@ -81,8 +94,9 @@ function Chat(props: {
   session: AskUniSession
   onLiveStatus?: ((text: string) => void) | undefined
 }): ReactElement {
-  const { t } = useAskUniAdapter()
+  const { t, lang } = useAskUniAdapter()
   const { conversationId, setConversationId, value, setValue, stream } = props.session
+  const { queue, queueing } = props.session
   const box = useRef<HTMLTextAreaElement>(null)
   // a document with no name yet (an unsaved or still-loading file) gets no chip rather than an empty pill
   const name = props.documentName.trim()
@@ -140,10 +154,38 @@ function Chat(props: {
         />
       )}
       <AskUniComposerBox
+        queue={{
+          on: queueing,
+          add: () => {
+            queue.enqueue(value, undefined)
+            setValue('')
+          },
+        }}
+        over={
+          <AiQueueStrip
+            items={queue.queued}
+            labels={AI_QUEUE_LABELS[lang]}
+            held={queue.held}
+            onTogglePause={queue.togglePaused}
+            onUpdate={queue.update}
+            onMove={queue.move}
+            onRemove={queue.remove}
+            onClear={queue.clear}
+            onEditing={queue.setEditing}
+            onSendNow={(id) => {
+              queue.sendNow(id)
+              if (stream.state.status === 'streaming') stream.stop()
+            }}
+            maxLength={ASKUNI_MAX_QUESTION}
+          />
+        }
         value={value}
         onValueChange={setValue}
         onSend={send}
-        onStop={stream.stop}
+        onStop={() => {
+          queue.hold()
+          stream.stop()
+        }}
         streaming={stream.state.status === 'streaming'}
         placeholder={t('askUniDocPlaceholder')}
         inputRef={box}

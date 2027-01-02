@@ -156,7 +156,12 @@ test('html: views, edit, save, reopen', async ({ page }) => {
   const aiOff = frame.locator('.ai-entry.ai-off')
   await expect(aiOff).toHaveCount(1)
   await expect(aiOff).toHaveAttribute('aria-disabled', 'true')
-  await expect(aiOff).toHaveAttribute('data-tip', 'AI is not turned on for your workspace')
+  // an icon alone: named Mind, with the reason under the name; a press does nothing
+  await expect(aiOff).toHaveAccessibleName('Mind')
+  await expect(aiOff).toHaveAttribute('data-tip', 'Mind')
+  await expect(aiOff).toHaveAttribute('data-tip-detail', 'Mind is not turned on for your workspace')
+  await aiOff.click({ force: true })
+  await expect(frame.locator('.ai-dock')).toHaveCount(0)
 
   // the preview runs scripts in preview.html: sandboxed without allow-same-origin, credentialless
   const iframe = frame.locator('iframe.preview-frame')

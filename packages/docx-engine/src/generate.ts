@@ -13,6 +13,7 @@ import type {
   TabStop,
   TableCell,
   TableModel,
+  TableParagraph,
 } from './types'
 import { escapeXmlAttr, escapeXmlText } from './xml-utils'
 import { applyXmlEdits } from './xml-edits'
@@ -22,7 +23,11 @@ import {
   markerId,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
-import { resolvePropChangeXml } from './revision-xml'
+import {
+  patchCellParagraphPropertiesXml,
+  resolvePropChangeXml,
+  type CellParagraphPropertiesPatch,
+} from './revision-xml'
 
 export interface GenerateContext {
   /** heading level -> styleId existing in the original styles.xml */
@@ -638,7 +643,7 @@ function patchCellXml(tcXml: string, paras: readonly CellParaPatch[]): string | 
   const originals = xmlSegments(tcXml, 'w:p', openTag.length, tcXml.length).map((seg) =>
     tcXml.slice(seg.start, seg.end),
   )
-  const pPrOf = (pXml: string) => /<w:pPr[\s\S]*?<\/w:pPr>|<w:pPr[^>]*\/>/.exec(pXml)?.[0] ?? ''
+  const pPrOf = rawPprOfParagraph
   const firstPPr = pPrOf(originals[0] ?? '')
   const firstRun = /<w:r(?: [^>]*)?>[\s\S]*?<\/w:r>/.exec(originals[0] ?? '')?.[0] ?? ''
   const rPr = /<w:rPr[\s\S]*?<\/w:rPr>/.exec(firstRun)?.[0] ?? ''
@@ -798,7 +803,9 @@ export type CellTextsPatch =
   | readonly CellParaPatch[]
   | {
       /** this cell's own text (optional; rewriting the outer text of a cell containing a nested table is not supported yet) */
-      paras?: readonly string[] | null
+      paras?: readonly CellParaPatch[]
+      /** accept / reject of paragraph format changes, replayed on the cell's own pPr bytes */
+      pPrPatches?: readonly CellParagraphPropertiesPatch[]
       /** one cell grid per direct nested table (null = leave that nested table untouched) */
       nested?: ReadonlyArray<ReadonlyArray<
         ReadonlyArray<readonly CellParaPatch[] | null | undefined> | null | undefined
@@ -827,10 +834,16 @@ export function patchTableCellTexts(
       const entry = rowTexts[c]
       if (entry == null) return
       const tcXml = tableXml.slice(tc.start, tc.end)
-      const patched = Array.isArray(entry)
-        ? patchCellXml(tcXml, entry as CellParaPatch[])
-        : patchNestedInCell(tcXml, (entry as { nested?: unknown }).nested as never)
-      if (patched === null) return
+      let patched = tcXml
+      if ('pPrPatches' in entry && entry.pPrPatches) {
+        patched = patchCellParagraphPropertiesXml(patched, entry.pPrPatches)
+      }
+      if ('nested' in entry && entry.nested) {
+        patched = patchNestedInCell(patched, entry.nested) ?? patched
+      }
+      const paras = 'paras' in entry ? entry.paras : Array.isArray(entry) ? entry : undefined
+      if (paras) patched = patchCellXml(patched, paras) ?? patched
+      if (patched === tcXml) return
       out += tableXml.slice(cursor, tc.start) + patched
       cursor = tc.end
     })
@@ -2446,6 +2459,11 @@ function revisionPPrChangeXml(changeJson: string): string | null {
   const oldFormat = Object.fromEntries(
     Object.entries(snapshot).filter(([, value]) => value !== null),
   ) as ParaFormat
+  // the editor's record holds tab stops and a drop cap as its nodes do, as JSON text
+  for (const field of ['tabStops', 'dropCap'] as const) {
+    const value: unknown = oldFormat[field]
+    if (typeof value === 'string') Object.assign(oldFormat, { [field]: JSON.parse(value) })
+  }
   const children: PPrChild[] = []
   if (old.styleId) {
     children.push({
@@ -2491,22 +2509,15 @@ export function setPPrChange(rawPPr: string, changeJson: string): string {
  * paragraph properties pass through byte-identical instead of being rebuilt.
  */
 export function generateParagraphXml(block: GeneratedBlock, ctx: GenerateContext): string {
-  const crossStarts = (block.commentStarts ?? [])
-    .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
-    .join('')
-  const crossEnds = (block.commentEnds ?? [])
-    .map(
-      (id) =>
-        `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +
-        `<w:r><w:commentReference w:id="${escapeXmlAttr(id)}"/></w:r>`,
-    )
-    .join('')
+  if (block.rawParagraph)
+    return `${block.rawParagraph.open}${block.rawPPr ?? ''}${block.rawParagraph.content}</w:p>`
+  const held = commentRangeEndsXml(block)
   const content =
     bookmarksXml(ctx, block.hiddenBookmarks) +
     bookmarksXml(ctx, block.bookmarks) +
-    crossStarts +
-    generateRunsXml(block.runs, ctx) +
-    crossEnds
+    held.starts +
+    generateRunsXml(block.runs, ctx, block) +
+    held.ends
   if (block.rawPPr !== undefined) return `<w:p>${block.rawPPr}${content}</w:p>`
 
   const children: PPrChild[] = []
@@ -2718,8 +2729,15 @@ function tableCellXml(
   if (cellMerge && !cellMerge.resolved && merge === 'continue' && !rawTcPr.includes('<w:cellMerge'))
     setTcPrChild(children, 'w:cellMerge', cellMergeXml(cellMerge))
   // With borders unmodeled (undefined), leave the raw tcBorders alone; clearing borders
-  // uses explicit none
-  if (cell.borders) setTcPrChild(children, 'w:tcBorders', cellBordersXml(cell.borders))
+  // uses explicit none. An empty set means the cell has no lines of its own any more
+  // (a table style was applied over them): its w:tcBorders goes.
+  if (cell.borders) {
+    setTcPrChild(
+      children,
+      'w:tcBorders',
+      Object.keys(cell.borders).length > 0 ? cellBordersXml(cell.borders) : null,
+    )
+  }
   setTcPrChild(
     children,
     'w:shd',
@@ -2770,7 +2788,8 @@ function tableCellXml(
     const anchors =
       ('hiddenBookmarks' in paragraph ? bookmarksXml(ctx ?? null, paragraph.hiddenBookmarks) : '') +
       ('bookmarks' in paragraph ? bookmarksXml(ctx ?? null, paragraph.bookmarks) : '')
-    return `<w:p>${pPr}${anchors}${runsXml(paragraph.runs, null)}</w:p>`
+    const held = commentRangeEndsXml(paragraph as TableParagraph)
+    return `<w:p>${pPr}${anchors}${held.starts}${runsXml(paragraph.runs, null)}${held.ends}</w:p>`
   })
   // nested tables are regenerated from the model at their paragraph anchors (reverse
   // insertion keeps anchor indexes valid); OOXML requires tc to end with w:p
@@ -3096,12 +3115,15 @@ function tableModelXml(
     model.indentTwips && Math.round(model.indentTwips) !== 0
       ? `<w:tblInd w:w="${Math.round(model.indentTwips)}" w:type="dxa"/>`
       : ''
+  // an empty border set means none of the table's own: a table style draws them
+  const noOwnBorders = !!model.borders && Object.keys(model.borders).length === 0
   let tblPr = resolvedProps(
     originalTblPr ??
-      `<w:tblPr><w:tblW w:w="${totalWidth}" w:type="dxa"/>${tblInd}${borders}</w:tblPr>`,
+      `<w:tblPr><w:tblW w:w="${totalWidth}" w:type="dxa"/>${tblInd}${noOwnBorders ? '' : borders}</w:tblPr>`,
     'w:tblPrChange',
     model.tblPrChange,
   )
+  if (originalTblPr && noOwnBorders) tblPr = setTblPrChild(tblPr, 'w:tblBorders', null)
   // Table style reference: '' = remove, non-empty = replace/insert (tblStyle is the
   // first tblPr child)
   if (model.tblStyleId !== undefined) {
@@ -3416,14 +3438,37 @@ export function generateIndexFieldXml(terms: string[]): string[] {
   })
 }
 
-function generateRunsXml(runs: Run[], ctx: GenerateContext): string {
-  return runsXml(runs, ctx.allocateHyperlinkRel, ctx.allocateRevisionId)
+function generateRunsXml(runs: Run[], ctx: GenerateContext, halves?: CommentHalves): string {
+  return runsXml(runs, ctx.allocateHyperlinkRel, ctx.allocateRevisionId, halves)
 }
 
 /** OOXML runs without relationship allocation (header/footer parts, ...) */
 export function inlineRunsXml(runs: Run[]): string {
   return runsXml(runs, null)
 }
+
+/** the comment range marks a paragraph holds for want of a run: what opens at its start and
+ *  closes at its end */
+function commentRangeEndsXml(held: { commentStarts?: string[]; commentEnds?: string[] }): {
+  starts: string
+  ends: string
+} {
+  return {
+    starts: (held.commentStarts ?? [])
+      .map((id) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
+      .join(''),
+    ends: (held.commentEnds ?? [])
+      .map(
+        (id) =>
+          `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +
+          `<w:r><w:commentReference w:id="${escapeXmlAttr(id)}"/></w:r>`,
+      )
+      .join(''),
+  }
+}
+
+/** comment ids whose range runs over paragraphs: these runs open it, or close it, not both */
+type CommentHalves = Pick<GeneratedBlock, 'commentOpens' | 'commentCloses'>
 
 /**
  * OOXML runs for a run list. `allocate` mints rIds for new external links;
@@ -3434,6 +3479,7 @@ function runsXml(
   runs: Run[],
   allocate: ((href: string) => string) | null,
   allocateRevisionId?: () => string,
+  halves?: CommentHalves,
 ): string {
   // comment ranges: re-emit start/end/reference markers around the first..last
   // run each id covers, so editing a commented paragraph keeps its comments
@@ -3447,12 +3493,12 @@ function runsXml(
   })
   const startsAt = (i: number) =>
     [...firstOf]
-      .filter(([, at]) => at === i)
+      .filter(([id, at]) => at === i && !halves?.commentCloses?.includes(id))
       .map(([id]) => `<w:commentRangeStart w:id="${escapeXmlAttr(id)}"/>`)
       .join('')
   const endsAt = (i: number) =>
     [...lastOf]
-      .filter(([, at]) => at === i)
+      .filter(([id, at]) => at === i && !halves?.commentOpens?.includes(id))
       .map(
         ([id]) =>
           `<w:commentRangeEnd w:id="${escapeXmlAttr(id)}"/>` +
@@ -3649,8 +3695,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     }
     return run.math.display ? `<m:oMathPara>${run.math.omml}</m:oMathPara>` : run.math.omml
   }
-  // atomic phonetic guide: the exact <w:ruby> fragment re-wrapped in a run
-  if (run.ruby) return `<w:r>${run.ruby.xml}</w:r>`
+  // atomic phonetic guide: the <w:ruby> fragment re-wrapped in a run
+  if (run.ruby) return `<w:r>${rubyWithBaseFormat(run, insideLink)}</w:r>`
   // atomic cell picture: the exact <w:drawing> fragment re-wrapped in a run
   if (run.image) {
     const text = run.text === '' ? '' : generateRunXml({ ...run, image: undefined }, insideLink)
@@ -3672,6 +3718,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const markerRPr = run.rawRPr ?? '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
     return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"${run.noteRef.mark !== undefined ? ' w:customMarkFollows="1"' : ''}/>${run.noteRef.mark !== undefined ? `<w:t>${escapeXmlText(run.noteRef.mark)}</w:t>` : ''}</w:r>`
   }
+  const deletedInstr = !!run.del && run.del.move === undefined
+  const instrTag = deletedInstr ? 'w:delInstrText' : 'w:instrText'
   if (run.refField !== undefined) {
     // cross-reference: full REF field, run text is the cached display result;
     // the original instruction (with its switches) is written back verbatim
@@ -3679,7 +3727,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const instr = run.refInstr ?? ` REF ${name} \\h `
     return (
       `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}${run.fldLock ? ' w:fldLock="true"' : ''}/></w:r>` +
-      `<w:r><w:instrText xml:space="preserve">${escapeXmlText(instr)}</w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve">${escapeXmlText(instr)}</${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       generateRunXml({ ...run, refField: undefined, fldDirty: undefined }, insideLink) +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
@@ -3705,7 +3753,6 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     // Generic inline field: run text is the cached result; the instruction is written back verbatim.
     // A preserved begin run (form fields: w:ffData) replaces the bare begin, and the run text is a
     // synthesized glyph Word must not see as a cached result — Word draws the box from ffData.
-    const instrTag = run.del && run.del.move === undefined ? 'w:delInstrText' : 'w:instrText'
     const instrXml =
       `<w:r><${instrTag} xml:space="preserve"> ${escapeXmlText(run.instrField)} </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
@@ -3771,7 +3818,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const term = run.xeTerm.replace(/"/g, '')
     xml +=
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-      `<w:r><w:instrText xml:space="preserve"> XE "${escapeXmlText(term)}" </w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve"> XE "${escapeXmlText(term)}" </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   }
   return xml
@@ -3879,6 +3926,11 @@ function rawOnOff(xml: string | undefined): boolean | undefined {
   const val = rawAttr(xml, 'w:val')
   if (val === undefined) return true
   return !['0', 'false', 'none', 'off'].includes(val.toLowerCase())
+}
+
+/** A model false is the run's own off, which only an off element in the raw rPr matches */
+function rawToggleEqual(xml: string | undefined, model: boolean | undefined): boolean {
+  return model === false ? rawOnOff(xml) === false : rawBool(xml) === !!model
 }
 
 const rawInt = (xml: string | undefined): number | undefined => {
@@ -4157,15 +4209,15 @@ export function mergeRPrModel(rawRPr: string, run: Run, insideLink: boolean): st
         )
       }
       case 'bold':
-        return rawBool(rawOf(cs ? 'w:bCs' : 'w:b')) === !!run.bold
+        return rawToggleEqual(rawOf(cs ? 'w:bCs' : 'w:b'), run.bold)
       case 'italic':
-        return rawBool(rawOf(cs ? 'w:iCs' : 'w:i')) === !!run.italic
+        return rawToggleEqual(rawOf(cs ? 'w:iCs' : 'w:i'), run.italic)
       case 'strike':
-        return rawBool(rawOf('w:strike')) === !!run.strike
+        return rawToggleEqual(rawOf('w:strike'), run.strike)
       case 'caps':
         return rawCaps(rawOf('w:caps'), rawOf('w:smallCaps')) === run.caps
       case 'dstrike':
-        return rawBool(rawOf('w:dstrike')) === !!run.dstrike
+        return rawToggleEqual(rawOf('w:dstrike'), run.dstrike)
       // `vanish` may be style-inherited; only the run's own value is compared
       case 'vanish':
         return run.vanishOwn === undefined || rawOnOff(rawOf('w:vanish')) === run.vanishOwn
@@ -4624,6 +4676,39 @@ export function buildWordArtParagraphXml(opts: {
     `</v:rect>`
 
   return shapeParagraph(anchor, vmlRect)
+}
+
+/** A new <w:ruby> fragment: `rt` set over `base` at half its size. */
+export function generateRubyXml(
+  base: string,
+  rt: string,
+  baseSizeHalfPoints = 21,
+  lang = 'zh-CN',
+): string {
+  const size = Math.max(2, Math.round(baseSizeHalfPoints))
+  const reading = Math.max(2, Math.round(size / 2))
+  return (
+    `<w:ruby><w:rubyPr><w:rubyAlign w:val="center"/>` +
+    `<w:hps w:val="${reading}"/><w:hpsRaise w:val="${Math.max(0, size - 2)}"/>` +
+    `<w:hpsBaseText w:val="${size}"/><w:lid w:val="${escapeXmlAttr(lang)}"/></w:rubyPr>` +
+    `<w:rt><w:r><w:rPr><w:sz w:val="${reading}"/><w:szCs w:val="${reading}"/></w:rPr>` +
+    `<w:t xml:space="preserve">${escapeXmlText(rt)}</w:t></w:r></w:rt>` +
+    `<w:rubyBase><w:r><w:t xml:space="preserve">${escapeXmlText(base)}</w:t></w:r></w:rubyBase></w:ruby>`
+  )
+}
+
+/**
+ * The formatting of a guide lives on the runs inside it, not on the run around
+ * it; a guide that already says how its base looks is written as it is.
+ */
+function rubyWithBaseFormat(run: Run, insideLink: boolean): string {
+  const { xml } = run.ruby!
+  const base = /<w:rubyBase>\s*<w:r>(?!\s*<w:rPr[\s>])/.exec(xml)
+  if (!base) return xml
+  const rPr = runRPrXml({ ...run, ruby: undefined }, insideLink)
+  if (!rPr) return xml
+  const at = base.index + base[0].length
+  return xml.slice(0, at) + rPr + xml.slice(at)
 }
 
 function runRPrXml(run: Run, insideLink: boolean): string {

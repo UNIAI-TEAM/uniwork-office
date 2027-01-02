@@ -12,7 +12,8 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { AiChatPanel, type AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import type { AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import { createRunNotices, type RunCopy } from '../src/renderer/ai/run-notices'
 import { markRunFailed } from '../src/renderer/ai/run-error'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
@@ -92,9 +93,7 @@ describe('UniWork AI notices (sheets panel text)', () => {
     run.text('the answer')
     const final = run.finish(done('the answer'))
     expect(final.display.split('\n\n')).toEqual([tr('aiUniworkImagesNotSent'), 'the answer'])
-    expect(tr('aiUniworkImagesNotSent')).toBe(
-      'UniWork AI không nhận ảnh; chỉ phần chữ đã được gửi.',
-    )
+    expect(tr('aiUniworkImagesNotSent')).toBe('Mind không nhận ảnh; chỉ phần chữ đã được gửi.')
   })
 
   it('a dropped tool call and a provider boundary are notes above the answer', () => {
@@ -228,7 +227,7 @@ describe('UniWork AI notices are announced through a separate status node (G05FE
           createElement(
             LocaleProvider,
             { initial: 'en', children: null },
-            createElement(AiChatPanel, props(chat)),
+            createElement(NoticedChatPanel, props(chat)),
           ),
         ),
       )
@@ -360,7 +359,7 @@ describe('a refused UniWork AI question (too long, rejected): no Retry, the ques
           createElement(
             LocaleProvider,
             { initial: 'vi', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat,
@@ -443,7 +442,7 @@ describe('a refused UniWork AI question (too long, rejected): no Retry, the ques
           createElement(
             LocaleProvider,
             { initial: 'vi', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat: [user, editedEntry],
@@ -530,7 +529,7 @@ describe('a refused UniWork AI question (too long, rejected): no Retry, the ques
           createElement(
             LocaleProvider,
             { initial: 'vi', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat: [user, editedEntry],
@@ -588,7 +587,7 @@ describe('a refused UniWork AI question (too long, rejected): no Retry, the ques
           createElement(
             LocaleProvider,
             { initial: 'vi', children: null },
-            createElement(AiChatPanel, {
+            createElement(NoticedChatPanel, {
               isOpen: true,
               hasContent: true,
               chat: [user, streaming],

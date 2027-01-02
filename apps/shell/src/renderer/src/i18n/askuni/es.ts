@@ -2,21 +2,31 @@ import type { zh } from './zh'
 import { sharedAskUni } from './shared'
 
 export const es = {
-  askUniTitle: 'Preguntar a UNI',
+  askUniTitle: 'Mind',
   askUniDescription:
-    'UNI solo responde con los datos que puedes ver en este espacio de trabajo, con sus fuentes.',
+    'Mind solo responde con los datos que puedes ver en este espacio de trabajo, con sus fuentes.',
   askUniWorkspace: 'Espacio de trabajo',
   askUniEmptyTitle: '¿Qué quieres saber sobre el trabajo del equipo?',
   askUniEmptyDescription:
-    'UNI lee tareas, reuniones, chats en los que participas y miembros; sus respuestas siempre citan las fuentes.',
-  askUniPlaceholder: 'Pregunta a UNI sobre tu trabajo…',
+    'Mind lee tareas, reuniones, chats en los que participas y miembros; sus respuestas siempre citan las fuentes.',
+  askUniPlaceholder: 'Pregunta a Mind sobre tu trabajo…',
+  askUniGreetingMorning: 'Buenos días, {name}',
+  askUniGreetingNoon: 'Buenas tardes, {name}',
+  askUniGreetingAfternoon: 'Buenas tardes, {name}',
+  askUniGreetingEvening: 'Buenas noches, {name}',
+  askUniLede: '¿Qué quieres que haga Mind hoy?',
+  askUniBand: 'Mind lee las tareas, reuniones y documentos de este espacio de trabajo',
+  askUniDisclaimer: 'Mind puede equivocarse. Revisa las respuestas importantes.',
+  askUniOpeningPlaceholder: 'Pregunta lo que quieras a Mind…',
+  askUniFollowupPlaceholder: 'Haz otra pregunta a Mind…',
+  askUniBack: 'Inicio',
   askUniSend: 'Enviar',
   askUniStop: 'Detener',
   askUniStopped: 'Detenido. La respuesta no se mostrará.',
-  askUniThinking: 'UNI está pensando…',
+  askUniThinking: 'Mind está pensando…',
   askUniNewChat: 'Chat nuevo',
   askUniYou: 'Tú',
-  askUniUni: 'UNI',
+  askUniUni: 'Mind',
   askUniSources: 'Fuentes',
   askUniKindDocument: 'Documento',
   askUniKindTask: 'Tarea',
@@ -30,24 +40,25 @@ export const es = {
   askUniCounter: '{used}/{max} caracteres',
   askUniLoading: 'Cargando…',
   askUniSignedOut:
-    'Inicia sesión en tu cuenta de UniWork para preguntar a UNI sobre tu espacio de trabajo.',
+    'Inicia sesión en tu cuenta de UniWork para preguntar a Mind sobre tu espacio de trabajo.',
   askUniNoWorkspace: 'Tu cuenta aún no tiene un espacio de trabajo para consultar.',
   askUniNoticeNoSources:
     'Nada de lo que puedes ver en este espacio de trabajo coincide todavía con esta pregunta.',
-  askUniNoticeUnavailable: 'UNI no pudo responder a esta pregunta.',
+  askUniNoticeUnavailable: 'Mind no pudo responder a esta pregunta.',
   askUniErrForbidden: 'No tienes acceso a estos datos.',
   askUniErrQuota: 'La organización ha agotado su cuota de tokens de IA de este mes.',
   askUniErrRateLimited: 'Estás preguntando demasiado rápido; inténtalo de nuevo en un minuto.',
   askUniErrRateLimitedIn:
     'Estás preguntando demasiado rápido; inténtalo de nuevo en {seconds} segundos.',
-  askUniErrDisabled: 'La IA no está configurada en este servidor.',
-  askUniErrOffline: 'Estás sin conexión. Preguntar a UNI necesita conexión para buscar documentos.',
+  askUniErrDisabled: 'Mind no está configurado en este servidor.',
+  askUniErrOffline:
+    'Estás sin conexión. Preguntar a Mind necesita conexión para buscar documentos.',
   askUniErrSession:
     'Tu sesión de UniWork ha caducado. Inicia sesión de nuevo para seguir preguntando.',
   askUniErrDefault: 'No se puede preguntar ahora; inténtalo más tarde.',
   askUniOpenFailed: 'No se pudo abrir esta fuente. Inténtalo de nuevo o ábrela en la web.',
   // frame, entry, history, pickers and model copy
-  askUniV2ComposerLabel: 'Pregunta para UNI',
+  askUniV2ComposerLabel: 'Pregunta para Mind',
   askUniV2DeleteCancel: 'Conservar',
   askUniV2DeleteConfirm: 'Eliminar',
   askUniV2DeleteConfirmDescription:
@@ -66,6 +77,8 @@ export const es = {
   askUniV2GroupRooms: 'Salas de chat',
   askUniV2GroupTasks: 'Tareas',
   askUniV2History: 'Historial de conversaciones',
+  askUniV2SurfaceWeb: 'Web',
+  askUniV2SurfaceApp: 'App',
   askUniV2HistoryEmpty: 'Aún no hay conversaciones',
   askUniV2HistoryFailed: 'No se pudieron cargar tus conversaciones.',
   askUniV2HistoryWith: 'Historial de conversaciones: {title}',

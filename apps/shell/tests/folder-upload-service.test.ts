@@ -486,6 +486,18 @@ describe('start / cancel / retry / dismiss', () => {
     ).toEqual({ ok: false, error: 'unknown_preflight' })
   })
 
+  it('UNI-3045: the run carries who pressed Upload to the runner', async () => {
+    const { service, sdo, batch, sequential } = await ready()
+    const pressed = { accountId: 'acc-a', organizationId: 'org-1' }
+    service.start(
+      { ...pressed, preflightId: sdo.preflightId, shareWithWorkspace: false },
+      () => undefined,
+    )
+    expect([...batch.started, ...sequential.started].map((run) => run.opts)).toEqual([
+      expect.objectContaining(pressed),
+    ])
+  })
+
   it('expires a preflight after its time to live', async () => {
     const { service, sdo, advance } = await ready()
     advance(31 * 60 * 1000)

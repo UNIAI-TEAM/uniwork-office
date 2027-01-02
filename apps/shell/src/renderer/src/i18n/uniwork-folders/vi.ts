@@ -42,6 +42,7 @@ export const vi = {
     'Thư mục có quá nhiều mục nên chưa chuyển vào thùng rác được một lần. Hãy xóa từng phần bên trong trước.',
   ufTrashImpactError: 'Không đếm được nội dung thư mục. Thử lại trước khi xóa.',
   ufFolderGone: 'Thư mục này không còn ở đây.',
+  ufFolderShelved: 'Thư mục đã được lưu trữ, chỉ đọc.',
   ufFolderNoAccess: 'Bạn không còn quyền truy cập thư mục này.',
   ufNoPermission: 'Bạn không có quyền thay đổi thư mục này.',
   ufEmptyFolder: 'Thư mục trống',
@@ -73,4 +74,9 @@ export const vi = {
   ufCreateWorkspaceNote:
     'Tên thư mục sẽ hiện với mọi người trong workspace. Tài liệu bên trong vẫn chỉ mình bạn xem được cho tới khi bạn chia sẻ.',
   ufCardEmpty: 'Trống',
+  ufCardFoldersOne: '{n} thư mục',
+  ufCardFoldersOther: '{n} thư mục',
+  ufHeadItemsOne: '{n} mục',
+  ufHeadItemsOther: '{n} mục',
+  ufHeadEditors: 'Người sửa gần đây: {names}',
 } satisfies Record<keyof typeof zh, string>

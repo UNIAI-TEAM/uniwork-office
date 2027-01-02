@@ -39,10 +39,7 @@ async function flush(): Promise<void> {
 }
 
 const KINDS = ['page', 'docx', 'xlsx', 'pptx', 'md', 'html', 'pdf']
-// the Quick create strip keeps the first four (UNI-2047 N-05); the rest live in the New menu
-const QUICK_KINDS = KINDS.slice(0, 4)
-const LABELS_VI = ['UniNote', 'Văn bản', 'Bảng tính', 'Trình chiếu', 'Tệp Markdown', 'HTML', 'PDF']
-// the strip's pills: label, then the extension the pill shows
+// the extension each menu row shows
 const EXTS = ['UniWork', '.docx', '.xlsx', '.pptx', '.md', '.html', '.pdf']
 // the New menu's rows (the web's `documents.home.create.<type>.menu` names)
 const MENU_LABELS_EN = [
@@ -203,27 +200,12 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     document.querySelectorAll('.modal-backdrop, .uw-act').forEach((n) => n.remove())
   })
 
-  it('the Quick create strip lists UniNote, DOCX, XLSX and PPTX in web order with their extensions', async () => {
-    await mount('vi')
-    const pills = Array.from(host.querySelectorAll<HTMLElement>('.dh-quick-pill'))
-    expect(pills.map((p) => p.getAttribute('data-quick-format'))).toEqual(QUICK_KINDS)
-    expect(pills.map((p) => p.textContent?.trim())).toEqual(
-      LABELS_VI.slice(0, 4).map((label, i) => `${label}${EXTS[i]}`),
-    )
-    expect(pills.map((p) => p.querySelector('.dh-quick-ext')?.textContent)).toEqual(
-      EXTS.slice(0, 4),
-    )
-    // every pill carries its type icon (the same marks the rows use)
-    for (const pill of pills) expect(pill.querySelector('img, svg')).not.toBeNull()
-  })
-
-  it('the New menu lists the strip kinds plus Plain text right under Markdown, localized', async () => {
+  it('the New menu lists every kind, Plain text right under Markdown, localized', async () => {
     await mount('en')
     const menu = await openMenu()
     const rows = Array.from(
       menu.querySelectorAll<HTMLElement>('[role="menuitem"][data-new-kind]'),
     ).filter((row) => row.getAttribute('data-new-kind') !== 'folder')
-    // UNI-2046: Plain text is in the menu only, the strip leaves it out
     const withTxt = <T>(items: readonly T[], txt: T): T[] => [
       ...items.slice(0, 5),
       txt,
@@ -243,6 +225,8 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     await pick('md')
     expect(api.uniworkCreateDocument).toHaveBeenCalledTimes(1)
     expect(api.uniworkCreateDocument).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       folderId: 'f-mine',
       name: 'Markdown chưa đặt tên.md',
@@ -267,6 +251,8 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     await mount('vi')
     await pick('page')
     expect(api.uniworkCreatePage).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       folderId: 'f-mine',
       name: 'UniNote mới',
@@ -274,18 +260,6 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     expect(api.uniworkCreateDocument).not.toHaveBeenCalled()
     expect(openNote).toHaveBeenCalledWith('ws-1', 'new-page')
     expect(onOpenDocument).not.toHaveBeenCalled()
-  })
-
-  it('a quick-create UniNote pill creates the page at once too', async () => {
-    await mount('vi')
-    await click(host.querySelector('.dh-quick-pill[data-quick-format="page"]'))
-    expect(document.querySelector('.modal.uw-act')).toBeNull()
-    expect(api.uniworkCreatePage).toHaveBeenCalledWith({
-      workspaceId: 'ws-1',
-      folderId: 'f-mine',
-      name: 'UniNote mới',
-    })
-    expect(openNote).toHaveBeenCalledTimes(1)
   })
 
   it('lists a page row (UniNote) next to the files', async () => {
@@ -360,7 +334,10 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     await flush()
-    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('page-md', 'Ideas')
+    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('page-md', 'Ideas', {
+      accountId: '',
+      organizationId: '',
+    })
   })
 
   it('an openNote that answers false shows the failure toast', async () => {

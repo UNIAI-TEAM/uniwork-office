@@ -15,14 +15,17 @@ export function BrowserCrumbs({
   path,
   onOpen,
   leafActions,
+  rootTitle,
 }: {
   path: PathPart[]
+  /** what the screen calls the root; the pickers' "Tài liệu (gốc)" without it */
+  rootTitle?: string
   onOpen: (folderId: string | null) => void
   leafActions?: ReactNode
 }) {
   const { t } = useI18n()
   const [moreOpen, setMoreOpen] = useState(false)
-  const crumbs = breadcrumbOf(path, t('ufRoot'))
+  const crumbs = breadcrumbOf(path, rootTitle ?? t('ufRoot'))
   return (
     <nav className="uwf-crumbs" aria-label={t('ufBreadcrumb')}>
       <ol>

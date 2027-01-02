@@ -18,10 +18,11 @@
  *
  * A question the person asks themselves (any question that is not the pending preset nor one of the
  * loop's own nudges, `LOOP_NUDGE_TEXTS`, on UniWork AI or another provider) drops the job: no
- * continuation, no header, no buffered preset. State lives in this frame page only; nothing is
- * persisted.
+ * continuation, no header, no buffered preset. So does the panel's chat starting over (New chat,
+ * another account), at once: the next part would otherwise go out by itself into a chat that never
+ * saw the first. State lives in this frame page only; nothing is persisted.
  */
-import { LOOP_NUDGE_TEXTS } from '@genoffice/agent-core'
+import { LOOP_NUDGE_TEXTS, onNewSession } from '@genoffice/agent-core'
 import type { AiStartPayload } from '../../../docs/protocol/types'
 import type { AiRunTracker } from '../ai-run'
 
@@ -44,8 +45,11 @@ export interface AiHandoffStream {
 }
 
 export interface AiHandoff {
-  /** `ai.start` accepted: follow this job (replaces one already followed) */
-  start(job: AiStartPayload): void
+  /**
+   * `ai.start`: follow this job (replaces one whose part is under way). False, and nothing taken,
+   * while one still waits to run: a second would take the first one's id from it
+   */
+  start(job: AiStartPayload): boolean
   /** the preset that arrived while no listener was there, once */
   consumePreset(): AiPreset | null
   /** presets as they arrive; returns the unsubscribe */
@@ -118,6 +122,8 @@ export function createAiHandoff(deps: {
     }
   }
 
+  onNewSession(drop)
+
   deps.aiRun?.onChange((running) => {
     const followed = job
     const p = part
@@ -145,9 +151,11 @@ export function createAiHandoff(deps: {
 
   return {
     start(p) {
+      if (job?.pendingHeader) return false
       job = { id: p.handoffId, expect: normalized(p.text), pendingHeader: true }
       part = null
       send(p.text, p.displayText ?? p.text)
+      return true
     },
     consumePreset() {
       const preset = buffered

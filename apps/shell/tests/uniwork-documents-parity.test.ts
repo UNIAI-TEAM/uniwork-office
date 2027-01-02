@@ -13,7 +13,6 @@ import type {
   UniworkWorkspaceRef,
 } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
-import { QUICK_CREATE_KINDS } from '../src/renderer/src/uniwork-docs-model'
 import { DocumentsHome } from '../src/renderer/src/uniwork-home/DocumentsHome'
 
 /**
@@ -266,7 +265,7 @@ describe('UNI-1957 Documents parity', () => {
     const TRASH_NOTE = 'Các mục sẽ nằm trong thùng rác 30 ngày rồi bị xóa vĩnh viễn.'
     const MY_FOLDER_NOTE = ['Riêng tư', 'chỉ bạn có quyền truy cập']
 
-    it('shows no banner and no private note in My Folder, while Trash keeps its 30-day note', async () => {
+    it('shows no banner and no private note in My Folder; Trash keeps its 30-day note behind "?"', async () => {
       await mount()
       await click(myFolderTitles()[0]!.closest<HTMLElement>('[role="treeitem"]')!)
       expect(host.querySelector('.dh-subview-banner')).toBeNull()
@@ -274,9 +273,10 @@ describe('UNI-1957 Documents parity', () => {
       expect(host.textContent).not.toContain(TRASH_NOTE)
 
       await click(sidebarSlot.querySelector('.home-area-nav .nav-item[data-nav="trash"]')!)
-      const banners = host.querySelectorAll('.dh-subview-banner')
-      expect(banners).toHaveLength(1)
-      expect(banners[0]!.textContent).toBe(TRASH_NOTE)
+      expect(host.querySelector('.dh-subview-banner')).toBeNull()
+      expect(host.textContent).not.toContain(TRASH_NOTE)
+      await click(host.querySelector('.dh-help-btn')!)
+      expect(host.querySelector('.dh-help-pop')!.textContent).toContain(TRASH_NOTE)
     })
   })
 
@@ -361,7 +361,6 @@ describe('UNI-1957 Documents parity', () => {
       clickable('document row (opens the file)', all(host, '.dh-doc-row .dh-doc-open'))
       clickable('folder card', all(host, '.dh-folder-card .dh-folder-open'))
       clickable('row / card menu trigger', all(host, '.uw-row-menu-btn'))
-      clickable('create strip pills', all(host, '.dh-quick-row button'))
       clickable('sidebar tree rows', all(sidebarSlot, '[role="treeitem"]'))
       clickable('sidebar nav', all(sidebarSlot, '.home-area-nav .nav-item'))
 
@@ -384,19 +383,8 @@ describe('UNI-1957 Documents parity', () => {
     ]
 
     const expectNoNotice = () => {
-      expect(host.querySelector('.dh-quick-hint')).toBeNull()
-      expect(host.querySelector('.dh-quick-hint-link')).toBeNull()
-      expect(host.querySelector('.dh-quick-hint-icon')).toBeNull()
-      const row = host.querySelector<HTMLElement>('.dh-quick-row')
-      if (row) {
-        // the label, one pill per quick create kind (UNI-2047 N-05: UniNote + DOCX, XLSX, PPTX)
-        // - nothing else: no lock glyph, no link, no share toggle (a create is always private, UNI-2038)
-        expect(Array.from(row.children).map((el) => el.tagName)).toEqual([
-          'SPAN',
-          ...QUICK_CREATE_KINDS.map(() => 'BUTTON'),
-        ])
-        expect(row.querySelector('[data-quick-format]')).not.toBeNull()
-      }
+      // UNI-3045: the web has no quick create row, so nothing of one is left to carry the notice
+      expect(host.querySelector('.dh-quick-row, .dh-quick-hint')).toBeNull()
       for (const text of NOTICE_VI) expect(host.textContent).not.toContain(text)
     }
 
@@ -405,10 +393,14 @@ describe('UNI-1957 Documents parity', () => {
       expectNoNotice()
       const nav = (id: string) =>
         sidebarSlot.querySelector<HTMLElement>(`.home-area-nav .nav-item[data-nav="${id}"]`)!
-      for (const id of ['recent', 'shared-with-me', 'shared-by-me', 'trash', 'workspace']) {
+      for (const id of ['recent', 'shared-with-me', 'trash', 'workspace']) {
         await click(nav(id))
         expectNoNotice()
       }
+      await click(nav('shared-with-me'))
+      await click(host.querySelector('[data-tab="shared-by-me"]')!)
+      expectNoNotice()
+      await click(nav('workspace'))
       // My Folder is the tree row now
       const treeRow = myFolderTitles()[0]!.closest<HTMLElement>('[role="treeitem"]')!
       await click(treeRow)
@@ -424,29 +416,22 @@ describe('UNI-1957 Documents parity', () => {
     const views: Array<[string, (() => Promise<void>) | null]> = [
       ['workspace root', null],
       [
-        'recent',
-        async () =>
-          click(sidebarSlot.querySelector('.home-area-nav .nav-item[data-nav="recent"]')!),
-      ],
-      [
-        'shared-with-me',
-        async () =>
-          click(sidebarSlot.querySelector('.home-area-nav .nav-item[data-nav="shared-with-me"]')!),
-      ],
-      [
         'my-folder',
         async () => click(myFolderTitles()[0]!.closest<HTMLElement>('[role="treeitem"]')!),
       ],
     ]
 
-    it.each(views)('Tạo nhanh in %s still creates in My Folder', async (_name, go) => {
+    it.each(views)('Tạo mới in %s still creates in My Folder', async (_name, go) => {
       await mount()
       if (go) await go()
-      // UNI-1959: a pill creates at once with the default name (no name dialog), still in My Folder
-      await click(host.querySelector('.dh-quick-row [data-quick-format="docx"]')!)
+      // UNI-1959: a pick creates at once with the default name (no name dialog), still in My Folder
+      await click(host.querySelector('.dh-btn-create')!)
+      await click(document.querySelector('[data-new-kind="docx"]')!)
       expect(document.querySelector('.modal.uw-act')).toBeNull()
       expect(api.uniworkCreateDocument).toHaveBeenCalledTimes(1)
       expect(api.uniworkCreateDocument).toHaveBeenCalledWith({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: 'Tài liệu chưa đặt tên.docx',

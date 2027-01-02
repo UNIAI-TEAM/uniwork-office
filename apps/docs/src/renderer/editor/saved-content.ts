@@ -1,5 +1,6 @@
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
+import { ANCHOR_REBASE_META, inferDocEpoch } from './anchor-rebase'
 import { keepLayoutOnAnchorRebase } from './pagination-gaps'
 
 /** Apply the reparsed file's changes without unmounting page gaps in unchanged content. */
@@ -15,5 +16,6 @@ export function rebaseSavedContent(state: EditorState, saved: PmNode): Transacti
   // inside a table cell and ends outside it would insert the cell or table again.
   if (!tr.doc.eq(saved)) tr = state.tr.replaceWith(0, state.doc.content.size, saved.content)
   keepLayoutOnAnchorRebase(state, tr)
-  return tr
+  // the saved document brings its own anchors: they are not stale ones to remap
+  return tr.setMeta(ANCHOR_REBASE_META, { kind: 'reset', epoch: inferDocEpoch(saved) })
 }

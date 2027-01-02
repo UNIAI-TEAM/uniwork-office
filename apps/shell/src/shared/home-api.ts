@@ -309,8 +309,13 @@ export interface UniworkDocSummary {
   myLevel?: 'view' | 'comment' | 'edit' | 'manage'
   /** UNI-1958 row 1: server `share_scope`; absent when omitted (agent callers) or malformed */
   shareScope?: UniworkDocShareScope
-  /** shared-with-me rows only: the workspace the share lives in (name resolved by main) */
+  /**
+   * A row of another workspace: on shared-with-me the one the share lives in (name resolved by
+   * main), on Recent the server's `workspace`, sent only to a person who is in it (UNI-3045)
+   */
   workspaceName?: string
+  /** UNI-3045: its slug, on a Recent row that names the workspace: the row's web address */
+  workspaceSlug?: string
   /**
    * S18 row actions, derived by main from the server's `my_level`: `edit` or
    * `manage` may rename. Absent on a row whose level the server did not send
@@ -455,6 +460,13 @@ export interface UniworkDocFavoriteResult {
   favoritedAt: string
 }
 
+/** UNI-3045: one star of the caller, and the workspace its document is in */
+export interface UniworkStar {
+  documentId: string
+  workspaceId: string
+  favoritedAt: string
+}
+
 /** FD-11: the three entry kinds the folder tree holds */
 export type UniworkEntryKind = 'folder' | 'file' | 'page'
 
@@ -503,6 +515,8 @@ export interface UniworkListFilters {
  * source, the parent and the name takes a default when the server omits it.
  */
 export interface UniworkSourceFile {
+  /** the unit on the other side of a task given between two units */
+  unit?: { id: string; name: string }
   id: string
   /** chat | task | meeting | email; kept as sent (a new module is not dropped) */
   source: string
@@ -515,6 +529,10 @@ export interface UniworkSourceFile {
   owner: { id: string; name: string } | null
   canOpenInApp: boolean
   canSave: boolean
+  /** UNI-3045: set when the row is a document already (minutes page): the root lists it as one */
+  documentId?: string
+  /** `page` = a page of UniNote (a meeting's minutes), with no bytes to take; a file otherwise */
+  kind?: 'page'
 }
 
 export interface UniworkSourceListQuery {
@@ -528,11 +546,56 @@ export interface UniworkSourceListQuery {
   q?: string
   cursor?: string
   limit?: number
+  /** UNI-3045: the order the root's two lists are read in; the server's own without them */
+  sort?: 'updated' | 'name' | 'size' | 'editor'
+  order?: 'asc' | 'desc'
 }
 
 export interface UniworkSourceListPage {
   items: UniworkSourceFile[]
   nextCursor: string | null
+}
+
+/** UNI-3045: where a row of "Từ workspace khác" came from */
+export type UniworkOtherSource = 'chat' | 'meeting' | 'task' | 'share'
+
+/** UNI-3045: what a row of "Từ workspace khác" says about its way here */
+export interface UniworkOtherFacts {
+  source: UniworkOtherSource
+  /** the workspace, channel, meeting or task; empty when the server names none */
+  title: string
+  sentBy: { id: string; name: string } | null
+  sentAt: string
+  /** the level the person holds, as sent (view | comment | edit | manage) */
+  level: string
+}
+
+/**
+ * UNI-3045: one row of "Từ workspace khác"
+ * (`GET /workspaces/{ws}/documents/from-other-workspaces`): a document, or a file of a message or
+ * a task, which the sources routes serve.
+ */
+export type UniworkOtherItem =
+  | { kind: 'document'; document: UniworkDocSummary; facts: UniworkOtherFacts }
+  | { kind: 'file'; file: UniworkSourceFile; facts: UniworkOtherFacts }
+
+export interface UniworkOtherQuery {
+  workspaceId: string
+  source?: string
+  types?: UniworkDocTypePick[]
+  /** the row's name; sent only to a server that answered `searchable` */
+  q?: string
+  cursor?: string
+  limit?: number
+}
+
+export interface UniworkOtherPage {
+  items: UniworkOtherItem[]
+  nextCursor: string | null
+  /** the server takes `q`; only a literal true on the wire says so */
+  searchable: boolean
+  /** the server answered 404 or 501: no row stands, also not one of an earlier page */
+  gone?: boolean
 }
 
 /** UNI-1961: download one source file to a path the person picks */
@@ -541,6 +604,16 @@ export interface UniworkSourceDownloadInput {
   sourceId: string
   /** the suggested file name (the row's name; only its last segment is used) */
   name: string
+}
+
+/** UNI-3045: "Lưu vào thư mục": a copy of one source file in a folder of the workspace on screen */
+export interface UniworkSaveSourceInput extends UniworkWriteOwner {
+  workspaceId: string
+  sourceId: string
+  /** null: the root of the workspace */
+  folderId: string | null
+  /** one key per file and folder, so a press tried again copies once */
+  idempotencyKey: string
 }
 
 /**
@@ -606,7 +679,17 @@ export interface UniworkSearchQuery {
 export type UniworkSearchPage = UniworkFolderChildren
 
 /** FD-11: create one folder in a workspace (root when `parentId` is null) */
-export interface UniworkCreateFolderInput {
+/**
+ * UNI-3045: who started a write: the account and organization on screen when its window opened, or
+ * at the press where there is none. Main sends nothing for any other, nor for a write that names
+ * nobody.
+ */
+export interface UniworkWriteOwner {
+  accountId: string
+  organizationId: string
+}
+
+export interface UniworkCreateFolderInput extends UniworkWriteOwner {
   workspaceId: string
   parentId: string | null
   title: string
@@ -616,14 +699,14 @@ export interface UniworkCreateFolderInput {
  * UNI-2078: the input of a plain copy. A blank `title` is left out (the server names the copy);
  * `idempotencyKey` is minted per dialog open so a retry of the same open replays safely.
  */
-export interface UniworkCopyDocumentInput {
+export interface UniworkCopyDocumentInput extends UniworkWriteOwner {
   documentId: string
   title?: string
   idempotencyKey?: string
 }
 
 /** FD-11: move a document/folder under another folder (null = the workspace root) */
-export interface UniworkMoveDocumentInput {
+export interface UniworkMoveDocumentInput extends UniworkWriteOwner {
   documentId: string
   parentId: string | null
 }
@@ -744,7 +827,7 @@ export type UniworkDocNameError = 'name_empty' | 'name_too_long' | 'folder_name_
  * disk (refused or timed out), so nothing was created. `first_save_bind_failed`
  * = the document was created but the local bind failed; the created document
  * was archived to the trash (restorable). `first_save_orphaned` = the create
- * landed and the compensating archive failed too; both carry `documentId` /
+ * landed and the document stayed where it is; both carry `documentId` /
  * `documentTitle` so the dialog can tell the person where the document is.
  */
 export type UniworkDocActionError =
@@ -754,9 +837,15 @@ export type UniworkDocActionError =
   | 'upload_cancelled'
   | 'my_folder_locked'
   | 'invalid_destination'
+  // UNI-3045: the server will not copy this source file into Documents (422)
+  | 'source_not_saveable'
+  // UNI-3045: the folder chosen for a save is archived (409), told apart only for that save
+  | 'document_shelved'
   | 'first_save_flush_failed'
   | 'first_save_bind_failed'
   | 'first_save_orphaned'
+  // UNI-3045: an earlier try made the document, and it is not as that try left it
+  | 'first_save_made_earlier'
 export type UniworkDocActionResult<T> =
   | { ok: true; value: T }
   | {
@@ -796,7 +885,7 @@ export type UniworkDocActionResult<T> =
 /** the file formats D's blank route generates (UNI-1953: the Office three plus md / html / pdf; UNI-2046: txt) */
 export type UniworkDocNewFormat = 'docx' | 'xlsx' | 'pptx' | 'md' | 'txt' | 'html' | 'pdf'
 
-export interface UniworkCreateDocInput {
+export interface UniworkCreateDocInput extends UniworkWriteOwner {
   workspaceId: string
   /** ULID of the parent folder/page; null = the workspace root */
   folderId: string | null
@@ -805,14 +894,14 @@ export interface UniworkCreateDocInput {
 }
 
 /** UNI-1953: a UniNote is a page, not a file format: it has its own create call */
-export interface UniworkCreatePageInput {
+export interface UniworkCreatePageInput extends UniworkWriteOwner {
   workspaceId: string
   /** ULID of the parent folder/page; null = the caller's My Folder */
   folderId: string | null
   name: string
 }
 
-export interface UniworkUploadDocInput {
+export interface UniworkUploadDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   /** the local file main's dialog returned; main reads the bytes and uploads them */
@@ -845,7 +934,7 @@ export type UniworkFirstSaveTarget = { kind: 'my_folder' } | { kind: 'folder'; f
  * parent_id) and binds the tab to the answer, so the next save is a plain
  * bound commit with no dialog.
  */
-export interface UniworkFirstSaveInput {
+export interface UniworkFirstSaveInput extends UniworkWriteOwner {
   tabPath: string
   title: string
   workspaceId: string
@@ -1314,6 +1403,8 @@ export interface HomeApi {
   removeRecent(paths: string[]): Promise<void>
   /** unstar files in bulk (Starred view selection bar); the recents list and the files are untouched */
   unstarPaths(paths: string[]): Promise<void>
+  /** star the documents directly in a folder (#3167); resolves to how many were newly starred */
+  starFolderFiles?(dir: string): Promise<number>
   /** reveal the file in Finder / Explorer */
   revealPath(path: string): Promise<void>
   /** Desk: open tabs with unsaved changes, then crash copies newer than a recent file that is not open */
@@ -1436,6 +1527,9 @@ export interface HomeApi {
   getCsvImportLimit(): Promise<number>
   /** persist that ceiling; the editors take it at once */
   setCsvImportLimit(mb: number): Promise<void>
+  /** opening a document from Home adds its tab without switching to it (#2990) */
+  getStayOnHome?(): Promise<boolean>
+  setStayOnHome?(on: boolean): Promise<void>
   /** whether the documents open at the last close reopen at launch (default off) */
   getRestoreLastSession(): Promise<boolean>
   setRestoreLastSession(on: boolean): Promise<void>
@@ -1513,6 +1607,14 @@ export interface HomeApi {
   askUniFeedbackSet: AskUniV2Bridge['askUniFeedbackSet']
   askUniFeedbackClear: AskUniV2Bridge['askUniFeedbackClear']
   askUniLookup: AskUniV2Bridge['askUniLookup']
+  /** UNI-3062: Mind's proposal card and mode (the web's commands, sent by main) */
+  askUniProposalApply: AskUniV2Bridge['askUniProposalApply']
+  askUniProposalReject: AskUniV2Bridge['askUniProposalReject']
+  askUniProposalUndo: AskUniV2Bridge['askUniProposalUndo']
+  askUniProposalEdit: AskUniV2Bridge['askUniProposalEdit']
+  askUniProposalApplyMany: AskUniV2Bridge['askUniProposalApplyMany']
+  askUniProposalUndoMany: AskUniV2Bridge['askUniProposalUndoMany']
+  askUniModeSet: AskUniV2Bridge['askUniModeSet']
   uniworkListWorkspaces(): Promise<UniworkResult<UniworkWorkspaceRef[]>>
   uniworkListDocuments(query: UniworkDocListQuery): Promise<UniworkResult<UniworkDocListPage>>
   /** documents shared directly with me, aggregated across the selected org's workspaces (S17) */
@@ -1527,10 +1629,16 @@ export interface HomeApi {
   ): Promise<UniworkResult<UniworkDocListPage>>
   /** UNI-1961: the Documents home's "other sources" files (paged) */
   uniworkListSources(q: UniworkSourceListQuery): Promise<UniworkResult<UniworkSourceListPage>>
+  /** UNI-3045: what others put in front of the person from other workspaces (paged) */
+  uniworkListOtherWorkspaces(q: UniworkOtherQuery): Promise<UniworkResult<UniworkOtherPage>>
   /** UNI-1961: save one source file through the save dialog; `path` null = cancelled */
   uniworkDownloadSource(
     input: UniworkSourceDownloadInput,
   ): Promise<UniworkResult<{ path: string | null }>>
+  /** UNI-3045: a copy of a source file in a folder; absent on a main that predates it */
+  uniworkSaveSource(
+    input: UniworkSaveSourceInput,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /**
    * UNI-2068: the bulk bar's Download as one zip (or one plain file); the save dialog opens in
    * main. Absent on a main that predates it: the renderer then hides the action.
@@ -1549,7 +1657,7 @@ export interface HomeApi {
     input: UniworkCreateDocInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /** Open the shared rich page editor in a sandboxed desktop window. */
-  uniworkOpenNote(workspaceId:string,documentId:string):Promise<boolean>
+  uniworkOpenNote(workspaceId: string, documentId: string): Promise<boolean>
   uniworkCreatePage(
     input: UniworkCreatePageInput,
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
@@ -1595,7 +1703,7 @@ export interface HomeApi {
      * same PATCH (manager of a not-yet-shared document only; main applies the rule), and an
      * unchanged title still sends it
      */
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /** S18: archive a document (never a hard delete) */
   uniworkArchiveDocument(documentId: string): Promise<UniworkDocActionResult<UniworkDocSummary>>
@@ -1664,6 +1772,11 @@ export interface HomeApi {
   uniworkListFavorites(
     q: { workspaceId: string; cursor?: string; limit?: number } & UniworkListFilters,
   ): Promise<UniworkResult<UniworkDocListPage>>
+  /**
+   * UNI-3045: every star of the caller in the selected organization, for rows of another
+   * workspace (Được chia sẻ với tôi); `uniworkListFavorites` answers for one workspace only.
+   */
+  uniworkListStars(): Promise<UniworkResult<UniworkStar[]>>
   /** UNI-2047 B6: Gắn sao (idempotent) */
   uniworkFavoriteDocument(
     documentId: string,
@@ -1694,6 +1807,16 @@ export interface HomeApi {
   uniworkResolveConflict(path: string): Promise<UniworkDocStatus | null>
   /** SAVE-01: main asks the shell renderer to open the first-save dialog for an unbound path */
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void): () => void
+  /** a page's back arrow asked for the Documents of its workspace (desktop only) */
+  /** a page's "Hỏi Mind" (desktop only) */
+  onUniworkShowMind?(
+    cb: (about: { workspaceId: string; documentId: string; title: string }) => void,
+  ): () => void
+  onUniworkShowDocuments?(
+    cb: (request: { workspaceId: string; folderId?: string }) => void,
+  ): () => void
+  /** Home listens to what a page asks of it: what waited for that comes now */
+  uniworkHomeReady?(): void
   /**
    * SAVE-01: the dialog's confirm - flush the editor, create the document in
    * My Folder (or the picked folder) and bind the tab to it in one call.
@@ -2160,6 +2283,7 @@ export const HOME_CHANNELS = {
   statPaths: 'home:stat-paths',
   toggleStar: 'home:toggle-star',
   unstarPaths: 'home:unstar-paths',
+  starFolderFiles: 'home:star-folder-files',
   starredGroups: 'home:starred-groups',
   setStarredGroup: 'home:set-starred-group',
   openPath: 'home:open-path',
@@ -2228,6 +2352,8 @@ export const HOME_CHANNELS = {
   setAutoSaveDefault: 'home:set-auto-save-default',
   getCsvImportLimit: 'home:get-csv-import-limit',
   setCsvImportLimit: 'home:set-csv-import-limit',
+  getStayOnHome: 'home:get-stay-on-home',
+  setStayOnHome: 'home:set-stay-on-home',
   getRestoreLastSession: 'home:get-restore-last-session',
   setRestoreLastSession: 'home:set-restore-last-session',
   getLegacyImportPrompt: 'home:get-legacy-import-prompt',
@@ -2276,8 +2402,12 @@ export const UNIWORK_DOC_CHANNELS = {
   listTrash: 'uniwork-doc:list-trash',
   /** invoke(q) -> the Documents home's "other sources" files (UNI-1961) */
   listSources: 'uniwork-doc:list-sources',
+  /** invoke(q) -> "Từ workspace khác" (UNI-3045) */
+  listOtherWorkspaces: 'uniwork-doc:list-other-workspaces',
   /** invoke(input) -> save one source file through the save dialog (UNI-1961) */
   downloadSource: 'uniwork-doc:download-source',
+  /** invoke(input) -> a copy of one source file in a folder (UNI-3045) */
+  saveSource: 'uniwork-doc:save-source',
   /** invoke(documentId) -> the properties panel of one document */
   documentProperties: 'uniwork-doc:document-properties',
   /** invoke(input) -> create a blank document (S18) */
@@ -2285,6 +2415,12 @@ export const UNIWORK_DOC_CHANNELS = {
   /** invoke(input) -> create a UniNote page (UNI-1953) */
   createPage: 'uniwork-doc:create-page',
   openNote: 'uniwork-doc:open-note',
+  /** a page's back arrow: the Home screen shows the Documents of that workspace */
+  showDocuments: 'uniwork-doc:show-documents',
+  /** a page's "Hỏi Mind": the Home screen opens Mind about that document */
+  showMind: 'uniwork-doc:show-mind',
+  /** send: Home listens to the two above; what waited for it is sent */
+  homeReady: 'uniwork-doc:home-ready',
   /** invoke() -> the native open dialog's pick, or null when cancelled (S18) */
   pickUploadFile: 'uniwork-doc:pick-upload-file',
   /** invoke(input) -> upload a local file as one document (S18) */
@@ -2413,6 +2549,8 @@ export const UNIWORK_DOC_CHANNELS = {
   shelveDocument: 'uniwork-doc:shelve-document',
   /** invoke(q) -> the caller's stars in one workspace, newest star first (UNI-2047 B6, SV-2) */
   listFavorites: 'uniwork-doc:list-favorites',
+  /** invoke() -> every star of the caller in the selected organization (UNI-3045) */
+  listStars: 'uniwork-doc:list-stars',
   /** invoke(documentId) -> Gắn sao (UNI-2047 B6; idempotent) */
   favoriteDocument: 'uniwork-doc:favorite-document',
   /** invoke(documentId) -> Bỏ gắn sao (UNI-2047 B6; idempotent) */

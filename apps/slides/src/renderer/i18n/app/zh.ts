@@ -1,14 +1,19 @@
 /** app strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
-  redactMenuLabel: '把选中的内容对 AI 隐藏',
+  appImageZoomIn: '放大',
+  appImageZoomOut: '缩小',
+  appImageActualSize: '实际大小',
+  appImageFitWindow: '适应窗口',
+  appImageCloseEsc: '关闭 (Esc)',
+  redactMenuLabel: '把选中的内容对 Mind 隐藏',
   redactDialogDesc:
-    '选中的内容会留在文档和文件里，AI 读到的却是下面的标记。给它起个名字，AI 才知道它是什么。',
+    '选中的内容会留在文档和文件里，Mind 读到的却是下面的标记。给它起个名字，Mind 才知道它是什么。',
   redactDialogScope:
-    '这只针对本应用的 AI。命令行、MCP 工具和无界面导出会直接读取文件，仍然看得到这些文字。',
+    '这只针对本应用的 Mind。命令行、MCP 工具和无界面导出会直接读取文件，仍然看得到这些文字。',
   redactDialogPlaceholder: '占位名称，例如：客户电话',
   redactCancel: '取消',
   redactInsert: '隐藏',
-  redactEnable: '选中文字后右键，即可对 AI 隐藏。',
+  redactEnable: '选中文字后右键，即可对 Mind 隐藏。',
 
   appPhPromptTitle: '单击此处添加标题',
   appPhPromptSubtitle: '单击此处添加副标题',
@@ -197,6 +202,7 @@ export const zh = {
   appCtxResetSlide: '重置幻灯片',
   appCtxSizePosition: '大小和位置…',
   appCtxSetDefaultShape: '设置为默认形状',
+  appCtxViewPicture: '查看图片',
   appCtxChangeShape: '更改形状…',
   appCtxEditPoints: '编辑顶点',
   appCtxGroup: '组合',
@@ -239,8 +245,8 @@ export const zh = {
   appNotesPlaceholder: '单击此处添加演讲者备注（随文档保存进 pptx）',
   appNotesShow: '显示备注',
   appNotesHide: '隐藏备注',
-  appAiRailExpand: '展开 AI 助手',
-  appAiRailText: 'AI',
+  appAiRailExpand: '展开 Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: '幻灯片 {current} / {total}',
   appStatusBarReady: '就绪',
   appMediaCloseTitle: '关闭 (Esc)',

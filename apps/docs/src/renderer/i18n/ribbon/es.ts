@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const es = {
   ...ribbonCommonEs,
-  ribbonAiCreditNote: 'Usa IA y consume créditos',
+  ribbonAiCreditNote: 'Usa Mind y consume créditos',
   ribbonAiRewriteConfirm:
-    'Esta acción llama a la IA: consume créditos y puede reescribir todo el contenido. ¿Continuar? (No se volverá a preguntar.)',
+    'Esta acción llama a Mind: consume créditos y puede reescribir todo el contenido. ¿Continuar? (No se volverá a preguntar.)',
   ribbonTabHome: 'Inicio',
   ribbonTabDraw: 'Dibujar',
   ribbonTabLayout: 'Disposición',
@@ -50,6 +50,7 @@ export const es = {
   ribbonImageLoadFail: 'Error al cargar la imagen',
   ribbonImageProcessFail: 'Error al procesar la imagen',
   ribbonCutoutTolerance: 'Tolerancia',
+  ribbonCutoutAlmostAll: 'Se quitaría casi toda la imagen; reduzca la tolerancia.',
   ribbonCutoutHint:
     'El color de fondo se muestrea automáticamente en los bordes de la imagen; cuanto mayor sea la tolerancia, más colores similares se quitarán. En esta vista previa se ha quitado aproximadamente el {pct} % de los píxeles.',
   ribbonOk: 'Aceptar',
@@ -63,7 +64,7 @@ export const es = {
   ribbonOpen: 'Abrir…',
   ribbonSave: 'Guardar',
   ribbonSaveAs: 'Guardar como…',
-  ribbonNameWithAi: 'Nombrar con IA…',
+  ribbonNameWithAi: 'Nombrar con Mind…',
   ribbonConvert: 'Convertir',
   ribbonConvertTip: 'Convertir a PDF, HTML, Markdown o imágenes',
   ribbonConvertPdf: 'Convertir a PDF…',
@@ -189,7 +190,7 @@ export const es = {
   ribbonReplaceTip: 'Buscar y reemplazar texto',
   ribbonSelectAll: 'Seleccionar todo',
   ribbonSelectAllTip: 'Seleccionar todo el documento',
-  ribbonAiAssistantTip: 'Abrir el asistente de IA',
+  ribbonAiAssistantTip: 'Abrir Mind',
   ribbonRemoveTableStyleTip: 'Quitar el estilo de tabla',
   ribbonNoStyle: 'Sin estilo',
   ribbonApplyTableStyleTip: 'Aplicar el estilo de tabla {name}',
@@ -605,7 +606,7 @@ export const es = {
   ribbonSourceSiteName: 'Nombre del sitio',
   ribbonSourcePublisher: 'Editorial',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'La IA revisa ortografía, gramática y puntuación',
+  ribbonEditorTip: 'Mind revisa ortografía, gramática y puntuación',
   ribbonEditorPrompt:
     'Revisa todo el documento: corrige erratas, puntuación y errores gramaticales manteniendo el significado original y la estructura de los párrafos.',
   ribbonGroupProofing: 'Revisión',
@@ -613,7 +614,7 @@ export const es = {
   ribbonSpellcheckTip:
     'Revisar la ortografía mientras escribe — subraya en rojo las palabras posiblemente mal escritas',
   ribbonTranslate: 'Traducir',
-  ribbonTranslateTip: 'La IA traduce el documento',
+  ribbonTranslateTip: 'Mind traduce el documento',
   ribbonTranslatePrompt:
     'Traduce todo el documento al {lang}, manteniendo la estructura de párrafos y los niveles de títulos.',
   ribbonTranslateSelectionPrompt:
@@ -659,14 +660,14 @@ export const es = {
   ribbonPrevCommentTip: 'Ir al comentario anterior',
   ribbonNextComment: 'Siguiente',
   ribbonNextCommentTip: 'Ir al comentario siguiente',
-  ribbonAiComments: 'Comentarios con IA',
-  ribbonAiRevisions: 'Resumen IA de revisiones',
+  ribbonAiComments: 'Comentarios con Mind',
+  ribbonAiRevisions: 'Resumen Mind de revisiones',
   ribbonAiRevisionsTip:
-    'La IA lee las {count} revisiones pendientes, resume los cambios por sección y señala riesgos',
+    'Mind lee las {count} revisiones pendientes, resume los cambios por sección y señala riesgos',
   ribbonAiRevisionsPrompt:
     'Resume todas las revisiones pendientes del documento: primero estadísticas generales (número de inserciones/eliminaciones, autores, rango de fechas), luego describe los cambios sección por sección (cita los índices de bloque) y termina con los puntos de atención (obligaciones o matices eliminados, números/fechas/importes modificados). Solo resume: no modifiques el documento ni aceptes/rechaces ninguna revisión.',
   ribbonAiCommentsTip:
-    'La IA procesa los {count} comentarios sin resolver: modifica, responde y resuelve',
+    'Mind procesa los {count} comentarios sin resolver: modifica, responde y resuelve',
   ribbonAiCommentsPrompt:
     'Atiende todos los comentarios sin resolver del documento: para cada uno, aplica el cambio solicitado, responde describiendo el cambio y márcalo como resuelto; si un comentario es una pregunta o es ambiguo, responde sin modificar el documento.',
   ribbonShowCommentsTip: 'Mostrar comentarios ({count})',
@@ -853,6 +854,28 @@ export const es = {
   ribbonTextDirectionRotate90: 'Girar todo el texto 90°',
   ribbonTextDirectionRotate270: 'Girar todo el texto 270°',
   ribbonBorderStyle: 'Estilo de borde',
+  ribbonBorderLineStyle: 'Estilo de línea',
+  ribbonThemeBorders: 'Bordes del tema',
+  ribbonBorderPainter: 'Copiar bordes',
+  ribbonBorderPainterTip:
+    'Dibuja el lápiz en los bordes de celda en los que hace clic o arrastra. Esc detiene.',
+  ribbonPenSingle: 'Línea simple',
+  ribbonPenDotted: 'Punteada',
+  ribbonPenDashed: 'Discontinua',
+  ribbonPenDotDash: 'Raya y punto',
+  ribbonPenDotDotDash: 'Raya, punto, punto',
+  ribbonPenDouble: 'Línea doble',
+  ribbonPenTriple: 'Línea triple',
+  ribbonPenThick: 'Línea gruesa',
+  ribbonPenSwatch: '{style}, {weight} pt, color {color}',
+  ribbonTableStylesCustom: 'Personalizado',
+  ribbonTableStylesPlain: 'Tablas normales',
+  ribbonTableStylesGrid: 'Tablas con cuadrícula',
+  ribbonTableStylesList: 'Tablas de lista',
+  ribbonTableStyleClear: 'Borrar',
+  ribbonTableStylesMore: 'Más estilos de tabla',
+  ribbonTableStylesPrev: 'Estilos anteriores',
+  ribbonTableStylesNext: 'Estilos siguientes',
   ribbonViewGridlines: 'Ver líneas de cuadrícula',
   ribbonViewGridlinesTip:
     'Mostrar cuadrícula discontinua donde la tabla no tiene bordes (solo pantalla)',
@@ -1011,8 +1034,8 @@ export const es = {
   ribbonTcColorPalePink: 'Rosa pálido',
   ribbonTcColorLightYellow: 'Amarillo claro',
   ribbonTcColorLightOrange: 'Naranja claro',
-  ribbonAiPanel: 'Panel de IA',
-  ribbonAiPanelTip: 'Mostrar u ocultar el panel de IA',
+  ribbonAiPanel: 'Panel de Mind',
+  ribbonAiPanelTip: 'Mostrar u ocultar el panel de Mind',
   ribbonDocDefault: 'Predeterminar…',
   ribbonRenameTitle: 'Cambiar nombre',
   ribbonStyleOrganizer: 'Organizador…',

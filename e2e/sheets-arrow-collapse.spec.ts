@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { UniverRuntime } from '../apps/sheets/src/renderer/univer-state'
-import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
+import { launchShell, closeAndSaveVideo, waitForPageWithUrl, revealRibbonControl } from './helpers'
 
 type DebugWindow = Window & { __genofficeDebug?: Pick<UniverRuntime, 'univerAPI'> }
 
@@ -230,7 +230,8 @@ test('Sheets moves and extends the text selection by whole words inside an edite
     await sheets.keyboard.press('F2')
     await sheets.keyboard.press('End')
     await sheets.keyboard.press(word + '+Shift+ArrowLeft')
-    await sheets.locator('button[data-tip="Bold"]').click()
+    const bold = sheets.locator('button[data-tip="Bold"]')
+    await (await revealRibbonControl(sheets, bold)).click()
     await sheets.keyboard.press('Enter')
     const boldRuns = () =>
       sheets.evaluate(() => {

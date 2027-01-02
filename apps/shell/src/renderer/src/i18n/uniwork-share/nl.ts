@@ -169,6 +169,8 @@ export const nl = {
   shrBulkTitleOther: '{count} documenten delen',
   shrBulkAppliesToOne: 'Op dezelfde manier toegepast op {count} document dat je beheert.',
   shrBulkAppliesToOther: 'Op dezelfde manier toegepast op {count} documenten die je beheert.',
+  shrBulkSkippedOne: '{count} document dat je niet kunt delen wordt overgeslagen.',
+  shrBulkSkippedOther: '{count} documenten die je niet kunt delen worden overgeslagen.',
   shrBulkUpdateExisting: 'Het niveau wijzigen van personen die al toegang hebben',
   shrBulkWorkspaceLabel: 'Werkruimte van de documenten',
   shrBulkWorkspaceLevel: 'Alle leden: {level}',

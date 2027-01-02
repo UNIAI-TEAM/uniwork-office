@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const vi = {
   ...ribbonCommonVi,
-  ribbonAiCreditNote: 'Sử dụng AI và tiêu tốn tín dụng',
+  ribbonAiCreditNote: 'Sử dụng Mind và tiêu tốn tín dụng',
   ribbonAiRewriteConfirm:
-    'Thao tác này sẽ gọi trợ lý AI: tiêu tốn tín dụng và có thể viết lại toàn bộ nội dung. Tiếp tục? (Bạn sẽ không được hỏi lại nữa.)',
+    'Thao tác này sẽ gọi Mind: tiêu tốn tín dụng và có thể viết lại toàn bộ nội dung. Tiếp tục? (Bạn sẽ không được hỏi lại nữa.)',
   ribbonTabHome: 'Trang đầu',
   ribbonTabDraw: 'Vẽ',
   ribbonTabLayout: 'Bố trí',
@@ -49,6 +49,7 @@ export const vi = {
   ribbonImageLoadFail: 'Không thể tải hình ảnh',
   ribbonImageProcessFail: 'Xử lý hình ảnh thất bại',
   ribbonCutoutTolerance: 'Độ dung sai',
+  ribbonCutoutAlmostAll: 'Gần như toàn bộ hình ảnh sẽ bị xóa; hãy giảm độ dung sai.',
   ribbonCutoutHint:
     'Màu nền được lấy mẫu từ các cạnh của hình ảnh; độ dung sai cao hơn sẽ xóa nhiều màu tương đồng hơn. Khoảng {pct}% pixel đã bị xóa trong bản xem trước này.',
   ribbonOk: 'OK',
@@ -62,7 +63,7 @@ export const vi = {
   ribbonOpen: 'Mở…',
   ribbonSave: 'Lưu',
   ribbonSaveAs: 'Lưu dưới dạng…',
-  ribbonNameWithAi: 'Đặt tên bằng AI…',
+  ribbonNameWithAi: 'Đặt tên bằng Mind…',
   ribbonConvert: 'Chuyển đổi',
   ribbonConvertTip: 'Chuyển đổi sang PDF, HTML, Markdown hoặc hình ảnh',
   ribbonConvertPdf: 'Chuyển đổi sang PDF…',
@@ -186,7 +187,7 @@ export const vi = {
   ribbonReplaceTip: 'Tìm và thay thế văn bản',
   ribbonSelectAll: 'Chọn tất cả',
   ribbonSelectAllTip: 'Chọn toàn bộ tài liệu',
-  ribbonAiAssistantTip: 'Mở trợ lý AI',
+  ribbonAiAssistantTip: 'Mở Mind',
   ribbonRemoveTableStyleTip: 'Xóa kiểu bảng',
   ribbonNoStyle: 'Không có kiểu',
   ribbonApplyTableStyleTip: 'Áp dụng kiểu bảng {name}',
@@ -626,7 +627,7 @@ export const vi = {
   ribbonSourceSiteName: 'Tên trang web',
   ribbonSourcePublisher: 'Nhà xuất bản',
   ribbonEditorBtn: 'Trình biên tập',
-  ribbonEditorTip: 'AI kiểm tra chính tả, ngữ pháp và dấu câu',
+  ribbonEditorTip: 'Mind kiểm tra chính tả, ngữ pháp và dấu câu',
   ribbonEditorPrompt:
     'Hiệu đính toàn bộ tài liệu: sửa lỗi chính tả, dấu câu và ngữ pháp trong khi vẫn giữ nguyên ý nghĩa ban đầu và cấu trúc đoạn văn.',
   ribbonGroupProofing: 'Soát lại',
@@ -634,7 +635,7 @@ export const vi = {
   ribbonSpellcheckTip:
     'Kiểm tra chính tả khi nhập — gạch chân màu đỏ các từ có thể bị sai chính tả',
   ribbonTranslate: 'Dịch',
-  ribbonTranslateTip: 'AI dịch tài liệu',
+  ribbonTranslateTip: 'Mind dịch tài liệu',
   ribbonTranslatePrompt:
     'Dịch toàn bộ tài liệu sang {lang}, giữ nguyên cấu trúc đoạn văn và cấp độ tiêu đề.',
   ribbonTranslateSelectionPrompt:
@@ -680,14 +681,14 @@ export const vi = {
   ribbonPrevCommentTip: 'Đi tới nhận xét trước',
   ribbonNextComment: 'Tiếp',
   ribbonNextCommentTip: 'Đi tới nhận xét tiếp theo',
-  ribbonAiComments: 'AI giải quyết nhận xét',
-  ribbonAiRevisions: 'Tóm tắt sửa đổi bằng AI',
+  ribbonAiComments: 'Mind giải quyết nhận xét',
+  ribbonAiRevisions: 'Mind tóm tắt bản sửa đổi',
   ribbonAiRevisionsTip:
-    'AI đọc {count} bản sửa đổi đang chờ xử lý, tóm tắt các thay đổi theo từng phần và gắn cờ các rủi ro',
+    'Mind đọc {count} bản sửa đổi đang chờ xử lý, tóm tắt các thay đổi theo từng phần và gắn cờ các rủi ro',
   ribbonAiRevisionsPrompt:
     'Tóm tắt tất cả các bản sửa đổi đang theo dõi đang chờ xử lý trong tài liệu: bắt đầu bằng số liệu thống kê tổng thể (số lượng chèn/xóa, tác giả, phạm vi ngày), sau đó mô tả các thay đổi theo từng phần (trích dẫn chỉ số khối), và kết thúc bằng danh sách các mối quan ngại tiềm ẩn (ví dụ: các nghĩa vụ hoặc điều kiện bổ nghĩa bị xóa, các con số/ngày tháng/số tiền bị thay đổi). Chỉ tóm tắt — không sửa đổi tài liệu hoặc chấp nhận/từ chối bất kỳ sửa đổi nào.',
   ribbonAiCommentsTip:
-    'AI xử lý {count} nhận xét chưa giải quyết: chỉnh sửa theo từng nhận xét, trả lời nội dung đã thay đổi, sau đó giải quyết',
+    'Mind xử lý {count} nhận xét chưa giải quyết: chỉnh sửa theo từng nhận xét, trả lời nội dung đã thay đổi, sau đó giải quyết',
   ribbonAiCommentsPrompt:
     'Xử lý mọi nhận xét chưa được giải quyết trong tài liệu: với mỗi nhận xét, áp dụng thay đổi được yêu cầu, phản hồi mô tả những gì đã thay đổi, sau đó giải quyết; nếu nhận xét là một câu hỏi hoặc chưa rõ ràng, hãy trả lời mà không sửa đổi tài liệu.',
   ribbonShowCommentsTip: 'Hiện nhận xét ({count})',
@@ -869,6 +870,27 @@ export const vi = {
   ribbonTextDirectionRotate90: 'Xoay toàn bộ văn bản 90°',
   ribbonTextDirectionRotate270: 'Xoay toàn bộ văn bản 270°',
   ribbonBorderStyle: 'Kiểu đường viền',
+  ribbonBorderLineStyle: 'Kiểu đường',
+  ribbonThemeBorders: 'Viền chủ đề',
+  ribbonBorderPainter: 'Vẽ viền',
+  ribbonBorderPainterTip: 'Vẽ bút lên các cạnh ô bạn bấm hoặc kéo qua. Esc để dừng.',
+  ribbonPenSingle: 'Đường đơn',
+  ribbonPenDotted: 'Chấm',
+  ribbonPenDashed: 'Gạch',
+  ribbonPenDotDash: 'Gạch chấm',
+  ribbonPenDotDotDash: 'Gạch chấm chấm',
+  ribbonPenDouble: 'Đường đôi',
+  ribbonPenTriple: 'Đường ba',
+  ribbonPenThick: 'Đường đậm',
+  ribbonPenSwatch: '{style}, {weight} pt, màu {color}',
+  ribbonTableStylesCustom: 'Tùy chỉnh',
+  ribbonTableStylesPlain: 'Bảng Thường',
+  ribbonTableStylesGrid: 'Bảng Lưới',
+  ribbonTableStylesList: 'Bảng Danh sách',
+  ribbonTableStyleClear: 'Xóa',
+  ribbonTableStylesMore: 'Thêm kiểu bảng',
+  ribbonTableStylesPrev: 'Kiểu trước',
+  ribbonTableStylesNext: 'Kiểu tiếp theo',
   ribbonViewGridlines: 'Xem đường lưới',
   ribbonViewGridlinesTip:
     'Hiển thị đường lưới đứt nét ở nơi bảng không có đường viền (chỉ trên màn hình)',
@@ -1026,8 +1048,8 @@ export const vi = {
   ribbonTcColorPalePink: 'Hồng nhạt',
   ribbonTcColorLightYellow: 'Vàng nhạt',
   ribbonTcColorLightOrange: 'Cam nhạt',
-  ribbonAiPanel: 'Ngăn AI',
-  ribbonAiPanelTip: 'Hiện/ẩn ngăn AI',
+  ribbonAiPanel: 'Ngăn Mind',
+  ribbonAiPanelTip: 'Hiện/ẩn ngăn Mind',
   ribbonDocDefault: 'Mặc định…',
   ribbonRenameTitle: 'Đổi tên',
   ribbonStyleOrganizer: 'Trình tổ chức…',

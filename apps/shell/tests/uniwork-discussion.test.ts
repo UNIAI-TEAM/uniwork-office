@@ -78,8 +78,11 @@ function mount(options: { tabs?: string[] } = {}) {
   const tabs = options.tabs ?? [PATH, LOCAL]
   const editorReveals: Array<{ path: string; commentId: string }> = []
   const panels: Array<{ senderId: number; open: boolean; width: number }> = []
+  /** UNI-3062: the paths the bridge reported as worked on */
+  const worked: string[] = []
   const handle = createUniworkComments(ipcMain, {
     service: {
+      worked: ({ path }: { path: string }) => void worked.push(path),
       recentSource: (path: string) =>
         path === PATH
           ? { documentId: DOC, workspaceId: 'ws-1', title: 'Plan', access: 'edit' as const }
@@ -127,6 +130,7 @@ function mount(options: { tabs?: string[] } = {}) {
     handlers,
     listeners,
     server,
+    worked,
     shell,
     call,
     pull,
@@ -253,12 +257,14 @@ describe('kind is forced to discussion (D2)', () => {
   })
 
   it('create sends kind discussion with no anchor; a reply keeps its parent', async () => {
-    const { call, server } = mount()
+    const { call, server, worked } = mount()
     const post = (await call(DISCUSSION_CHANNELS.create, { path: PATH, body: 'hello' })) as {
       ok: true
       value: { comment: { id: string } }
     }
     expect(post.ok).toBe(true)
+    // UNI-3062: a post on its way is work on the document
+    expect(worked).toEqual([PATH])
     expect(server.lastCall()?.body).toEqual({ kind: 'discussion', body: 'hello' })
     await call(DISCUSSION_CHANNELS.create, {
       path: PATH,

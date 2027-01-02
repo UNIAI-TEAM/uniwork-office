@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const en = {
-  redactMenuLabel: 'Hide the selection from AI',
+  appImageZoomIn: 'Zoom in',
+  appImageZoomOut: 'Zoom out',
+  appImageActualSize: 'Actual Size',
+  appImageFitWindow: 'Fit to Window',
+  appImageCloseEsc: 'Close (Esc)',
+  redactMenuLabel: 'Hide the selection from Mind',
   redactDialogDesc:
     'The selection stays in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
   redactDialogScope:
-    "Hiding covers this app's AI. The CLI, MCP tools and headless export read the file directly, and they still see these words.",
+    'Hiding covers Mind in this app. The CLI, MCP tools and headless export read the file directly, and they still see these words.',
   redactDialogPlaceholder: 'Placeholder name, e.g. client phone',
   redactCancel: 'Cancel',
   redactInsert: 'Hide',
@@ -208,6 +213,7 @@ export const en = {
   appCtxResetSlide: 'Reset Slide',
   appCtxSizePosition: 'Size and Position…',
   appCtxSetDefaultShape: 'Set as Default Shape',
+  appCtxViewPicture: 'View Picture',
   appCtxChangeShape: 'Change Shape…',
   appCtxEditPoints: 'Edit Points',
   appCtxGroup: 'Group',
@@ -251,8 +257,8 @@ export const en = {
   appNotesPlaceholder: 'Click to add speaker notes (saved into the .pptx)',
   appNotesShow: 'Show notes',
   appNotesHide: 'Hide notes',
-  appAiRailExpand: 'Expand AI assistant',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Expand Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Slide {current} of {total}',
   appStatusBarReady: 'Ready',
   appMediaCloseTitle: 'Close (Esc)',

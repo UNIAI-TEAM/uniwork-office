@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useImeEnterGuard } from '@genoffice/ui'
+import { useImeEnterGuard, MindBox } from '@genoffice/ui'
 import { useI18n, type StringKey } from './i18n/locale'
 import { isCancelKey, isConfirmKey } from './shortcuts'
 
@@ -93,7 +93,7 @@ export function AiAskPopover({
   const shortExcerpt = excerpt.replace(/\s+/g, ' ').trim()
 
   return (
-    <div
+    <MindBox
       ref={boxRef}
       className="ai-ask-pop"
       style={{ left, top, width: WIDTH }}
@@ -130,7 +130,7 @@ export function AiAskPopover({
       )}
       <input
         ref={inputRef}
-        className="ai-ask-pop-input"
+        className="mind-box-field ai-ask-pop-input"
         value={text}
         maxLength={INSTRUCTION_MAX}
         placeholder={t('aiAskPlaceholder')}
@@ -160,10 +160,10 @@ export function AiAskPopover({
         ))}
       </div>
       <div className="ai-ask-pop-foot">
-        <button className="ai-ask-confirm" disabled={!canSubmit} onClick={submit}>
+        <button className="mind-cta ai-ask-confirm" disabled={!canSubmit} onClick={submit}>
           {t('aiSend')}
         </button>
       </div>
-    </div>
+    </MindBox>
   )
 }

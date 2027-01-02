@@ -4,6 +4,7 @@ import type {
   AskUniFeedbackRequest,
   AskUniMessage,
   AskUniMessagesResult,
+  AskUniStep,
   AskUniOkResult,
   AskUniStreamEvent,
   AskUniStreamStart,
@@ -42,6 +43,22 @@ export function msg(
   return { id, role, content, citations: [], createdAt: '2026-10-22T03:00:00Z', ...extra }
 }
 
+/** one tool step as the stream or a stored answer carries it */
+export function step(over: Partial<AskUniStep> = {}): AskUniStep {
+  return {
+    tool: '',
+    label: '',
+    counts: {},
+    note: '',
+    thought: '',
+    kind: '',
+    pages: [],
+    ref: '',
+    range: '',
+    ...over,
+  }
+}
+
 export const ev = {
   run: (requestId = 'r1', conversationId = 'conv-1'): AskUniStreamEvent => ({
     type: 'run',
@@ -72,7 +89,7 @@ export const ev = {
 export interface FakeAdapter {
   adapter: AskUniAdapter
   stream: ReturnType<typeof vi.fn<(req: AskUniAdapterRequest) => Promise<AskUniStreamStart>>>
-  cancel: ReturnType<typeof vi.fn<(requestId: string) => Promise<unknown>>>
+  cancel: ReturnType<typeof vi.fn<(requestId: string, stop?: boolean) => Promise<unknown>>>
   loadMessages: ReturnType<
     typeof vi.fn<(id: string) => Promise<AskUniMessagesResult | AskUniMessage[]>>
   >
@@ -98,7 +115,9 @@ export function fakeAdapter(lang: 'en' | 'vi' | 'zh' = 'en'): FakeAdapter {
     ok: true as const,
     requestId: `r${++counter}`,
   }))
-  const cancel = vi.fn<(requestId: string) => Promise<unknown>>(async () => ({ ok: true }))
+  const cancel = vi.fn<(requestId: string, stop?: boolean) => Promise<unknown>>(async () => ({
+    ok: true,
+  }))
   const loadMessages = vi.fn<(id: string) => Promise<AskUniMessagesResult | AskUniMessage[]>>(
     async () => ({ ok: true as const, messages: [] }),
   )
@@ -113,7 +132,7 @@ export function fakeAdapter(lang: 'en' | 'vi' | 'zh' = 'en'): FakeAdapter {
   )
   const adapter: AskUniAdapter = {
     stream: (req) => stream(req),
-    cancel: (id) => cancel(id),
+    cancel: (id, stop) => (stop ? cancel(id, stop) : cancel(id)),
     onEvent: (cb) => {
       subscribeCalls += 1
       listener = cb

@@ -26,11 +26,11 @@ async function loadContinueFiles(): Promise<RecentEntry[]> {
 }
 
 /**
- * Home's chat pane: Ask UNI, the one AI chat on this screen, with the "pick up where you left off"
- * list beside it. A request from elsewhere (Ctrl/Cmd+J) puts the caret in its composer; the host
- * shows its own signed-out and no-workspace states.
+ * Home's chat pane: Mind, the one AI chat on this screen, with the "pick up where you left off" list
+ * under its opening box (where the web puts its recent work). A request from elsewhere (Ctrl/Cmd+J)
+ * puts the caret in its composer; the host shows its own signed-out and no-workspace states.
  */
-export function NewChatPane(): ReactElement {
+export function NewChatPane({ userName }: { userName?: string }): ReactElement {
   const { lang, t } = useI18n()
   const vi = lang === 'vi'
   const [askFocusToken, setAskFocusToken] = useState(0)
@@ -69,50 +69,50 @@ export function NewChatPane(): ReactElement {
     }
   }, [])
 
+  const continueList =
+    continueFiles.length > 0 ? (
+      <section className="new-chat-continue" aria-labelledby="new-chat-continue-title">
+        <h3 id="new-chat-continue-title" className="new-chat-continue-title">
+          {vi ? 'Làm tiếp' : 'Pick up where you left off'}
+        </h3>
+        <ul className="new-chat-continue-list">
+          {continueFiles.map((f) => (
+            <li key={f.path} className="new-chat-continue-row">
+              <button
+                type="button"
+                className="new-chat-continue-open"
+                title={f.path}
+                onClick={() => {
+                  setOpenError(null)
+                  window.aiOffice.openPath(f.path).catch((err: unknown) => {
+                    const why = err instanceof Error ? err.message : String(err)
+                    setOpenError(
+                      vi
+                        ? `Không mở được “${f.name}”: ${why}`
+                        : `Couldn’t open “${f.name}”: ${why}`,
+                    )
+                  })
+                }}
+              >
+                <FileBadge ext={f.ext} size={28} />
+                <span className="new-chat-continue-name">{f.name}</span>
+                <span className="new-chat-continue-time">{relativeTime(f.mtimeMs, vi)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {openError ? (
+          <p className="askuni-note" role="alert">
+            {openError}
+          </p>
+        ) : null}
+      </section>
+    ) : null
+
   return (
     <main className="new-chat is-ask" aria-label={t('askUniTitle')}>
-      <header className="new-chat-bar">
-        <h1 className="new-chat-title">{t('askUniTitle')}</h1>
-      </header>
-      {continueFiles.length > 0 ? (
-        <section className="new-chat-continue" aria-labelledby="new-chat-continue-title">
-          <h3 id="new-chat-continue-title" className="new-chat-continue-title">
-            {vi ? 'Làm tiếp' : 'Pick up where you left off'}
-          </h3>
-          <ul className="new-chat-continue-list">
-            {continueFiles.map((f) => (
-              <li key={f.path} className="new-chat-continue-row">
-                <button
-                  type="button"
-                  className="new-chat-continue-open"
-                  title={f.path}
-                  onClick={() => {
-                    setOpenError(null)
-                    window.aiOffice.openPath(f.path).catch((err: unknown) => {
-                      const why = err instanceof Error ? err.message : String(err)
-                      setOpenError(
-                        vi
-                          ? `Không mở được “${f.name}”: ${why}`
-                          : `Couldn’t open “${f.name}”: ${why}`,
-                      )
-                    })
-                  }}
-                >
-                  <FileBadge ext={f.ext} size={28} />
-                  <span className="new-chat-continue-name">{f.name}</span>
-                  <span className="new-chat-continue-time">{relativeTime(f.mtimeMs, vi)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {openError ? (
-            <p className="askuni-note" role="alert">
-              {openError}
-            </p>
-          ) : null}
-        </section>
-      ) : null}
-      <AskUniHost visible focusToken={askFocusToken} />
+      <h1 className="new-chat-title askuni-sr-only">{t('askUniTitle')}</h1>
+      <AskUniHost visible focusToken={askFocusToken} userName={userName} below={continueList} />
     </main>
   )
 }

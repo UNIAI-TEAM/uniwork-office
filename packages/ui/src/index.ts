@@ -3,9 +3,30 @@ export { shortFileError } from './file-error'
 export { svgToCanvas } from './svg-to-canvas'
 export { MindMapCard } from './MindMapCard'
 export { AiPanelSideButton } from './AiPanelSideButton'
+export { useAccountCut, useDropOnAccountChange } from './use-drop-on-account-change'
+export { useSendLeftBehind, type PendingSend } from './use-send-left-behind'
+export { useTimedNotice } from './use-timed-notice'
+export { clearSentText, withoutSentFiles } from './clear-sent-text'
 export { useCloudSignedIn } from './use-cloud-signed-in'
+export { useUniworkCloudStatus } from './use-uniwork-cloud-status'
+export {
+  belowDraft,
+  handedQuestions,
+  useHandedFor,
+  useHandedLine,
+  discardHanded,
+  leaveHanded,
+  handedForPath,
+  stillHanded,
+  useHandedQuestion,
+  type HandedDocument,
+  type HandedQuestions,
+  type HandedTake,
+} from './use-handed-question'
 export { useImageGenerationOffered } from './use-image-generation-offered'
 export { AiComposer } from './AiComposer'
+export { MindBox, MindPlusGlyph, MindSend, MindTrackGlyph } from './mind-box/MindBox'
+export { MindRibbonButton, type MindRibbonButtonProps } from './mind-ribbon/MindRibbonButton'
 export { SelectionAskPopover, type SelectionAskProps } from './SelectionAskPopover'
 export {
   useSkillAttachments,
@@ -15,7 +36,13 @@ export {
 } from './skill-attachments'
 export { EditQueueView, type EditQueueActions } from './EditQueueView'
 export { AiQueueStrip } from './AiQueueStrip'
-export { useChatRunQueue, type ChatRunQueue, type QueuedChatMessage } from './chat-run-queue'
+export {
+  useChatRunQueue,
+  type ChatRunEnding,
+  type ChatQueueHold,
+  type ChatRunQueue,
+  type QueuedChatMessage,
+} from './chat-run-queue'
 export { AI_QUEUE_LABELS, type AiQueueStripLabels } from './strings-ai-queue'
 export { AI_SKILLS_LABELS, type AiSkillsLabels } from './strings-ai-skills'
 export {
@@ -26,7 +53,7 @@ export {
 } from './AiSkillsMenu'
 export { AiUsageChip, addTokenUsage, formatTokenCount, type AiTokenUsageView } from './AiUsageChip'
 export { AI_USAGE_LABELS, type AiUsageLabels } from './strings-ai-usage'
-export { AiScopeQuote, type AiScopeQuoteData } from './AiScopeQuote'
+export { AiScopeQuote, storedScopeQuote, type AiScopeQuoteData } from './AiScopeQuote'
 export {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,
@@ -75,7 +102,9 @@ export {
 } from './ai-panel-width'
 export {
   installPopoverDismiss,
+  pushEscapeLayer,
   useDismissablePopover,
+  useEscapeLayer,
   useEscapeToClose,
   type PopoverDismissOptions,
 } from './popover-dismiss'
@@ -182,6 +211,16 @@ export {
   type RGB,
 } from './cutout'
 export {
+  SUBJECT_TOLERANCE,
+  cutoutGuard,
+  cutoutGuardOf,
+  shownPixels,
+  type CutoutCounts,
+  type CutoutGuard,
+  type CutoutJudge,
+  type CutoutPicture,
+} from './cutout-guard'
+export {
   encodeAutoSaveOverride,
   isAutoSaveDefault,
   NO_AUTO_SAVE_DEFAULT,
@@ -208,6 +247,7 @@ export { setAiModelNeedHint, useAiModelNeedAction, useAiModelNeedHint } from './
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
 export type { RedactLabelField } from './use-redact-label'
+export { defaultRedactLabel } from './redact-default-label'
 export { type AiComposerProps } from './AiComposer'
 export {
   UNIWORK_ACK_STORAGE_KEY,
@@ -222,8 +262,18 @@ export {
   resolveComposerNoteText,
   serializeUniworkAckKey,
   subscribeUniworkAck,
+  useUniworkBinding,
   useUniworkDisclosureAck,
+  useUniworkNotice,
   useUniworkSendGate,
+  UNIWORK_NOTICE_WAIT_MS,
+  uniworkNotice,
+  type UniworkBindingApi,
+  type UniworkDocumentOrg,
+  type UniworkSubject,
+  type UniworkNotice,
+  type UniworkNoticeFacts,
+  type UniworkNoticeStatus,
   type AiComposerUniworkDisclosureConfig,
   type AiComposerUniworkProps,
   type UniworkAckKey,
@@ -231,6 +281,7 @@ export {
   type UniworkDisclosureProps,
   type UniworkDisclosureShortProps,
   type UniworkDisclosureVariant,
+  type UniworkPermit,
   type UniworkSendGate,
 } from './ai-uniwork-composer'
 export {
@@ -247,14 +298,17 @@ export type {
   AiModelPickerCloudStatus,
 } from './AiModelPicker'
 export * from './ask-uni'
+export * from './mind-document'
 export {
   askUniStrings as askUniUiStrings,
   askUniText,
   type AskUniStringKey,
 } from './strings-ask-uni'
+export { mindDocumentStrings, mindText, type MindStringKey } from './strings-mind-document'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 
 export { StepIcon } from './StepIcon'
 export { AiWorkGroup } from './AiWorkGroup'
 export { ClarifyCard } from './ClarifyCard'
+export { IS_MAC_PLATFORM, isCommandKey } from './command-key'

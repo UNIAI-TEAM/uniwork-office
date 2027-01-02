@@ -78,25 +78,24 @@ describe('askuni string shard', () => {
     // the word really is the same in those locales (a loan word or a symbol), so no translation is due.
     const ALL = [...LANGS]
     const sameAsEnglish: Partial<Record<string, readonly string[]>> = {
+      askUniSourcesCount: ['fr'], // 'Sources' is the same word in fr
+      askUniBack: ['it'], // Italian says 'Home'
       askUniV2NoteCount: ALL, // the '{count}/{max}' counter has no words
       askUniV2ModelBar: ALL, // the '{label} {value}/5' score bar has no words
       askUniV2ModelHaiku: ALL, // product model names, kept in every locale
       askUniV2ModelSonnet: ALL,
       askUniV2ModelOpus: ALL,
       askUniV2KindTask: ['vi'], // vi keeps the loan word "task" (web wording, as in the ui shard)
-      askUniV2StepTaskOne: ['vi'],
-      askUniV2StepChatOne: ['cs', 'es', 'id', 'it', 'nl'], // "chat" is the same word here
-      askUniV2StepChatMany: ['es', 'nl'],
       askUniV2KindEmail: ['it', 'id', 'vi'], // "Email" is the same word here
       askUniV2KindDocument: ['fr', 'nl'], // "document" / "project" are the same words here
-      askUniV2StepDocumentOne: ['fr', 'nl'],
       askUniV2GroupDocuments: ['fr'],
-      askUniV2StepDocumentMany: ['fr'],
       askUniV2KindProject: ['nl'],
-      askUniV2StepProjectOne: ['nl'],
       askUniV2MentionCount: ['fr'], // "suggestions" is the same word in fr
       askUniV2ModelEffort: ['fr'], // "Effort" and "Intelligence" are the same words in fr
       askUniV2ModelIntelligence: ['fr'],
+      // "Web" and "App" are what these locales call the two places a chat runs
+      askUniV2SurfaceWeb: ['cs', 'de', 'es', 'fr', 'hu', 'id', 'it', 'ms', 'nl', 'pl', 'pt', 'vi'],
+      askUniV2SurfaceApp: ['cs', 'de', 'es', 'fr', 'hu', 'id', 'it', 'ms', 'nl', 'pl', 'pt', 'vi'],
     }
     for (const lang of LANGS) {
       if (lang === 'en') continue
@@ -113,32 +112,32 @@ describe('askuni string shard', () => {
   it('uses the web Ask UNI wording in vi and en', () => {
     const vi = askUniStrings.vi
     const en = askUniStrings.en
-    expect(vi.askUniTitle).toBe('Hỏi UNI')
-    expect(en.askUniTitle).toBe('Ask UNI')
+    expect(vi.askUniTitle).toBe('Mind')
+    expect(en.askUniTitle).toBe('Mind')
     expect(vi.askUniSources).toBe('Nguồn')
     expect(en.askUniSources).toBe('Sources')
     expect(vi.askUniNoticeNoSources).toBe('Chưa có dữ liệu nào bạn được xem khớp với câu hỏi này.')
     expect(en.askUniNoticeNoSources).toBe(
       'Nothing you can see in this workspace matches this question yet.',
     )
-    expect(vi.askUniNoticeUnavailable).toBe('UNI chưa trả lời được câu này.')
-    expect(en.askUniNoticeUnavailable).toBe("UNI couldn't answer this one.")
+    expect(vi.askUniNoticeUnavailable).toBe('Mind chưa trả lời được câu này.')
+    expect(en.askUniNoticeUnavailable).toBe("Mind couldn't answer this one.")
     expect(vi.askUniErrForbidden).toBe('Bạn không có quyền xem dữ liệu này.')
     expect(en.askUniErrForbidden).toBe('You do not have access to this data.')
     expect(vi.askUniErrQuota).toBe('Tổ chức đã hết hạn mức token AI của tháng.')
     expect(en.askUniErrQuota).toBe('The organization has used its AI token quota for this month.')
     expect(vi.askUniErrRateLimited).toBe('Bạn hỏi quá nhanh, thử lại sau một phút.')
     expect(en.askUniErrRateLimited).toBe('You are asking too fast; try again in a minute.')
-    expect(vi.askUniErrDisabled).toBe('AI chưa được cấu hình trên server.')
-    expect(en.askUniErrDisabled).toBe('AI is not configured on this server.')
-    expect(vi.askUniErrOffline).toBe('Không có kết nối mạng, Hỏi UNI cần kết nối để tìm tài liệu.')
+    expect(vi.askUniErrDisabled).toBe('Mind chưa được cấu hình trên server.')
+    expect(en.askUniErrDisabled).toBe('Mind is not configured on this server.')
+    expect(vi.askUniErrOffline).toBe('Không có kết nối mạng, Mind cần kết nối để tìm tài liệu.')
     expect(en.askUniErrOffline).toBe(
-      'You are offline. Ask UNI needs a connection to search documents.',
+      'You are offline. Mind needs a connection to search documents.',
     )
     expect(vi.askUniErrDefault).toBe('Không hỏi được lúc này, thử lại sau.')
     expect(en.askUniErrDefault).toBe('Could not ask right now; try again later.')
-    expect(vi.askUniPlaceholder).toBe('Hỏi UNI về công việc…')
-    expect(en.askUniPlaceholder).toBe('Ask UNI about your work…')
+    expect(vi.askUniPlaceholder).toBe('Hỏi Mind…')
+    expect(en.askUniPlaceholder).toBe('Ask Mind…')
     expect(vi.askUniNewChat).toBe('Hội thoại mới')
     expect(en.askUniNewChat).toBe('New chat')
   })

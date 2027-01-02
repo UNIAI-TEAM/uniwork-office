@@ -61,6 +61,8 @@ describe('html AI panel: a preset from outside', () => {
   function mount() {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     const stubs: Record<string, ReturnType<typeof vi.fn>> = {}
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'htmlApi',
       new Proxy(stubs, {
@@ -125,7 +127,7 @@ describe('html AI panel: a preset from outside', () => {
   }
 
   it('runs the text word for word and shows the display words', async () => {
-    readyUniworkAi('/tmp/page.html')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()
@@ -153,7 +155,7 @@ describe('html AI panel: a preset from outside', () => {
   })
 
   it('a host job runs on UniWork AI; a preset refused while that run is going waits in the focused composer', async () => {
-    readyUniworkAi('/tmp/page.html')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()

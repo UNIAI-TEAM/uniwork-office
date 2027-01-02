@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const cs = {
-  redactMenuLabel: 'Skrýt výběr před AI',
+  appImageZoomIn: 'Přiblížit',
+  appImageZoomOut: 'Oddálit',
+  appImageActualSize: 'Skutečná velikost',
+  appImageFitWindow: 'Přizpůsobit oknu',
+  appImageCloseEsc: 'Zavřít (Esc)',
+  redactMenuLabel: 'Skrýt výběr před Mind',
   redactDialogDesc:
     'Vybraný obsah zůstane v dokumentu i v souboru; model uvidí jen zástupný symbol. Pojmenujte ho, aby věděl, co zastupuje.',
   redactDialogScope:
-    'Skrýtí se týká jen AI v této aplikaci. CLI, nástroje MCP a headless export čtou soubor přímo a tato slova stále vidí.',
+    'Skrýtí se týká jen Mind v této aplikaci. CLI, nástroje MCP a headless export čtou soubor přímo a tato slova stále vidí.',
   redactDialogPlaceholder: 'Název zástupného symbolu, např. telefon zákazníka',
   redactCancel: 'Zrušit',
   redactInsert: 'Skrýt',
@@ -210,6 +215,7 @@ export const cs = {
   appCtxResetSlide: 'Obnovit snímek',
   appCtxSizePosition: 'Velikost a umístění…',
   appCtxSetDefaultShape: 'Nastavit jako výchozí obrazec',
+  appCtxViewPicture: 'Zobrazit obrázek',
   appCtxChangeShape: 'Změnit obrazec…',
   appCtxEditPoints: 'Upravit body',
   appCtxGroup: 'Seskupit',
@@ -254,8 +260,8 @@ export const cs = {
   appNotesPlaceholder: 'Klikněte a přidejte poznámky lektora (ukládají se do .pptx)',
   appNotesShow: 'Zobrazit poznámky',
   appNotesHide: 'Skrýt poznámky',
-  appAiRailExpand: 'Rozbalit asistenta AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Rozbalit Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Snímek {current} z {total}',
   appStatusBarReady: 'Připraveno',
   appMediaCloseTitle: 'Zavřít (Esc)',

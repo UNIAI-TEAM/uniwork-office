@@ -141,7 +141,7 @@ describe('markdown AI panel skills attach (X4)', () => {
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     // every turn runs on UniWork AI: offered, and its disclosure acknowledged for the document
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     const skills = opts.skills ?? [
       { name: 'tables', description: 'Header rows and totals', relevant: true },
       { name: 'tone', description: 'Write plainly', relevant: true },
@@ -171,6 +171,8 @@ describe('markdown AI panel skills attach (X4)', () => {
         return usableAiSettings()
       }),
     }
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'markdownApi',
       new Proxy(stubs, {
@@ -289,6 +291,46 @@ describe('markdown AI panel skills attach (X4)', () => {
       'Draft the report',
     )
     expect(container!.querySelectorAll('.ai-composer .ai-skill-chip')).toHaveLength(1)
+  })
+
+  it('a second Enter while the skills are read queues nothing (UNI-3062)', async () => {
+    const { skillText } = await mountPanel()
+    let resolve!: (body: string) => void
+    skillText.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    click(container!.querySelector('.ai-plus-btn'))
+    await flush()
+    click(container!.querySelector('.ai-plus-skill'))
+    typeInComposer(container!, 'Draft the report')
+    pressEnterInComposer(container!)
+    await flush()
+    pressEnterInComposer(container!)
+    expect(container!.querySelector('.ai-queue-strip')).toBeNull()
+    await act(async () => resolve('Use clear headings.'))
+    await flush()
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+  })
+
+  it('a queued message open for editing is not sent when the run ends (UNI-3062)', async () => {
+    await mountPanel()
+    typeInComposer(container!, 'First')
+    pressEnterInComposer(container!)
+    await flush()
+    typeInComposer(container!, 'Second, unfinished')
+    pressEnterInComposer(container!)
+    click(container!.querySelector('.ai-queue-open'))
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toEqual(['First'])
+    expect(container!.querySelector('.ai-queue-edit')).not.toBeNull()
   })
 
   it('a catalog permission refusal retains the draft without replacing the previous reply', async () => {

@@ -3,43 +3,64 @@
 /// built-ins, hidden names, and names it failed to install (`preserveNames`)
 /// — stay byte-verbatim.
 
+import { GRID_COLUMN, GRID_ROW } from '../shared/grid-bounds'
 import { withFutureFunctionMarkers } from './future-functions'
+import { formulaOnGrid } from './xlsx-structure'
 
 export class DefinedNameError extends Error {}
 
-export interface DefinedNameEntry {
+/// The same name can exist for the workbook and for each sheet, so a name alone
+/// doesn't tell which one is meant.
+export interface DefinedNameKey {
   readonly name: string
-  readonly formula: string
   /// localSheetId (position in workbook sheet order) for sheet-scoped names.
   readonly sheetIndex?: number | undefined
 }
 
+export interface DefinedNameEntry extends DefinedNameKey {
+  readonly formula: string
+}
+
 export interface DefinedNamesState {
   readonly names: readonly DefinedNameEntry[]
-  readonly preserveNames: readonly string[]
+  readonly preserveNames: readonly DefinedNameKey[]
 }
 
 /// Excel name rules (simplified): starts with a letter, `_`, or `\`;
 /// continues with letters, digits, `_`, `.`, or `\`; must not look like an
-/// A1 or R1C1 cell reference. Letters are Unicode — Excel accepts CJK names,
-/// and Create from Selection builds them from localized headers, so this
-/// must accept everything definedNameFromLabel produces.
+/// A1 or R1C1 cell reference (the lone letters R and C included: they are
+/// R1C1 shorthand for the current row and column). Letters are Unicode —
+/// Excel accepts CJK names, and Create from Selection builds them from
+/// localized headers, so this must accept everything definedNameFromLabel
+/// produces.
 const NAME_PATTERN = /^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u
-const CELL_REF_PATTERN = /^(?:[A-Za-z]{1,3}[0-9]+|[Rr][0-9]*[Cc][0-9]*)$/
+const CELL_REF_PATTERN = new RegExp(`^(?:${GRID_COLUMN}${GRID_ROW}|R[0-9]*C[0-9]*|[RC])$`, 'i')
+
+const scopedName = ({ name, sheetIndex }: DefinedNameKey): string =>
+  `${name}\u0000${sheetIndex ?? -1}`
+
+function scopedNameOf(element: string): string {
+  const name = /\bname="([^"]*)"/.exec(element)?.[1] ?? ''
+  const scope = /\blocalSheetId="(\d+)"/.exec(element)?.[1]
+  return scopedName({
+    name: unescapeXml(name),
+    sheetIndex: scope === undefined ? undefined : Number(scope),
+  })
+}
 
 export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesState): string {
-  const preserved = new Set(state.preserveNames)
+  const preserved = new Set(state.preserveNames.map(scopedName))
   const preservedKeys = new Set<string>()
-  for (const match of workbookXml.matchAll(/<definedName\b[^>]*>/g)) {
-    const name = /\bname="([^"]*)"/.exec(match[0])?.[1]
-    if (name === undefined || !preserved.has(unescapeXml(name))) continue
-    const scope = /\blocalSheetId="(\d+)"/.exec(match[0])?.[1]
-    preservedKeys.add(`${unescapeXml(name)}\u0000${scope === undefined ? -1 : Number(scope)}`)
+  const inFile = new Set<string>()
+  for (const [element] of workbookXml.matchAll(/<definedName\b[^>]*>/g)) {
+    const key = scopedNameOf(element)
+    if (!/\bhidden="(?:1|true)"/.test(element)) inFile.add(key)
+    if (preserved.has(key)) preservedKeys.add(key)
   }
   const seen = new Set<string>()
   for (const entry of state.names) {
-    validateName(entry.name)
-    const key = `${entry.name}\u0000${entry.sheetIndex ?? -1}`
+    const key = scopedName(entry)
+    validateName(entry.name, inFile.has(key))
     if (preservedKeys.has(key)) {
       throw new DefinedNameError(
         `The name "${entry.name}" also exists in a form the editor cannot model — ` +
@@ -57,12 +78,9 @@ export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesS
   const xml = workbookXml.replace(
     /<definedName\b[^>]*>[\s\S]*?<\/definedName>|<definedName\b[^>]*\/>/g,
     (element) => {
-      const name = /\bname="([^"]*)"/.exec(element)?.[1] ?? ''
-      const unescaped = unescapeXml(name)
+      const key = scopedNameOf(element)
       const keep =
-        unescaped.startsWith('_xlnm') ||
-        /\bhidden="(?:1|true)"/.test(element) ||
-        preserved.has(unescaped)
+        key.startsWith('_xlnm') || /\bhidden="(?:1|true)"/.test(element) || preserved.has(key)
       return keep ? element : ''
     },
   )
@@ -72,7 +90,7 @@ export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesS
       (entry) =>
         `<definedName name="${escapeXmlAttribute(entry.name)}"` +
         (entry.sheetIndex === undefined ? '' : ` localSheetId="${entry.sheetIndex}"`) +
-        `>${escapeXmlText(withFutureFunctionMarkers(entry.formula.replace(/^=/, '')))}</definedName>`,
+        `>${escapeXmlText(withFutureFunctionMarkers(formulaOnGrid(entry.formula.replace(/^=/, ''))))}</definedName>`,
     )
     .join('')
 
@@ -132,11 +150,20 @@ export function isValidDefinedName(name: string): boolean {
   )
 }
 
-function validateName(name: string): void {
-  if (!isValidDefinedName(name)) {
+const RESERVED_PREFIX = '_xlnm'
+
+/** Whether the save accepts a name that the user types, so it can be refused before that. */
+export function isAllowedDefinedName(name: string): boolean {
+  return isValidDefinedName(name) && !name.startsWith(RESERVED_PREFIX)
+}
+
+/// A name that the file already has is saved again, whatever it is: refusing it
+/// would refuse every save after an edit of another name.
+function validateName(name: string, inFile: boolean): void {
+  if (!isValidDefinedName(name) && !inFile) {
     throw new DefinedNameError(`"${name}" is not a valid defined name.`)
   }
-  if (name.startsWith('_xlnm')) {
+  if (name.startsWith(RESERVED_PREFIX)) {
     throw new DefinedNameError('Names starting with "_xlnm" are reserved by Excel.')
   }
 }

@@ -1274,3 +1274,14 @@ describe('FRAME-RO-01: capability flags and readOnly profile (UNI-1876)', () => 
     expect(print).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('markdownApi: source view', () => {
+  it('keeps the wrap choice in the browser', async () => {
+    localStorage.clear()
+    const { api } = setup()
+    expect(await api.getSourceWrap()).toBe(false)
+    await api.setSourceWrap(true)
+    expect(await setup().api.getSourceWrap()).toBe(true)
+    localStorage.clear()
+  })
+})

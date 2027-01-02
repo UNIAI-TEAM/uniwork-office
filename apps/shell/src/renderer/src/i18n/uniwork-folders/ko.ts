@@ -44,6 +44,7 @@ export const ko = {
     '폴더에 항목이 너무 많아 한 번에 휴지통으로 옮길 수 없습니다. 먼저 안의 내용을 나누어 삭제해 주세요.',
   ufTrashImpactError: '폴더 안의 항목 수를 확인하지 못했습니다. 삭제하기 전에 다시 시도해 주세요.',
   ufFolderGone: '이 폴더는 더 이상 여기에 없습니다.',
+  ufFolderShelved: '이 폴더는 보관되어 읽기 전용입니다.',
   ufFolderNoAccess: '더 이상 이 폴더에 접근할 권한이 없습니다.',
   ufNoPermission: '이 폴더를 변경할 권한이 없습니다.',
   ufEmptyFolder: '이 폴더는 비어 있습니다',
@@ -74,4 +75,9 @@ export const ko = {
   ufCreateWorkspaceNote:
     '폴더 이름은 워크스페이스의 모든 사람에게 표시됩니다. 안에 있는 문서는 공유하기 전까지 나만 볼 수 있습니다.',
   ufCardEmpty: '비어 있음',
+  ufCardFoldersOne: '폴더 {n}개',
+  ufCardFoldersOther: '폴더 {n}개',
+  ufHeadItemsOne: '{n}개 항목',
+  ufHeadItemsOther: '{n}개 항목',
+  ufHeadEditors: '최근 편집: {names}',
 } satisfies Record<keyof typeof zh, string>

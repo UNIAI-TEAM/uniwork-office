@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const en = {
-  redactMenuLabel: 'Hide the selection from AI',
+  redactMenuLabel: 'Hide the selection from Mind',
   redactDialogDesc:
     'The words stay in the document and in the file; the model sees the placeholder below instead. Name it so the model knows what it stands for.',
   redactDialogScope:
-    "Hiding covers this app's AI. The CLI, MCP tools and headless export read the file directly, and they still see these words.",
+    'Hiding covers Mind in this app. The CLI, MCP tools and headless export read the file directly, and they still see these words.',
   redactDialogPlaceholder: 'Placeholder name, e.g. client phone',
   redactCancel: 'Cancel',
   redactInsert: 'Hide',
@@ -63,7 +63,7 @@ export const en = {
   previewNeedsSave: 'Relative images and styles show in the preview once the file is saved',
   inspectHint: 'Click an element in the preview to select it, double-click to edit text',
   nodeDynamic:
-    'This element was created by the page script and has no source; edit through the source or AI',
+    'This element was created by the page script and has no source; edit through the source or Mind',
   nodeDynamicShort: 'script-generated',
   nodeDirty:
     'The page script has changed this element; edits written to the source may be overridden by the script',
@@ -176,6 +176,7 @@ export const en = {
   imageRemoveBg: 'Remove Background',
   imageResetSize: 'Reset Size',
   imageCutoutTolerance: 'Tolerance',
+  imageCutoutAlmostAll: 'Almost the whole picture would be removed; try a lower tolerance.',
   imageCutoutHint:
     'Background colors are sampled from the image edges; a higher tolerance removes more similar colors. About {pct}% of pixels removed in this preview.',
   imageCropHint:
@@ -192,6 +193,8 @@ export const en = {
   presentInTab: 'In this tab',
   presentFullscreen: 'Fullscreen',
   presentNewTab: 'New tab',
-  aiNotEnabled: 'AI is not turned on for your workspace',
+  aiNotEnabled: 'Mind is not turned on for your workspace',
   viewOnly: 'View only',
+  base64Badge: '[base64 · {size}]',
+  base64Tooltip: 'Base64 payload (~{size})',
 } satisfies Record<keyof typeof zh, string>

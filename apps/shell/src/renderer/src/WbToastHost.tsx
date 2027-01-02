@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { isCommandKey } from '@genoffice/ui/command-key'
 import { useI18n, type StringKey, type TFunc } from './locale'
 import { WbGlyph } from './WorkbenchIcons'
 
@@ -136,7 +137,7 @@ export function useWbUndoKey(prefix: string): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.key.toLowerCase() !== 'z' || e.shiftKey || e.altKey) return
-      if (!(e.metaKey || e.ctrlKey)) return
+      if (!isCommandKey(e)) return
       const el = e.target
       if (
         el instanceof Element &&

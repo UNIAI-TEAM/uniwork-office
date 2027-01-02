@@ -11,15 +11,15 @@ export const fr = {
   appQueriesConnections: 'Requêtes et connexions',
   appQueriesConnectionsTitle: 'Lister les requêtes et connexions de données du classeur',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Masquer la sélection à l’IA',
+  redactMenuLabel: 'Masquer la sélection à Mind',
   redactDialogDesc:
     'La sélection reste dans le document et dans le fichier ; le modèle ne voit que le marqueur ci-dessous. Donnez-lui un nom pour qu’il sache ce qu’il désigne.',
   redactDialogScope:
-    'Le masquage ne concerne que l’IA de cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
+    'Le masquage ne concerne que Mind dans cette application. La CLI, les outils MCP et l’exportation sans interface lisent le fichier directement et voient toujours ces mots.',
   redactDialogPlaceholder: 'Nom du placeholder, ex. : téléphone du client',
   redactCancel: 'Annuler',
   redactInsert: 'Masquer',
-  redactEnable: 'Clic droit sur une sélection pour la masquer à l’IA.',
+  redactEnable: 'Clic droit sur une sélection pour la masquer à Mind.',
   redactNeedsSavedRow:
     "Cette ligne n'est pas encore dans le fichier. Enregistrez d'abord, puis masquez la cellule.",
   redactRecoveredFromNames:
@@ -55,7 +55,22 @@ export const fr = {
   appBreakInserted: 'saut de page inséré à la sélection',
   appBreakRemoved: 'saut de page supprimé',
   appBreakNoneHere: 'Aucun saut de page manuel à la sélection.',
-  appCrossHighlight: 'Surligner la ligne et la colonne actives',
+  appCrossHighlight: 'Cellule active',
+  appFocusCellTip: 'Mettre en évidence la ligne et la colonne de la cellule active',
+  appZoomTo100: 'Zoom 100 %',
+  appSplit: 'Fractionner',
+  appSplitTip: 'Fractionner la fenêtre en volets qui défilent séparément',
+  appPageLayoutView: 'Mise en page',
+  appPageLayoutViewTitle:
+    "Voir la feuille page par page telle qu'elle s'imprime, et ajouter en-têtes et pieds de page",
+  appPageLayoutAddHeader: 'Cliquez pour ajouter un en-tête',
+  appPageLayoutAddFooter: 'Cliquez pour ajouter un pied de page',
+  appPageLayoutLoading: 'Mise en page des pages…',
+  appPageLayoutUnavailable:
+    'Les pages de cette feuille ne peuvent pas être affichées pour le moment.',
+  appRuler: 'Règle',
+  appRulerTip: 'Afficher les règles le long des pages (mode Mise en page)',
+  appSheetRightToLeft: 'Feuille de droite à gauche',
   appCrossHighlightOn: 'Surlignage ligne-colonne activé.',
   appCrossHighlightOff: 'Surlignage ligne-colonne désactivé.',
   appPageBreakPreviewTitle: 'Afficher les limites de page sur la grille',
@@ -345,16 +360,16 @@ export const fr = {
   appLargeFilterApplying: 'Application du filtre sur le fichier…',
   appLargeFilterSelectValues:
     'Désélectionnez tout, puis cochez les valeurs à conserver. La recherche porte sur toute la colonne.',
-  appReadyInitial: 'Prêt pour une commande IA locale et déterministe.',
-  appAiThinking: "L'IA réfléchit…",
-  appAiDone: "L'IA a terminé",
+  appReadyInitial: 'Prêt pour une commande Mind locale et déterministe.',
+  appAiThinking: 'Mind réfléchit…',
+  appAiDone: 'Mind a terminé',
   appAiTurnLimit:
     "(Limite de tours d'appels d'outils atteinte pour cette requête ; la réponse ci-dessus se base sur ce qui a été lu et peut être incomplète.)",
   appAiTruncatedNote:
     '(La réponse a été tronquée par la limite de longueur et peut être incomplète.)',
   appAiStopped: '(arrêté)',
-  appAiNoSummary: "L'IA a terminé sans générer de résumé.",
-  appAiNoAction: "L'IA n'a effectué aucune action ni donné de réponse. Réessayez ou reformulez.",
+  appAiNoSummary: 'Mind a terminé sans générer de résumé.',
+  appAiNoAction: "Mind n'a effectué aucune action ni donné de réponse. Réessayez ou reformulez.",
   appNewConversation: 'Nouvelle conversation démarrée.',
   appPivotCellNoEdit:
     "Cette cellule fait partie d'un tableau croisé dynamique — sa modification n'est pas encore prise en charge.",
@@ -704,6 +719,8 @@ export const fr = {
     'Ce type de graphique ne prend pas en charge cette modification ; enregistrement interrompu — annulez la modification du graphique.',
   appSaveErrMoveOverlap:
     'Une formule, une plage mise en forme, une forme ou un tableau chevauche les lignes déplacées ; enregistrement interrompu — annulez le déplacement.',
+  appSaveErrPushedOff:
+    "Les lignes ou colonnes insérées repoussent des cellules utilisées au-delà de la fin de la feuille ; enregistrement interrompu — annulez l'insertion.",
   appFromTextCsvTitle: 'Importer un fichier CSV/texte dans la sélection actuelle',
   appCsvImported: '{rows} lignes × {columns} colonnes importées du fichier vers {cell}.',
   appCsvEmpty: 'Le fichier CSV ne contient aucune donnée.',
@@ -717,7 +734,7 @@ export const fr = {
   appStructuralShiftBlocked:
     "Un graphique ou un tableau de cette feuille est ancré aux lignes/colonnes concernées : impossible de les décaler, la modification structurelle n'a pas été enregistrée. Annulez-la ({undoKeys}) puis réenregistrez.",
   appAiChangesNotSaved:
-    'Modifications IA appliquées (non enregistrées). Annulez avec {undoKeys} ; enregistrez avec {saveKeys}.',
+    'Modifications Mind appliquées (non enregistrées). Annulez avec {undoKeys} ; enregistrez avec {saveKeys}.',
   appChartUpdated: 'Graphique mis à jour.',
   appChartNotEditable: "Ce graphique n'est pas modifiable.",
   appChartEditRecorded: 'Modification du graphique enregistrée — sauvegardez avec {saveKeys}.',
@@ -744,6 +761,8 @@ export const fr = {
     "Ouvrez d'abord un fichier XLSX — les noms définis sont enregistrés dans le fichier.",
   appNameGone: "Ce nom n'existe plus.",
   appNameApplyFailed: "Le nom n'a pas pu être appliqué.",
+  appNameInvalid:
+    "Ce nom n'est pas autorisé. Il doit commencer par une lettre, un trait de soulignement ou une barre oblique inverse, ne pas contenir d'espaces et ne pas ressembler à une cellule, comme A1, R ou C, ni être TRUE ou FALSE.",
   appNamesUpdated: 'Noms définis mis à jour — enregistrez avec {saveKeys}.',
   appLinkInternal: "Le lien pointe à l'intérieur du classeur : {location}",
   appLinkSheetNotFound: 'La feuille « {name} » est introuvable.',
@@ -803,7 +822,7 @@ export const fr = {
   appRibbonExpand: 'Développer le ruban',
   appRibbonCompact: 'Ruban compact (icônes uniquement)',
   appTabView: 'Affichage',
-  appTabAi: 'IA',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Création de graphique',
   appAutoSave: 'Enregistrement automatique',
   appAutoSaveTitle:
@@ -822,8 +841,8 @@ export const fr = {
   appRevisionChip: 'Révision {revision}',
   appOpenWorkbookTitle: 'Ouvrir un classeur',
   appOpenXlsx: 'Ouvrir un XLSX',
-  appHideAi: "Masquer l'IA",
-  appShowAi: "Afficher l'IA",
+  appHideAi: 'Masquer Mind',
+  appShowAi: 'Afficher Mind',
   appCategoryAxisTitle: "Titre de l'axe des catégories",
   appValueAxisTitle: "Titre de l'axe des valeurs",
   appTitleText: 'Texte du titre',
@@ -892,10 +911,10 @@ export const fr = {
   appFormatPaneDetail: "Axes, largeur d'intervalle, éclatement",
   appGroupChartActions: 'Actions du graphique',
   appRemoveFromSheet: 'Supprimer de la feuille',
-  appGroupAiAssistant: 'Assistant IA',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Volet de discussion',
   appGroupAiStarters: 'Démarrage rapide',
-  appAiStarterDetail: 'Envoyer au volet IA',
+  appAiStarterDetail: 'Envoyer au volet Mind',
   appGroupTables: 'Tableaux',
   appFromSelection: 'À partir de la sélection',
   appEditPivotTable: 'Modifier le tableau croisé dynamique',
@@ -1276,7 +1295,7 @@ export const fr = {
   appSheetsCellsFormulas: 'Feuilles, cellules, formules',
   appTranslate: 'Traduire',
   appGroupLanguage: 'Langue',
-  appTranslateTitle: "Traduire la sélection avec l'IA",
+  appTranslateTitle: 'Traduire la sélection avec Mind',
   appTranslatePrompt:
     'Traduis le texte de la sélection en {language} et réécris les traductions dans les mêmes cellules.',
   appNewCommentDetail: 'Ajouter ou modifier',
@@ -1428,6 +1447,10 @@ export const fr = {
   appFindTitle: 'Rechercher et sélectionner',
   appReplace: 'Remplacer',
   appGoTo: 'Atteindre',
+  appFindSelect: 'Rechercher et sélectionner',
+  appModeReady: 'Prêt',
+  appModeEnter: 'Entrer',
+  appModeEdit: 'Modifier',
   appInsertCells: 'Insérer des cellules…',
   appDeleteCells: 'Supprimer des cellules…',
   appProtectedCellBlocked:

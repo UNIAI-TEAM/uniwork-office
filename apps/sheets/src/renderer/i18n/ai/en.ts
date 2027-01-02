@@ -3,23 +3,23 @@ import type { zh } from './zh'
 
 export const en = {
   aiComposerPlaceholderBuild: 'Describe the table, data, or chart to create…',
-  aiEmptyBuildTitle: 'Let AI build this workbook for you',
-  aiEmptyBuildBody: 'Describe the table, data, or chart you need — AI creates it in place.',
+  aiEmptyBuildTitle: 'Let Mind build this workbook for you',
+  aiEmptyBuildBody: 'Describe the table, data, or chart you need — Mind creates it in place.',
   aiUndelivered: 'Not sent',
   aiRetry: 'Retry',
-  aiOpenAssistant: 'Open AI assistant',
-  aiAskBtn: 'Ask AI',
-  aiCheckBtn: 'AI Check',
+  aiOpenAssistant: 'Open Mind',
+  aiAskBtn: 'Ask Mind',
+  aiCheckBtn: 'Check with Mind',
   aiCheckPrompt:
     'Check this sheet for problems: 1) formula errors (#REF!, #DIV/0!, etc.), ranges that do not cover all the data, totals rows missing columns; 2) numbers and text mixed in one column, inconsistent date formats, obvious outliers and duplicate rows; 3) totals that do not match the detail rows, percentage columns that do not add up to 100%. List the issues found and suggest fixes',
-  aiAnalyzeBtn: 'AI Analyze',
+  aiAnalyzeBtn: 'Analyze with Mind',
   aiAnalyzePrompt:
     'Analyze the data in this sheet and summarize key findings, trends, and anomalies',
-  aiSetUp: 'Set up AI',
+  aiSetUp: 'Set up Mind',
   aiNewChat: 'New conversation',
-  aiCollapsePanel: 'Collapse AI panel',
+  aiCollapsePanel: 'Collapse the Mind panel',
   aiHistorySep: '—— Earlier conversation ——',
-  aiEmptyTitle: 'Ask AI about this workbook',
+  aiEmptyTitle: 'Ask Mind about this workbook',
   aiEmptyBodyLine1: 'Describe a change or ask about the data.',
   aiThinkingAria: 'Thinking',
   aiThinking: 'Thinking…',
@@ -32,7 +32,7 @@ export const en = {
   aiFootprintOverwritten: 'Cells with data overwritten: {count}',
   aiFootprintOverwrittenMin: 'Cells with data overwritten: at least {count}',
   aiFootprintNoOverwrite: 'No existing data overwritten',
-  aiUndoTitle: 'Undo this AI change (same as {undoKeys})',
+  aiUndoTitle: 'Undo Mind’s change (same as {undoKeys})',
   aiUndo: 'Undo',
   aiPreviewAria: 'Change preview',
   aiProposedChanges: 'Proposed changes',
@@ -43,13 +43,13 @@ export const en = {
   aiCellEmpty: 'empty',
   aiRemoveAttachment: 'Remove attachment',
   aiAttachTitle: 'Attach local files (or drag them onto the panel)',
-  aiComposerPlaceholder: 'Ask AI to analyze or update this workbook…',
+  aiComposerPlaceholder: 'Ask Mind to analyze or update this workbook…',
   aiHintIdle: 'Enter to send',
   aiHintBusy: 'Esc to stop',
   aiHintIdleTitle: 'Enter to send · Shift+Enter for newline',
   aiSend: 'Send',
   aiStop: 'Stop',
-  aiInstructionAria: 'AI instruction',
+  aiInstructionAria: 'Instruction for Mind',
   aiFileTooltip:
     'SHA-256 {sha}\nSaving rewrites only the edited entries; everything else is preserved.',
   aiFileMeta: '{sheets} sheets · {entries} entries',
@@ -58,10 +58,9 @@ export const en = {
   aiSave: 'Save',
   aiUnknownError: 'Unknown error',
   aiTimeoutError:
-    'AI request timed out: no response from the network, so the run was stopped. Check your connection and try again',
-  aiOverloadedError: 'The AI service is busy right now — please try again in a moment',
-  aiNetworkError:
-    'Network problem: could not reach the AI service. Check your connection and try again',
+    'The request to Mind timed out: no response from the network, so the run was stopped. Check your connection and try again',
+  aiOverloadedError: 'Mind is busy right now — please try again in a moment',
+  aiNetworkError: 'Network problem: could not reach Mind. Check your connection and try again',
   aiToolWorkbookContext: 'Read workbook info',
   aiToolReadRange: 'Read range',
   aiToolReadRangeOf: 'Read range {range}',
@@ -110,10 +109,10 @@ export const en = {
   aiScopeColumn: 'Selected the "{name}" column',
   aiScopeColumns: 'Selected {names} — {count} columns',
   aiScopeRangeTip:
-    'AI reads "this column / these rows / the selected part" as this range, and it stays fixed for the run once you send',
+    'Mind reads "this column / these rows / the selected part" as this range, and it stays fixed for the run once you send',
   aiScopeClearTitle: 'Drop the range scope and target the whole sheet',
   aiViewOnlyNotice:
-    'View-only document: AI can read it and answer questions, but editing is turned off.',
+    'View-only document: Mind can read it and answer questions, but editing is turned off.',
 
   // U-02 catalogue S9: cells summary under an edited result
   aiResultCellsMeta:

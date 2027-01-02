@@ -46,6 +46,7 @@ export const it = {
   ufTrashImpactError:
     'Impossibile contare il contenuto della cartella. Riprova prima di eliminarla.',
   ufFolderGone: 'Questa cartella non è più qui.',
+  ufFolderShelved: 'Questa cartella è archiviata e di sola lettura.',
   ufFolderNoAccess: 'Non hai più accesso a questa cartella.',
   ufNoPermission: 'Non hai l’autorizzazione per modificare questa cartella.',
   ufEmptyFolder: 'Questa cartella è vuota',
@@ -77,4 +78,9 @@ export const it = {
   ufCreateWorkspaceNote:
     'Il nome della cartella sarà visibile a tutti nello spazio di lavoro. I documenti al suo interno restano visibili solo a te finché non li condividi.',
   ufCardEmpty: 'Vuota',
+  ufCardFoldersOne: '{n} cartella',
+  ufCardFoldersOther: '{n} cartelle',
+  ufHeadItemsOne: '{n} elemento',
+  ufHeadItemsOther: '{n} elementi',
+  ufHeadEditors: 'Modificato di recente da {names}',
 } satisfies Record<keyof typeof zh, string>

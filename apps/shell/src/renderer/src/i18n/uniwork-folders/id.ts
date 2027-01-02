@@ -44,6 +44,7 @@ export const id = {
     'Folder berisi terlalu banyak item sehingga tidak bisa dipindahkan ke tempat sampah sekaligus. Hapus isinya sebagian demi sebagian terlebih dahulu.',
   ufTrashImpactError: 'Isi folder tidak dapat dihitung. Coba lagi sebelum menghapus.',
   ufFolderGone: 'Folder ini sudah tidak ada di sini.',
+  ufFolderShelved: 'Folder ini diarsipkan dan hanya bisa dibaca.',
   ufFolderNoAccess: 'Anda tidak lagi memiliki akses ke folder ini.',
   ufNoPermission: 'Anda tidak memiliki izin untuk mengubah folder ini.',
   ufEmptyFolder: 'Folder ini kosong',
@@ -75,4 +76,9 @@ export const id = {
   ufCreateWorkspaceNote:
     'Nama folder akan terlihat oleh semua orang di ruang kerja. Dokumen di dalamnya tetap hanya terlihat oleh Anda sampai Anda membagikannya.',
   ufCardEmpty: 'Kosong',
+  ufCardFoldersOne: '{n} folder',
+  ufCardFoldersOther: '{n} folder',
+  ufHeadItemsOne: '{n} item',
+  ufHeadItemsOther: '{n} item',
+  ufHeadEditors: 'Terakhir diedit oleh {names}',
 } satisfies Record<keyof typeof zh, string>

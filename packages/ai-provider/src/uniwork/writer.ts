@@ -13,7 +13,7 @@
 import type { WriterCall } from '@genoffice/agent-core'
 import { consumeOpenAiCompatibleResponse } from '../protocols/openai-sse'
 import { uniworkConversations, type UniworkConversations } from './conversation'
-import { UniworkError, uniworkErrorFromResponse } from './errors'
+import { UniworkError, uniworkErrorFromResponse, uniworkServerCode } from './errors'
 import { UNIWORK_CONVERSATION_HEADER, UNIWORK_RUN_HEADER } from './types'
 
 /** the writer route takes vi or en: a Vietnamese UI writes Vietnamese, every other one English */
@@ -82,11 +82,13 @@ export async function streamUniworkWriter(
         onExtension: (ext) => {
           const terminal = (ext as { terminal?: unknown } | null)?.terminal
           if (!terminal || typeof terminal !== 'object') return
-          // the server's code is passed on as it came (ai_cancelled is not in the chat union);
+          // the server's code is passed on (ai_cancelled is not in the chat union), a quota by one name;
           // a terminal without a readable one still ends the write as a failure
           const code = (terminal as { code?: unknown }).code
           throw new UniworkError(
-            (typeof code === 'string' && code ? code : 'ai_provider_error') as UniworkError['code'],
+            (typeof code === 'string' && code
+              ? uniworkServerCode(code)
+              : 'ai_provider_error') as UniworkError['code'],
           )
         },
       },

@@ -70,7 +70,7 @@ export const ja = {
   collabDiscardBody: '書いた内容は失われます。',
   collabDiscard: '破棄',
   collabKeepWriting: '書き続ける',
-  collabAiDraftLabel: 'UniWork AI が提案した下書きです。確認してから送信してください。',
+  collabAiDraftLabel: 'Mind が提案した下書きです。確認してから送信してください。',
   collabInFileSection: 'ファイル内のコメント',
   collabInFileHint: 'ファイルに保存された閲覧専用のコメントです。ここでは編集や返信はできません。',
   collabMentionWarnTitle: 'メンションされたユーザーには閲覧権限がありません',

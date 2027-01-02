@@ -46,6 +46,7 @@ export const de = {
   ufTrashImpactError:
     'Der Inhalt des Ordners konnte nicht gezählt werden. Versuchen Sie es erneut, bevor Sie löschen.',
   ufFolderGone: 'Dieser Ordner ist nicht mehr hier.',
+  ufFolderShelved: 'Dieser Ordner ist archiviert und schreibgeschützt.',
   ufFolderNoAccess: 'Du hast keinen Zugriff mehr auf diesen Ordner.',
   ufNoPermission: 'Du hast keine Berechtigung, diesen Ordner zu ändern.',
   ufEmptyFolder: 'Dieser Ordner ist leer',
@@ -77,4 +78,9 @@ export const de = {
   ufCreateWorkspaceNote:
     'Der Ordnername ist für alle im Arbeitsbereich sichtbar. Dokumente darin bleiben nur für Sie sichtbar, bis Sie sie teilen.',
   ufCardEmpty: 'Leer',
+  ufCardFoldersOne: '{n} Ordner',
+  ufCardFoldersOther: '{n} Ordner',
+  ufHeadItemsOne: '{n} Element',
+  ufHeadItemsOther: '{n} Elemente',
+  ufHeadEditors: 'Zuletzt bearbeitet von {names}',
 } satisfies Record<keyof typeof zh, string>

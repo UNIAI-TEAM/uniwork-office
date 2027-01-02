@@ -335,6 +335,8 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       expect(api.uniworkCreateDocument).toHaveBeenCalledTimes(1)
       const sent = api.uniworkCreateDocument.mock.calls[0]![0]
       expect(sent).toEqual({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: 'Markdown chưa đặt tên.md',
@@ -373,7 +375,13 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       await click(row('page'))
       expect(api.uniworkCreatePage).toHaveBeenCalledTimes(1)
       const sent = api.uniworkCreatePage.mock.calls[0]![0]
-      expect(sent).toEqual({ workspaceId: 'ws-1', folderId: 'f-mine', name: NAMES_VI.page })
+      expect(sent).toEqual({
+        workspaceId: 'ws-1',
+        folderId: 'f-mine',
+        name: NAMES_VI.page,
+        accountId: '',
+        organizationId: '',
+      })
       expect(api.uniworkCreateDocument).not.toHaveBeenCalled()
       expect(openNote).toHaveBeenCalledWith('ws-1', 'new-page')
       expect(onOpenDocument).not.toHaveBeenCalled()
@@ -443,24 +451,12 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       },
     )
 
-    it.each(['vi', 'en'] as const)(
-      'the Quick create strip has no share toggle or live hint (%s)',
-      async (lang) => {
-        await mount(lang)
-        const strip = host.querySelector('.dh-quick-row')!
-        expect(
-          strip.querySelector('.dh-quick-share, [role="switch"], [role="checkbox"]'),
-        ).toBeNull()
-        expect(strip.querySelector('[role="status"], .dh-quick-share-hint')).toBeNull()
-        expect(strip.textContent).not.toMatch(/Share with workspace|Chia sẻ với workspace/)
-        expect(strip.querySelectorAll('.dh-quick-pill').length).toBeGreaterThan(0)
-      },
-    )
-
-    it('a strip pill and a menu pick (file and UniNote) send no visibility', async () => {
+    it('a menu pick (file and UniNote) sends no visibility', async () => {
       await mount('vi')
-      await click(host.querySelector('.dh-quick-pill[data-quick-format="docx"]'))
-      await click(host.querySelector('.dh-quick-pill[data-quick-format="page"]'))
+      await openMenu()
+      await click(row('docx'))
+      await openMenu()
+      await click(row('page'))
       await openMenu()
       await click(row('xlsx'))
       await openMenu()
@@ -508,16 +504,25 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       await click(document.querySelector('.uw-act button[type="submit"]'))
       expect(api.uniworkCreateFolder).toHaveBeenCalledTimes(1)
       const sent = api.uniworkCreateFolder.mock.calls[0]![0]
-      expect(sent).toEqual({ workspaceId: 'ws-1', parentId: 'f-plain', title: NAMES_VI.folder })
+      expect(sent).toEqual({
+        workspaceId: 'ws-1',
+        parentId: 'f-plain',
+        title: NAMES_VI.folder,
+        accountId: '',
+        organizationId: '',
+      })
       expect(sent).not.toHaveProperty('visibility')
     })
   })
 
-  describe('the Quick create strip', () => {
-    it('a pill creates at once, with the default name, no dialog', async () => {
+  describe('a pick in the New menu', () => {
+    it('creates at once, with the default name, no dialog', async () => {
       await mount('vi')
-      await click(host.querySelector('.dh-quick-pill[data-quick-format="xlsx"]'))
+      await openMenu()
+      await click(row('xlsx'))
       expect(api.uniworkCreateDocument.mock.calls[0]![0]).toEqual({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: 'Bảng tính chưa đặt tên.xlsx',
@@ -527,28 +532,13 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       noDialog()
     })
 
-    it('has only UniNote, DOCX, XLSX and PPTX pills; Markdown, HTML, PDF and Plain text live in the New menu', async () => {
+    it('UniNote creates the page at once and opens it in Office', async () => {
       await mount('vi')
-      const pills = Array.from(host.querySelectorAll<HTMLElement>('.dh-quick-pill'))
-      expect(pills.map((p) => p.getAttribute('data-quick-format'))).toEqual([
-        'page',
-        'docx',
-        'xlsx',
-        'pptx',
-      ])
-      expect(pills.map((p) => p.querySelector('.dh-quick-ext')?.textContent?.trim())).toEqual(
-        EXTS.slice(0, 4),
-      )
-      for (const gone of ['md', 'txt', 'html', 'pdf'])
-        expect(host.querySelector(`.dh-quick-row [data-quick-format="${gone}"]`)).toBeNull()
       await openMenu()
-      for (const kind of ['md', 'txt', 'html', 'pdf']) expect(row(kind)).not.toBeNull()
-    })
-
-    it('a UniNote pill creates the page at once and opens it in Office', async () => {
-      await mount('vi')
-      await click(host.querySelector('.dh-quick-pill[data-quick-format="page"]'))
+      await click(row('page'))
       expect(api.uniworkCreatePage).toHaveBeenCalledWith({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: NAMES_VI.page,
@@ -557,46 +547,33 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       noDialog()
     })
 
-    it('a kind the server cannot create is disabled on its pill too', async () => {
+    it('a kind the server cannot create is disabled after the first try', async () => {
       api.uniworkCreateDocument.mockResolvedValueOnce({
         ok: false,
         error: 'server_error',
         endpointMissing: true,
       })
       await mount('vi')
-      await click(host.querySelector('.dh-quick-pill[data-quick-format="pptx"]'))
-      expect(
-        host
-          .querySelector('.dh-quick-pill[data-quick-format="pptx"]')
-          ?.getAttribute('aria-disabled'),
-      ).toBe('true')
+      await openMenu()
+      await click(row('pptx'))
       await openMenu()
       expect(row('pptx')?.getAttribute('aria-disabled')).toBe('true')
     })
   })
 
-  describe('r2: a UniNote the server cannot create disables its row and pill (FE-3)', () => {
-    it.each([['menu'], ['strip']])('a 404 / 501 from the %s pick', async (from) => {
+  describe('r2: a UniNote the server cannot create disables its row (FE-3)', () => {
+    it('a 404 / 501 from the pick', async () => {
       api.uniworkCreatePage.mockResolvedValueOnce({
         ok: false,
         error: 'server_error',
         endpointMissing: true,
       })
       await mount('en')
-      if (from === 'menu') {
-        await openMenu()
-        await click(row('page'))
-      } else {
-        await click(host.querySelector('.dh-quick-pill[data-quick-format="page"]'))
-      }
+      await openMenu()
+      await click(row('page'))
       expect(document.body.textContent).toContain("This server can't create this file type yet.")
       await openMenu()
       expect(row('page')?.getAttribute('aria-disabled')).toBe('true')
-      expect(
-        host
-          .querySelector('.dh-quick-pill[data-quick-format="page"]')
-          ?.getAttribute('aria-disabled'),
-      ).toBe('true')
       await click(row('page'))
       expect(api.uniworkCreatePage).toHaveBeenCalledTimes(1)
     })

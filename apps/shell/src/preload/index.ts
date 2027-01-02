@@ -1,4 +1,8 @@
-import { MEASUREMENT_UNIT_CHANNELS, isMeasurementUnit, isMeasurementUnitState } from '@genoffice/ui/measurement'
+import {
+  MEASUREMENT_UNIT_CHANNELS,
+  isMeasurementUnit,
+  isMeasurementUnitState,
+} from '@genoffice/ui/measurement'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { normalizeUniworkCloudStatus } from '@genoffice/ai-provider/browser'
@@ -58,6 +62,7 @@ import type {
   UniworkLaunchEvent,
   UniworkLockReason,
   UniworkCopyDocumentInput,
+  UniworkWriteOwner,
   UniworkMoveDocumentInput,
   UniworkMoveResult,
   UniworkQueuePopoverRequest,
@@ -66,6 +71,7 @@ import type {
   UniworkResult,
   UniworkSearchPage,
   UniworkSearchQuery,
+  UniworkOtherPage,
   UniworkSourceListPage,
   UniworkSharedPage,
   UniworkSharedQuery,
@@ -86,6 +92,8 @@ import {
   asAskUniFlags,
   asAskUniLookupResult,
   asAskUniMessagesResult,
+  asAskUniModeResult,
+  asAskUniProposalResult,
   asAskUniOkResult,
   asAskUniOpenResult,
   asAskUniResult,
@@ -101,7 +109,11 @@ import {
   UNIWORK_SHARE_CHANNELS,
   UNIWORK_LOCK_REASONS,
 } from '../shared/home-api'
-import type { UniworkDocFavoriteResult, UniworkDocShelveResult } from '../shared/home-api'
+import type {
+  UniworkDocFavoriteResult,
+  UniworkDocShelveResult,
+  UniworkStar,
+} from '../shared/home-api'
 import {
   asDocHistoryResult,
   DOC_HISTORY_CHANNELS,
@@ -720,6 +732,10 @@ const homeApi: HomeApi = {
   async unstarPaths(paths) {
     await ipcRenderer.invoke(HOME_CHANNELS.unstarPaths, paths)
   },
+  async starFolderFiles(dir) {
+    const count: unknown = await ipcRenderer.invoke(HOME_CHANNELS.starFolderFiles, dir)
+    return typeof count === 'number' ? count : 0
+  },
   async revealPath(path) {
     if (typeof path !== 'string' || !path) throw new Error('Invalid path.')
     await ipcRenderer.invoke(HOME_CHANNELS.revealPath, path)
@@ -1020,6 +1036,13 @@ const homeApi: HomeApi = {
     if (typeof on !== 'boolean') throw new Error('Invalid legacy import preference.')
     return (await ipcRenderer.invoke(HOME_CHANNELS.setLegacyImportPrompt, on)) === true
   },
+  async getStayOnHome() {
+    return (await ipcRenderer.invoke(HOME_CHANNELS.getStayOnHome)) === true
+  },
+  async setStayOnHome(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid stay-on-Home setting.')
+    await ipcRenderer.invoke(HOME_CHANNELS.setStayOnHome, on)
+  },
   async setRestoreLastSession(on) {
     if (typeof on !== 'boolean') throw new Error('Invalid restore session setting.')
     await ipcRenderer.invoke(HOME_CHANNELS.setRestoreLastSession, on)
@@ -1247,12 +1270,16 @@ const homeApi: HomeApi = {
         : {}),
       ...(r.model !== undefined ? { model: r.model } : {}),
       ...(r.effort !== undefined ? { effort: r.effort } : {}),
+      ...(r.mode !== undefined ? { mode: r.mode } : {}),
     }
     return asAskUniStreamStart(await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.stream, forwarded))
   },
   async askUniStreamCancel(req) {
     return asAskUniOkResult(
-      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.streamCancel, { requestId: req?.requestId }),
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.streamCancel, {
+        requestId: req?.requestId,
+        ...(req?.stop === true ? { stop: true } : {}),
+      }),
     )
   },
   onAskUniStreamEvent(cb: (ev: AskUniStreamEvent) => void) {
@@ -1325,6 +1352,70 @@ const homeApi: HomeApi = {
       }),
     )
   },
+  // UNI-3062: Mind's proposals and mode; ids and the person's choices only, main checks each
+  async askUniProposalApply(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalApply, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+        seenUpdatedAt: req?.seenUpdatedAt,
+      }),
+    )
+  },
+  async askUniProposalReject(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalReject, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+        seenUpdatedAt: req?.seenUpdatedAt,
+      }),
+    )
+  },
+  async askUniProposalUndo(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalUndo, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+      }),
+    )
+  },
+  async askUniProposalEdit(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalEdit, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        proposalId: req?.proposalId,
+        changes: req?.changes,
+      }),
+    )
+  },
+  async askUniProposalApplyMany(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalApplyMany, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        ids: req?.ids,
+        shown: req?.shown,
+      }),
+    )
+  },
+  async askUniProposalUndoMany(req) {
+    return asAskUniProposalResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.proposalUndoMany, {
+        conversationId: req?.conversationId,
+        messageId: req?.messageId,
+        ids: req?.ids,
+      }),
+    )
+  },
+  async askUniModeSet(req) {
+    return asAskUniModeResult(
+      await ipcRenderer.invoke(ASKUNI_V2_CHANNELS.modeSet, { mode: req?.mode }),
+    )
+  },
   async uniworkListWorkspaces() {
     return asUniworkResult<UniworkWorkspaceRef[]>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listWorkspaces),
@@ -1355,6 +1446,9 @@ const homeApi: HomeApi = {
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listFavorites, q),
     )
   },
+  async uniworkListStars() {
+    return asUniworkResult<UniworkStar[]>(await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listStars))
+  },
   async uniworkFavoriteDocument(documentId: string) {
     return asUniworkActionResult<UniworkDocFavoriteResult>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.favoriteDocument, documentId),
@@ -1363,6 +1457,11 @@ const homeApi: HomeApi = {
   async uniworkUnfavoriteDocument(documentId: string) {
     return asUniworkActionResult<{ documentId: string }>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.unfavoriteDocument, documentId),
+    )
+  },
+  async uniworkListOtherWorkspaces(q) {
+    return asUniworkResult<UniworkOtherPage>(
+      await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.listOtherWorkspaces, q),
     )
   },
   async uniworkListSources(q) {
@@ -1374,6 +1473,12 @@ const homeApi: HomeApi = {
     return asUniworkResult<{ path: string | null }>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.downloadSource, input),
     )
+  },
+  async uniworkSaveSource(input) {
+    return (await ipcRenderer.invoke(
+      UNIWORK_DOC_CHANNELS.saveSource,
+      input,
+    )) as UniworkDocActionResult<UniworkDocSummary>
   },
   // UNI-2068: the Documents bulk bar's Download (a zip of the selected files, or one plain file)
   zipDownload: {
@@ -1423,8 +1528,11 @@ const homeApi: HomeApi = {
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.createDocument, input),
     )
   },
-  async uniworkOpenNote(workspaceId:string,documentId:string) {
-    return (await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.openNote,{workspaceId,documentId}))===true
+  async uniworkOpenNote(workspaceId: string, documentId: string) {
+    return (
+      (await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.openNote, { workspaceId, documentId })) ===
+      true
+    )
   },
   async uniworkCreatePage(input: UniworkCreatePageInput) {
     return asUniworkActionResult<UniworkDocSummary>(
@@ -1491,15 +1599,14 @@ const homeApi: HomeApi = {
   async uniworkRenameDocument(
     documentId: string,
     name: string,
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ) {
     return asUniworkActionResult<UniworkDocSummary>(
-      await ipcRenderer.invoke(
-        UNIWORK_DOC_CHANNELS.renameDocument,
-        documentId,
-        name,
-        ...(options?.shareWithWorkspace === true ? [{ shareWithWorkspace: true }] : []),
-      ),
+      await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.renameDocument, documentId, name, {
+        accountId: options?.accountId,
+        organizationId: options?.organizationId,
+        ...(options?.shareWithWorkspace === true ? { shareWithWorkspace: true } : {}),
+      }),
     )
   },
   async uniworkArchiveDocument(documentId: string) {
@@ -1528,6 +1635,8 @@ const homeApi: HomeApi = {
     return asUniworkActionResult<UniworkDocSummary>(
       await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.copyDocument, {
         documentId: input.documentId,
+        accountId: input.accountId,
+        organizationId: input.organizationId,
         ...(typeof input.title === 'string' ? { title: input.title } : {}),
         ...(typeof input.idempotencyKey === 'string'
           ? { idempotencyKey: input.idempotencyKey }
@@ -1660,6 +1769,32 @@ const homeApi: HomeApi = {
   },
   async uniworkResolveConflict(path) {
     return asUniworkStatus(await ipcRenderer.invoke(UNIWORK_DOC_CHANNELS.resolveConflict, path))
+  },
+  onUniworkShowMind(
+    cb: (about: { workspaceId: string; documentId: string; title: string }) => void,
+  ) {
+    const listener = (_event: IpcRendererEvent, raw: unknown) => {
+      const about = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+      const { workspaceId, documentId, title } = about
+      if (typeof workspaceId !== 'string' || !workspaceId) return
+      if (typeof documentId !== 'string' || !documentId) return
+      cb({ workspaceId, documentId, title: typeof title === 'string' ? title : '' })
+    }
+    ipcRenderer.on(UNIWORK_DOC_CHANNELS.showMind, listener)
+    return () => ipcRenderer.removeListener(UNIWORK_DOC_CHANNELS.showMind, listener)
+  },
+  onUniworkShowDocuments(cb: (request: { workspaceId: string; folderId?: string }) => void) {
+    const listener = (_event: IpcRendererEvent, raw: unknown) => {
+      const request = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+      const { workspaceId, folderId } = request
+      if (typeof workspaceId !== 'string' || !workspaceId) return
+      cb({ workspaceId, ...(typeof folderId === 'string' && folderId ? { folderId } : {}) })
+    }
+    ipcRenderer.on(UNIWORK_DOC_CHANNELS.showDocuments, listener)
+    return () => ipcRenderer.removeListener(UNIWORK_DOC_CHANNELS.showDocuments, listener)
+  },
+  uniworkHomeReady() {
+    ipcRenderer.send(UNIWORK_DOC_CHANNELS.homeReady)
   },
   onUniworkFirstSaveOpen(cb: (request: { path: string }) => void) {
     const listener = (_event: IpcRendererEvent, raw: unknown) => {

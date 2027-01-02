@@ -11,7 +11,7 @@ export const ms = {
   dlgQueriesLoaded: '{rows} baris → {target}',
   dlgQueriesConnectionOnly: 'Sambungan sahaja',
   dlgQueriesNote:
-    'Penyegaran pertanyaan belum disokong. Ia kekal dalam fail, jadi Excel masih boleh menyegarkannya; baris yang ditunjukkan ialah hasil simpanan terakhir.',
+    'Pertanyaan yang tidak dapat dimuat semula di sini kekal dalam fail, jadi Excel masih boleh memuat semulanya.',
   dlgQueriesGoHint: 'Klik untuk memilih baris yang dimuatkan',
   dlgQueriesError: 'Sambungan buku kerja tidak dapat dibaca: {error}',
   dlgAllowEditRangesTitle: 'Benarkan Edit Julat',

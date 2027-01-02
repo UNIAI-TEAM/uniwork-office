@@ -10,8 +10,10 @@
  * several commands at once (align, font size steps, zoom, clipboard, nudge,
  * Delete, Tab, Escape) are still read from the event below.
  */
+import { isCommandKey } from '@genoffice/ui/command-key'
 import { deleteSelectedVertex } from './edit-points-actions'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+import { isComposingEvent } from '@genoffice/shortcuts'
 import type { ActionCtx, EditingState } from './action-context'
 import type { EditTransformMultiOp } from '../shared/ipc'
 import { FIT_WIDTH, NUDGE_STEP_PX } from './app-constants'
@@ -65,6 +67,20 @@ function fontSizeStepFor(e: KeyboardEvent): FontSizeStep | null {
   return null
 }
 
+/** Letter of a modifier chord, as the shortcut table matches it: a layout that types no ASCII
+ *  character (Arabic sends 'ؤ' for C) falls back to the physical key, unless AltGr types it. */
+function chordLetter(e: KeyboardEvent): string {
+  const typesAscii = /^[!-~]$/.test(e.key)
+  if (!typesAscii && /^Key[A-Z]$/.test(e.code) && !e.getModifierState?.('AltGraph'))
+    return e.code.slice(3).toLowerCase()
+  return e.key.toLowerCase()
+}
+
+/** The picture viewer covers the deck: neither a key nor an Edit menu command may change it */
+export function isPictureViewerOpen(): boolean {
+  return !!document.querySelector('.gs-imgview-mask')
+}
+
 /** PowerPoint deletes/cuts/copies whole slides only while the thumbnail pane, outline pane or sorter has keyboard focus */
 export function slideRailHasFocus(): boolean {
   return !!document.activeElement?.closest('.slide-list, .outline-pane, .sorter-view')
@@ -109,7 +125,12 @@ export function handleGlobalKeydown(
   platform = navigator.platform,
 ): void {
   if (ctx.slideShow || ctx.presenter) return // In show/presenter view: navigation keys are handled by those views
-  const mod = e.metaKey || e.ctrlKey
+  // A key the input method is composing is never a shortcut
+  if (isComposingEvent(e) || isPictureViewerOpen()) return
+  // ⌘ on the Mac, Ctrl elsewhere: Control stays with the Mac's text keys (⌃E end of line…)
+  const mod = isCommandKey(e, /mac/i.test(platform))
+  // a plain key has neither, whichever of the two is the command key
+  const held = e.metaKey || e.ctrlKey
   const inField = inTextField()
   const { editing, selectedIds, slide } = ctx
   const id = matchSlidesKey(e, shortcutPlatform(platform))
@@ -186,7 +207,7 @@ export function handleGlobalKeydown(
   ) {
     const inEditor = !!(editing || ctx.editingCell) && inEditorOverlay()
     if (inEditor || (!inField && selectedIds.length > 0)) {
-      const lower = e.key.toLowerCase()
+      const lower = chordLetter(e)
       const align = e.shiftKey ? undefined : ALIGN_KEYS[lower]
       if (align) {
         e.preventDefault()
@@ -231,7 +252,7 @@ export function handleGlobalKeydown(
   if (editing || inField) return
   // ⌘C/⌘X with text dragged in plain DOM (e.g. AI panel, focus on body): let the
   // native copy run instead of hijacking it for the slide/element clipboard
-  if (mod && !e.altKey && !e.shiftKey && ['c', 'C', 'x', 'X'].includes(e.key)) {
+  if (mod && !e.altKey && !e.shiftKey && ['c', 'x'].includes(chordLetter(e))) {
     const sel = window.getSelection()
     if (sel && !sel.isCollapsed) return
   }
@@ -276,7 +297,7 @@ export function handleGlobalKeydown(
     void clipboardActions.pasteFormat(ctx)
     return
   }
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
+  if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'v') {
     e.preventDefault()
     void clipboardActions.pasteClipboard(ctx)
     return
@@ -311,7 +332,7 @@ export function handleGlobalKeydown(
   }
   // Tab / Shift+Tab: cycle shape selection in z-order. Only take over when
   // focus is on the canvas/body, not hijacking focus navigation in ribbon controls etc.
-  if (e.key === 'Tab' && !mod && !e.altKey && document.activeElement === document.body) {
+  if (e.key === 'Tab' && !held && !e.altKey && document.activeElement === document.body) {
     const ids = (slide?.nodes ?? [])
       .filter((n) => !n.decoration && n.type !== 'placeholder-chip')
       .map((n) => n.sourceId)
@@ -332,7 +353,7 @@ export function handleGlobalKeydown(
   }
   // ⌘A: every slide with the rail/sorter focused (PowerPoint), otherwise every
   // element on the page (excluding decoration layer/placeholder chips/full-page backgrounds)
-  if (mod && !e.altKey && (e.key === 'a' || e.key === 'A')) {
+  if (mod && !e.altKey && chordLetter(e) === 'a') {
     e.preventDefault()
     if (slideRailHasFocus() && ctx.slides.length > 0) {
       ctx.setSelectedSlides(rangeSelection(0, ctx.slides.length - 1))
@@ -370,7 +391,7 @@ export function handleGlobalKeydown(
   if (selectedIds.length === 0) {
     const railFocus = slideRailHasFocus()
     if (
-      !mod &&
+      !held &&
       !e.altKey &&
       !e.defaultPrevented &&
       !ctx.masterItems &&
@@ -390,7 +411,7 @@ export function handleGlobalKeydown(
     if (!railFocus) return
     // Home/End jump to the first/last slide; with Shift the range grows from the anchor (PowerPoint)
     if (
-      !mod &&
+      !held &&
       !e.altKey &&
       !e.defaultPrevented &&
       !ctx.masterItems &&
@@ -412,7 +433,7 @@ export function handleGlobalKeydown(
     // reading view (both clear the selection), and not with plain-DOM text
     // dragged (AI panel): the key targets that text.
     if (
-      !mod &&
+      !held &&
       !e.altKey &&
       !e.defaultPrevented &&
       !ctx.masterItems &&
@@ -426,10 +447,10 @@ export function handleGlobalKeydown(
       void slideActions.deleteSlides(ctx, ctx.selectedSlides)
       return
     }
-    if (mod && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+    if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'c') {
       e.preventDefault()
       void clipboardActions.copySlides(ctx, ctx.selectedSlides)
-    } else if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
+    } else if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'x') {
       e.preventDefault()
       void slideActions.cutSlides(ctx, ctx.selectedSlides)
     }
@@ -441,12 +462,12 @@ export function handleGlobalKeydown(
     clipboardActions.copyFormat(ctx)
     return
   }
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+  if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'c') {
     e.preventDefault()
     void clipboardActions.copySelected(ctx)
     return
   }
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
+  if (mod && !e.altKey && !e.shiftKey && chordLetter(e) === 'x') {
     e.preventDefault()
     void clipboardActions.cutSelected(ctx)
     return
@@ -494,7 +515,7 @@ export function handleGlobalKeydown(
     if (!nodeCtx) continue
     const b = nodeCtx.node.box
     const box = { x: b.x, y: b.y, w: b.w, h: b.h, rotationDeg: b.rotationDeg }
-    if (e.shiftKey && !mod) {
+    if (e.shiftKey && !held) {
       if (isConnectorNode(nodeCtx.node)) continue
       if (ux) {
         box.w = resizeBy(b.w, ux)

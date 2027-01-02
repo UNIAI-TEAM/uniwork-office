@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const it = {
-  redactMenuLabel: 'Nascondi la selezione all’IA',
+  appImageZoomIn: 'Ingrandisci',
+  appImageZoomOut: 'Riduci',
+  appImageActualSize: 'Dimensioni reali',
+  appImageFitWindow: 'Adatta alla finestra',
+  appImageCloseEsc: 'Chiudi (Esc)',
+  redactMenuLabel: 'Nascondi la selezione a Mind',
   redactDialogDesc:
     'Il contenuto selezionato resta nel documento e nel file; il modello vede solo il segnaposto. Dai un nome perché sappia cosa rappresenta.',
   redactDialogScope:
-    'Nascondere vale solo per l’IA di questa app. La CLI, gli strumenti MCP e l’esportazione senza interfaccia leggono direttamente il file e vedono comunque queste parole.',
+    'Nascondere vale solo per Mind di questa app. La CLI, gli strumenti MCP e l’esportazione senza interfaccia leggono direttamente il file e vedono comunque queste parole.',
   redactDialogPlaceholder: 'Nome del segnaposto, es. telefono del cliente',
   redactCancel: 'Annulla',
   redactInsert: 'Nascondi',
@@ -220,6 +225,7 @@ export const it = {
   appCtxResetSlide: 'Reimposta diapositiva',
   appCtxSizePosition: 'Dimensioni e posizione…',
   appCtxSetDefaultShape: 'Imposta come forma predefinita',
+  appCtxViewPicture: 'Visualizza immagine',
   appCtxChangeShape: 'Cambia forma…',
   appCtxEditPoints: 'Modifica punti',
   appCtxGroup: 'Raggruppa',
@@ -265,8 +271,8 @@ export const it = {
   appNotesPlaceholder: 'Fai clic per aggiungere le note del relatore (salvate nel file .pptx)',
   appNotesShow: 'Mostra note',
   appNotesHide: 'Nascondi note',
-  appAiRailExpand: 'Espandi assistente IA',
-  appAiRailText: 'IA',
+  appAiRailExpand: 'Espandi Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Diapositiva {current} di {total}',
   appStatusBarReady: 'Pronto',
   appMediaCloseTitle: 'Chiudi (Esc)',

@@ -1,10 +1,10 @@
 // Bulk actions of the Documents list. The server has no many-id endpoint, so one batch is a
 // client fan-out over the single-document calls (shared list rules): at most 4 at once, one
-// retry when the server throttles, a failure never stops the batch, and the list is read again
-// once at the end (not after every call).
+// retry when the server throttles, and the list is read again once at the end (not after every
+// call). A failure never stops the batch, with one exception: `not_signed_in` (UNI-3045).
 import type { StringKey, TFunc } from '../locale'
 import { UNIWORK_ERROR_KEYS } from '../uniwork-docs-model'
-import type { UniworkDocErrorCode } from '../../../shared/home-api'
+import type { UniworkDocErrorCode, UniworkWriteOwner } from '../../../shared/home-api'
 import type { DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
 import {
   moveDocument,
@@ -57,6 +57,8 @@ export interface BulkResult {
   /** ids that went through, in input order */
   ok: string[]
   failed: Array<{ id: string; error: string }>
+  /** UNI-3045: how many were never sent, because the batch stopped; absent when none */
+  unsent?: number
 }
 
 export interface BulkOptions {
@@ -88,25 +90,33 @@ async function attempt<T>(
   }
 }
 
-/** run `work` over `items`, at most `concurrency` at once; never rejects, never stops early */
+/**
+ * run `work` over `items`, at most `concurrency` at once; never rejects. It stops early only on
+ * `not_signed_in`: the batch is no longer the signed-in person's, and the rest is not sent.
+ */
 export async function runBulk<T extends { id: string }>(
   items: readonly T[],
   work: (item: T) => Promise<BulkWorkResult>,
   options: BulkOptions = {},
 ): Promise<BulkResult> {
   const sleep = options.sleep ?? wait
-  const outcomes: BulkWorkResult[] = new Array(items.length)
+  const outcomes: (BulkWorkResult | undefined)[] = new Array(items.length)
   let next = 0
+  let ended = false
   const lane = async () => {
-    while (next < items.length) {
+    while (next < items.length && !ended) {
       const index = next++
       const item = items[index]!
       let outcome = await attempt(item, work)
       if (!outcome.ok && isThrottled(outcome)) {
+        // it was sent: this stays its outcome if another lane is refused during the pause
+        outcomes[index] = outcome
         await sleep(RETRY_DELAY_MS)
+        if (ended) return
         outcome = await attempt(item, work)
       }
       outcomes[index] = outcome
+      if (!outcome.ok && outcome.error === 'not_signed_in') ended = true
     }
   }
   const lanes = Math.min(options.concurrency ?? BULK_CONCURRENCY, items.length)
@@ -114,8 +124,9 @@ export async function runBulk<T extends { id: string }>(
 
   const result: BulkResult = { total: items.length, ok: [], failed: [] }
   items.forEach((item, index) => {
-    const outcome = outcomes[index]!
-    if (outcome.ok) result.ok.push(item.id)
+    const outcome = outcomes[index]
+    if (!outcome) result.unsent = (result.unsent ?? 0) + 1
+    else if (outcome.ok) result.ok.push(item.id)
     else result.failed.push({ id: item.id, error: outcome.error })
   })
   return result
@@ -144,13 +155,49 @@ function canShareWrite(doc: DocumentsHomeDoc): boolean {
   return (doc.myLevel === 'manage' || doc.adminScope === true) && !doc.shelvedAt
 }
 
+const stubRun: Partial<Record<RowMenuActionId, () => void>> = Object.fromEntries(
+  BULK_ORDER.map((id) => [id, () => {}]),
+)
+
+/** whether this row takes the action: its own menu offers it (and Chia sẻ would let it change) */
+function rowTakes(screen: DocListScreen, doc: DocumentsHomeDoc, id: BulkActionId): boolean {
+  if (id === 'share' && !canShareWrite(doc)) return false
+  return buildRowMenu({
+    screen,
+    doc,
+    run: stubRun,
+    offlineLabel: null,
+    label: (key) => key,
+  }).some((item) => item.id === id)
+}
+
+/** the rows one action runs on, and the ones it leaves out unsent (web bulkPlans) */
+export function bulkRowsFor(
+  action: BulkActionId,
+  screen: DocListScreen,
+  docs: readonly DocumentsHomeDoc[],
+): { docs: DocumentsHomeDoc[]; skipped: DocumentsHomeDoc[] } {
+  const takes: DocumentsHomeDoc[] = []
+  const skipped: DocumentsHomeDoc[] = []
+  for (const doc of docs) (rowTakes(screen, doc, action) ? takes : skipped).push(doc)
+  return { docs: takes, skipped }
+}
+
+/** a batch's counts with the rows it left out: "3/5", the rest refused */
+export function withSkipped(result: BulkResult, skipped: readonly { id: string }[]): BulkResult {
+  return {
+    ...result,
+    total: result.total + skipped.length,
+    failed: [...result.failed, ...skipped.map((doc) => ({ id: doc.id, error: 'forbidden' }))],
+  }
+}
+
 /**
- * The actions of the bulk bar: the ids the row menu offers for every selected row (so the
- * permissions are the menu's, never a second copy of them). Chia sẻ also needs every row
- * manageable and the shell's Share bridge (`canShare`): never a dead button.
- * Tải xuống is the exception (the web's rule): it shows when at least ONE selected row is a file
- * (the rest are skipped and listed), and only with the zip bridge (`canDownload`).
- * Xóa vĩnh viễn (UNI-2078) needs the shell's purge call (`canPurge`) and every row to offer it.
+ * The actions of the bulk bar, as the web's: each one the shell can run and at least one selected
+ * row allows (its own menu's entry, so the permissions are never a second copy). A row an action
+ * does not apply to is left out of that batch and counted. Chia sẻ needs the Share bridge
+ * (`canShare`), Tải xuống the zip bridge (`canDownload`), Xóa vĩnh viễn the purge call
+ * (`canPurge`): never a dead button.
  */
 export function bulkActionsFor(
   screen: DocListScreen,
@@ -159,37 +206,36 @@ export function bulkActionsFor(
   canDownload = false,
   canPurge = false,
 ): BulkActionId[] {
-  if (docs.length === 0) return []
-  const stub = () => {}
-  const run: Partial<Record<RowMenuActionId, () => void>> = {}
-  for (const id of BULK_ORDER) run[id] = stub
-  const offers = (doc: DocumentsHomeDoc, id: BulkActionId) =>
-    buildRowMenu({ screen, doc, run, offlineLabel: null, label: (key) => key }).some(
-      (item) => item.id === id,
-    )
-  return BULK_ORDER.filter((id) => {
-    if (id === 'download') return canDownload && docs.some((doc) => offers(doc, id))
-    return (
-      (id !== 'share' || canShare) &&
-      (id !== 'purge' || canPurge) &&
-      docs.every((doc) => (id !== 'share' || canShareWrite(doc)) && offers(doc, id))
-    )
-  })
+  const shellCan: Partial<Record<BulkActionId, boolean>> = {
+    share: canShare,
+    download: canDownload,
+    purge: canPurge,
+  }
+  return BULK_ORDER.filter(
+    (id) => (shellCan[id] ?? true) && docs.some((doc) => rowTakes(screen, doc, id)),
+  )
 }
 
 /**
- * the single-document call one batch item runs: the same calls the row menu uses. `targetParentId`
- * is the folder a Di chuyển batch moves into (null = the workspace root); no other action reads it.
+ * the single-document call one batch item runs: the same calls the row menu uses. `move` is what a
+ * Di chuyển batch needs: the folder it moves into (null = the workspace root) and who its picker
+ * opened for; no other action reads it.
  */
 export function bulkWorkFor(
   action: BulkWorkActionId,
   screen: DocListScreen,
-  targetParentId: string | null = null,
+  move?: { parentId: string | null; owner: UniworkWriteOwner },
 ): (doc: DocumentsHomeDoc) => Promise<BulkWorkResult> {
   const call = (doc: DocumentsHomeDoc) => {
     switch (action) {
       case 'move':
-        return moveDocument({ documentId: doc.id, parentId: targetParentId })
+        // a batch made without its picker names nobody, which main refuses
+        return moveDocument({
+          documentId: doc.id,
+          parentId: move?.parentId ?? null,
+          accountId: move?.owner.accountId ?? '',
+          organizationId: move?.owner.organizationId ?? '',
+        })
       case 'shelve':
         return shelveDocument(doc.id)
       case 'unshelve':
@@ -221,13 +267,16 @@ const DONE_KEYS: Record<BulkWorkActionId, StringKey> = {
   purge: 'dlBulkDonePurge',
 }
 
-/** the toast of a finished batch: "3/5" counts, plus the commonest reason when some failed */
+/** the toast of a finished batch: "3/5" counts, plus what was not sent or the commonest reason */
 export function bulkSummary(
   action: BulkWorkActionId,
   result: BulkResult,
   t: TFunc,
 ): { message: string; tone: 'ok' | 'error' } {
   const done = t(DONE_KEYS[action], { ok: result.ok.length, total: result.total })
+  if (result.unsent) {
+    return { message: `${done}. ${t('uwNotSent', { count: result.unsent })}`, tone: 'error' }
+  }
   if (result.failed.length === 0) return { message: done, tone: 'ok' }
   const counts = new Map<string, number>()
   for (const { error } of result.failed) counts.set(error, (counts.get(error) ?? 0) + 1)

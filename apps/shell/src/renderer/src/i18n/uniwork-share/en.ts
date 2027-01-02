@@ -168,6 +168,8 @@ export const en = {
   shrBulkTitleOther: 'Share {count} documents',
   shrBulkAppliesToOne: 'Applied the same way to {count} document you manage.',
   shrBulkAppliesToOther: 'Applied the same way to {count} documents you manage.',
+  shrBulkSkippedOne: '{count} document you cannot share is skipped.',
+  shrBulkSkippedOther: '{count} documents you cannot share are skipped.',
   shrBulkUpdateExisting: 'Change the level of people who already have access',
   shrBulkWorkspaceLabel: 'Workspace the documents are in',
   shrBulkWorkspaceLevel: 'All members: {level}',

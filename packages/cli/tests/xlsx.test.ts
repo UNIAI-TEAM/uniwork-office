@@ -14,7 +14,7 @@ async function part(path: string, name: string): Promise<string> {
 }
 
 describe('genoffice create --type xlsx / sheet', () => {
-  it('refuses --cells with the ops-only --dry-run option without editing the workbook', async () => {
+  it('checks --cells with --dry-run without editing the workbook', async () => {
     const dir = tempDir()
     const table = join(dir, 'input.json')
     const book = join(dir, 'input.xlsx')
@@ -25,11 +25,8 @@ describe('genoffice create --type xlsx / sheet', () => {
     writeFileSync(changes, '[{"cell":"A2","value":24}]')
     const r = await run(['sheet', 'apply', book, '--cells', changes, '--dry-run', '--json'])
     expect(readFileSync(book).equals(before)).toBe(true)
-    expect(r.code).toBe(1)
-    expect(r.json()).toMatchObject({
-      error: 'invalid_argument',
-      message: expect.stringContaining('--ops'),
-    })
+    expect(r.code).toBe(0)
+    expect(r.json().detail).toEqual({ cells: 1 })
   })
 
   it('builds a workbook from a JSON table with formulas', async () => {
@@ -231,6 +228,20 @@ describe('genoffice create --type xlsx / sheet', () => {
       serial: 45292.5,
       format: 'yyyy-mm-dd hh:mm:ss',
     })
+  })
+
+  it('keeps CSV dates before 1900 as text and writes 1900-01-01 as serial 1', async () => {
+    const dir = tempDir()
+    const csv = join(dir, 'history.csv')
+    const out = join(dir, 'history.xlsx')
+    writeFileSync(csv, 'date\n1879-03-14\n1899-12-31\n1899-12-31T23:59:59\n1900-01-01\n')
+    const r = await run(['create', '--type', 'xlsx', '--from', csv, '--out', out])
+    expect(r.code).toBe(0)
+    const sheet = await part(out, 'xl/worksheets/sheet1.xml')
+    expect(sheet).toContain('>1879-03-14</t>')
+    expect(sheet).toContain('>1899-12-31</t>')
+    expect(sheet).toContain('>1899-12-31T23:59:59</t>')
+    expect(sheet).toMatch(/<c r="A5" s="\d+"><v>1<\/v><\/c>/)
   })
 
   // Excel's 1900 date system counts a phantom 1900-02-29 (serial 60): serials

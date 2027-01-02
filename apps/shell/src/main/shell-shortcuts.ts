@@ -169,6 +169,7 @@ export function devToolsAccelerator(
 export type ShellKeyCommand =
   | { readonly command: 'close-tab' }
   | { readonly command: 'cycle-region'; readonly backwards: boolean }
+  | { readonly command: 'adjacent-tab'; readonly step: 1 | -1 }
   | { readonly command: 'toggle-devtools' }
 
 /** The `before-input-event` input plus its type. */
@@ -192,10 +193,34 @@ function row(scope: ShortcutScope, id: string): ShortcutAction {
 /** True when the active module's own table binds the chord (F12 is Save As in
  * Docs, Sheets, HTML and Markdown), so the shell must leave it to the module. */
 function moduleOwnsChord(kind: TabKind, chord: string, platform: ShortcutPlatform): boolean {
-  if (kind === 'home') return false
+  // Home and a UniWork page have no module table of their own
+  if (kind === 'home' || kind === 'note') return false
   return SHORTCUT_TABLES[kind].some(
     (action) => action.context === undefined && action[platform].includes(chord),
   )
+}
+
+const MODIFIER_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'AltGraph',
+  'CapsLock',
+  'NumLock',
+])
+
+/**
+ * UNI-3062: a key down that may put something into a document. Not a lone modifier and not the
+ * chords that close a tab or the app; any other key counts, one of a composition too.
+ */
+export function isWorkKey(input: ShellKeyInput, platform: ShortcutPlatform): boolean {
+  if (input.type !== 'keyDown' || MODIFIER_KEYS.has(input.key)) return false
+  const key = input.key.toLowerCase()
+  if (input.alt && key === 'f4') return false
+  const primary = platform === 'mac' ? input.meta : input.control
+  // AltGr arrives as Ctrl+Alt and types a letter: it counts
+  return !(primary && !input.alt && !input.shift && ['w', 'q', 'f4'].includes(key))
 }
 
 /**
@@ -214,6 +239,18 @@ export function matchShellKey(input: ShellKeyInput, ctx: ShellKeyContext): Shell
   }
   if (matchShortcut(event, [row('common', 'common-09')], platform, 'desktop')) {
     return { command: 'cycle-region', backwards: event.shiftKey }
+  }
+  for (const [id, step] of [
+    ['shell-22', 1],
+    ['shell-23', -1],
+  ] as const) {
+    const tab = row('shell', id)
+    // Ctrl+Shift+Tab is PowerPoint's pane switch, so Slides keeps it
+    if (matchShortcut(event, [tab], platform, 'desktop')) {
+      return tab[platform].some((chord) => moduleOwnsChord(ctx.activeKind, chord, platform))
+        ? null
+        : { command: 'adjacent-tab', step }
+    }
   }
   if (ctx.devTools) {
     const devTools = row('common', 'common-21')

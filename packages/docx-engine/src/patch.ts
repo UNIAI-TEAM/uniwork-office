@@ -6,7 +6,10 @@ import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
   cleanMoveRangeMarkers,
+  deletedTextXml,
+  hasRunOutsideChange,
   resolvePropChangeXml,
+  splitBlockShell,
 } from './revision-xml'
 import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
 import {
@@ -40,6 +43,15 @@ import { resolveRelationshipTargetPath } from './parse-package'
 import { installThemeResources } from './theme-resources'
 import { applyThemeFormat } from './theme'
 import { hfFieldsEditable } from './parse-props'
+import { hfHeldParagraphs, hfWithHeld, type HfHeldContent } from './hf-held-content'
+import {
+  HF_BLOCK_NAMES,
+  hfMarkedPlaces,
+  hfPlaceBytes,
+  hfPlacedContent,
+  hfReadMarks,
+  isHfProtectedPara,
+} from './hf-source'
 import {
   applyRemoveParts,
   planRemoveParts,
@@ -49,6 +61,7 @@ import {
 import {
   assertZipWithinLimits,
   HF_DRAWING_RE,
+  hfPartPlaces,
   hfSinglePictureFrag,
   resolveMainDocumentPath,
   type ParseExtras,
@@ -157,6 +170,7 @@ import {
   paragraphPermMarkers,
   restoreParagraphPermMarkers,
 } from './perm-ranges'
+import { restoreLostInlineControls } from './inline-sdt-restore'
 
 /**
  * Relationship attributes are read quote-agnostically and with any spacing
@@ -393,6 +407,21 @@ export const nextFreeRelId = (relsXml: string): string => {
 
 export type ParsedDocFull = ParsedDoc & { extras: ParseExtras }
 
+/** run properties of the comment reference marks, by comment id: the model does not hold them */
+function commentReferenceRPr(documentXml: string): Map<string, string> {
+  const marks =
+    /(<w:rPr>(?:(?!<\/?w:rPr>)[\s\S])*<\/w:rPr>)\s*<w:commentReference\s[^>]*?w:id="([^"]*)"/g
+  return new Map([...documentXml.matchAll(marks)].map((m) => [m[2]!, m[1]!]))
+}
+
+function restoreCommentReferenceStyles(xml: string, rPrById: ReadonlyMap<string, string>): string {
+  if (rPrById.size === 0) return xml
+  return xml.replace(
+    /<w:r>(<w:commentReference w:id="([^"]*)"\/>)/g,
+    (_, mark: string, id: string) => `<w:r>${rPrById.get(id) ?? ''}${mark}`,
+  )
+}
+
 /** the original body block a save block came from, when it has one */
 function saveBlockDocxIndex(fb: SaveBlock): number | undefined {
   if (fb.kind === 'original') return fb.docxIndex
@@ -479,6 +508,8 @@ export type SaveBlock = (
 }
 
 export interface SaveOptions {
+  /** told the XML each final block got in the body, when the body is rebuilt */
+  onBlockXml?: (index: number, xml: string) => void
   /** save timestamp (ISO), written to docProps/core.xml dcterms:modified; default = now */
   savedAt?: string
   /**
@@ -880,6 +911,7 @@ export async function saveDocx(
   const { documentXml, originalBytes, bodyContentStart, bodyContentEnd } = parsed.internal
   const { elements, opaqueRegions } = parsed.extras
   const scrubPersonalInfo = options.removePersonalInfo ?? parsed.removePersonalInfo ?? false
+  const scrubDates = parsed.removeDateAndTime ?? false
 
   const visibleOriginalOrder = parsed.blocks.filter((b) => !b.hidden).map((b) => b.docxIndex)
   const isUnchanged =
@@ -928,7 +960,7 @@ export async function saveDocx(
     options.contentControls === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
     (options.partBinary === undefined || Object.keys(options.partBinary).length === 0)
-  if (isUnchanged && !scrubPersonalInfo) {
+  if (isUnchanged && !scrubPersonalInfo && !(scrubDates && (await holdsDates(originalBytes)))) {
     // remove_parts may be the only requested change: when nothing matches, the
     // package is already scrubbed and the original bytes are the right answer
     if (options.removeParts === undefined) {
@@ -1033,6 +1065,8 @@ export async function saveDocx(
       options.revisionIdFloor,
     ),
   }
+
+  const commentRefRPr = commentReferenceRPr(documentXml)
 
   const newMedia: Array<{ path: string; base64: string }> = []
   const usedExtensions = new Set<string>()
@@ -1339,7 +1373,7 @@ export async function saveDocx(
       })
       hfRelsOut.set(destination.replace(/([^/]+)$/, '_rels/$1.rels'), rebased)
     }
-    return hfOriginalXml(hf, await file.async('string'))
+    return file.async('string')
   }
   const injectHfRefs = (xml: string, tags: string[]): string => {
     const change = xml.indexOf('<w:sectPrChange')
@@ -1495,6 +1529,7 @@ export async function saveDocx(
     kind: 'header' | 'footer',
     hf: HeaderFooter,
     originalXml: string | null,
+    basis?: HfBasis,
   ): string => {
     const moved =
       originalXml && hf.pictureEdits
@@ -1502,7 +1537,7 @@ export async function saveDocx(
         : originalXml
     const base = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
     if (base && (hf.pictureOnly || hf.keepContent)) return base
-    return headerFooterPartXml(kind, hf, undefined, base, options.pageCount)
+    return headerFooterPartXml(kind, hf, undefined, base, options.pageCount, basis)
   }
   const planHeaderFooter = async (
     kind: 'header' | 'footer',
@@ -1524,8 +1559,16 @@ export async function saveDocx(
       const path = resolveRelationshipTargetPath(docPath, target)
       if (!path) return
       const file = zip.file(path)
-      const originalXml = hfOriginalXml(hf, file ? await file.async('string') : null)
-      const partXml = await resolveHfNewPictures(path, editedHfPartXml(kind, hf, originalXml), hf)
+      const basis = hfSaveBasis(
+        hf,
+        file ? await file.async('string') : null,
+        parsed.hfParts?.[rId!]?.paras,
+      )
+      const partXml = await resolveHfNewPictures(
+        path,
+        editedHfPartXml(kind, basis.hf, basis.originalXml, basis),
+        hf,
+      )
       hfParts.push({ path, xml: partXml })
     } else {
       let n = 1
@@ -1535,10 +1578,14 @@ export async function saveDocx(
       )
         n++
       const filename = `${kind}${n}.xml`
-      const originalXml = await copyHfSource(hf, `word/${filename}`)
+      const basis = hfSaveBasis(
+        hf,
+        await copyHfSource(hf, `word/${filename}`),
+        parsed.hfParts?.[hf.sourceRef ?? '']?.paras,
+      )
       const partXml = await resolveHfNewPictures(
         `word/${filename}`,
-        editedHfPartXml(kind, hf, originalXml),
+        editedHfPartXml(kind, basis.hf, basis.originalXml, basis),
         hf,
       )
       const newRId = `rId${nextRelNum++}`
@@ -1589,12 +1636,16 @@ export async function saveDocx(
       const path = resolveRelationshipTargetPath(docPath, target)
       if (!path) continue
       const file = zip.file(path)
-      const originalXml = hfOriginalXml(edit.hf, file ? await file.async('string') : null)
+      const basis = hfSaveBasis(
+        edit.hf,
+        file ? await file.async('string') : null,
+        parsed.hfParts?.[rId!]?.paras,
+      )
       hfParts.push({
         path,
         xml: await resolveHfNewPictures(
           path,
-          editedHfPartXml(edit.kind, edit.hf, originalXml),
+          editedHfPartXml(edit.kind, basis.hf, basis.originalXml, basis),
           edit.hf,
         ),
       })
@@ -1606,10 +1657,14 @@ export async function saveDocx(
       )
         n++
       const filename = `${edit.kind}${n}.xml`
-      const originalXml = await copyHfSource(edit.hf, `word/${filename}`)
+      const basis = hfSaveBasis(
+        edit.hf,
+        await copyHfSource(edit.hf, `word/${filename}`),
+        parsed.hfParts?.[edit.hf.sourceRef ?? '']?.paras,
+      )
       const partXml = await resolveHfNewPictures(
         `word/${filename}`,
-        editedHfPartXml(edit.kind, edit.hf, originalXml),
+        editedHfPartXml(edit.kind, basis.hf, basis.originalXml, basis),
         edit.hf,
       )
       const newRId = `rId${nextRelNum++}`
@@ -2091,8 +2146,10 @@ export async function saveDocx(
   }
 
   const parts: string[] = [...detachedOpaque]
-  /** where each final block landed in `parts` (lost permission markers are re-homed by it) */
-  const placed: Array<{ part: number; docxIndex: number | undefined }> = []
+  /** where each final block landed in `parts` (lost permission markers are re-homed and lost
+   *  inline content controls restored by it) */
+  const placed: Array<{ part: number; docxIndex: number | undefined; keptBytes: boolean }> = []
+  const hasContentControls = documentXml.includes('<w:sdt')
   for (let i = 0; i < finalBlocks.length; i++) {
     const fb = finalBlocks[i]
     let xml: string
@@ -2105,7 +2162,7 @@ export async function saveDocx(
       if (unwrapSlicesByIndex.size > 0) xml = stripUnwrappedShell(xml, fb.docxIndex)
     } else if (fb.kind === 'generated') {
       if (fb.docxIndex !== undefined) fbDocxIndex = fb.docxIndex
-      xml = generateParagraphXml(fb.block, genCtx)
+      xml = restoreCommentReferenceStyles(generateParagraphXml(fb.block, genCtx), commentRefRPr)
       const span = fb.docxIndex !== undefined ? permSpan.get(fb.docxIndex) : undefined
       const sourceEl = span ? elements[fb.docxIndex!] : undefined
       if (span && sourceEl?.name === 'w:p') {
@@ -2153,26 +2210,38 @@ export async function saveDocx(
       const injected = injectInkRunsIntoParagraph(xml, blockInks.map(inkRunXml).join(''))
       if (injected !== null) xml = injected
     }
-    if (fb.revision && !new RegExp(`^<w:${fb.revision.kind}(?:\\s|>)`).test(xml)) {
-      const revision = fb.revision
-      const attrs =
-        ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
-        ` w:author="${escapeXmlAttr(revision.author)}"` +
-        (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
-        (revision.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(revision.dateUtc)}"` : '')
+    if (fb.revision) {
+      const { kind, paragraphMarkOnly } = fb.revision
+      const attrs = revisionAttributes(fb.revision)
+      // a control that opens or closes on this block stays around the record
+      const { head, body, tail } = splitBlockShell(xml)
+      const paragraph = /^<w:p[\s/>]/.test(body)
       // Word's shape for a whole text paragraph is the run marks plus the
       // record on the paragraph mark (w:pPr/w:rPr) — a w:ins wrapper around
       // w:p is the shape for tables, and neither Word nor LibreOffice
       // resolves it as a tracked change on a paragraph. A paragraph without
       // run marks of its own (a deleted image paragraph has none to carry
-      // the strikethrough) stays on the wrapper.
-      if (
-        /^<w:p[\s/>]/.test(xml) &&
-        (revision.paragraphMarkOnly || new RegExp(`<w:${revision.kind}[\\s>]`).test(xml))
+      // the strikethrough), or with content its marks leave out, stays on the
+      // wrapper.
+      const marked =
+        new RegExp(`<w:${kind}[\\s>]`).test(body) &&
+        (fb.kind === 'generated' || !hasRunOutsideChange(body, kind))
+      if (new RegExp(`^<w:${kind}[\\s>]`).test(body)) {
+        // wrapped in the file already
+      } else if (paragraph && (paragraphMarkOnly || marked)) {
+        xml = head + markParagraphRevision(body, kind, attrs) + tail
+      } else if (
+        kind === 'ins' &&
+        isLoneParagraph(body) &&
+        /<w:r[\s>]/.test(body) &&
+        !/<w:ins[\s>]/.test(body)
       ) {
-        xml = markParagraphRevision(xml, revision.kind, attrs)
+        // Word stops responding on a table of contents under one insertion around its paragraphs
+        const open = `<w:ins${attrs}>`
+        xml = head + markParagraphRevision(wrapRuns(body, open, '</w:ins>'), 'ins', attrs) + tail
       } else {
-        xml = `<w:${revision.kind}${attrs}>${xml}</w:${revision.kind}>`
+        const held = kind === 'del' ? deletedTextXml(body) : body
+        xml = `${head}<w:${kind}${attrs}>${held}</w:${kind}>${tail}`
       }
     }
     if (fbDocxIndex !== undefined && fb.kind !== 'original') {
@@ -2185,6 +2254,7 @@ export async function saveDocx(
         if (missing) xml = insertBeforeClosingTag(xml, missing)
       }
     }
+    options.onBlockXml?.(i, xml)
     if (fbDocxIndex !== undefined) {
       const leadingOpaque = (opaqueBefore.get(fbDocxIndex) ?? []).join('')
       const trailingOpaque = (opaqueAfter.get(fbDocxIndex) ?? []).join('')
@@ -2196,11 +2266,21 @@ export async function saveDocx(
       if (wrap.first === i) xml = wrap.shell.openXml + xml
       if (wrap.last === i) xml = xml + wrap.shell.closeXml
     }
-    if (hasPermissionMarkers) placed.push({ part: parts.length, docxIndex: fbDocxIndex })
+    if (hasPermissionMarkers || hasContentControls)
+      placed.push({
+        part: parts.length,
+        docxIndex: fbDocxIndex,
+        // a paragraph patched in place still has its controls
+        keptBytes: fb.kind === 'generated' && !!fb.block.rawParagraph,
+      })
     parts.push(xml)
   }
   // before regrouping: `placed` indexes `parts` as built above
   if (hasPermissionMarkers) rehomeLostPermMarkers(parts, placed, elements, documentXml)
+  if (hasContentControls) {
+    const rebuilt = placed.filter((p) => !p.keptBytes)
+    restoreLostInlineControls(parts, rebuilt, elements, documentXml)
+  }
   const withSectionEdits = (sectPr: string, docxIndex: number): string => {
     let xml = sectPr
     if (options.trailingSectPr) xml = options.trailingSectPr
@@ -2749,6 +2829,7 @@ export async function saveDocx(
     }
   }
   if (scrubPersonalInfo) await scrubPersonalMetadata(out)
+  if (scrubDates) await scrubCommentAndRevisionDates(out)
   // metadata scrubs come after every generated/copied part is in place, so a
   // customXml store the save itself created (bibliography sources) is covered too
   if (options.removeParts) await applyRemoveParts(out, options.removeParts)
@@ -2908,10 +2989,97 @@ function patchHfPictureLinksXml(partXml: string, links: Record<number, HfPicture
   })
 }
 
-/** the part's bytes with the editor's accept / reject decisions replayed (the regeneration basis) */
-function hfOriginalXml(hf: HeaderFooter, originalXml: string | null): string | null {
-  if (!originalXml || !hf.revisionsResolved?.length) return originalXml
-  return applyRevisionResolutions(originalXml, hf.revisionsResolved)
+interface HfBasis {
+  originalXml: string | null
+  hf: HeaderFooter
+  /** what the parser read at each place whose bytes the basis still has */
+  read: Map<string, HfParagraph>
+  /** places where a decision joined paragraphs: what one holds no longer tells where it stood in the text */
+  joined?: Set<string>
+  /** the places could not be followed: the content is dealt out in order */
+  counted?: true
+}
+
+const hfInnerSpan = (xml: string): [number, number] | null => {
+  const open = /<w:(hdr|ftr)\b[^>]*>/.exec(xml)
+  const end = open ? xml.lastIndexOf(`</w:${open[1]}>`) : -1
+  return open && end >= 0 ? [open.index + open[0].length, end] : null
+}
+
+/**
+ * The part's bytes with the accept / reject decisions replayed, and the content
+ * with its places as they are in those bytes: a decision that joins two
+ * paragraphs leaves one, which the first of the model to name either keeps.
+ */
+function hfSaveBasis(
+  hf: HeaderFooter,
+  originalXml: string | null,
+  parsed?: readonly HfParagraph[],
+): HfBasis {
+  const read = new Map<string, HfParagraph>()
+  for (const para of parsed ?? []) {
+    const at = para.source?.at
+    if (at !== undefined && !para.cells && !para.source!.box && !read.has(at)) read.set(at, para)
+  }
+  if (!originalXml || !hf.revisionsResolved?.length) return { originalXml, hf, read }
+  const resolved = applyRevisionResolutions(originalXml, hf.revisionsResolved)
+  if (resolved === originalXml) return { originalXml, hf, read }
+  if (!hf.paras?.some((para) => para.source)) return { originalXml: resolved, hf, read: new Map() }
+  const span = hfInnerSpan(originalXml)
+  const inner = span ? originalXml.slice(span[0], span[1]) : ''
+  const followed = (() => {
+    if (!span) return null
+    const marked = `${originalXml.slice(0, span[0])}${hfMarkedPlaces(inner)}${originalXml.slice(span[1])}`
+    const replayed = applyRevisionResolutions(marked, hf.revisionsResolved)
+    const now = hfInnerSpan(replayed)
+    if (!now) return null
+    const back = hfReadMarks(replayed.slice(now[0], now[1]))
+    const clean = `${replayed.slice(0, now[0])}${back.inner}${replayed.slice(now[1])}`
+    return clean === resolved ? back.moved : null
+  })()
+  if (!followed) return { originalXml: resolved, hf, read: new Map(), counted: true }
+  const bytes = hfPlaceBytes(inner)
+  const order = [...bytes.keys()]
+  const nowAt = (at: string): string | undefined => {
+    for (let i = order.indexOf(at); i >= 0; i--) {
+      const hit = followed.get(order[i])
+      if (hit) return hit.at
+    }
+    return undefined
+  }
+  // of the paragraphs a decision joined, the one that held a drawing keeps the place
+  const keeper = new Map<string, number>()
+  const joined = new Set<string>()
+  hf.paras.forEach((para, index) => {
+    const source = para.source
+    if (!source || para.cells || source.box || source.bound || source.half) return
+    const at = nowAt(source.at)
+    if (at === undefined) return
+    const holds = isHfProtectedPara(bytes.get(source.at) ?? '')
+    if (keeper.has(at)) joined.add(at)
+    if (
+      !keeper.has(at) ||
+      (holds && !isHfProtectedPara(bytes.get(hf.paras![keeper.get(at)!].source!.at) ?? ''))
+    )
+      keeper.set(at, index)
+  })
+  const paras = hf.paras.map((para, index): HfParagraph => {
+    const source = para.source
+    if (!source || para.cells) return para
+    const at = nowAt(source.at)
+    const own = source.box || source.bound || source.half
+    if (at === undefined ? own : at === source.at && (own || keeper.get(at) === index)) return para
+    const { source: _gone, ...rest } = para
+    return at === undefined || (!own && keeper.get(at) !== index)
+      ? rest
+      : { ...para, source: { ...source, at } }
+  })
+  const still = new Map<string, HfParagraph>()
+  for (const [at, para] of read) {
+    const hit = followed.get(at)
+    if (hit && hit.xml === bytes.get(at)) still.set(hit.at, para)
+  }
+  return { originalXml: resolved, hf: { ...hf, paras }, read: still, joined }
 }
 
 /** a rebuilt pPr with the paragraph's style reference first (CT_PPr order) */
@@ -2928,32 +3096,57 @@ function headerFooterPartXml(
   watermarkXml: string | undefined = undefined,
   originalXml: string | null = null,
   pageCount = 1,
+  basis?: Pick<HfBasis, 'read' | 'counted' | 'joined'>,
 ): string {
   const root = kind === 'header' ? 'w:hdr' : 'w:ftr'
   if (!originalXml && hf.paras?.some((p) => p.preserveXml))
     throw new Error('Original header/footer content controls are required to preserve this story')
+  const readPlaces = originalXml && hf.paras ? hfPartPlaces(originalXml) : null
+  // dealt out in order, a paragraph that shares its line with a drawing is still
+  // written once, beside what it holds: by its index among the part's own paragraphs
+  const held = originalXml ? hfHeldParagraphs(originalXml) : new Map<number, HfHeldContent>()
+  const ownIndex = new Map<string, number>()
+  for (const block of readPlaces?.shape.split(' ') ?? []) {
+    const own = /^(\d+):w:p$/.exec(block)
+    if (own) ownIndex.set(own[1], ownIndex.size)
+  }
+  const ownOf = (para: HfParagraph): number | undefined => {
+    const source = para.source
+    return source && !source.box && !source.bound && !source.half
+      ? ownIndex.get(source.at)
+      : undefined
+  }
+  const heldWritten = new Set<number>()
+  const heldBy = (para: HfParagraph): HfHeldContent | undefined => {
+    const at = para.lineOnly ? undefined : ownOf(para)
+    if (at === undefined || heldWritten.has(at) || !held.has(at)) return undefined
+    heldWritten.add(at)
+    return held.get(at)
+  }
+  const besideDrawing = new Map<number, string>()
   const textRun = (t: string) =>
     t ? `<w:r><w:t xml:space="preserve">${escapeXmlText(t)}</w:t></w:r>` : ''
-  const pageField =
-    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-    '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' +
-    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    `<w:r><w:t>${escapeXmlText(hf.fieldResults?.page || '1')}</w:t></w:r>` +
-    '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
-  const numPagesField =
-    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-    '<w:r><w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>' +
-    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    `<w:r><w:t>${Math.max(1, Math.round(pageCount))}</w:t></w:r>` +
-    '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
-  const sectionPagesField =
-    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-    '<w:r><w:instrText xml:space="preserve"> SECTIONPAGES </w:instrText></w:r>' +
-    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-    `<w:r><w:t>${Math.max(1, Math.round(hf.fieldResults?.sectionPages ?? 1))}</w:t></w:r>` +
-    '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+  /** a page field whose number looks like the run it stands in (`rPr`) */
+  const fieldXml = (instr: string, result: string, rPr = ''): string =>
+    `<w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r>` +
+    `<w:r>${rPr}<w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>` +
+    `<w:r>${rPr}<w:fldChar w:fldCharType="separate"/></w:r>` +
+    `<w:r>${rPr}<w:t>${result}</w:t></w:r>` +
+    `<w:r>${rPr}<w:fldChar w:fldCharType="end"/></w:r>`
+  const pageFieldOf = (rPr?: string) =>
+    fieldXml('PAGE', escapeXmlText(hf.fieldResults?.page || '1'), rPr)
+  const numPagesFieldOf = (rPr?: string) =>
+    fieldXml('NUMPAGES', `${Math.max(1, Math.round(pageCount))}`, rPr)
+  const sectionPagesFieldOf = (rPr?: string) =>
+    fieldXml('SECTIONPAGES', `${Math.max(1, Math.round(hf.fieldResults?.sectionPages ?? 1))}`, rPr)
+  const pageField = pageFieldOf()
+  const numPagesField = numPagesFieldOf()
+  const sectionPagesField = sectionPagesFieldOf()
   const totalMarksRe = new RegExp(`([${TOTAL_PAGES_MARK}${SECTION_PAGES_MARK}])`)
   let content: string
+  /** the paragraphs of `content` place by place: each goes where a paragraph of the
+   *  part's text stood, with the ones typed after it (HfParagraph.samePlace) */
+  let written: string[]
   /** edited layout-table cells of the n-th top-level w:tbl (in part order), to patch into its bytes */
   let cellPatches: (tblIndex: number) => Array<Array<CellParaPatch[] | null> | null> | null = () =>
     null
@@ -2977,22 +3170,23 @@ function headerFooterPartXml(
           run.text.includes(PAGE_MARK) ||
           (!pageEmitted && run.text.includes('#'))
         ) {
+          const rPr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(inlineRunsXml([{ ...run, text: '1' }]))?.[0]
           // SECTIONPAGES and NUMPAGES split alike: a mark between two segments is its field
           run.text.split(totalMarksRe).forEach((seg, k) => {
             if (k % 2 === 1) {
-              runs += seg === SECTION_PAGES_MARK ? sectionPagesField : numPagesField
+              runs += seg === SECTION_PAGES_MARK ? sectionPagesFieldOf(rPr) : numPagesFieldOf(rPr)
               return
             }
             if (seg.includes(PAGE_MARK)) {
               seg.split(PAGE_MARK).forEach((piece, j) => {
-                if (j > 0) runs += pageField
+                if (j > 0) runs += pageFieldOf(rPr)
                 if (piece) runs += inlineRunsXml([{ ...run, text: piece }])
               })
             } else if (!pageEmitted && seg.includes('#')) {
               const [before, ...rest] = seg.split('#')
               runs +=
                 inlineRunsXml(before ? [{ ...run, text: before }] : []) +
-                pageField +
+                pageFieldOf(rPr) +
                 inlineRunsXml(rest.join('#') ? [{ ...run, text: rest.join('#') }] : [])
               pageEmitted = true
             } else if (seg) {
@@ -3012,21 +3206,25 @@ function headerFooterPartXml(
         .flatMap((cell) => (cell.paras.length > 0 ? cell.paras : [[]]))
         .map((runs) => `<w:p>${hfRunsXml(runs)}</w:p>`)
         .join('')
-    content = hf.paras
-      .filter((para) => !para.preserveXml)
+    // the parsed format, not just w:jc: hand-building it here dropped w:bidi and wrote
+    // the visual align back as the logical one, flipping RTL headers to LTR
+    const pPrXml = (para: HfParagraph): string =>
+      withPStyle(mergePPrFormat('<w:pPr/>', para), para.styleId)
+    const paraXml = (para: HfParagraph): string => {
+      // content controls and unsupported fields are display-only: their bytes stay
+      if (para.preserveXml) return ''
       // still-empty drawing-only lines are display-only: the part's original
       // drawing paragraph bytes are kept below. Text typed into such a line, or
       // a rebuild without the original part, is written out like any paragraph.
-      .filter((para) => !(para.lineOnly && originalXml && para.runs.length === 0))
-      .map((para) => {
-        if (para.cells) return originalXml ? '' : rowParas(para)
-        // the parsed format, not just w:jc: hand-building it here dropped w:bidi and wrote
-        // the visual align back as the logical one, flipping RTL headers to LTR
-        const pPr = withPStyle(mergePPrFormat('<w:pPr/>', para), para.styleId)
-        return `<w:p>${pPr}${hfRunsXml(para.runs)}</w:p>`
-      })
-      .join('')
-    if (!pageEmitted) content += `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${pageField}</w:p>`
+      if (para.lineOnly && originalXml && para.runs.length === 0) return ''
+      // a row writes nothing here: it lives in its table
+      if (para.cells) return originalXml ? '' : rowParas(para)
+      const kept = heldBy(para)
+      const runs = hfRunsXml(para.runs)
+      return `<w:p>${pPrXml(para)}${kept ? hfWithHeld(runs, kept) : runs}</w:p>`
+    }
+    const pageParagraph = () =>
+      pageEmitted ? '' : `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${pageField}</w:p>`
     const paras = hf.paras
     cellPatches = (tblIndex) => {
       const grid: Array<Array<CellParaPatch[] | null> | null> = []
@@ -3048,6 +3246,70 @@ function headerFooterPartXml(
       }
       return grid.length > 0 ? grid : null
     }
+    const open = originalXml ? new RegExp(`<${root}[^>]*>`).exec(originalXml) : null
+    const closeIdx = originalXml ? originalXml.lastIndexOf(`</${root}>`) : -1
+    if (
+      originalXml &&
+      readPlaces &&
+      open &&
+      closeIdx >= 0 &&
+      watermarkXml === undefined &&
+      !basis?.counted &&
+      (hf.sourcePlaces || paras.some((para) => para.source))
+    ) {
+      let tblIndex = 0
+      const placed = hfPlacedContent({
+        inner: originalXml.slice(open.index + open[0].length, closeIdx),
+        // one that lost its place is not written again: the part keeps it
+        paras: paras.filter((para) => !para.preserveXml || para.source),
+        read: readPlaces,
+        joined: basis?.joined,
+        xmlOf: (para) => ({ pPr: pPrXml(para), runs: hfRunsXml(para.runs) }),
+        sameFormat: (para, at) => {
+          const was = basis?.read.get(at)
+          return !!was && pPrXml(para) === pPrXml(was)
+        },
+        unchanged: (para, at) => {
+          const was = basis?.read.get(at)
+          if (!was) return false
+          const emitted = pageEmitted
+          const same = pPrXml(para) + hfRunsXml(para.runs) === pPrXml(was) + hfRunsXml(was.runs)
+          // a '#' that would stand for the page number is rewritten as its field
+          const plain = pageEmitted === emitted
+          pageEmitted = emitted
+          return same && plain
+        },
+        patchTable: (xml) => {
+          const grid = cellPatches(tblIndex++)
+          return grid ? patchTableCellTexts(xml, grid) : xml
+        },
+        tail: pageParagraph,
+      })
+      if (placed)
+        return placed.bare
+          ? hfNewPartXml(root, placed.xml)
+          : `${originalXml.slice(0, open.index)}${open[0]}${placed.xml}</${root}>`
+    }
+    written = []
+    let join: ((xml: string) => void) | undefined
+    for (const para of paras) {
+      const xml = paraXml(para)
+      const drawing = para.lineOnly ? ownOf(para) : undefined
+      if (para.samePlace && join) {
+        join(xml)
+      } else if (drawing !== undefined && !besideDrawing.has(drawing)) {
+        join = (more) => besideDrawing.set(drawing, (besideDrawing.get(drawing) ?? '') + more)
+        join(xml)
+      } else if (xml) {
+        const at = written.push(xml) - 1
+        join = (more) => (written[at] += more)
+      } else {
+        join = undefined
+      }
+    }
+    const page = pageParagraph()
+    if (page) written.push(page)
+    content = [...besideDrawing.values(), ...written].join('')
   } else {
     const textWithTotal = (t: string) =>
       t
@@ -3065,33 +3327,37 @@ function headerFooterPartXml(
       if (hf.pageNumber) runs.push(pageField)
     }
     content = `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${runs.join('')}</w:p>`
+    written = [content]
   }
   const body = `${watermarkXml ?? ''}${content}`
   // Surgical merge: non-paragraph children of the original part (tables/sdt) and
   // paragraphs containing images/objects (logos etc., which are not in the text-paragraph
-  // model) keep their original bytes; only the set of text paragraphs is replaced as a
-  // whole at the position of the first text paragraph. The watermark child is kept
-  // verbatim unless watermarkXml replaces or drops it.
+  // model) keep their original bytes and their place among the text: each paragraph of
+  // the text is written where a paragraph of the part's text stood, in order, so a
+  // picture between two lines stays between them; the last such place takes what the
+  // text has more. The watermark child is kept verbatim unless watermarkXml replaces
+  // or drops it.
   if (originalXml) {
     const open = new RegExp(`<${root}[^>]*>`).exec(originalXml)?.[0]
     const closeIdx = originalXml.lastIndexOf(`</${root}>`)
     if (open && closeIdx >= 0) {
       const openIdx = originalXml.indexOf(open)
       const children = splitXmlChildren(originalXml.slice(openIdx + open.length, closeIdx))
-      // a text paragraph whose pictures are all inline blips is fully modelled
-      // (the parser keeps them on its runs), so it is regenerated like any text
-      const isModelledPictures = (xml: string) =>
-        /<w:t[\s>]/.test(xml) &&
-        !/<w:pict[\s>]|<w:object[\s>]|<wp:anchor[\s>]/.test(xml) &&
-        (xml.match(/<w:drawing[\s>][\s\S]*?<\/w:drawing>/g) ?? []).every(
-          (d) => d.includes('<wp:inline') && d.includes('<a:blip'),
-        )
-      const isProtectedPara = (xml: string) =>
-        /<w:sdt[\s>]/.test(xml) ||
-        !hfFieldsEditable(xml) ||
-        (/<w:drawing[\s>]|<w:pict[\s>]|<w:object[\s>]/.test(xml) && !isModelledPictures(xml))
+      // a paragraph the reader keeps whole is no place for the text, whatever it holds
+      const fixed = new Set(
+        (readPlaces ?? hfPartPlaces(originalXml)).places.flatMap((p) => (p.fixed ? [p.at] : [])),
+      )
+      let blockAt = 0
+      const keptWhole = new Set(
+        children.filter((c) => HF_BLOCK_NAMES.has(c.name) && fixed.has(String(blockAt++))),
+      )
       const isTextPara = (c: { name: string; xml: string }) =>
-        c.name === 'w:p' && !isWatermarkChild(c) && !isProtectedPara(c.xml)
+        c.name === 'w:p' &&
+        !keptWhole.has(c) &&
+        !isWatermarkChild(c) &&
+        !/<w:sdt[\s>]/.test(c.xml) &&
+        hfFieldsEditable(c.xml) &&
+        !isHfProtectedPara(c.xml)
       if (children.some((c) => !isTextPara(c))) {
         const parts: string[] = []
         let injected = false
@@ -3125,12 +3391,37 @@ function headerFooterPartXml(
                   ),
             ),
           )
+        let ownPara = -1
+        const keptOf = (c: { name: string; xml: string }, at: number) =>
+          c.name === 'w:p' &&
+          !keptWhole.has(c) &&
+          !isWatermarkChild(c) &&
+          !/<w:sdt[\s>]/.test(c.xml) &&
+          hfFieldsEditable(c.xml)
+            ? held.get(at)
+            : undefined
+        // the places the part's text stood at: its text paragraphs and those that share
+        // their line with a drawing
+        let places = 0
         for (const c of children) {
-          if (isTextPara(c)) {
+          if (c.name === 'w:p') ownPara++
+          if (isTextPara(c) || keptOf(c, ownPara)) places++
+        }
+        ownPara = -1
+        let place = 0
+        for (const c of children) {
+          if (c.name === 'w:p') ownPara++
+          const kept = keptOf(c, ownPara)
+          if (isTextPara(c) || kept) {
             if (!injected) {
-              parts.push(body)
+              parts.push(watermarkXml ?? '')
               injected = true
             }
+            place++
+            parts.push(
+              place < places ? (written[place - 1] ?? '') : written.slice(place - 1).join(''),
+            )
+            if (kept && !heldWritten.has(ownPara)) parts.push(`<w:p>${kept.pPr}${kept.xml}</w:p>`)
           } else if (isWatermarkChild(c) && watermarkXml !== undefined) {
             // superseded by the watermark in body (or removed)
           } else if (c.name === 'w:tbl') {
@@ -3140,13 +3431,18 @@ function headerFooterPartXml(
           } else {
             parts.push(c.xml)
           }
+          if (c.name === 'w:p') parts.push(besideDrawing.get(ownPara) ?? '')
         }
-        if (!injected) parts.unshift(body)
+        if (!injected) parts.unshift(watermarkXml ?? '', ...written)
         const rootOpen = watermarkXml ? withWatermarkNs(open) : open
         return `${originalXml.slice(0, openIdx)}${rootOpen}${parts.join('')}</${root}>`
       }
     }
   }
+  return hfNewPartXml(root, body)
+}
+
+function hfNewPartXml(root: string, body: string): string {
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     `<${root} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"` +
@@ -3530,6 +3826,56 @@ async function scrubPersonalMetadata(zip: JSZip): Promise<void> {
   }
 }
 
+const COMMENTS_EXTENSIBLE_NAMESPACE = 'http://schemas.microsoft.com/office/word/2018/wordml/cex'
+/** w16du:dateUtc, the UTC twin of a tracked change's w:date */
+const DATE_UTC_NAMESPACE = 'http://schemas.microsoft.com/office/word/2023/wordml/word16du'
+
+/** drop the qualified attributes of these namespaces' prefixes (elements stay) */
+function removeQualifiedAttributes(
+  xml: string,
+  namespaces: readonly string[],
+  localNames: readonly string[],
+): string {
+  const prefixes = namespacePrefixes(xml, namespaces).filter(Boolean)
+  if (prefixes.length === 0) return xml
+  const attribute = new RegExp(
+    `\\s(?:${prefixes.map(regexEscape).join('|')}):(?:${localNames.map(regexEscape).join('|')})\\s*=\\s*(["'])[\\s\\S]*?\\1`,
+    'g',
+  )
+  return mapXmlStartTags(xml, (tag) => tag.replace(attribute, ''))
+}
+
+/**
+ * settings.xml removeDateAndTime: Word saves comments and tracked changes with no
+ * w:date (none of the user files carrying the flag has one) and no dateUtc, on a
+ * comment or a tracked change. Only the attributes go; a content control's <w:date>
+ * element stays.
+ */
+async function scrubCommentAndRevisionDates(zip: JSZip): Promise<boolean> {
+  let changed = false
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || !/^word\/.*\.xml$/i.test(name)) continue
+    const original = await entry.async('string')
+    let scrubbed = removeQualifiedAttributes(original, WORDPROCESSINGML_NAMESPACES, ['date'])
+    scrubbed = removeQualifiedAttributes(
+      scrubbed,
+      [COMMENTS_EXTENSIBLE_NAMESPACE, DATE_UTC_NAMESPACE],
+      ['dateUtc'],
+    )
+    if (scrubbed === original) continue
+    zip.file(name, scrubbed, { date: entry.date })
+    changed = true
+  }
+  return changed
+}
+
+/** whether removeDateAndTime has anything to drop: without it an untouched save keeps its bytes */
+async function holdsDates(docx: Uint8Array): Promise<boolean> {
+  const zip = await loadDocxZip(docx)
+  assertZipWithinLimits(zip)
+  return scrubCommentAndRevisionDates(zip)
+}
+
 /** set or remove <w:titlePg/> ("different first page"), before w:docGrid per schema order */
 /** drop a sectPr's header/footer reference of one variant (default also covers Word's odd and untyped) */
 export function removeHfReference(
@@ -3627,6 +3973,39 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
   return () => next++
 }
 
+const RUN_TAG = /<(\/?)w:r(?=[\s>/])[^>]*?(\/?)>/g
+
+/** one paragraph with no paragraph inside it */
+export function isLoneParagraph(xml: string): boolean {
+  return /^<w:p[\s>]/.test(xml) && !/<w:p[\s>]/.test(xml.slice(4))
+}
+
+/** each outermost run of a fragment between `open` and `close` */
+export function wrapRuns(xml: string, open: string, close: string): string {
+  let out = ''
+  let kept = 0
+  let depth = 0
+  for (const tag of xml.matchAll(RUN_TAG)) {
+    const closing = tag[1] === '/'
+    if (tag[2] === '/' || (closing && depth === 0)) continue
+    if (!closing && depth++ === 0) {
+      out += xml.slice(kept, tag.index) + open
+      kept = tag.index
+    } else if (closing && --depth === 0) {
+      const end = tag.index + tag[0].length
+      out += xml.slice(kept, end) + close
+      kept = end
+    }
+  }
+  return out + xml.slice(kept)
+}
+
+export const revisionAttributes = (revision: RevisionInfo): string =>
+  ` w:id="${escapeXmlAttr(revision.id ?? '0')}"` +
+  ` w:author="${escapeXmlAttr(revision.author)}"` +
+  (revision.date ? ` w:date="${escapeXmlAttr(revision.date)}"` : '') +
+  (revision.dateUtc ? ` w16du:dateUtc="${escapeXmlAttr(revision.dateUtc)}"` : '')
+
 /**
  * Marks the paragraph mark of a whole inserted/deleted paragraph: the record
  * rides `w:pPr/w:rPr` (`w:ins`/`w:del`, CT_ParaRPr's first elements), which
@@ -3634,14 +4013,23 @@ export function nextBookmarkIdAllocator(documentXml: string): (name: string) => 
  * drops the paragraph, reject keeps it. An existing record of the same kind
  * is left alone.
  */
-function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs: string): string {
+export function markParagraphRevision(
+  paragraphXml: string,
+  kind: 'ins' | 'del',
+  attrs: string,
+): string {
   const record = `<w:${kind}${attrs}/>`
   // An authored blank may be a self-closing paragraph, including rsid attributes.
   const empty = /^(<w:p(?:\s[^<>]*)?)\/>$/.exec(paragraphXml)
   if (empty) return `${empty[1]}><w:pPr><w:rPr>${record}</w:rPr></w:pPr></w:p>`
   const open = paragraphXml.slice(0, paragraphXml.indexOf('>') + 1)
   const rest = paragraphXml.slice(open.length)
-  const pPrAt = rest.search(/<w:pPr(?:\s|>)/)
+  const pPrAt = rest.search(/<w:pPr(?:\s|>|\/)/)
+  const bare = pPrAt === -1 ? null : /^<w:pPr(?:\s[^<>]*)?\/>/.exec(rest.slice(pPrAt))
+  if (bare) {
+    const after = rest.slice(pPrAt + bare[0].length)
+    return `${open}${rest.slice(0, pPrAt)}<w:pPr><w:rPr>${record}</w:rPr></w:pPr>${after}`
+  }
   if (pPrAt !== -1) {
     // already marked: a redline saved again must not grow a second record
     const marked = new RegExp(`<w:rPr[\\s>]((?:(?!</w:rPr>)[\\s\\S])*)<w:${kind}[\\s/]`).test(rest)
@@ -3655,6 +4043,8 @@ function markParagraphRevision(paragraphXml: string, kind: 'ins' | 'del', attrs:
   if (rPrAt !== -1 && (pPrCloseAt === -1 || rPrAt < pPrCloseAt)) {
     // CT_ParaRPr order: w:ins/w:del come first
     const rPrOpenEnd = rest.indexOf('>', rPrAt) + 1
+    if (rest[rPrOpenEnd - 2] === '/')
+      return `${open}${rest.slice(0, rPrOpenEnd - 2)}>${record}</w:rPr>${rest.slice(rPrOpenEnd)}`
     return open + rest.slice(0, rPrOpenEnd) + record + rest.slice(rPrOpenEnd)
   }
   // no rPr yet: it goes before a pPrChange if one is there (CT_PPr order),

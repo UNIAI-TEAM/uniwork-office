@@ -46,6 +46,7 @@ export const pl = {
   ufTrashImpactError:
     'Nie udało się policzyć zawartości folderu. Spróbuj ponownie przed usunięciem.',
   ufFolderGone: 'Tego folderu już tu nie ma.',
+  ufFolderShelved: 'Ten folder jest zarchiwizowany i tylko do odczytu.',
   ufFolderNoAccess: 'Nie masz już dostępu do tego folderu.',
   ufNoPermission: 'Nie masz uprawnień do zmiany tego folderu.',
   ufEmptyFolder: 'Ten folder jest pusty',
@@ -76,4 +77,9 @@ export const pl = {
   ufCreateWorkspaceNote:
     'Nazwa folderu będzie widoczna dla wszystkich w przestrzeni roboczej. Dokumenty w środku pozostaną widoczne tylko dla Ciebie, dopóki ich nie udostępnisz.',
   ufCardEmpty: 'Pusty',
+  ufCardFoldersOne: '{n} folder',
+  ufCardFoldersOther: 'Foldery: {n}',
+  ufHeadItemsOne: '{n} element',
+  ufHeadItemsOther: 'Elementy: {n}',
+  ufHeadEditors: 'Ostatnio edytowali: {names}',
 } satisfies Record<keyof typeof zh, string>

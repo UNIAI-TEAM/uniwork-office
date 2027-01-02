@@ -1,4 +1,5 @@
 import { emphasisDecls, otfFeatureSettings, parseOtfAttr, underlineDecls } from './run-typography'
+import { isFontName, isPlainValue, modelAttrs } from './pasted-values'
 import { eastAsianAndLatinOf } from '../text-layout/script-rules'
 import { Extension, Mark, combineTransactionSteps, getChangedRanges } from '@tiptap/core'
 import { runFaceDecls } from '../text-layout/run-faces'
@@ -8,7 +9,9 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { cssRunFontFamily, wordSlotFaces } from '../text-layout/font-rules'
 import { t } from '../i18n/locale'
 import { dkBackground } from './dark-page'
+import { containsNode } from './local-edit'
 import { runBorderDecls } from './run-border'
+import { isBulkEdit } from './touched-blocks'
 import { fillInk } from './shading-ink'
 import { textColorDecls } from './text-color'
 import { DEFAULT_BALLOON_MODE, type BalloonMode, type RevisionDisplayMode } from './revision-view'
@@ -91,7 +94,7 @@ export const UnderlineMark = Mark.create({
       parseHTML: (el: HTMLElement) => el.getAttribute?.(name) ?? null,
     })
     // the run's own w:u w:val (null = single) and w:color (hex, null = the text colour)
-    return { line: attr('data-u-line'), color: attr('data-u-color') }
+    return modelAttrs({ line: attr('data-u-line'), color: attr('data-u-color') })
   },
   renderHTML({ mark }) {
     const { line, color } = mark.attrs as { line: string | null; color: string | null }
@@ -129,7 +132,7 @@ export const LinkMark = Mark.create({
   name: 'link',
   inclusive: false,
   addAttributes() {
-    return {
+    return modelAttrs({
       href: { default: '' },
       rId: { default: null as string | null },
       anchor: { default: null as string | null },
@@ -138,7 +141,7 @@ export const LinkMark = Mark.create({
       docLocation: { default: null as string | null },
       tooltip: { default: null as string | null },
       plain: { default: false },
-    }
+    })
   },
   parseHTML() {
     return [
@@ -179,9 +182,9 @@ export const CommentMark = Mark.create({
   name: 'comment',
   inclusive: false,
   addAttributes() {
-    return {
+    return modelAttrs({
       ids: { default: '' },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-comment-ids]' }]
@@ -201,13 +204,13 @@ export const InsMark = Mark.create({
   name: 'ins',
   inclusive: false,
   addAttributes() {
-    return {
+    return modelAttrs({
       author: { default: '' },
       date: { default: null as string | null },
       dateUtc: { default: null as string | null },
       id: { default: null as string | null },
       move: { default: null as string | null },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-ins-author]' }]
@@ -231,13 +234,13 @@ export const DelMark = Mark.create({
   name: 'del',
   inclusive: false,
   addAttributes() {
-    return {
+    return modelAttrs({
       author: { default: '' },
       date: { default: null as string | null },
       dateUtc: { default: null as string | null },
       id: { default: null as string | null },
       move: { default: null as string | null },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-del-author]' }]
@@ -281,10 +284,24 @@ export const RefFieldMark = Mark.create({
   name: 'refField',
   addAttributes() {
     // instr: the original instruction with its switches (null = plain REF name \h); dirty: Word recomputes on open
-    return { name: { default: '' }, instr: { default: null }, dirty: { default: false }, locked: { default: false } }
+    return modelAttrs({
+      name: { default: '' },
+      instr: { default: null },
+      dirty: { default: false },
+      locked: { default: false },
+    })
   },
   parseHTML() {
-    return [{ tag: 'span[data-ref-field]', getAttrs: el => ({ name: el.getAttribute('data-ref-field') ?? '', instr: el.getAttribute('data-field-instr'), locked: el.getAttribute('data-field-locked') === 'true' }) }]
+    return [
+      {
+        tag: 'span[data-ref-field]',
+        getAttrs: (el) => ({
+          name: el.getAttribute('data-ref-field') ?? '',
+          instr: el.getAttribute('data-field-instr'),
+          locked: el.getAttribute('data-field-locked') === 'true',
+        }),
+      },
+    ]
   },
   renderHTML({ mark }) {
     return [
@@ -310,7 +327,7 @@ export const SymMark = Mark.create({
   // must win over the run's own font-family (document data, hence inline)
   priority: 90,
   addAttributes() {
-    return { font: { default: '' }, char: { default: '' } }
+    return modelAttrs({ font: { default: '' }, char: { default: '' } })
   },
   parseHTML() {
     return [{ tag: 'span[data-sym-char]' }]
@@ -392,7 +409,7 @@ export const RevisionOriginalExtension = Extension.create({
 export const RprChangeMark = Mark.create({
   name: 'rprChange',
   addAttributes() {
-    return {
+    return modelAttrs({
       author: { default: '' },
       date: { default: null as string | null },
       dateUtc: { default: null as string | null },
@@ -400,7 +417,7 @@ export const RprChangeMark = Mark.create({
       old: { default: null as Record<string, unknown> | null, rendered: false },
       /** the recorded previous w:rPr's inner XML; reject writes it back verbatim */
       oldRPr: { default: null as string | null, rendered: false },
-    }
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-rpr-change]' }]
@@ -429,7 +446,7 @@ export const InstrFieldMark = Mark.create({
   addAttributes() {
     // beginXml: preserved w:fldChar begin run (form-field ffData) for verbatim write-back
     // fieldId/fieldPart are runtime-only and keep cross-paragraph Zotero fields addressable.
-    return {
+    return modelAttrs({
       instr: { default: '' },
       beginXml: { default: null },
       codeEdit: { default: false, rendered: false },
@@ -437,7 +454,7 @@ export const InstrFieldMark = Mark.create({
       locked: { default: false },
       fieldId: { default: null, rendered: false },
       fieldPart: { default: null, rendered: false },
-    }
+    })
   },
   parseHTML() {
     return [
@@ -448,7 +465,10 @@ export const InstrFieldMark = Mark.create({
         // loses its instruction and saves as an empty w:instrText — which the
         // next parse turns into a protected passthrough, locking the whole
         // paragraph (genoffice#2099).
-        getAttrs: (el) => ({ instr: el.getAttribute('data-instr-field') ?? '', locked: el.getAttribute('data-field-locked') === 'true' }),
+        getAttrs: (el) => ({
+          instr: el.getAttribute('data-instr-field') ?? '',
+          locked: el.getAttribute('data-field-locked') === 'true',
+        }),
       },
     ]
   },
@@ -478,7 +498,7 @@ export const CtrlCheckboxMark = Mark.create({
   name: 'ctrlCheckbox',
   inclusive: false,
   addAttributes() {
-    return { sdtPr: { default: '' } }
+    return modelAttrs({ sdtPr: { default: '' } })
   },
   parseHTML() {
     return [{ tag: 'span[data-ctrl-checkbox]' }]
@@ -515,6 +535,7 @@ export function fontAttrsFromFamilyChain(chain: string | undefined): Record<stri
     .filter(
       (x) =>
         x &&
+        isFontName(x) &&
         // var(--doc-latin-chain, ...) fragments from eastAsia-only chains
         !/^var\(|\)$/.test(x) &&
         !/^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(x) &&
@@ -590,6 +611,7 @@ function clipboardTextStyleAttrs(el: HTMLElement): Record<string, unknown> | nul
     const v = (parsed as Record<string, unknown>)[key]
     if (typeof v !== type) continue
     if (type === 'number' && !Number.isFinite(v)) continue
+    if (!isPlainValue(key, v)) continue
     attrs[key] = v
   }
   return Object.keys(attrs).length > 0 ? attrs : null
@@ -639,7 +661,7 @@ function textStyleAttrsFromDom(el: HTMLElement): Record<string, unknown> | false
 export const TextStyleMark = Mark.create({
   name: 'docTextStyle',
   addAttributes() {
-    return {
+    return modelAttrs({
       color: { default: null as string | null },
       sizeHalfPoints: { default: null as number | null },
       font: { default: null as string | null },
@@ -717,7 +739,7 @@ export const TextStyleMark = Mark.create({
       csItalic: { default: null as boolean | null, rendered: false },
       // JSON of the table-style run properties (convert.ts tableStyleRunAttr); display only
       tblRun: { default: null as string | null, rendered: false },
-    }
+    })
   },
   parseHTML() {
     return [
@@ -904,7 +926,13 @@ export const FormatOffClearExtension = Extension.create({
           }
 
           const docTrs = trs.filter((t) => t.docChanged)
-          if (docTrs.length) {
+          // On bulk edits, one scan can rule out conflicts before the quadratic
+          // getChangedRanges call. Only ever repair runs in the changed ranges.
+          if (
+            docTrs.length &&
+            (!docTrs.some(isBulkEdit) ||
+              containsNode(state.doc, (node) => node.isText && clearedAttrs(node.marks) !== null))
+          ) {
             const transform = combineTransactionSteps(oldState.doc, [...docTrs])
             for (const { newRange } of getChangedRanges(transform)) {
               state.doc.nodesBetween(newRange.from, newRange.to, (node, pos) => {

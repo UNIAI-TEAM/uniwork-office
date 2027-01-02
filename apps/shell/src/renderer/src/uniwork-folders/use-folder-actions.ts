@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import type { UniworkDocSummary } from '../../../shared/home-api'
+import type { UniworkDocSummary, UniworkWriteOwner } from '../../../shared/home-api'
 import { useI18n } from '../locale'
 import { announce } from '../uniwork-live'
 import { publishLocalRename } from '../uniwork-notice-bus'
 import { createFolder, moveDocument, renameDocument } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 import type { FolderNameOutcome } from './FolderNameDialog'
 import type { PickedFolder } from './UniworkFolderPicker'
 import type { TreeRename } from './UniworkFolderTree'
@@ -16,7 +17,10 @@ import {
 import { newFolderIsWorkspaceVisible, type WorkspaceFolderCandidate } from './ws-folder'
 
 /** the name dialog: a new folder in `parentId` (null = root), or a rename from the contents list */
-export type NameDialogState =
+export type NameDialogState = {
+  /** UNI-3045: who it opened for; its submit is sent for nobody else */
+  owner: UniworkWriteOwner
+} & (
   | {
       mode: 'create'
       parentId: string | null
@@ -27,9 +31,12 @@ export type NameDialogState =
       parentRow?: WorkspaceFolderCandidate
     }
   | { mode: 'rename'; id: string; title: string }
+)
 
 export interface MoveRequest extends MovingItem {
   title: string
+  /** the row's own workspace, when it is not the one on screen: its folders are the targets */
+  workspaceId?: string
 }
 
 /**
@@ -59,7 +66,7 @@ export function useFolderActions({
   const { t } = useI18n()
   const [nameDialog, setNameDialog] = useState<NameDialogState | null>(null)
   const [treeRename, setTreeRename] = useState<TreeRename | null>(null)
-  const [moving, setMoving] = useState<MoveRequest | null>(null)
+  const [moving, setMoving] = useState<(MoveRequest & { owner: UniworkWriteOwner }) | null>(null)
 
   /** a failed action: the field error to show, or null after a toast */
   const failed = (error: Parameters<typeof folderActionFailure>[0], max?: number) => {
@@ -74,8 +81,12 @@ export function useFolderActions({
     error: 'network',
   }
 
-  const create = async (parentId: string | null, name: string): Promise<FolderNameOutcome> => {
-    const result = await createFolder({ workspaceId, parentId, title: name }).catch(
+  const create = async (
+    parentId: string | null,
+    name: string,
+    owner: UniworkWriteOwner,
+  ): Promise<FolderNameOutcome> => {
+    const result = await createFolder({ workspaceId, parentId, title: name, ...owner }).catch(
       () => networkFailure,
     )
     if (!result.ok) {
@@ -90,8 +101,12 @@ export function useFolderActions({
     return { ok: true }
   }
 
-  const rename = async (id: string, name: string): Promise<FolderNameOutcome> => {
-    const result = await renameDocument(id, name).catch(() => networkFailure)
+  const rename = async (
+    id: string,
+    name: string,
+    owner: UniworkWriteOwner,
+  ): Promise<FolderNameOutcome> => {
+    const result = await renameDocument(id, name, owner).catch(() => networkFailure)
     if (!result.ok) {
       const field = failed(result.error, result.max)
       return { ok: false, field }
@@ -105,12 +120,12 @@ export function useFolderActions({
   /** submit of the name dialog */
   const submitName = (name: string): Promise<FolderNameOutcome> => {
     if (!nameDialog) return Promise.resolve({ ok: true })
-    if (nameDialog.mode === 'create') return create(nameDialog.parentId, name)
+    if (nameDialog.mode === 'create') return create(nameDialog.parentId, name, nameDialog.owner)
     if (name === nameDialog.title) {
       setNameDialog(null)
       return Promise.resolve({ ok: true })
     }
-    return rename(nameDialog.id, name).then((outcome) => {
+    return rename(nameDialog.id, name, nameDialog.owner).then((outcome) => {
       if (outcome.ok || !outcome.field) setNameDialog(null)
       return outcome
     })
@@ -128,17 +143,20 @@ export function useFolderActions({
       return
     }
     setTreeRename({ id, error: null, busy: true })
-    void rename(id, checked.name).then((outcome) => {
+    // the field in the tree is no window of its own: who is on screen at Enter
+    void rename(id, checked.name, writeOwner()).then((outcome) => {
       if (!outcome.ok && outcome.field) setTreeRename({ id, error: outcome.field, busy: false })
       else setTreeRename(null)
     })
   }
 
-  const move = async (item: MoveRequest, picked: PickedFolder) => {
+  const move = async (item: MoveRequest & { owner: UniworkWriteOwner }, picked: PickedFolder) => {
     setMoving(null)
-    const result = await moveDocument({ documentId: item.id, parentId: picked.folderId }).catch(
-      () => networkFailure,
-    )
+    const result = await moveDocument({
+      documentId: item.id,
+      parentId: picked.folderId,
+      ...item.owner,
+    }).catch(() => networkFailure)
     if (!result.ok) {
       const error = result.error === 'folder_name_taken' ? 'move_name_taken' : result.error
       failed(error, result.max)
@@ -166,13 +184,14 @@ export function useFolderActions({
     ) =>
       setNameDialog({
         mode: 'create',
+        owner: writeOwner(),
         parentId,
         sub,
         ...(options?.initial ? { initial: options.initial } : {}),
         ...(options?.parentRow ? { parentRow: options.parentRow } : {}),
       }),
     openRename: (doc: Pick<UniworkDocSummary, 'id' | 'title'>) =>
-      setNameDialog({ mode: 'rename', id: doc.id, title: doc.title }),
+      setNameDialog({ mode: 'rename', owner: writeOwner(), id: doc.id, title: doc.title }),
     closeNameDialog: () => setNameDialog(null),
     submitName,
     treeRename,
@@ -182,7 +201,7 @@ export function useFolderActions({
     cancelTreeRename: () => setTreeRename(null),
     saveTreeRename,
     moving,
-    startMove: (item: MoveRequest) => setMoving(item),
+    startMove: (item: MoveRequest) => setMoving({ ...item, owner: writeOwner() }),
     cancelMove: () => setMoving(null),
     move,
   }

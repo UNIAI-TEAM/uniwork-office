@@ -80,7 +80,7 @@ describe('UniWork AI notices (docs panel)', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     // every turn runs on UniWork AI: its disclosure is acknowledged for the document first
-    ackUniworkDisclosureInFile('/docs/a.docx')
+    ackUniworkDisclosureInFile()
     act(() =>
       root!.render(
         createElement(LocaleProvider, {
@@ -262,7 +262,7 @@ describe('UniWork AI notices (docs panel)', () => {
     await emit({ type: 'delta', text: 'the answer' })
     await emit({ type: 'done' })
     expect(notices()).toEqual([ui('aiUniworkImagesNotSent')])
-    expect(notices()).toEqual(['UniWork AI không nhận ảnh; chỉ phần chữ đã được gửi.'])
+    expect(notices()).toEqual(['Mind không nhận ảnh; chỉ phần chữ đã được gửi.'])
     const text = container!.textContent!
     expect(text.indexOf(ui('aiUniworkImagesNotSent'))).toBeGreaterThanOrEqual(0)
     expect(text.indexOf(ui('aiUniworkImagesNotSent'))).toBeLessThan(text.indexOf('the answer'))
@@ -300,7 +300,7 @@ describe('UniWork AI notices (docs panel)', () => {
     await emit({ type: 'delta', text: 'partial' })
     await emit({ type: 'done' })
     expect(notices()).toEqual([
-      ui('aiConversationBoundary', { provider: 'UniWork AI' }),
+      ui('aiConversationBoundary', { provider: 'Mind' }),
       ui('aiErrViewOnlyEdit'),
       ui('aiErrUnsupported', { module: 'Docs' }),
     ])

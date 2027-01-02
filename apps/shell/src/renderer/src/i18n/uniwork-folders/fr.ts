@@ -44,6 +44,7 @@ export const fr = {
     "Le dossier contient trop d'éléments pour être placé dans la corbeille en une seule fois. Supprimez d'abord son contenu par parties.",
   ufTrashImpactError: 'Impossible de compter le contenu du dossier. Réessayez avant de supprimer.',
   ufFolderGone: "Ce dossier n'est plus ici.",
+  ufFolderShelved: 'Ce dossier est archivé et en lecture seule.',
   ufFolderNoAccess: "Vous n'avez plus accès à ce dossier.",
   ufNoPermission: "Vous n'avez pas l'autorisation de modifier ce dossier.",
   ufEmptyFolder: 'Ce dossier est vide',
@@ -75,4 +76,9 @@ export const fr = {
   ufCreateWorkspaceNote:
     'Le nom du dossier sera visible par tous les membres de l’espace de travail. Les documents qu’il contient restent visibles uniquement par vous jusqu’à ce que vous les partagiez.',
   ufCardEmpty: 'Vide',
+  ufCardFoldersOne: '{n} dossier',
+  ufCardFoldersOther: '{n} dossiers',
+  ufHeadItemsOne: '{n} élément',
+  ufHeadItemsOther: '{n} éléments',
+  ufHeadEditors: 'Modifié récemment par {names}',
 } satisfies Record<keyof typeof zh, string>

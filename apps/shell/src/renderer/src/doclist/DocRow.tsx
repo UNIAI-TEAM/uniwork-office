@@ -1,5 +1,7 @@
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
+import type { UniworkOtherFacts } from '../../../shared/home-api'
 import { FileBadge } from '../FileBadge'
+import { useId } from 'react'
 import { useI18n } from '../locale'
 import { RenameField } from '../UniworkDocActions'
 import {
@@ -15,16 +17,30 @@ import { isFolderEntry } from '../uniwork-folders/uniwork-folders-model'
 import { rowSizeBytes, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
 import {
   AccessContent,
+  AccessLine,
   Cell,
+  Person,
   DeletedLine,
   DOC_ICON_SIZE,
   EditorContent,
   trackOf,
   useCompactTable,
+  useEditorFace,
 } from './cells'
-import { showsRowButton, specialColumn, type ColumnId, type DocListScreen } from './columns'
+import { levelLine } from './access'
+import { canShareRow } from './share-gate'
+import {
+  hasButtonActions,
+  mergesEdit,
+  showsRowButton,
+  specialColumn,
+  type ColumnId,
+  type DocListScreen,
+} from './columns'
 import { formatBytes, formatListDate } from './format'
-import { SpecialCell } from './special-cells'
+import { OtherCellContent, OtherLine } from './from-other'
+import { ScreenLine, SpecialCell } from './special-cells'
+import { editorAvatarUrlOf, editorNameOf } from './table-model'
 
 /** the second line under a name: where the row sits (a path), or which workspace shared it */
 export interface DocSubline {
@@ -72,9 +88,12 @@ export interface DocRowProps {
   titleNode?: ReactNode
   extra?: DocRowExtra
   selected: boolean
-  onSelectedChange: (selected: boolean) => void
+  /** the box's new state; `range` when Shift was held (mouse or Shift+Space) */
+  onSelectedChange: (selected: boolean, range: boolean) => void
   opening: boolean
   subline: DocSubline | null
+  /** UNI-3045: how a row of "Từ workspace khác" came: its own columns */
+  facts?: UniworkOtherFacts
   /** this row is being renamed in place */
   rename: DocRowRename | null
   /** the row's own buttons before its "…" (the shelf's Bỏ lưu trữ) */
@@ -84,6 +103,7 @@ export interface DocRowProps {
    * knows it is starred (only the Starred list carries the star time): never a dead toggle.
    */
   onUnstar?: (doc: DocumentsHomeDoc) => void
+  onStar?: (doc: DocumentsHomeDoc) => void
   /** the Access cell opens the Share dialog for this row (drawn as a button only on a row the gate lets share) */
   onShare?: (doc: DocumentsHomeDoc) => void
   menu: FolderMenuItems
@@ -93,17 +113,70 @@ export interface DocRowProps {
 }
 
 /** the filled star of the Sao button (doclist-canvas Rules: "Sao · ⋯"); its colour is the button's */
-function StarGlyph() {
+/** lucide UserPlus, the web's row Chia sẻ */
+export function ShareGlyph() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M19 8v6M22 11h-6" />
+    </svg>
+  )
+}
+
+export function StarGlyph({ filled = true }: { filled?: boolean }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"
-        fill="currentColor"
+        fill={filled ? 'currentColor' : 'none'}
         stroke="currentColor"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
     </svg>
+  )
+}
+
+/**
+ * The row's and the card's star (web DocStarAction): one button whatever the document's state, so
+ * the keyboard stays on it when it is pressed.
+ */
+export function StarButton({
+  doc,
+  onStar,
+  onUnstar,
+}: {
+  doc: DocumentsHomeDoc
+  onStar?: (doc: DocumentsHomeDoc) => void
+  onUnstar?: (doc: DocumentsHomeDoc) => void
+}) {
+  const { t } = useI18n()
+  const starred = Boolean(doc.favoritedAt)
+  const toggle = starred ? onUnstar : onStar
+  if (!toggle) return null
+  const act = starred ? 'dlActUnstar' : 'dlActStar'
+  return (
+    <button
+      type="button"
+      className={`dh-row-btn ${starred ? 'dh-star-btn' : 'dh-star-add'}`}
+      aria-pressed={starred}
+      aria-label={`${t(act)} ${doc.title}`}
+      title={t(act)}
+      onClick={() => toggle(doc)}
+    >
+      <StarGlyph filled={starred} />
+    </button>
   )
 }
 
@@ -121,9 +194,11 @@ export function DocRow({
   onSelectedChange,
   opening,
   subline,
+  facts,
   rename,
   actions,
   onUnstar,
+  onStar,
   onShare,
   menu,
   menuOpen,
@@ -132,12 +207,31 @@ export function DocRow({
 }: DocRowProps) {
   const { t, dateLocale } = useI18n()
   const compact = useCompactTable()
+  const face = useEditorFace() === true
+  const merged = mergesEdit(screen)
+  const hintId = useId()
   const folder = isFolderEntry(doc)
-  // a folder never opens from its row (the device list enters it), and a trashed file has no Mở in its menu either
-  const opens = (!folder || screen === 'device') && screen !== 'trash' && !doc.archived
+  // the reader's level and the size have no column of their own: they are the name's tooltip
+  const bytes = merged && !folder ? rowSizeBytes({ type: 'doc', id: doc.id, doc }) : null
+  const hint = merged
+    ? [folder ? null : levelLine(doc, t), bytes == null ? null : formatBytes(bytes, dateLocale)]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const nameTip = hint ? `${doc.title}\n${hint}` : doc.title
+  const editor = editorNameOf(doc)
+  // a trashed or shelved folder is not opened, and a trashed file has no Mở in its menu either
+  const opens = screen !== 'trash' && !doc.archived && !(folder && screen === 'shelved')
   const special = specialColumn(screen)
   // V-FIX2 N-02: a Trash row without its Đã xóa column says it under the name; a compact one has no Khôi phục button
   const deletedLine = screen === 'trash' && !columns.includes('deleted') && !!doc.archivedAt
+  // until "Ai thấy" joins the table the name says it (a trashed row says who deleted it instead)
+  const accessLine =
+    !columns.includes('access') &&
+    screen !== 'trash' &&
+    screen !== 'device' &&
+    screen !== 'other-workspaces' &&
+    !folder
   const cellFor = (col: ColumnId) => {
     switch (col) {
       case 'select':
@@ -149,7 +243,12 @@ export function DocRow({
                 className="dh-check"
                 aria-label={`${t('dlColSelect')} ${doc.title}`}
                 checked={selected}
-                onChange={(e) => onSelectedChange(e.target.checked)}
+                onChange={(e) =>
+                  onSelectedChange(
+                    e.target.checked,
+                    (e.nativeEvent as globalThis.MouseEvent).shiftKey === true,
+                  )
+                }
               />
             )}
           </Cell>
@@ -181,14 +280,15 @@ export function DocRow({
             ) : (
               <div className="dh-name-stack">
                 {!opens ? (
-                  <span className="dh-doc-title" title={doc.title}>
+                  <span className="dh-doc-title" title={nameTip}>
                     {titleNode ?? doc.title}
                   </span>
                 ) : (
                   <button
                     type="button"
                     className="dh-doc-open"
-                    title={doc.title}
+                    title={nameTip}
+                    aria-describedby={hint ? hintId : undefined}
                     onClick={() => onOpen(doc)}
                   >
                     {titleNode ?? doc.title}
@@ -216,9 +316,32 @@ export function DocRow({
                     <DeletedLine doc={doc} now={now} />
                   </span>
                 )}
+                {special && special !== 'deleted' && !columns.includes(special) && (
+                  <ScreenLine column={special} doc={doc} now={now} />
+                )}
+                {accessLine && <AccessLine doc={doc} always={screen === 'shared-by-me'} />}
+                {facts && !columns.includes('from') && (
+                  <span className="dh-doc-subpath dh-other-line">
+                    <OtherLine facts={facts} apart />
+                  </span>
+                )}
                 {subline?.detail}
+                {hint && (
+                  <span id={hintId} className="uw-sr-only">
+                    {hint}
+                  </span>
+                )}
               </div>
             )}
+          </Cell>
+        )
+      case 'from':
+      case 'sender':
+      case 'level':
+      case 'sent':
+        return (
+          <Cell key={col} col={col}>
+            {facts && <OtherCellContent col={col} facts={facts} />}
           </Cell>
         )
       case 'access':
@@ -233,12 +356,21 @@ export function DocRow({
             <EditorContent doc={doc} />
           </Cell>
         )
-      case 'updated':
+      case 'updated': {
+        const date = formatListDate(doc.updatedAt, now, dateLocale, t)
         return (
           <Cell key={col} col={col}>
-            {formatListDate(doc.updatedAt, now, dateLocale, t)}
+            {merged && face && !compact && editor ? (
+              <>
+                <Person name={editor} avatarUrl={editorAvatarUrlOf(doc)} userId={doc.updatedById} />
+                <span className="dh-edit-when">· {date}</span>
+              </>
+            ) : (
+              date
+            )}
           </Cell>
         )
+      }
       case 'size':
         return (
           <Cell key={col} col={col}>
@@ -253,17 +385,18 @@ export function DocRow({
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {onUnstar && doc.favoritedAt && (
+            {onShare && canShareRow(doc) && !hasButtonActions(screen) && (
               <button
                 type="button"
-                className="dh-row-btn dh-star-btn"
-                aria-label={`${t('dlActUnstar')} ${doc.title}`}
-                title={t('dlActUnstar')}
-                onClick={() => onUnstar(doc)}
+                className="dh-row-btn dh-share-add"
+                aria-label={`${t('dlActShare')} ${doc.title}`}
+                title={t('dlActShare')}
+                onClick={() => onShare(doc)}
               >
-                <StarGlyph />
+                <ShareGlyph />
               </button>
             )}
+            <StarButton doc={doc} onStar={onStar} onUnstar={onUnstar} />
             {showsRowButton(screen, compact) && actions}
             {(typeof menu === 'function' || menu.length > 0) && (
               <FolderMenu
@@ -295,7 +428,7 @@ export function DocRow({
       aria-busy={opening || undefined}
       className={`dh-doc-row${grouped ? ' grouped' : ''}${opening ? ' opening' : ''}${selected ? ' selected' : ''}${extra?.className ? ` ${extra.className}` : ''}`}
       style={{
-        gridTemplateColumns: trackOf(columns, screen, screen === 'starred' && !!onUnstar, compact),
+        gridTemplateColumns: trackOf(columns, screen, !!onUnstar, compact, face),
       }}
       draggable={extra?.draggable}
       onDragStart={extra?.onDragStart}

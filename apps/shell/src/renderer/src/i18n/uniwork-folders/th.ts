@@ -44,6 +44,7 @@ export const th = {
     'โฟลเดอร์มีรายการมากเกินไป จึงย้ายไปที่ถังขยะในครั้งเดียวไม่ได้ โปรดลบเนื้อหาข้างในทีละส่วนก่อน',
   ufTrashImpactError: 'นับเนื้อหาในโฟลเดอร์ไม่ได้ โปรดลองอีกครั้งก่อนลบ',
   ufFolderGone: 'โฟลเดอร์นี้ไม่อยู่ที่นี่แล้ว',
+  ufFolderShelved: 'โฟลเดอร์นี้ถูกเก็บถาวรและอ่านได้อย่างเดียว',
   ufFolderNoAccess: 'คุณไม่มีสิทธิ์เข้าถึงโฟลเดอร์นี้อีกต่อไป',
   ufNoPermission: 'คุณไม่มีสิทธิ์เปลี่ยนแปลงโฟลเดอร์นี้',
   ufEmptyFolder: 'โฟลเดอร์นี้ว่างเปล่า',
@@ -74,4 +75,9 @@ export const th = {
   ufCreateWorkspaceNote:
     'ชื่อโฟลเดอร์จะแสดงให้ทุกคนในเวิร์กสเปซเห็น เอกสารที่อยู่ภายในจะมีเพียงคุณที่เห็นได้จนกว่าคุณจะแชร์',
   ufCardEmpty: 'ว่างเปล่า',
+  ufCardFoldersOne: '{n} โฟลเดอร์',
+  ufCardFoldersOther: '{n} โฟลเดอร์',
+  ufHeadItemsOne: '{n} รายการ',
+  ufHeadItemsOther: '{n} รายการ',
+  ufHeadEditors: 'แก้ไขล่าสุดโดย {names}',
 } satisfies Record<keyof typeof zh, string>

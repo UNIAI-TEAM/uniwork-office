@@ -1,6 +1,11 @@
 import type { zh } from './zh'
 
 export const he = {
+  appImageZoomIn: 'הגדלה',
+  appImageZoomOut: 'הקטנה',
+  appImageActualSize: 'גודל אמיתי',
+  appImageFitWindow: 'התאם לחלון',
+  appImageCloseEsc: 'סגירה (Esc)',
   redactMenuLabel: 'הסתרת הבחירה מהמודל',
   redactDialogDesc:
     'הבחירה נשארת במסמך ובקובץ; המודל רואה רק את הסימון. תן לו שם כדי שיהיה ברור מה הוא מייצג.',
@@ -203,6 +208,7 @@ export const he = {
   appCtxResetSlide: 'איפוס שקופית',
   appCtxSizePosition: 'גודל ומיקום…',
   appCtxSetDefaultShape: 'הגדר כצורת ברירת מחדל',
+  appCtxViewPicture: 'הצג תמונה',
   appCtxChangeShape: 'שנה צורה…',
   appCtxEditPoints: 'ערוך נקודות',
   appCtxGroup: 'קבץ',
@@ -245,8 +251,8 @@ export const he = {
   appNotesPlaceholder: 'לחץ כדי להוסיף הערות מציג (נשמרות בקובץ ה-.pptx)',
   appNotesShow: 'הצג הערות',
   appNotesHide: 'הסתר הערות',
-  appAiRailExpand: 'הרחב את עוזר ה-AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'הרחב את Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'שקופית {current} מתוך {total}',
   appStatusBarReady: 'מוכן',
   appMediaCloseTitle: 'סגור (Esc)',

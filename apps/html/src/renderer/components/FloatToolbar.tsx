@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
-import { useDismissablePopover } from '@genoffice/ui'
+import { UniAiMark, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import type { ComputedSnapshot } from '../preview/inspector-protocol'
 import { ColorPop } from './ColorField'
@@ -29,7 +29,6 @@ import {
   IconRotateLeft,
   IconRotateRight,
   IconSliders,
-  IconSparkle,
   IconTrash,
 } from './icons'
 
@@ -309,7 +308,7 @@ function ImageTools(p: Props) {
 }
 
 /** floating toolbar over the selected preview element (MaxGen / AI Design style) */
-export function FloatToolbar(p: Props) {
+export const FloatToolbar = memo(function FloatToolbar(p: Props) {
   const { t } = useI18n()
 
   return (
@@ -394,11 +393,11 @@ export function FloatToolbar(p: Props) {
             onMouseDown={stop}
             onClick={p.onAskAi}
           >
-            <IconSparkle size={15} />
+            <UniAiMark size={15} />
             {t('aiAskBtn')}
           </button>
         </>
       )}
     </div>
   )
-}
+})

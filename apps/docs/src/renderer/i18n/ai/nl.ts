@@ -2,18 +2,18 @@ import { clarifyNl } from '@genoffice/i18n'
 import type { zh } from './zh'
 
 export const nl = {
-  aiEmptyDraftTitle: 'Laat AI dit document voor je opstellen',
+  aiEmptyDraftTitle: 'Laat Mind dit document voor je opstellen',
   aiEmptyDraftBody1: 'Beschrijf het onderwerp en de kernpunten, of plak referentiemateriaal;',
-  aiEmptyDraftBody2: 'AI schrijft de eerste versie direct op de pagina.',
+  aiEmptyDraftBody2: 'Mind schrijft de eerste versie direct op de pagina.',
   aiStarterSummarize: 'Vat de kernpunten van dit document samen',
   aiStarterPolishAll: 'Werk het hele document bij naar een professionelere toon',
   aiStarterContinue: 'Schrijf verder waar het document ophoudt',
   aiStarterFillTemplate: 'Zoek en vul de tijdelijke aanduidingen in het document in',
-  aiPanelTitle: 'UniAI',
-  aiOpenAssistant: 'AI-assistent openen',
-  aiSummarizeBtn: 'AI-samenvatting',
+  aiPanelTitle: 'Mind',
+  aiOpenAssistant: 'Mind openen',
+  aiSummarizeBtn: 'Mind-samenvatting',
   aiSummarizePrompt: 'Vat de hoofdinhoud en kernpunten van dit document samen',
-  aiPolishBtn: 'AI-polijsten',
+  aiPolishBtn: 'Mind-polijsten',
   aiPolishPrompt: 'Polijst het hele document zodat de tekst duidelijker en vloeiender wordt',
   aiPolishSelectionPrompt:
     'Polijst de geselecteerde inhoud zodat de tekst duidelijker en vloeiender wordt',
@@ -21,7 +21,17 @@ export const nl = {
   aiScopeSelectionTip:
     'Herschrijfopdrachten gelden standaard alleen voor de selectie; klik voor een voorbeeld',
   aiScopeClearTitle: 'Selectiebereik wissen',
-  aiAskBtn: 'Vraag AI',
+  aiScopeOnly: 'Alleen selectie',
+  aiScopeOnlyOnTitle:
+    'Alleen selectie staat aan: alleen de selectie wordt verzonden, zonder de rest van het document of eerdere berichten, en alleen die kan worden gewijzigd',
+  aiScopeOnlyOffTitle:
+    'Alleen de selectie verzenden: zonder de rest van het document of eerdere berichten; wijzigingen blijven binnen de selectie',
+  aiScopeOnlyQuote: 'Alleen selectie: {words} woorden',
+  aiScopeOnlyLimit:
+    'Een tabel, of een selectie over meerdere alinea’s, wordt in zijn geheel verzonden.',
+  aiScopeOnlyGone:
+    'Alleen selectie staat aan, maar er is niets meer geselecteerd. Selecteer de tekst opnieuw en verstuur.',
+  aiAskBtn: 'Vraag Mind',
   aiAskTitle: 'Vraag een wijziging van de selectie',
   aiAskEditTitle: 'Bewerk deze instructie in de wachtrij',
   aiAskPlaceholder: 'Beschrijf de wijziging…',
@@ -33,7 +43,7 @@ export const nl = {
   aiChipExpand: 'Breid deze passage uit',
   aiChipFixGrammar: 'Corrigeer grammatica en typefouten',
   aiChipReplaceImage: 'Afbeelding vervangen',
-  aiChipRegenImage: 'Opnieuw genereren met AI',
+  aiChipRegenImage: 'Opnieuw genereren met Mind',
   aiChipImageCaption: 'Bijschrift toevoegen',
   aiChipChartData: 'Grafiekgegevens bijwerken',
   aiChipChartTitle: 'Grafiektitel wijzigen',
@@ -61,14 +71,14 @@ export const nl = {
   aiSumReadNotes: 'Noten gelezen',
   aiSumAddComment: 'Opmerking toegevoegd',
   aiSumDeleteComment: 'Opmerking verwijderd',
-  aiTidyBtn: 'AI-opmaak',
+  aiTidyBtn: 'Mind-opmaak',
   aiTidyPrompt:
     'Ruim de opmaak van het hele document op — bijvoorbeeld kopniveaus corrigeren, lijsten uniform maken, overbodige vet- en cursiefopmaak verwijderen en alinea-inspringingen consistent maken. Pas alleen de opmaak aan, verander de tekst niet',
-  aiSwitchModelTitle: 'AI-model wisselen',
+  aiSwitchModelTitle: 'Mind-model wisselen',
   aiNewChatTitle: 'Nieuw gesprek',
   aiCollapseTitle: 'Paneel samenvouwen',
   aiHistorySep: '—— Eerder gesprek ——',
-  aiEmptyTitle: 'Laat AI je helpen met schrijven en bewerken',
+  aiEmptyTitle: 'Laat Mind je helpen met schrijven en bewerken',
   aiEmptyBody1: 'Geef een instructie of stel gewoon een vraag;',
   aiEmptyBody2: 'met geselecteerde tekst worden herschrijfopdrachten toegepast op de selectie.',
   aiStarterWeeklyReport: 'Schrijf een wekelijks projectverslag voor mij',
@@ -79,7 +89,7 @@ export const nl = {
   aiWorkedStepsOne: 'Klaar · {n} stap',
   aiWorkedStepsFew: 'Klaar · {n} stappen',
   aiEditsPaused:
-    'De assistent werkt aan dit document. Je bewerkingen zijn gepauzeerd; stop de assistent om door te gaan.',
+    'Mind werkt aan dit document. Je bewerkingen zijn gepauzeerd; stop Mind om door te gaan.',
   aiGroupWorking: 'Bezig…',
   aiWorking: 'Bezig met verwerken',
   aiErrorPrefix: 'Fout: {error}',
@@ -89,7 +99,7 @@ export const nl = {
   aiSnapshotsTitle: 'Versiesnapshots',
   aiRollback: 'Terugdraaien',
   aiAcceptMarked: 'Accepteren',
-  aiAcceptMarkedTitle: 'AI-wijzigingen behouden en de markering verwijderen',
+  aiAcceptMarkedTitle: 'Mind-wijzigingen behouden en de markering verwijderen',
   aiRollbackKept:
     'De tekst is teruggezet. Het document is tijdens dit antwoord opgeslagen, daarom konden deze onderdelen niet worden teruggezet: {parts}',
   aiSidePartComments: 'opmerkingen',
@@ -112,15 +122,15 @@ export const nl = {
   aiRemoveAttachmentTitle: 'Bijlage verwijderen',
   aiTrackChanges: 'Wijzigingen bijhouden',
   aiTrackForced:
-    'Dit document is beveiligd: Wijzigingen bijhouden moet aan blijven, dus bewerkingen van de AI worden als revisies vastgelegd.',
+    'Dit document is beveiligd: Wijzigingen bijhouden moet aan blijven, dus bewerkingen van Mind worden als revisies vastgelegd.',
   aiTrackOnTitle:
-    'Wijzigingen bijhouden aan: AI-inhoudsbewerkingen worden gemarkeerd als revisies (invoegingen onderstreept, verwijderingen doorgehaald); accepteer of weiger ze in Controleren',
+    'Wijzigingen bijhouden aan: Mind-inhoudsbewerkingen worden gemarkeerd als revisies (invoegingen onderstreept, verwijderingen doorgehaald); accepteer of weiger ze in Controleren',
   aiTrackOffTitle:
-    'Wijzigingen bijhouden uit: AI-bewerkingen worden direct toegepast (terugdraaien kan nog steeds via versiesnapshots)',
+    'Wijzigingen bijhouden uit: Mind-bewerkingen worden direct toegepast (terugdraaien kan nog steeds via versiesnapshots)',
   aiTurnLimit:
     '(Limiet voor toolaanroepen voor dit verzoek bereikt; het antwoord hierboven is gebaseerd op de tot nu toe voltooide stappen en is mogelijk onvolledig.)',
   aiStopped: '(Gestopt)',
-  aiNoReply: 'De AI heeft geen inhoud teruggegeven.',
+  aiNoReply: 'Mind heeft geen inhoud teruggegeven.',
   aiTruncatedNote: '(Het antwoord is afgekapt door de lengtelimiet en is mogelijk onvolledig.)',
   aiImagesSendFailed:
     'Afbeeldingsbijlagen konden niet worden gelezen; dit bericht is zonder afbeeldingen verzonden',
@@ -128,10 +138,10 @@ export const nl = {
   aiTooManyImages: 'Maximaal {max} afbeeldingen per bericht; extra afbeeldingen zijn genegeerd',
   aiUnknownError: 'Onbekende fout',
   aiTimeoutError:
-    'AI-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
-  aiOverloadedError: 'De AI-service is momenteel overbelast — probeer het zo opnieuw',
+    'Mind-verzoek verlopen: geen reactie van het netwerk, uitvoering gestopt. Controleer je verbinding en probeer het opnieuw',
+  aiOverloadedError: 'Mind is momenteel overbelast — probeer het zo opnieuw',
   aiNetworkError:
-    'Netwerkprobleem: kan de AI-service niet bereiken. Controleer je verbinding en probeer het opnieuw',
+    'Netwerkprobleem: kan Mind niet bereiken. Controleer je verbinding en probeer het opnieuw',
   aiSumReadAttachment: 'Bijlage lezen',
   aiSumImageAttachment: 'Afbeeldingsbijlage {name}',
   aiSumRead: '{name} lezen',
@@ -145,7 +155,7 @@ export const nl = {
   aiSumInsertImage: 'Afbeelding invoegen',
   aiSumInsertWebImage: 'Webafbeelding ingevoegd',
   aiSumGenerateImage: 'Afbeelding genereren',
-  aiSumInsertedGenImage: 'Door AI gegenereerde afbeelding ingevoegd',
+  aiSumInsertedGenImage: 'Door Mind gegenereerde afbeelding ingevoegd',
   aiSumUnknownTool: 'Onbekend hulpmiddel',
   aiSumReadDocContext: 'Documentstructuur lezen',
   aiSumReadBlocks: 'Blokken lezen',
@@ -161,6 +171,7 @@ export const nl = {
   aiPartialAdopt: 'Behouden',
   aiPartialDiscard: 'Weggooien',
   aiSumProtectedBlocked: 'Niet toegepast: het document is buiten de bewerkbare gebieden beveiligd',
+  aiSumScopeBlocked: 'Niet toegepast: buiten de selectie',
   aiSumInsertedBlocks: '{count} blok(ken) ingevoegd',
   aiSumCreateDocument: 'Nieuw document maken',
   aiSumCreatedDocument: '{name} aangemaakt',
@@ -201,12 +212,12 @@ export const nl = {
   aiCmdToc: 'Inhoudsopgave ingevoegd ({count} vermeldingen)',
   aiCmdSkipped: ' ({count} beveiligde blok(ken) overgeslagen)',
   aiViewOnlyNotice:
-    'Alleen-lezen document: AI kan het lezen en vragen beantwoorden, maar niet bewerken.',
+    'Alleen-lezen document: Mind kan het lezen en vragen beantwoorden, maar niet bewerken.',
   ...clarifyNl,
   aiSumClarify: 'Verduidelijking beantwoord',
   aiSumClarifySkipped: 'Verduidelijking overgeslagen',
   aiStarterMindMap: 'Maak een mindmap van dit document',
-  aiMindMapBtn: 'AI-mindmap',
+  aiMindMapBtn: 'Mindmap met Mind',
   aiMindMapPrompt:
     'Maak een mindmap van dit document en orden de hoofdonderwerpen en kernconcepten naar de sectiestructuur',
   aiSumMindMap: 'Mindmap maken',

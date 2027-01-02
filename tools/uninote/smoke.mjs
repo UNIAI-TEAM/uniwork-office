@@ -65,6 +65,9 @@ try {
   const windowHandle = await app.browserWindow(page)
   await windowHandle.evaluate((w) => w.setContentSize(1280, 820))
   await page.locator('[data-document-bar] [role=toolbar]').waitFor()
+  // the desktop's own header actions reach web's bar ("Hỏi Mind" is off in this fixture)
+  for (const name of ['Discussion', 'Add to favorites'])
+    await page.locator('[data-document-bar]').getByRole('button', { name, exact: true }).waitFor()
   const title = page.getByRole('textbox', { name: 'Document title' })
   const measurements = []
   const measureTitle = async (width) => {
@@ -237,6 +240,13 @@ try {
     }, mode)
     const next = await note()
     await next.locator('.tiptap[contenteditable=false]').waitFor()
+    // web's strip says why
+    if (mode === 'view') await next.getByText('not edit it', { exact: false }).first().waitFor()
+    else
+      await next
+        .getByTestId('edit-lock-banner-status')
+        .filter({ hasText: 'read' })
+        .waitFor({ state: 'attached' })
     assert.equal(await next.locator('.tiptap[contenteditable=true]').count(), 0)
   }
   console.log(

@@ -151,6 +151,33 @@ function isVisible(el: HTMLElement): boolean {
 const HOME_FOCUS_TARGETS = ['h1', 'main, [role="main"]', 'nav, aside']
 
 /**
+ * Whether the person's last input in this window was a key. The panel moves focus to its title by
+ * code, and a frame there is only for someone who came by keyboard (the browser's :focus-visible
+ * draws it after a click elsewhere too). Input in another view is not seen here, so leaving the
+ * window forgets the key.
+ */
+function useCameByKeyboard(): RefObject<boolean> {
+  const byKeys = useRef(false)
+  useEffect(() => {
+    const key = () => {
+      byKeys.current = true
+    }
+    const other = () => {
+      byKeys.current = false
+    }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('pointerdown', other, true)
+    window.addEventListener('blur', other)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', other, true)
+      window.removeEventListener('blur', other)
+    }
+  }, [])
+  return byKeys
+}
+
+/**
  * Focus Home's main heading, else its first landmark, with a visible ring. They are
  * not focusable by themselves: tabindex -1 and the ring marker last only until the
  * element loses focus again, so Home's own focus behavior is unchanged.
@@ -304,6 +331,7 @@ export function UniworkLockHost({
   const openCenter = useCallback(() => openSyncCenter(), [])
   const shownKey = lock ? pathKey(lock.path) : null
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const byKeys = useCameByKeyboard()
   const regionRef = useRef<HTMLDivElement>(null)
   /** what had focus when the first lock appeared (null = nothing usable), restored on the last Close */
   const returnFocus = useRef<{ el: HTMLElement | null } | null>(null)
@@ -338,7 +366,10 @@ export function UniworkLockHost({
       returnFocus.current = { el: usable ? active : null }
     }
     setAnnouncedFor(shownKey)
-    const focusTitle = () => titleRef.current?.focus()
+    const focusTitle = () => {
+      titleRef.current?.toggleAttribute('data-uw-keyboard', byKeys.current === true)
+      titleRef.current?.focus()
+    }
     if (!typing) {
       focusTitle()
       return
@@ -346,7 +377,7 @@ export function UniworkLockHost({
     // typing: the alert is written now, focus follows the current keystroke
     const frame = requestAnimationFrame(focusTitle)
     return () => cancelAnimationFrame(frame)
-  }, [shownKey, homeActive])
+  }, [shownKey, homeActive, byKeys])
 
   // last lock closed: the panel unmounted with focus inside it, so put focus somewhere visible
   const wasShown = useRef(false)

@@ -73,7 +73,13 @@ export function AiSkillsMenu({
     if (!open) {
       const rect = btnRef.current?.getBoundingClientRect()
       // the composer sits at the panel bottom: open upwards, pinned to the button
-      if (rect) setPopStyle({ left: rect.left, bottom: window.innerHeight - rect.top + 6 })
+      if (rect) {
+        const bounds = btnRef.current!.closest('[data-popover-bounds]')?.getBoundingClientRect()
+        setPopStyle({
+          ...insideBounds(rect, bounds),
+          bottom: window.innerHeight - rect.top + POP_GAP,
+        })
+      }
       if (onAddFile) setPage('root')
       else showSkills()
     }
@@ -83,6 +89,13 @@ export function AiSkillsMenu({
   useEffect(() => {
     if (open && page === 'skills') searchRef.current?.focus()
   }, [open, page])
+
+  // a menu held inside a panel is placed for the window as it was: another size closes it
+  useEffect(() => {
+    if (!open || !btnRef.current?.closest('[data-popover-bounds]')) return
+    window.addEventListener('resize', close)
+    return () => window.removeEventListener('resize', close)
+  }, [open, close])
 
   const shown = useMemo(() => {
     if (!skills) return null
@@ -281,6 +294,51 @@ export function AiSkillsMenu({
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** the menu's own size in ai-skills.css, which a panel can only make smaller */
+const POP_WIDTH = 280
+const POP_HEIGHT = 420
+const POP_HEIGHT_OF_VIEW = 0.7
+const POP_GAP = 6
+const POP_MARGIN = 8
+
+/** the menu above its button, and never past the edges of the panel that holds it */
+function insideBounds(button: DOMRect, bounds: DOMRect | undefined): React.CSSProperties {
+  const { left, top } = button
+  if (!bounds?.width) return { left }
+  const width = Math.min(POP_WIDTH, bounds.width - 2 * POP_MARGIN)
+  const furthest = bounds.right - POP_MARGIN - width
+  const above = top - POP_GAP - Math.max(bounds.top, 0) - POP_MARGIN
+  return {
+    left: Math.max(bounds.left + POP_MARGIN, Math.min(left, furthest)),
+    width,
+    maxHeight: Math.min(POP_HEIGHT, window.innerHeight * POP_HEIGHT_OF_VIEW, above),
+  }
+}
+
+/** Names of the files a sent question went with. */
+export function AiFileChips({
+  lang,
+  names,
+}: {
+  readonly lang: Lang
+  readonly names: readonly string[]
+}): React.JSX.Element | null {
+  if (names.length === 0) return null
+  return (
+    <div
+      className="ai-skill-chips ai-skill-chips-sent"
+      aria-label={AI_SKILLS_LABELS[lang].filesTitle}
+    >
+      {names.map((name, i) => (
+        <span key={`${i}:${name}`} className="ai-skill-chip ai-file-chip" title={name}>
+          <ClipIcon />
+          <span className="ai-skill-chip-name">{name}</span>
+        </span>
+      ))}
     </div>
   )
 }

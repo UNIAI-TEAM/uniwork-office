@@ -18,7 +18,7 @@ import type {
   DocumentsHomeDoc,
   DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
-import { pickType } from './doclist-type-filter-fixture'
+import { openMore, pickType } from './doclist-type-filter-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -127,7 +127,11 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     vi.restoreAllMocks()
   })
 
-  async function mount(subView: DocumentsHomeSubViewId = 'recent', lang: 'vi' | 'en' = 'vi') {
+  async function mount(
+    subView: DocumentsHomeSubViewId = 'recent',
+    lang: 'vi' | 'en' = 'vi',
+    homeActive?: boolean,
+  ) {
     if (lang === 'en') {
       localStorage.setItem('genoffice.lang', 'en')
       document.documentElement.lang = 'en'
@@ -143,6 +147,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
             onOpenDocument,
             sidebarHost: sidebarSlot,
             initialSubView: subView,
+            ...(homeActive === undefined ? {} : { homeActive }),
           }),
         ),
       )
@@ -157,6 +162,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     await flush()
   }
   const pick = async (name: string, value: string) => {
+    await openMore(host)
     const el = host.querySelector<HTMLSelectElement>(`select[data-filter="${name}"]`)!
     await act(async () => {
       el.value = value
@@ -166,6 +172,19 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
   }
   const cards = () => Array.from(host.querySelectorAll<HTMLElement>('.dh-continue-card'))
   const strip = () => host.querySelector<HTMLElement>('.dh-continue')
+
+  it('reads the list again when the person comes back to the Home tab, not while an editor is in front', async () => {
+    await mount('recent', 'vi', true)
+    const reads = () => api.uniworkListDocuments!.mock.calls.length
+    const first = reads()
+    await mount('recent', 'vi', false)
+    // opened in an editor meanwhile: the server now names it with a newer time
+    recentItems = [touched('r-just', 'opened', iso(2026, 10, 21, 11, 59)), ...RECENT]
+    expect(reads()).toBe(first)
+    await mount('recent', 'vi', true)
+    expect(reads()).toBe(first + 1)
+    expect(host.textContent).toContain('r-just.docx')
+  })
 
   describe('the header', () => {
     it('stacks the title over the subtitle and names the search after the screen', async () => {
@@ -190,11 +209,11 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       )
     })
 
-    it("keeps the app's own Tải lên / Tạo mới buttons and the quick-create row (the board draws none, UNI-1957 item 4 still holds)", async () => {
+    it('has no Tải lên / Tạo mới buttons, as the web screen head (UNI-3045)', async () => {
       await mount('recent')
-      expect(host.querySelector('.dh-btn-upload')).not.toBeNull()
-      expect(host.querySelector('.dh-toolbar-actions')).not.toBeNull()
-      expect(host.querySelector('.dh-quick-row')).not.toBeNull()
+      expect(host.querySelector('.dh-btn-upload')).toBeNull()
+      expect(host.querySelector('.dh-toolbar-actions')).toBeNull()
+      expect(host.querySelector('.dh-quick-row')).toBeNull()
       // the subtitle is Recent's alone
       await act(async () => {
         root.unmount()
@@ -211,11 +230,11 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     })
   })
 
-  describe('Mở tiếp', () => {
+  describe('Tiếp tục', () => {
     it('lists the four newest touches as cards under an h2, newest first, with the activity and time', async () => {
       await mount('recent')
       const heading = strip()?.querySelector('h2')
-      expect(heading?.textContent).toBe('Mở tiếp')
+      expect(heading?.textContent).toBe('Tiếp tục')
       expect(strip()?.getAttribute('aria-labelledby')).toBe(heading?.id)
       expect(cards().map((c) => c.querySelector('.dh-continue-name')?.textContent)).toEqual([
         'r-today.docx',
@@ -223,16 +242,16 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
         'r-yest.docx',
         'r-week.docx',
       ])
-      expect(cards()[0]!.querySelector('.dh-continue-when')?.textContent).toBe('Bạn đã sửa · 08:00')
+      expect(cards()[0]!.querySelector('.dh-continue-when')?.textContent).toBe('Bạn sửa · 08:00')
       expect(cards()[2]!.querySelector('.dh-continue-when')?.textContent).toBe(
-        'Bạn đã mở · Hôm qua, 16:30',
+        'Bạn mở · Hôm qua, 16:30',
       )
       expect(cards()[3]!.querySelector('.dh-continue-when')?.textContent).toBe(
-        'Bạn đã bình luận · 19/10',
+        'Bạn bình luận · 19/10',
       )
     })
 
-    it('ranks by last touch and skips folders and trashed rows', async () => {
+    it('ranks by last touch, folders among them as the web, and skips trashed rows', async () => {
       recentItems = [
         touched('a-old', 'opened', iso(2026, 10, 1, 9, 0), { updatedAt: iso(2026, 10, 21, 11, 0) }),
         touched('folder', 'opened', iso(2026, 10, 21, 11, 30), { kind: 'folder' }),
@@ -241,9 +260,26 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       ]
       await mount('recent')
       expect(cards().map((c) => c.querySelector('.dh-continue-name')?.textContent)).toEqual([
+        'folder.docx',
         'z-new.docx',
         'a-old.docx',
       ])
+      // a folder is drawn as one, and opening it goes into it, never to the document opener
+      expect(cards()[0]!.querySelector('.dh-continue-meta .uwf-glyph')).not.toBeNull()
+      await click(cards()[0])
+      expect(onOpenDocument).not.toHaveBeenCalled()
+      expect(host.querySelector('.dh-title')?.textContent).not.toBe('Gần đây')
+    })
+
+    it('a folder row is listed and opens the folder', async () => {
+      recentItems = [
+        touched('folder', 'opened', iso(2026, 10, 21, 11, 30), { kind: 'folder' }),
+        touched('z-new', 'edited', iso(2026, 10, 21, 10, 0)),
+      ]
+      await mount('recent')
+      await click(host.querySelector('.dh-doc-row[data-doc-id="folder"] .dh-doc-open'))
+      expect(onOpenDocument).not.toHaveBeenCalled()
+      expect(host.querySelector('.dh-title')?.textContent).not.toBe('Gần đây')
     })
 
     // R-FE3 L1: the strip ranks the loaded page only, so it is right only on the server's own order
@@ -315,35 +351,35 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
   })
 
   describe('the filter row', () => {
-    it('puts the segment first in the same row as the Type control and the Người sửa / Cập nhật selects', async () => {
+    it('puts the segment first in the same row, before the type chips', async () => {
       await mount('recent')
-      const bar = host.querySelector<HTMLElement>('.dh-filter-bar')!
-      expect(bar.classList.contains('has-lead')).toBe(true)
-      const kids = Array.from(bar.children).map((el) => el.className.split(' ')[0])
-      // N-04: the two selects are one group, so they never split across the row
-      expect(kids.slice(0, 3)).toEqual(['dh-segment', 'dh-type-filter', 'dh-filter-selects'])
-      expect(bar.querySelectorAll('.dh-filter-selects > .dh-filter-chip')).toHaveLength(2)
+      const zone = host.querySelector<HTMLElement>('.dh-filter-bar > .dh-filter-zone')!
+      expect(Array.from(zone.children).map((el) => el.className.split(' ')[0])).toEqual([
+        'dh-segment',
+        'dh-type-chips',
+      ])
       // no second row of its own for the segment
       expect(host.querySelectorAll('.dh-segment').length).toBe(1)
-      expect(bar.contains(host.querySelector('.dh-segment'))).toBe(true)
     })
 
-    it('other screens have no lead and no segment', async () => {
+    it('other screens have no segment before the chips', async () => {
       await mount('shared-with-me')
-      expect(host.querySelector('.dh-filter-bar')?.classList.contains('has-lead')).toBe(false)
+      expect(host.querySelector('.dh-filter-zone')!.firstElementChild!.className).toBe(
+        'dh-type-chips',
+      )
       expect(host.querySelector('.dh-segment')).toBeNull()
     })
   })
 
   describe('the groups', () => {
-    it('count their documents in the header: "· 2 tài liệu", "· 1 tài liệu"', async () => {
+    it('count their documents in the header: the number alone, as the web', async () => {
       await mount('recent')
       const header = (group: string) =>
         host.querySelector<HTMLElement>(`.dh-group-row[data-group="${group}"] button`)?.textContent
-      expect(header('today')).toBe('Hôm nay· 2 tài liệu')
-      expect(header('yesterday')).toBe('Hôm qua· 1 tài liệu')
-      expect(header('this_week')).toBe('Tuần này· 1 tài liệu')
-      expect(header('earlier')).toBe('Trước đó· 1 tài liệu')
+      expect(header('today')).toBe('Hôm nay2')
+      expect(header('yesterday')).toBe('Hôm qua1')
+      expect(header('this_week')).toBe('Tuần này1')
+      expect(header('earlier')).toBe('Trước đó1')
     })
 
     // R-FE3 L5: the last run of a paged list is partial until the next page lands
@@ -354,9 +390,9 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       await mount('recent')
       const header = (group: string) =>
         host.querySelector<HTMLElement>(`.dh-group-row[data-group="${group}"] button`)?.textContent
-      expect(header('today')).toBe('Hôm nay· 2 tài liệu')
-      expect(header('yesterday')).toBe('Hôm qua· 1 tài liệu')
-      expect(header('this_week')).toBe('Tuần này· 1 tài liệu')
+      expect(header('today')).toBe('Hôm nay2')
+      expect(header('yesterday')).toBe('Hôm qua1')
+      expect(header('this_week')).toBe('Tuần này1')
       // the last run may continue on the next page: the label stands alone
       expect(header('earlier')).toBe('Trước đó')
     })
@@ -365,8 +401,8 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       await mount('recent', 'en')
       const header = (group: string) =>
         host.querySelector<HTMLElement>(`.dh-group-row[data-group="${group}"] button`)?.textContent
-      expect(header('today')).toBe('Today· 2 documents')
-      expect(header('yesterday')).toBe('Yesterday· 1 document')
+      expect(header('today')).toBe('Today2')
+      expect(header('yesterday')).toBe('Yesterday1')
     })
   })
 
@@ -392,7 +428,8 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
       const where = (id: string) =>
         host.querySelector(`[data-doc-id="${id}"] .dh-doc-subpath`)?.textContent ?? null
       expect(where('in-folder')).toBe('Hợp đồng')
-      expect(where('at-root')).toBe('Tài liệu (gốc)')
+      // as the web: a document of the root names no folder
+      expect(where('at-root')).toBeNull()
       // a folder the tree does not know is not guessed
       expect(where('lost')).toBeNull()
     })
@@ -411,7 +448,7 @@ describe('DocumentsHome: the Recent screen on the recent-canvas layout (UNI-2047
     it('keeps the plain message when nothing narrows the list', async () => {
       recentItems = []
       await mount('recent')
-      expect(host.querySelector('.dh-empty')?.textContent).toBe('Chưa có tài liệu gần đây.')
+      expect(host.querySelector('.dh-empty')?.textContent).toBe('Chưa có tài liệu nào gần đây')
     })
   })
 })
@@ -421,22 +458,23 @@ describe('documents-home.css: the Recent layout (UNI-2047 A-REC)', () => {
     resolve(__dirname, '../src/renderer/src/uniwork-home/documents-home.css'),
     'utf8',
   )
-  it('styles the subtitle, the Mở tiếp cards and the filter row lead', () => {
+  it('styles the subtitle and the Mở tiếp cards', () => {
     expect(css).toMatch(/\.dh-subtitle\b/)
     expect(css).toMatch(/\.dh-continue-grid\b/)
     expect(css).toMatch(/\.dh-continue-card\b/)
     expect(css).toMatch(/\.dh-continue-preview\b/)
-    expect(css).toMatch(/\.dh-filter-bar\.has-lead\b/)
-  })
-  it('pushes the select pair (not a single select) to the far end of a lead row (N-04)', () => {
-    expect(css).toMatch(
-      /\.dh-filter-bar\.has-lead \.dh-filter-selects\s*\{[^}]*margin-inline-start:\s*auto;/,
-    )
-    expect(css).not.toMatch(/\.dh-filter-chips \+ \.dh-filter-chip/)
   })
   it('lays the cards out four across and two below 960px, like the folder grid', () => {
     expect(css).toMatch(/\.dh-continue-grid\s*\{[^}]*repeat\(4,/)
     expect(css).toMatch(/@media \(max-width: 960px\)\s*\{[^@]*\.dh-continue-grid/)
+  })
+  it("tints a Markdown preview as a document's and the time in mono, as the web", () => {
+    const tintOf = (type: string) =>
+      new RegExp(
+        `\\.dh-continue-preview\\[data-type='${type}'\\][^{}]*\\{[^}]*--ct-bg: var\\((--[\\w-]+)\\)`,
+      ).exec(css)?.[1]
+    expect(tintOf('md')).toBe(tintOf('page'))
+    expect(css).toMatch(/\.dh-special-sub\.dh-special-mono \{[^}]*font-family: ui-monospace/)
   })
   it('tints a card preview by file type through theme tokens, no raw colour', () => {
     expect(css).toMatch(/\.dh-continue-preview\[data-type='docx'\]/)

@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -30,7 +31,7 @@ import {
   loadAiPanelWidth,
   saveAiPanelWidth,
 } from '@genoffice/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
@@ -72,25 +73,22 @@ import {
   Markdown,
   uniworkErrorForEntry,
   useChatRunQueue,
-  useUniworkDisclosureAck,
+  clearSentText,
+  withoutSentFiles,
+  useSendLeftBehind,
+  useTimedNotice,
+  useUniworkNotice,
+  type PendingSend,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
-import {
-  AskUniModeBody,
-  AskUniModeToggle,
-  askUniChatPaneProps,
-  askUniFileName,
-  askUniLiveText,
-  useAskUniMode,
-} from '@genoffice/ui'
 import { workedStepsLabel } from './worked-steps'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { createDocumentSkill } from './html-skill'
 import { createFilesSkill } from './files-skill'
 import { createIntentSkill, type PageIntent } from './intent'
@@ -216,7 +214,21 @@ function AttachmentList({
 
 const PANEL_WIDTH_KEY = 'html-ai-panel-width'
 const MAX_SNAPSHOTS = 20
+const MAX_SNAPSHOT_BYTES = 25 * 1024 * 1024
+const MIN_SNAPSHOTS = 3
 const TOOL_OUTPUT_MAX_CHARS = 2000
+
+function trimSnapshots<T extends { doc: { text: string } }>(next: T[]): T[] {
+  const capped = next.slice(-MAX_SNAPSHOTS)
+  let totalBytes = 0
+  for (let i = capped.length - 1; i >= 0; i--) {
+    totalBytes += capped[i].doc.text.length * 2
+    if (totalBytes > MAX_SNAPSHOT_BYTES && capped.length - i > MIN_SNAPSHOTS) {
+      return capped.slice(i + 1)
+    }
+  }
+  return capped
+}
 
 interface ToolActivity {
   name: string
@@ -272,8 +284,8 @@ interface Snapshot {
 }
 
 /**
- * Preset instruction (ribbon / Ask AI "send now" / the job a web host handed over); a new nonce
- * triggers one auto-send (unless autoRun is false)
+ * Preset instruction (ribbon / Ask AI "send now" / the job a web host handed over); each new one is
+ * sent once (unless autoRun is false)
  */
 export interface AiPreset {
   text: string
@@ -335,10 +347,12 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
   },
 }
 
-export function AiPanel({
+export const AiPanel = memo(function AiPanel({
   deps,
   filePath,
   preset,
+  handed,
+  restoreHistory = true,
   draft,
   editQueue,
   onQueueEditInstruction,
@@ -355,7 +369,11 @@ export function AiPanel({
   deps: HtmlAiDeps
   filePath: string | null
   preset?: AiPreset | null
+  /** App's line of handed-over questions; this panel only says when each is run */
+  handed?: { current: HandedQuestions<AiPreset> }
   draft?: AiDraft | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   editQueue: EditQueueItem[]
   onQueueEditInstruction: (qid: string, instruction: string) => void
   onQueueRemove: (qid: string) => void
@@ -373,8 +391,6 @@ export function AiPanel({
   onExpand?: () => void
 }): ReactElement {
   const { lang, t } = useI18n()
-  // the "Ask UNI" panel mode: only offered when the preload bridge exists and the flag is on
-  const askUni = useAskUniMode(lang, filePath)
   // a picked UniWork AI that is not offered (or any provider still missing a model) keeps every
   // send entry closed - presets, retry, continue and queue runs included - the hint says why
   const needModelHint = useAiModelNeedHint()
@@ -382,6 +398,8 @@ export function AiPanel({
   // silently, and presets, retry and continue refuse through the send entry (announce + focus)
   const uniworkGate = useUniworkSendGate()
   const [chat, setChat] = useState<ChatEntry[]>([])
+  const chatEmptyRef = useRef(true)
+  chatEmptyRef.current = chat.length === 0
   const [prompt, setPrompt] = useState('')
   const skillAttachments = useSkillAttachments({
     api: () => window.htmlApi,
@@ -393,6 +411,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -400,6 +419,7 @@ export function AiPanel({
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
   const msgQueue = useChatRunQueue<AttachmentMeta[]>({
     busy,
+    gate: uniworkGate,
     submit: (text, atts) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy) return false
@@ -433,8 +453,9 @@ export function AiPanel({
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  const sendSeqRef = useRef(0)
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<PendingSend | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const [dragOver, setDragOver] = useState(false)
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
@@ -442,20 +463,11 @@ export function AiPanel({
     imageExtensions: ATTACHMENT_IMAGE_EXTS,
     readImage: readAttachmentPreview,
   })
-  /** attachments consumed by earlier sends: the files skill keeps reading them in follow-up turns */
+  /** files of the turns that started: the files skill keeps reading them in follow-up turns */
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) => {
-      if (seen.has(a.path)) return false
-      seen.add(a.path)
-      return true
-    })
-  }
   const showAttachNotice = (lines: string[]) => {
     if (lines.length === 0) return
     setAttachNotice(lines.join('; '))
-    window.setTimeout(() => setAttachNotice(null), 5000)
   }
   const mergeAttachments = (result: AttachmentAddResult | null) => {
     if (!result) return
@@ -526,7 +538,7 @@ export function AiPanel({
     ref: string,
   ): Promise<{ ok: true; src: string } | { ok: false; error: string }> => {
     const name = ref.trim()
-    const atts = availableAttachments()
+    const atts = sentAttachmentsRef.current
     const att =
       atts.find((a) => a.name === name) ??
       atts.find((a) => a.name.toLowerCase() === name.toLowerCase())
@@ -561,7 +573,7 @@ export function AiPanel({
     rootRef: asideRef,
     open: open && !dockHidden,
     onClose: onCollapse,
-    label: 'UniAI',
+    label: 'Mind',
   })
   const mountedRef = useRef(true)
 
@@ -588,6 +600,8 @@ export function AiPanel({
   const lastScopeRef = useRef<AiScopeQuoteData | undefined>(undefined)
   /** sids the current turn may edit (Ask AI on an element, queue run); null = the whole page */
   const fenceRef = useRef<readonly number[] | null>(null)
+  /** files of a turn whose start failed: Retry sends them; Mind reads those of a started one anyway */
+  const unsentFilesRef = useRef<AttachmentMeta[] | undefined>(undefined)
   const runMutatedRef = useRef(false)
   /** the ask-before-saving card of the last run; at most one, gone on the next send / New chat */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -606,6 +620,7 @@ export function AiPanel({
       tools?: ToolActivity[]
       attachments?: AttachmentMeta[]
       scope?: AiScopeQuoteData
+      signed: ReturnType<typeof uniworkGate.conversation.sign>
     }>
   >([])
 
@@ -625,11 +640,12 @@ export function AiPanel({
     tools?: ToolActivity[],
     attachments?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
+    signed = uniworkGate.conversation.sign(role),
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, attachments, scope })
+      pendingPersistRef.current.push({ role, text, tools, attachments, scope, signed })
       return
     }
     void window.projectApi
@@ -641,6 +657,7 @@ export function AiPanel({
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
         ...(scope ? { scope } : {}),
+        ...signed,
       })
       .catch(() => {
         /* persistence failures are silent */
@@ -779,7 +796,7 @@ export function AiPanel({
             planBrief: (spec, signal) => runBriefWriterRef.current(spec, signal),
             getInstruction: () => runInstructionRef.current,
             resolveAttachmentSrc: (ref) => resolveAttachmentSrc(ref),
-            listAttachmentNames: () => availableAttachments().map((a) => a.name),
+            listAttachmentNames: () => sentAttachmentsRef.current.map((a) => a.name),
             getEditFence: () => fenceRef.current,
           },
           () => readOnlyRef.current,
@@ -801,7 +818,7 @@ export function AiPanel({
           },
         ),
         createSearchSkill(),
-        createFilesSkill(availableAttachments),
+        createFilesSkill(() => sentAttachmentsRef.current),
         createIntentSkill(
           () => intentRef.current,
           () => isDocEmpty(depsRef.current.access.getText()),
@@ -853,9 +870,7 @@ export function AiPanel({
               hour: '2-digit',
               minute: '2-digit',
             })
-            setSnapshots((prev) =>
-              [...prev, { label, time, doc: snapshotBefore }].slice(-MAX_SNAPSHOTS),
-            )
+            setSnapshots((prev) => trimSnapshots([...prev, { label, time, doc: snapshotBefore }]))
           }
           const activity: ToolActivity = {
             name: call.name,
@@ -973,15 +988,17 @@ export function AiPanel({
       .then((ids) => {
         chatIdsRef.current = ids
         for (const msg of pendingPersistRef.current.splice(0)) {
-          persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.scope)
+          persistMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.scope, msg.signed)
         }
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
         // the user may have sent a message while history was loading — never
         // replace a live transcript (and don't clobber the loop context)
-        let applied = false
+        const applied = chatEmptyRef.current
         // stored metadata only: the chips render name/size, a still-readable image gets its thumbnail
         const restoredAtts = (m: (typeof msgs)[number]): AttachmentMeta[] | undefined =>
           m.attachments
@@ -994,7 +1011,6 @@ export function AiPanel({
             }))
         setChat((prev) => {
           if (prev.length > 0) return prev
-          applied = true
           return msgs.map((m) => ({
             role: m.role,
             text: m.text,
@@ -1009,19 +1025,22 @@ export function AiPanel({
           }))
         })
         if (applied && !loopRef.current?.busy) {
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
-          // follow-up turns can keep reading the files those messages attached
-          const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-          for (const a of msgs.flatMap((m) => restoredAtts(m) ?? [])) {
-            if (seen.has(a.path)) continue
-            seen.add(a.path)
-            sentAttachmentsRef.current.push(a)
-          }
+          const own = uniworkGate.conversation.restored(msgs)
+          loopRef.current?.restore(own.map((m) => ({ role: m.role, text: m.text })))
+          // follow-up turns can keep reading the files of the questions that were answered; one
+          // without an answer may never have run
+          rememberFiles(
+            own.flatMap((m, i) =>
+              own[i + 1]?.role === 'assistant' ? (restoredAtts(m) ?? []) : [],
+            ),
+          )
         }
       })
       .catch(() => {
         /* history load failures are silent */
       })
+    // once per mount: another account remounts the panel with a new key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // answered receipts belong to the document they were given for: drop them when another
@@ -1058,6 +1077,65 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
+  const rememberFiles = (files: AttachmentMeta[]) => {
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    for (const a of files) {
+      if (seen.has(a.path)) continue
+      seen.add(a.path)
+      sentAttachmentsRef.current.push(a)
+    }
+  }
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+    setReceipts([])
+    sentAttachmentsRef.current = []
+  }
+  /** a question stays on screen with its reply; the first one for another organization does so alone */
+  const beginConversation = () =>
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      leaveConversation(2)
+    })
+
+  interface Turn {
+    readonly instruction: string
+    readonly display: string
+    readonly files: AttachmentMeta[]
+    readonly queueRun: boolean
+    readonly scope: AiScopeQuoteData | undefined
+    readonly fence: readonly number[] | null
+  }
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (turn: Turn) => {
+    beginConversation()
+    // what the user saw: a restored transcript must not surface the internal batch protocol text
+    // behind a queue submission
+    persistMessage('user', turn.display, undefined, turn.files, turn.scope)
+  }
+  /** what Retry sends: a turn that started, or whose start failed */
+  const keepForRetry = (turn: Turn, unsent?: AttachmentMeta[]) => {
+    runInstructionRef.current = turn.instruction
+    runDisplayRef.current = turn.display
+    lastQueueRunRef.current = turn.queueRun
+    lastScopeRef.current = turn.scope
+    fenceRef.current = turn.fence
+    unsentFilesRef.current = unsent
+  }
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (turn: Turn) => {
+    sendRef.current = null
+    joinConversation(turn)
+    keepForRetry(turn)
+    queueRunRef.current = turn.queueRun
+    rememberFiles(turn.files)
+  }
+
   /** false when nothing was started (empty text or a run already active) */
   const send = (
     text: string,
@@ -1067,32 +1145,32 @@ export function AiPanel({
     scope?: AiScopeQuoteData,
     fenceSids: readonly number[] | null = null,
     prepared?: PreparedSkillMessage,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
-    // the message consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
-    if (sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      if (!attachmentsOverride) setAttachments([])
-    }
+    const permit = prepared?.permit ?? uniworkGate.permit()
+    // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
+    if (sentAtts.length > 0 && !attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
-    queueRunRef.current = queueRun
-    lastQueueRunRef.current = queueRun
-    runInstructionRef.current = instruction
-    runDisplayRef.current = displayText ?? instruction
-    lastScopeRef.current = scope
     const fence = sendFence(fenceSids)
-    fenceRef.current = fence
+    const turn: Turn = {
+      instruction,
+      display: displayText ?? instruction,
+      files: sentAtts,
+      queueRun,
+      scope,
+      fence,
+    }
     runMutatedRef.current = false
     // a new run starts its own wash: the previous run's marks go
     depsRef.current.clearHighlights()
@@ -1113,44 +1191,60 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (boxFiles) setPrompt(clearSentText(instruction))
     setBusy(true)
-    // persist what the user saw — a restored transcript must not surface the
-    // internal batch protocol text behind a queue submission
-    persistMessage('user', displayText ?? instruction, undefined, sentAtts, scope)
-    // Stop / New chat during the pre-run reads (settings, image bytes) bump the sequence; a stale send never starts the loop
-    const seq = ++sendSeqRef.current
+    const giveBack = () => {
+      prepared?.restore()
+      // an element ask goes back as the user phrased it, never its protocol text
+      const words = fence ? (displayText ?? instruction) : instruction
+      setPrompt((draft) => belowDraft(draft, words))
+      if (sentAtts.length > 0)
+        setAttachments((prev) => [
+          ...prev,
+          ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+        ])
+    }
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string) => {
+      sendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given !== 'stranger') giveBack()
+        return
+      }
+      joinConversation(turn)
+      if (failure === undefined) {
+        // stopped: not sent, with a Retry
+        setChat((prev) => [...prev.slice(0, -2), { ...prev.at(-2)!, undelivered: true }])
+        return
+      }
+      keepForRetry(turn, sentAtts)
+      giveBack()
+      patchLast({ streaming: false, text: failure, isError: true })
+    }
+    const sending: PendingSend = { end, permit, keep: () => joinConversation(turn) }
+    sendRef.current = sending
+    // stopped, a new chat, or the panel went (another account): asked after every await
+    const gone = () => !mountedRef.current || sendRef.current !== sending
     void (async () => {
       try {
         const s = await window.htmlApi.getAiSettings()
         settingsRef.current = s
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
-        if (
-          !mountedRef.current ||
-          seq !== sendSeqRef.current ||
-          (prepared && !prepared.isCurrent())
-        )
+        if (gone()) return
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
           return
+        }
+        startTurn(turn)
         await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble
-        if (
-          !mountedRef.current ||
-          seq !== sendSeqRef.current ||
-          (prepared && !prepared.isCurrent())
-        )
-          return
-        if (prepared) {
-          prepared.restore()
-          setPrompt((current) => current || (displayText ?? instruction))
-        }
-        patchLast({
-          streaming: false,
-          text: err instanceof Error ? err.message : String(err),
-          isError: true,
-        })
-        queueRunRef.current = false
-        setBusy(false)
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
@@ -1162,8 +1256,9 @@ export function AiPanel({
     const entries = liveItems(
       resolveQueue(buildProjection(access.getText(), access.getMap()), access.getMap(), editQueue),
     )
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear()
+      showAttachNotice([t('aiQueueOrphan')])
       return
     }
     const started = send(
@@ -1195,23 +1290,10 @@ export function AiPanel({
     setActivePartial(null)
   }
 
-  /** pre-run send in flight (reads before loop.run): cancelling it drops the empty reply and marks the message undelivered */
-  const cancelPendingSend = (): void => {
-    sendSeqRef.current++
-    setChat((prev) => {
-      const last = prev.at(-1)
-      if (!last || last.role !== 'assistant' || !last.streaming || last.text) return prev
-      const rest = prev.slice(0, -1)
-      const user = rest.at(-1)
-      if (user?.role === 'user') rest[rest.length - 1] = { ...user, undelivered: true }
-      return rest
-    })
-    queueRunRef.current = false
-    setBusy(false)
-  }
-
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
+    // the draft a send is still preparing is on its way already
+    if (skillAttachments.isPreparing()) return
     const text = prompt.trim()
     if (!text) return
     // the queued message owns the composer attachments; pump time passes them as an override
@@ -1222,12 +1304,13 @@ export function AiPanel({
   }
 
   const stop = (): void => {
+    sendRef.current?.end()
     skillAttachments.cancel()
     msgQueue.hold()
     dismissCards()
     const loop = loopRef.current
     if (loop?.busy) loop.cancel()
-    else cancelPendingSend()
+    else setBusy(false)
     inputRef.current?.focus()
   }
 
@@ -1236,7 +1319,7 @@ export function AiPanel({
       runInstructionRef.current,
       runDisplayRef.current,
       lastQueueRunRef.current,
-      undefined,
+      unsentFilesRef.current,
       lastScopeRef.current,
       fenceRef.current,
     )
@@ -1259,34 +1342,37 @@ export function AiPanel({
     inputRef.current?.focus()
   }, [draft])
 
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.htmlApi, filePath)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
+  const cloudSnapshot = notice.status
+  imageStatus.current = cloudSnapshot
+
   // ribbon presets auto-send; while a run is active they land in the composer instead
-  const presetNonceRef = useRef(0)
-  useEffect(() => {
-    if (!preset || preset.nonce === presetNonceRef.current) return
-    presetNonceRef.current = preset.nonce
-    // the run lands in the chat: leave Ask UNI so it is the one on screen
-    askUni.leave()
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
-    // composer: an element ask as the user phrased it (never its protocol text), anything else as is
-    const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
-    const take = () => {
-      if (preset.autoRun === false) toComposer(kept, false)
+  const dropHandedQuestions = useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held): an element ask as the user phrased it (never its protocol text). It takes focus
+      // there unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
+      const kept = preset.fenceSids ? (preset.displayText ?? preset.text) : preset.text
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held || refused ? belowDraft(draft, kept) : kept))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
       else if (
+        !mayRun ||
+        (held && busy) ||
         !send(preset.text, preset.displayText, false, undefined, preset.scope, preset.fenceSids)
       )
-        toComposer(kept, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset])
+        toComposer(true)
+    },
+  })
 
   const copyMessage = (text: string, idx: number): void => {
     void navigator.clipboard.writeText(text)
@@ -1364,34 +1450,7 @@ export function AiPanel({
     }
   }, [])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    let sawChange = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled && !sawChange) {
-          imageStatus.current = snap
-          setCloudSnapshot(snap)
-        }
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      sawChange = true
-      if (!cancelled) {
-        imageStatus.current = snap
-        setCloudSnapshot(snap)
-      }
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -1399,12 +1458,9 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** what is on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -1443,6 +1499,20 @@ export function AiPanel({
         })
       : composerAnnouncement
 
+  const newChat = () => {
+    dropHandedQuestions()
+    msgQueue.clear()
+    sendRef.current = null
+    stop()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
+    setBusy(false)
+    setSaveOffer(null)
+    skillAttachments.clear()
+    setAttachments([])
+    setAttachNotice(null)
+  }
+
   const liveText = panelLiveAnnouncement
   return (
     <aside
@@ -1451,8 +1521,7 @@ export function AiPanel({
       style={{ width: '100%' }}
       dir={lang === 'ar' || lang === 'he' ? 'rtl' : undefined}
       onDragOver={(e) => {
-        // while Ask UNI shows the chat composer is hidden: a dropped file would attach to nothing visible
-        if (!askUni.active && e.dataTransfer.types.includes('Files')) {
+        if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
           e.stopPropagation()
           setDragOver(true)
@@ -1461,44 +1530,29 @@ export function AiPanel({
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
       }}
-      onDrop={(e) => {
-        if (!askUni.active) void onDrop(e)
-      }}
+      onDrop={(e) => void onDrop(e)}
     >
       <div
         className="ai-panel-resizer"
         onPointerDown={startResize}
         role="separator"
         aria-orientation="vertical"
-        aria-label="UniAI"
+        aria-label="Mind"
       />
       <header className="ai-panel-header">
         <span className="ai-panel-title">
           <UniAiMark size={22} />
-          UniAI
+          Mind
         </span>
         <div className="ai-panel-header-actions">
           <AiPanelSideButton
             lang={lang}
             onMove={(side) => window.htmlApi.setAiPanelPrefs({ side })}
           />
-          <AskUniModeToggle mode={askUni} lang={lang} />
-          {chat.length > 0 && !askUni.active && (
+          {chat.length > 0 && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                msgQueue.clear()
-                stop()
-                loopRef.current?.reset()
-                setBusy(false)
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-                setReceipts([])
-                setAttachments([])
-                setAttachNotice(null)
-                sentAttachmentsRef.current = []
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
@@ -1517,544 +1571,536 @@ export function AiPanel({
       </header>
 
       <div className="ai-sr-status" aria-live="polite" aria-atomic="true">
-        {askUniLiveText(askUni, liveText)}
+        {liveText}
       </div>
-      <AskUniModeBody mode={askUni} documentName={askUniFileName(filePath)} />
-      <div {...askUniChatPaneProps(askUni)}>
-        <div
-          className="ai-chat"
-          ref={chatRef}
-          aria-busy={busy ? 'true' : undefined}
-          onScroll={onChatScroll}
-        >
-          {chat.length === 0 && (
-            <div className="ai-chat-empty">
-              <div className="ai-chat-empty-title">
-                {t(
-                  docEmpty
-                    ? intent === 'write'
-                      ? 'aiEmptyWriteTitle'
-                      : 'aiEmptyTitle'
-                    : 'aiEmptyDocTitle',
-                )}
-              </div>
-              <div className="ai-chat-empty-body">
-                {t(
-                  docEmpty
-                    ? intent === 'write'
-                      ? 'aiEmptyWriteBody'
-                      : 'aiEmptyBody'
-                    : 'aiEmptyDocBody',
-                )}
-              </div>
-              <div className="ai-starter-list">
-                {(docEmpty
+      <div
+        className="ai-chat"
+        ref={chatRef}
+        aria-busy={busy ? 'true' : undefined}
+        onScroll={onChatScroll}
+      >
+        {chat.length === 0 && (
+          <div className="ai-chat-empty">
+            <div className="ai-chat-empty-title">
+              {t(
+                docEmpty
                   ? intent === 'write'
-                    ? WRITE_STARTERS
-                    : GENERATE_STARTERS
-                  : EDIT_STARTERS
-                ).map(([label, promptKey]) => (
-                  <button
-                    key={label}
-                    className="ai-starter"
-                    onClick={() => {
-                      setPrompt(t(promptKey))
-                      inputRef.current?.focus()
-                    }}
-                  >
-                    {t(label)}
-                  </button>
-                ))}
-              </div>
+                    ? 'aiEmptyWriteTitle'
+                    : 'aiEmptyTitle'
+                  : 'aiEmptyDocTitle',
+              )}
             </div>
-          )}
-          {chat.map((entry, i) => {
-            if (entry.role === 'user') {
-              // a UniWork error turn carries its own labelled S9 action (Retry only where the table allows
-              // it), so the "not sent" bubble adds no Retry of its own; failures of other providers keep it
-              const next = chat[i + 1]
-              const uniworkErrorFollows =
-                next?.role === 'assistant' && Boolean(next.isError) && next.errorKey !== undefined
-              const own = receipts.filter((r) => r.afterIdx === i)
-              return (
-                <div key={i} className="ai-msg ai-msg-user">
-                  <AiSkillChips lang={lang} names={entry.skills ?? []} />
-                  {entry.scope && <AiScopeQuote scope={entry.scope} />}
-                  {entry.attachments && entry.attachments.length > 0 && (
-                    <div className="ai-msg-attachments">
-                      <AttachmentList atts={entry.attachments} previews={attachmentPreviews} />
-                    </div>
-                  )}
-                  <span dir="auto">{entry.text}</span>
-                  {own.map((r, k) =>
-                    r.qa ? (
-                      <div key={`ca${k}`} className="ai-clarify-answered">
-                        {r.qa.map((pair, m) => (
-                          <div key={m} className="ai-clarify-answered-row">
-                            <div className="ai-clarify-answered-q">{pair.q}</div>
-                            <div className="ai-clarify-answered-a">{pair.a}</div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : r.brief ? (
-                      <div key={`br${k}`} className="brief-receipt">
-                        <b>{t('briefTitle')}</b> ·{' '}
-                        {t('briefReceipt', { hook: r.brief.core_hook, n: r.brief.sections.length })}
-                      </div>
-                    ) : null,
-                  )}
-                  {entry.undelivered && (
-                    <div className="ai-msg-undelivered">
-                      {t('aiUndelivered')}
-                      {!busy && !uniworkErrorFollows && (
-                        <button
-                          className="ai-retry-btn"
-                          onClick={() =>
-                            send(
-                              entry.instruction ?? entry.text,
-                              entry.text,
-                              entry.queueRun,
-                              entry.attachments ?? [],
-                              entry.scope,
-                              entry.fenceSids,
-                            )
-                          }
-                        >
-                          {t('aiRetry')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            }
-            const hasTools = (entry.tools?.length ?? 0) > 0
-            if (
-              !entry.text &&
-              !entry.streaming &&
-              !hasTools &&
-              !entry.notes?.length &&
-              !entry.stopped &&
-              !entry.mutated
-            )
-              return null
-            const isLast = i === chat.length - 1
-            // Action row appears once per completed reply: on the turn's final segment only
-            // (mid-turn segments have a following assistant entry; the live turn ends when !busy)
-            const turnEnded = isTurnEnded(chat, i, busy)
-            const showToolbar = !entry.streaming && turnEnded && !!entry.text && !entry.isError
-            const chipView = getEntryResultChipView(
-              chat,
-              i,
-              busy,
-              (key, vars) => aiUniworkText(lang, key, vars),
-              {
-                mutated: Boolean(entry.mutated),
-                stopped: Boolean(entry.stopped),
-                hasStreamedText: entry.streamedText ?? Boolean(entry.text?.trim()),
-                clarifyAsked: receipts.some((r) => Boolean(r.qa)),
-                droppedToolCalls: droppedCallsOfNotes(entry.notes),
-                toolExecutions: entry.tools,
-                isError: Boolean(entry.isError),
-                error: entry.isError ? uniworkErrorForEntry(entry.errorKey, entry.text) : null,
-              },
-            )
-            const chip = chipView?.chip ?? null
-            const chipLabel = chipView?.labelText ?? null
-            const stoppedText = chipView?.stoppedText ?? null
-            // a stop before the first token leaves only the stop filler as body: the stopped line replaces it
-            const bodyText =
-              stoppedText && entry.stopped && entry.streamedText === false ? '' : entry.text
-            // the chip is the first word of the answer paragraph, in the same node as the text
-            const chipLead =
-              chip && chipLabel ? (
-                <>
-                  <span className="ai-result-chip" data-chip={chip.chip} data-tone={chip.tone}>
-                    {chipLabel}
-                  </span>
-                  {bodyText ? <span className="ai-result-chip-sep">: </span> : null}
-                </>
-              ) : undefined
+            <div className="ai-chat-empty-body">
+              {t(
+                docEmpty
+                  ? intent === 'write'
+                    ? 'aiEmptyWriteBody'
+                    : 'aiEmptyBody'
+                  : 'aiEmptyDocBody',
+              )}
+            </div>
+            <div className="ai-starter-list">
+              {(docEmpty
+                ? intent === 'write'
+                  ? WRITE_STARTERS
+                  : GENERATE_STARTERS
+                : EDIT_STARTERS
+              ).map(([label, promptKey]) => (
+                <button
+                  key={label}
+                  className="ai-starter"
+                  onClick={() => {
+                    setPrompt(t(promptKey))
+                    inputRef.current?.focus()
+                  }}
+                >
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {chat.map((entry, i) => {
+          if (entry.role === 'user') {
+            // a UniWork error turn carries its own labelled S9 action (Retry only where the table allows
+            // it), so the "not sent" bubble adds no Retry of its own; failures of other providers keep it
+            const next = chat[i + 1]
+            const uniworkErrorFollows =
+              next?.role === 'assistant' && Boolean(next.isError) && next.errorKey !== undefined
+            const own = receipts.filter((r) => r.afterIdx === i)
             return (
-              <div
-                key={i}
-                className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
-              >
-                {Boolean(entry.notes?.length || entry.waitLine) && (
-                  <div className="ai-msg-live">
-                    {entry.notes?.map((note, k) => (
-                      <div key={`un${k}`} className="ai-msg-notice">
-                        {note.text}
-                      </div>
-                    ))}
-                    {entry.waitLine && <div className="ai-msg-notice">{entry.waitLine}</div>}
+              <div key={i} className="ai-msg ai-msg-user">
+                <AiSkillChips lang={lang} names={entry.skills ?? []} />
+                {entry.scope && <AiScopeQuote scope={entry.scope} />}
+                {entry.attachments && entry.attachments.length > 0 && (
+                  <div className="ai-msg-attachments">
+                    <AttachmentList atts={entry.attachments} previews={attachmentPreviews} />
                   </div>
                 )}
-                {!entry.text && entry.streaming ? (
-                  <span className="ai-typing-row">
-                    <AiTypingIndicator label={hasTools ? t('aiWorking') : t('aiThinking')} />
-                  </span>
-                ) : (
-                  (bodyText || chip) && (
-                    <div className="ai-msg-answer" dir="auto">
-                      {(bodyText || chipLead) && (
-                        <Markdown text={bodyText ?? ''} nav={docNav} lead={chipLead} />
-                      )}
+                <span dir="auto">{entry.text}</span>
+                {own.map((r, k) =>
+                  r.qa ? (
+                    <div key={`ca${k}`} className="ai-clarify-answered">
+                      {r.qa.map((pair, m) => (
+                        <div key={m} className="ai-clarify-answered-row">
+                          <div className="ai-clarify-answered-q">{pair.q}</div>
+                          <div className="ai-clarify-answered-a">{pair.a}</div>
+                        </div>
+                      ))}
                     </div>
-                  )
+                  ) : r.brief ? (
+                    <div key={`br${k}`} className="brief-receipt">
+                      <b>{t('briefTitle')}</b> ·{' '}
+                      {t('briefReceipt', { hook: r.brief.core_hook, n: r.brief.sections.length })}
+                    </div>
+                  ) : null,
                 )}
-                {chip?.chip === 'edited' && (
-                  <div className="ai-result-actions">
-                    <button
-                      type="button"
-                      className="ai-result-view-changes"
-                      onClick={() => {
-                        const firstSid = depsRef.current.access.getMap().elements[0]?.sid ?? 1
-                        depsRef.current.navigateTo(firstSid)
-                      }}
-                    >
-                      {aiUniworkText(lang, 'aiResultViewChanges')}
-                    </button>
-                    <span className="ai-result-edited-hint">
-                      {singleShortcutHint(aiUniworkText(lang, 'aiResultEditedHint'))}
-                    </span>
-                  </div>
-                )}
-                <AiErrorAction
-                  chip={chip}
-                  lang={lang}
-                  waiting={Boolean(entry.waitLine)}
-                  onRetry={isLast && !busy && runInstructionRef.current ? retry : undefined}
-                  onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
-                  onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
-                />
-                {stoppedText && (
-                  <div className="ai-run-stopped" dir="auto">
-                    {stoppedText}
-                  </div>
-                )}
-                {hasTools && <ToolChipList tools={entry.tools!} />}
-                {entry.usage && (
-                  <div className="ai-message-usage">
-                    <AiUsageChip usage={entry.usage} lang={lang} />
-                  </div>
-                )}
-                {showToolbar && (
-                  <div className="ai-msg-toolbar">
-                    <button
-                      className="ai-msg-tool-btn"
-                      onClick={() => copyMessage(entry.text, i)}
-                      aria-label={t('aiCopyReplyTitle')}
-                      data-tip={t('aiCopyReplyTitle')}
-                    >
-                      {copiedIdx === i ? (
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                      ) : (
-                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                          <path
-                            d="M14.6113 5.34253C16.0608 5.3428 17.2363 6.518 17.2363 7.96753V15.5066C17.2361 16.956 16.0607 18.1313 14.6113 18.1316H7.07227C5.62267 18.1316 4.44751 16.9561 4.44727 15.5066V7.96753C4.44732 6.51783 5.62255 5.34253 7.07227 5.34253H14.6113ZM7.07227 6.59253C6.31291 6.59253 5.69732 7.20819 5.69727 7.96753V15.5066C5.69751 16.2658 6.31302 16.8816 7.07227 16.8816H14.6113C15.3703 16.8813 15.9861 16.2656 15.9863 15.5066V7.96753C15.9863 7.20835 15.3705 6.5928 14.6113 6.59253H7.07227ZM10.0176 2.8689C10.3626 2.86905 10.6426 3.14882 10.6426 3.4939C10.6425 3.83888 10.3626 4.11874 10.0176 4.1189H4.59961C3.84022 4.1189 3.22461 4.73451 3.22461 5.4939V11.324C3.22433 11.6689 2.94461 11.949 2.59961 11.949C2.25461 11.949 1.97489 11.6689 1.97461 11.324V5.4939C1.97461 4.04415 3.14987 2.8689 4.59961 2.8689H10.0176Z"
-                            fill="currentColor"
-                          />
-                        </svg>
-                      )}
-                    </button>
-                    {isLast && !busy && runInstructionRef.current && (
+                {entry.undelivered && (
+                  <div className="ai-msg-undelivered">
+                    {t('aiUndelivered')}
+                    {canRetry && !uniworkErrorFollows && (
                       <button
-                        className="ai-msg-tool-btn"
-                        onClick={retry}
-                        aria-label={t('aiRegenerateTitle')}
-                        data-tip={t('aiRegenerateTitle')}
+                        className="ai-retry-btn"
+                        onClick={() =>
+                          send(
+                            entry.instruction ?? entry.text,
+                            entry.text,
+                            entry.queueRun,
+                            entry.attachments ?? [],
+                            entry.scope,
+                            entry.fenceSids,
+                          )
+                        }
                       >
-                        <svg
-                          width="20"
-                          height="20"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden
-                        >
-                          <path d="M 12.68 6.65 a 4.86 4.86 0 0 0 -9 -1.08 M 3.32 9.35 a 4.86 4.86 0 0 0 9 1.08" />
-                          <path d="M 12.95 3.05 v 2.7 h -2.7 M 3.05 12.95 v -2.7 h 2.7" />
-                        </svg>
+                        {t('aiRetry')}
                       </button>
                     )}
                   </div>
                 )}
               </div>
             )
-          })}
-          {saveOffer && !busy && (
-            <AiSaveDraftCard
-              lang={lang}
-              name={saveOffer.name}
-              onSave={() => {
-                const { name } = saveOffer
-                setSaveOffer(null)
-                depsRef.current.onSaveOffer(name)
-              }}
-              onLater={() => setSaveOffer(null)}
-            />
-          )}
-        </div>
-
-        {snapshots.length > 0 && (
-          <div className="ai-versions">
-            <div className="ai-versions-title">
-              <IconClock />
-              {t('aiSnapshotsTitle')}
-            </div>
-            {snapshots.map((s, i) => (
-              <div key={i} className="ai-version-row">
-                <span className="ai-version-label" data-tip={s.label}>
-                  <span className="ai-version-time">{s.time}</span>
-                  {s.label}
+          }
+          const hasTools = (entry.tools?.length ?? 0) > 0
+          if (
+            !entry.text &&
+            !entry.streaming &&
+            !hasTools &&
+            !entry.notes?.length &&
+            !entry.stopped &&
+            !entry.mutated
+          )
+            return null
+          const isLast = i === chat.length - 1
+          // Action row appears once per completed reply: on the turn's final segment only
+          // (mid-turn segments have a following assistant entry; the live turn ends when !busy)
+          const turnEnded = isTurnEnded(chat, i, busy)
+          const showToolbar = !entry.streaming && turnEnded && !!entry.text && !entry.isError
+          const chipView = getEntryResultChipView(
+            chat,
+            i,
+            busy,
+            (key, vars) => aiUniworkText(lang, key, vars),
+            {
+              mutated: Boolean(entry.mutated),
+              stopped: Boolean(entry.stopped),
+              hasStreamedText: entry.streamedText ?? Boolean(entry.text?.trim()),
+              clarifyAsked: receipts.some((r) => Boolean(r.qa)),
+              droppedToolCalls: droppedCallsOfNotes(entry.notes),
+              toolExecutions: entry.tools,
+              isError: Boolean(entry.isError),
+              error: entry.isError ? uniworkErrorForEntry(entry.errorKey, entry.text) : null,
+            },
+          )
+          const chip = chipView?.chip ?? null
+          const chipLabel = chipView?.labelText ?? null
+          const stoppedText = chipView?.stoppedText ?? null
+          // a stop before the first token leaves only the stop filler as body: the stopped line replaces it
+          const bodyText =
+            stoppedText && entry.stopped && entry.streamedText === false ? '' : entry.text
+          // the chip is the first word of the answer paragraph, in the same node as the text
+          const chipLead =
+            chip && chipLabel ? (
+              <>
+                <span className="ai-result-chip" data-chip={chip.chip} data-tone={chip.tone}>
+                  {chipLabel}
                 </span>
-                <button className="ai-version-rollback" disabled={busy} onClick={() => rollback(s)}>
-                  {t('aiRollback')}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activeClarify && (
-          <div className="ai-composer">
-            <ClarifyCard
-              t={t}
-              questions={activeClarify}
-              onSubmit={(answers, qa) => {
-                const idx = chat.map((c) => c.role).lastIndexOf('user')
-                clarifyResolverRef.current?.({ answers })
-                clarifyResolverRef.current = null
-                setActiveClarify(null)
-                setReceipts((prev) => [...prev, { afterIdx: idx, qa }])
-              }}
-              onSkip={() => {
-                clarifyResolverRef.current?.({ answers: '', cancelled: true })
-                clarifyResolverRef.current = null
-                setActiveClarify(null)
-              }}
-            />
-          </div>
-        )}
-        {activeBrief && !activeClarify && (
-          <div className="ai-composer">
-            <BriefCard
-              key={activeBrief.core_hook + activeBrief.sections.length}
-              brief={activeBrief}
-              onDecide={(decision) => {
-                const idx = chat.map((c) => c.role).lastIndexOf('user')
-                if (decision.kind === 'confirmed') {
-                  depsRef.current.onBriefConfirmed(decision.brief)
-                  setReceipts((prev) => [...prev, { afterIdx: idx, brief: decision.brief }])
-                }
-                briefResolverRef.current?.(decision)
-                briefResolverRef.current = null
-                setActiveBrief(null)
-              }}
-            />
-          </div>
-        )}
-        {activePartial && !activeClarify && !activeBrief && (
-          <div className="ai-composer">
+                {bodyText ? <span className="ai-result-chip-sep">: </span> : null}
+              </>
+            ) : undefined
+          return (
             <div
-              className="brief-card ai-partial-card"
-              role="group"
-              aria-label={t('aiPartialTitle')}
+              key={i}
+              className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
             >
-              <div className="ai-partial-title">{t('aiPartialTitle')}</div>
-              <div className="ai-partial-body">
-                {t('aiPartialBody', { lines: activePartial.lines })}
-              </div>
-              <div className="brief-actions">
-                <button type="button" className="brief-btn" onClick={() => decidePartial(false)}>
-                  {t('aiPartialDiscard')}
-                </button>
-                <button
-                  type="button"
-                  className="brief-btn primary"
-                  onClick={() => decidePartial(true)}
-                >
-                  {t('aiPartialAdopt')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        <div
-          className="ai-composer"
-          style={activeClarify || activeBrief || activePartial ? { display: 'none' } : undefined}
-        >
-          {chat.length === 0 && docEmpty && !readOnly && (
-            <div className="ai-intent-bar">
-              <div className="ai-intent-label">{t('aiIntentLabel')}</div>
-              <div className="ai-intent-cards" role="radiogroup" aria-label={t('aiIntentLabel')}>
-                {(
-                  [
-                    ['design', 'aiIntentDesign', 'aiIntentDesignDesc'],
-                    ['write', 'aiIntentWrite', 'aiIntentWriteDesc'],
-                  ] as const
-                ).map(([kind, title, desc]) => (
+              {Boolean(entry.notes?.length || entry.waitLine) && (
+                <div className="ai-msg-live">
+                  {entry.notes?.map((note, k) => (
+                    <div key={`un${k}`} className="ai-msg-notice">
+                      {note.text}
+                    </div>
+                  ))}
+                  {entry.waitLine && <div className="ai-msg-notice">{entry.waitLine}</div>}
+                </div>
+              )}
+              {!entry.text && entry.streaming ? (
+                <span className="ai-typing-row">
+                  <AiTypingIndicator label={hasTools ? t('aiWorking') : t('aiThinking')} />
+                </span>
+              ) : (
+                (bodyText || chip) && (
+                  <div className="ai-msg-answer" dir="auto">
+                    {(bodyText || chipLead) && (
+                      <Markdown text={bodyText ?? ''} nav={docNav} lead={chipLead} />
+                    )}
+                  </div>
+                )
+              )}
+              {chip?.chip === 'edited' && (
+                <div className="ai-result-actions">
                   <button
-                    key={kind}
                     type="button"
-                    role="radio"
-                    aria-checked={intent === kind}
-                    className={`ai-intent-card${intent === kind ? ' selected' : ''}`}
-                    data-tip={t(desc)}
+                    className="ai-result-view-changes"
                     onClick={() => {
-                      setIntent(kind)
-                      inputRef.current?.focus()
+                      const firstSid = depsRef.current.access.getMap().elements[0]?.sid ?? 1
+                      depsRef.current.navigateTo(firstSid)
                     }}
                   >
-                    <span className="ai-intent-card-icon" aria-hidden>
-                      {kind === 'design' ? (
-                        <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-                          <rect x="2.5" y="2.5" width="15" height="15" rx="2.5" />
-                          <path d="M2.5 7.5h15M7.5 7.5v10" />
-                        </svg>
-                      ) : (
-                        <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-                          <path d="M4 15.5h12M4 4.5h12M4 8.2h12M4 11.8h8" />
-                        </svg>
-                      )}
-                    </span>
-                    <span className="ai-intent-card-title">{t(title)}</span>
-                    {intent === kind && (
-                      <span className="ai-intent-card-check" aria-hidden>
-                        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                          <path d="M2 5.2l2.2 2.2L8 3" />
-                        </svg>
-                      </span>
+                    {aiUniworkText(lang, 'aiResultViewChanges')}
+                  </button>
+                  <span className="ai-result-edited-hint">
+                    {singleShortcutHint(aiUniworkText(lang, 'aiResultEditedHint'))}
+                  </span>
+                </div>
+              )}
+              <AiErrorAction
+                chip={chip}
+                lang={lang}
+                waiting={Boolean(entry.waitLine)}
+                onRetry={isLast && canRetry && runInstructionRef.current ? retry : undefined}
+                onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
+                onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
+              />
+              {stoppedText && (
+                <div className="ai-run-stopped" dir="auto">
+                  {stoppedText}
+                </div>
+              )}
+              {hasTools && <ToolChipList tools={entry.tools!} />}
+              {entry.usage && (
+                <div className="ai-message-usage">
+                  <AiUsageChip usage={entry.usage} lang={lang} />
+                </div>
+              )}
+              {showToolbar && (
+                <div className="ai-msg-toolbar">
+                  <button
+                    className="ai-msg-tool-btn"
+                    onClick={() => copyMessage(entry.text, i)}
+                    aria-label={t('aiCopyReplyTitle')}
+                    data-tip={t('aiCopyReplyTitle')}
+                  >
+                    {copiedIdx === i ? (
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    ) : (
+                      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                        <path
+                          d="M14.6113 5.34253C16.0608 5.3428 17.2363 6.518 17.2363 7.96753V15.5066C17.2361 16.956 16.0607 18.1313 14.6113 18.1316H7.07227C5.62267 18.1316 4.44751 16.9561 4.44727 15.5066V7.96753C4.44732 6.51783 5.62255 5.34253 7.07227 5.34253H14.6113ZM7.07227 6.59253C6.31291 6.59253 5.69732 7.20819 5.69727 7.96753V15.5066C5.69751 16.2658 6.31302 16.8816 7.07227 16.8816H14.6113C15.3703 16.8813 15.9861 16.2656 15.9863 15.5066V7.96753C15.9863 7.20835 15.3705 6.5928 14.6113 6.59253H7.07227ZM10.0176 2.8689C10.3626 2.86905 10.6426 3.14882 10.6426 3.4939C10.6425 3.83888 10.3626 4.11874 10.0176 4.1189H4.59961C3.84022 4.1189 3.22461 4.73451 3.22461 5.4939V11.324C3.22433 11.6689 2.94461 11.949 2.59961 11.949C2.25461 11.949 1.97489 11.6689 1.97461 11.324V5.4939C1.97461 4.04415 3.14987 2.8689 4.59961 2.8689H10.0176Z"
+                          fill="currentColor"
+                        />
+                      </svg>
                     )}
                   </button>
-                ))}
-              </div>
+                  {isLast && canRetry && runInstructionRef.current && (
+                    <button
+                      className="ai-msg-tool-btn"
+                      onClick={retry}
+                      aria-label={t('aiRegenerateTitle')}
+                      data-tip={t('aiRegenerateTitle')}
+                    >
+                      <svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M 12.68 6.65 a 4.86 4.86 0 0 0 -9 -1.08 M 3.32 9.35 a 4.86 4.86 0 0 0 9 1.08" />
+                        <path d="M 12.95 3.05 v 2.7 h -2.7 M 3.05 12.95 v -2.7 h 2.7" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-          )}
-          {!readOnly && editQueue.length > 0 && (
-            <EditQueueCard
-              items={editQueue}
-              text={deps.access.getText()}
-              map={deps.access.getMap()}
-              busy={busy}
-              onEditInstruction={onQueueEditInstruction}
-              onRemove={onQueueRemove}
-              onDiscardAll={onQueueClear}
-              onFocus={onQueueFocus}
-              onSend={sendQueue}
-            />
-          )}
-          {attachments.length > 0 && (
-            <div className="ai-attachments">
-              <AttachmentList
-                atts={attachments}
-                previews={attachmentPreviews}
-                onRemove={removeAttachment}
-                removeLabel={t('aiRemoveAttachmentTitle')}
-              />
-            </div>
-          )}
-          {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
-          <AiComposer
-            queueStrip={
-              <AiQueueStrip
-                items={msgQueue.queued}
-                labels={AI_QUEUE_LABELS[lang]}
-                onUpdate={msgQueue.update}
-                onRemove={msgQueue.remove}
-                onClear={msgQueue.clear}
-                paused={msgQueue.paused}
-                onTogglePause={msgQueue.togglePaused}
-                onMove={msgQueue.move}
-              />
-            }
-            onQueue={enqueueDraft}
-            queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
-            value={prompt}
-            busy={busy}
-            placeholder={t('aiComposerPlaceholder')}
-            hintIdle={t('aiHintIdle')}
-            hintBusy={t('aiHintBusy')}
-            sendLabel={t('aiSend')}
-            stopLabel={t('aiStop')}
-            iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
-            textareaRef={inputRef}
-            onChange={setPrompt}
-            onSend={() =>
-              skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, false, undefined, undefined, null, prepared),
-              )
-            }
-            onStop={stop}
-            onPasteFiles={(files) => void onPasteFiles(files)}
-            onPasteText={onPasteText}
+          )
+        })}
+        {saveOffer && !busy && (
+          <AiSaveDraftCard
             lang={lang}
-            viewOnly={readOnly ? true : undefined}
-            uniwork={{
-              lang,
-              note: composerNoteState,
-              onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
-              onAnnounce: setComposerAnnouncement,
-              onSendBlockedChange: uniworkGate.onSendBlockedChange,
-              registerBlockedHandler: uniworkGate.registerBlockedHandler,
-              disclosure: {
-                orgName: cloudSnapshot?.orgName ?? undefined,
-                ackKey: {
-                  account: cloudSnapshot?.accountId ?? '',
-                  org: cloudSnapshot?.orgId ?? '',
-                  document: filePath ?? 'local',
-                },
-                variant: filePath ? 'document' : 'local',
-              },
+            name={saveOffer.name}
+            onSave={() => {
+              const { name } = saveOffer
+              setSaveOffer(null)
+              depsRef.current.onSaveOffer(name)
             }}
-            footerStart={
-              <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                {skillAttachments.enabled ? (
-                  <SkillAttachmentMenu
-                    state={skillAttachments}
-                    lang={lang}
-                    onAddFile={() => void pickAttachments()}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="ai-attach-btn"
-                    onClick={() => void pickAttachments()}
-                    data-tip={t('aiAttachTitle')}
-                    aria-label={t('aiAttachTitle')}
-                  >
-                    <img src={attachIcon} alt="" aria-hidden />
-                  </button>
-                )}
-              </>
-            }
+            onLater={() => setSaveOffer(null)}
           />
+        )}
+      </div>
+
+      {snapshots.length > 0 && (
+        <div className="ai-versions">
+          <div className="ai-versions-title">
+            <IconClock />
+            {t('aiSnapshotsTitle')}
+          </div>
+          {snapshots.map((s, i) => (
+            <div key={i} className="ai-version-row">
+              <span className="ai-version-label" data-tip={s.label}>
+                <span className="ai-version-time">{s.time}</span>
+                {s.label}
+              </span>
+              <button className="ai-version-rollback" disabled={busy} onClick={() => rollback(s)}>
+                {t('aiRollback')}
+              </button>
+            </div>
+          ))}
         </div>
+      )}
+
+      {activeClarify && (
+        <div className="ai-composer">
+          <ClarifyCard
+            t={t}
+            questions={activeClarify}
+            onSubmit={(answers, qa) => {
+              const idx = chat.map((c) => c.role).lastIndexOf('user')
+              clarifyResolverRef.current?.({ answers })
+              clarifyResolverRef.current = null
+              setActiveClarify(null)
+              setReceipts((prev) => [...prev, { afterIdx: idx, qa }])
+            }}
+            onSkip={() => {
+              clarifyResolverRef.current?.({ answers: '', cancelled: true })
+              clarifyResolverRef.current = null
+              setActiveClarify(null)
+            }}
+          />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
+        </div>
+      )}
+      {activeBrief && !activeClarify && (
+        <div className="ai-composer">
+          <BriefCard
+            key={activeBrief.core_hook + activeBrief.sections.length}
+            brief={activeBrief}
+            onDecide={(decision) => {
+              const idx = chat.map((c) => c.role).lastIndexOf('user')
+              if (decision.kind === 'confirmed') {
+                depsRef.current.onBriefConfirmed(decision.brief)
+                setReceipts((prev) => [...prev, { afterIdx: idx, brief: decision.brief }])
+              }
+              briefResolverRef.current?.(decision)
+              briefResolverRef.current = null
+              setActiveBrief(null)
+            }}
+          />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
+        </div>
+      )}
+      {activePartial && !activeClarify && !activeBrief && (
+        <div className="ai-composer">
+          <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
+            <div className="ai-partial-title">{t('aiPartialTitle')}</div>
+            <div className="ai-partial-body">
+              {t('aiPartialBody', { lines: activePartial.lines })}
+            </div>
+            <div className="brief-actions">
+              <button type="button" className="brief-btn" onClick={() => decidePartial(false)}>
+                {t('aiPartialDiscard')}
+              </button>
+              <button
+                type="button"
+                className="brief-btn primary"
+                onClick={() => decidePartial(true)}
+              >
+                {t('aiPartialAdopt')}
+              </button>
+            </div>
+          </div>
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
+        </div>
+      )}
+      <div
+        className="ai-composer"
+        style={activeClarify || activeBrief || activePartial ? { display: 'none' } : undefined}
+      >
+        {chat.length === 0 && docEmpty && !readOnly && (
+          <div className="ai-intent-bar">
+            <div className="ai-intent-label">{t('aiIntentLabel')}</div>
+            <div className="ai-intent-cards" role="radiogroup" aria-label={t('aiIntentLabel')}>
+              {(
+                [
+                  ['design', 'aiIntentDesign', 'aiIntentDesignDesc'],
+                  ['write', 'aiIntentWrite', 'aiIntentWriteDesc'],
+                ] as const
+              ).map(([kind, title, desc]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={intent === kind}
+                  className={`ai-intent-card${intent === kind ? ' selected' : ''}`}
+                  data-tip={t(desc)}
+                  onClick={() => {
+                    setIntent(kind)
+                    inputRef.current?.focus()
+                  }}
+                >
+                  <span className="ai-intent-card-icon" aria-hidden>
+                    {kind === 'design' ? (
+                      <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+                        <rect x="2.5" y="2.5" width="15" height="15" rx="2.5" />
+                        <path d="M2.5 7.5h15M7.5 7.5v10" />
+                      </svg>
+                    ) : (
+                      <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+                        <path d="M4 15.5h12M4 4.5h12M4 8.2h12M4 11.8h8" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="ai-intent-card-title">{t(title)}</span>
+                  {intent === kind && (
+                    <span className="ai-intent-card-check" aria-hidden>
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                        <path d="M2 5.2l2.2 2.2L8 3" />
+                      </svg>
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!readOnly && editQueue.length > 0 && (
+          <EditQueueCard
+            items={editQueue}
+            text={deps.access.getText()}
+            map={deps.access.getMap()}
+            busy={busy}
+            onEditInstruction={onQueueEditInstruction}
+            onRemove={onQueueRemove}
+            onDiscardAll={onQueueClear}
+            onFocus={onQueueFocus}
+            onSend={sendQueue}
+          />
+        )}
+        {attachments.length > 0 && (
+          <div className="ai-attachments">
+            <AttachmentList
+              atts={attachments}
+              previews={attachmentPreviews}
+              onRemove={removeAttachment}
+              removeLabel={t('aiRemoveAttachmentTitle')}
+            />
+          </div>
+        )}
+        {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+        <SkillAttachmentDraft state={skillAttachments} lang={lang} />
+        <AiComposer
+          queueStrip={
+            <AiQueueStrip
+              items={msgQueue.queued}
+              labels={AI_QUEUE_LABELS[lang]}
+              onUpdate={msgQueue.update}
+              onRemove={msgQueue.remove}
+              onClear={msgQueue.clear}
+              held={msgQueue.held}
+              onTogglePause={msgQueue.togglePaused}
+              onMove={msgQueue.move}
+              onEditing={msgQueue.setEditing}
+            />
+          }
+          onQueue={enqueueDraft}
+          queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
+          value={prompt}
+          busy={busy}
+          placeholder={t('aiComposerPlaceholder')}
+          hintIdle={t('aiHintIdle')}
+          hintBusy={t('aiHintBusy')}
+          sendLabel={t('aiSend')}
+          stopLabel={t('aiStop')}
+          iconOnly
+          textareaRef={inputRef}
+          onChange={setPrompt}
+          onSend={() => {
+            // the files of this message are those the box holds now, not when the skills are ready
+            const files = attachmentsRef.current
+            skillAttachments.send(prompt.trim(), (prepared) =>
+              send(prompt, undefined, false, undefined, undefined, null, prepared, files),
+            )
+          }}
+          onStop={stop}
+          onPasteFiles={(files) => void onPasteFiles(files)}
+          onPasteText={onPasteText}
+          lang={lang}
+          viewOnly={readOnly ? true : undefined}
+          uniwork={{
+            lang,
+            note: composerNoteState,
+            onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
+            onAnnounce: setComposerAnnouncement,
+            onSendBlockedChange: uniworkGate.onSendBlockedChange,
+            registerBlockedHandler: uniworkGate.registerBlockedHandler,
+            disclosure: notice.disclosure,
+          }}
+          plus={
+            <>
+              {skillAttachments.enabled ? (
+                <SkillAttachmentMenu
+                  state={skillAttachments}
+                  lang={lang}
+                  onAddFile={() => void pickAttachments()}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="mind-icon-btn ai-attach-btn"
+                  onClick={() => void pickAttachments()}
+                  data-tip={t('aiAttachTitle')}
+                  aria-label={t('aiAttachTitle')}
+                >
+                  <MindPlusGlyph />
+                </button>
+              )}
+            </>
+          }
+          tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+          picker={
+            <>
+              <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+            </>
+          }
+        />
       </div>
     </aside>
   )
-}
+})
 
 /** Tool activity group (docs parity): auto-opens while tools run, auto-collapses into
  *  "Worked · N steps" when they finish; a manual toggle always wins */

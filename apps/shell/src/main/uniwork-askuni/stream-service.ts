@@ -5,6 +5,7 @@ import {
   ASKUNI_MAX_MENTIONS,
   ASKUNI_MENTION_KINDS,
   ASKUNI_V2_CHANNELS,
+  asAskUniWriteMode,
   type AskUniEffort,
   type AskUniErrorCode,
   type AskUniFlags,
@@ -27,7 +28,11 @@ import type { AskUniStreamClient, AskUniStreamPayload, AskUniStreamTerminal } fr
  * that sender only (`uniwork:askuni:stream-event`, never a broadcast). A
  * stream ends on its terminal event, a cancel from the same sender, a newer
  * stream of that sender, the sender going away, or a sign-out / account
- * switch - and each request gets exactly one terminal event.
+ * switch - and each request gets exactly one terminal event. A cancel with
+ * `stop` (the person's Stop) asks the server to end the run and reads on to
+ * its own terminal, since the server's run outlives a dropped connection. A
+ * stream that fails without the server's own verdict says `unconfirmed`, and
+ * so does a Stop the server did not take.
  */
 
 /** the part of a webContents the service uses */
@@ -112,6 +117,11 @@ export function parseStreamRequest(input: unknown): AskUniStreamRequest | null {
     if (typeof r.effort !== 'string' || !EFFORTS.has(r.effort)) return null
     req.effort = r.effort as AskUniEffort
   }
+  if (r.mode !== undefined) {
+    const mode = asAskUniWriteMode(r.mode)
+    if (!mode) return null
+    req.mode = mode
+  }
   return req
 }
 
@@ -122,6 +132,14 @@ interface Running {
   controller: AbortController
   /** set once the terminal is decided; nothing is sent after it */
   ended: boolean
+  workspaceId: string
+  /** the client is reading: from here the server may hold a run */
+  reading: boolean
+  /** named by the `run` event; '' until then */
+  runId: string
+  stopAsked: boolean
+  /** the terminal is the server's own */
+  serverEnded: boolean
   unwatch(): void
 }
 
@@ -152,9 +170,20 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
     }
   }
 
-  const cancelRun = (run: Running) => {
+  /** `unconfirmed`: a Stop was asked and no end of the run came from the server */
+  const cancelRun = (run: Running, unconfirmed = false) => {
     run.controller.abort()
-    finish(run, { type: 'error', code: 'cancelled' })
+    finish(run, { type: 'error', code: 'cancelled', ...(unconfirmed ? { unconfirmed } : {}) })
+  }
+
+  /** the server refused or cannot be named the run: dropping the connection is what is left */
+  const stopRun = (run: Running) => {
+    void deps.client.stop(run.workspaceId, run.runId).then(
+      (taken) => {
+        if (!taken) cancelRun(run, true)
+      },
+      () => cancelRun(run, true),
+    )
   }
 
   const scopeChanged = (run: Running) => !deps.isSignedIn() || deps.scopeKey() !== run.scope
@@ -166,7 +195,10 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
    */
   const settle = (run: Running, terminal: AskUniStreamTerminal) => {
     if (scopeChanged(run)) run.controller.abort()
-    finish(run, run.controller.signal.aborted ? { type: 'error', code: 'cancelled' } : terminal)
+    if (run.controller.signal.aborted) return finish(run, { type: 'error', code: 'cancelled' })
+    // whether or not a Stop has arrived here: one may be on its way over IPC
+    const unheard = !run.serverEnded && terminal.type === 'error'
+    finish(run, unheard ? { ...terminal, unconfirmed: true } : terminal)
   }
 
   const checkScopes = () => {
@@ -205,6 +237,11 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
         scope,
         controller,
         ended: false,
+        workspaceId: req.workspaceId,
+        reading: false,
+        runId: '',
+        stopAsked: false,
+        serverEnded: false,
         unwatch: () => {
           sender.removeListener('destroyed', onDestroyed)
           sender.removeListener('did-navigate', onNavigate)
@@ -221,13 +258,24 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
       // starts after this reply is on its way, so the requestId reaches the renderer first
       setTimeout(() => {
         if (run.ended) return
+        run.reading = true
         deps.client
           .stream(req, {
             signal: controller.signal,
             onEvent: (ev) => {
               if (ev.type === 'done' || ev.type === 'error') return
               if (scopeChanged(run)) return cancelRun(run)
+              if (ev.type === 'run') {
+                run.runId = ev.runId
+                if (run.stopAsked) {
+                  if (run.runId) stopRun(run)
+                  else return cancelRun(run, true)
+                }
+              }
               deliver(run, ev)
+            },
+            onServerEnd: () => {
+              run.serverEnded = true
             },
           })
           .then(
@@ -247,7 +295,13 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
       const run = running.get(requestId)
       if (!run) return { ok: true }
       if (run.sender.id !== sender.id) return { ok: false, error: 'forbidden' }
-      cancelRun(run)
+      if ((input as { stop?: unknown }).stop !== true) cancelRun(run)
+      // before the client reads, the question is not sent at all: the host keeps what it held for it
+      else if (!run.reading) cancelRun(run, true)
+      else if (!run.stopAsked) {
+        run.stopAsked = true
+        if (run.runId) stopRun(run)
+      }
       return { ok: true }
     },
 
@@ -259,41 +313,93 @@ export function createAskUniStreamService(deps: AskUniStreamServiceDeps): AskUni
   }
 }
 
-/** the `ask_uni_stream` flag for the signed-in scope */
+/** the Mind flag for the signed-in scope */
 export interface AskUniFlagsReader {
   flags(): Promise<AskUniFlags>
 }
 
 const FLAGS_TTL_MS = 60_000
 
-/** reads the flag once per scope and minute (like the P1 workspace list); off when signed out or on failure */
+/**
+ * Reads the flag once per scope and minute (like the P1 workspace list); off when signed out or on
+ * failure. Reads may overlap: an answer counts unless a newer request was answered already, and
+ * none counts once the account or organization it was asked for was left.
+ */
 export function createAskUniFlags(deps: {
   isSignedIn(): boolean
   scopeKey(): string | null
-  read(): Promise<boolean>
+  /** `off` = the server says Mind is off, which hides the old pane too */
+  read(): Promise<boolean | 'off'>
   now?(): number
 }): AskUniFlagsReader {
   const now = deps.now ?? Date.now
-  let cached: { scope: string | null; at: number; on: boolean } | null = null
-  return {
-    async flags() {
-      if (!deps.isSignedIn()) {
-        cached = null
-        return { streamEnabled: false }
-      }
-      const scope = deps.scopeKey()
-      if (cached && cached.scope === scope && now() - cached.at < FLAGS_TTL_MS) {
-        return { streamEnabled: cached.on }
-      }
-      try {
-        const on = (await deps.read()) === true
-        if (deps.scopeKey() === scope) cached = { scope, at: now(), on }
-        return { streamEnabled: on }
-      } catch {
-        return { streamEnabled: false }
-      }
-    },
+  /** undefined while signed out */
+  let scope: string | null | undefined
+  /** the newest answer for `scope` */
+  let cached: { at: number; flags: AskUniFlags } | null = null
+  /** the newest request for `scope`, while it is not answered */
+  let newest: Promise<AskUniFlags> | null = null
+  /** scopes the server said off for, until it says otherwise: a failed read keeps them off */
+  const off = new Set<string | null>()
+  // requests are numbered as they are sent
+  let asked = 0
+  let answered = 0
+  /** requests up to this one were sent before `scope` was entered */
+  let left = 0
+
+  /** the scope as it is now; a change leaves every request sent so far behind */
+  const enter = (): string | null | undefined => {
+    const current = deps.isSignedIn() ? deps.scopeKey() : undefined
+    if (current !== scope) {
+      scope = current
+      cached = null
+      newest = null
+      left = asked
+    }
+    if (current === undefined) off.clear()
+    return current
   }
+
+  const fresh = (): AskUniFlags | null =>
+    cached && now() - cached.at < FLAGS_TTL_MS ? cached.flags : null
+
+  const ask = async (about: string | null): Promise<AskUniFlags> => {
+    const mine = ++asked
+    let read: boolean | 'off' | null
+    try {
+      read = await deps.read()
+    } catch {
+      read = null
+    }
+    if (enter() !== about || mine <= left) return fresh() ?? newest ?? flags()
+    if (cached && mine < answered) return cached.flags
+    if (read === null) {
+      return off.has(about) ? { streamEnabled: false, mindOff: true } : { streamEnabled: false }
+    }
+    answered = mine
+    if (read === 'off') off.add(about)
+    else off.delete(about)
+    cached = {
+      at: now(),
+      flags: read === 'off' ? { streamEnabled: false, mindOff: true } : { streamEnabled: read },
+    }
+    return cached.flags
+  }
+
+  const flags = async (): Promise<AskUniFlags> => {
+    const current = enter()
+    if (current === undefined) return { streamEnabled: false }
+    const known = fresh()
+    if (known) return known
+    const request = ask(current)
+    newest = request
+    try {
+      return await request
+    } finally {
+      if (newest === request) newest = null
+    }
+  }
+  return { flags }
 }
 
 /**

@@ -92,15 +92,23 @@ export const LAYOUT_RUN_CONTENT_BESIDES_BREAKS =
  * paragraph are handled by run.commentIds; this only catches cross-paragraph ones so a
  * paragraph rebuild does not leave orphaned commentRangeEnd/Start markers.
  */
-export function crossParaCommentMarkers(xml: string): {
+export function crossParaCommentMarkers(
+  xml: string,
+  /** the ids the paragraph's runs carry; without it only cross-paragraph ends are returned */
+  carriedByRuns?: ReadonlySet<string>,
+): {
   commentStarts: string[] | undefined
   commentEnds: string[] | undefined
 } {
   const ids = (re: RegExp) => [...xml.matchAll(re)].map((m) => m[1])
   const starts = ids(/<w:commentRangeStart\b[^>]*\bw:id\s*=\s*["']([^"']+)["']/g)
   const ends = ids(/<w:commentRangeEnd\b[^>]*\bw:id\s*=\s*["']([^"']+)["']/g)
-  const onlyStarts = starts.filter((id) => !ends.includes(id))
-  const onlyEnds = ends.filter((id) => !starts.includes(id))
+  // a range around no run at all has no run to ride on
+  const around = carriedByRuns
+    ? starts.filter((id) => ends.includes(id) && !carriedByRuns.has(id))
+    : []
+  const onlyStarts = [...starts.filter((id) => !ends.includes(id)), ...around]
+  const onlyEnds = [...ends.filter((id) => !starts.includes(id)), ...around]
   return {
     commentStarts: onlyStarts.length ? onlyStarts : undefined,
     commentEnds: onlyEnds.length ? onlyEnds : undefined,
@@ -503,6 +511,7 @@ function simpleInstruction(attrs: string): string | undefined {
 export function hfFieldsEditable(xml: string): boolean {
   if (!/<w:(?:fldChar|fldSimple|instrText)\b/.test(xml)) return true
   if (!fieldCharsBalanced(xml) || fieldsNested(xml) || !deletedFieldsWhole(xml)) return false
+  if (hasDeletionInsideField(xml)) return false
   const simple: string[] = []
   let depth = 0
   let complex = 0
@@ -546,6 +555,24 @@ export function hfFieldsEditable(xml: string): boolean {
   )
 }
 
+/** Folding a field into one run loses deletions of individual result runs.
+ * Keep these paragraphs on the XML revision path until those deletions resolve. */
+function hasDeletionInsideField(xml: string): boolean {
+  if (!/<w:del(?=[\s/>])/.test(xml)) return false
+  const tags =
+    /<w:fldChar\b[^>]*\bw:fldCharType\s*=\s*["'](begin|end)["'][^>]*>|<(\/?w:fldSimple)(?=[\s/>])[^>]*>|<w:del(?=[\s/>])[^>]*>/g
+  let complexDepth = 0
+  let simpleDepth = 0
+  for (const [tag, charType, simple] of xml.matchAll(tags)) {
+    if (charType) complexDepth += charType === 'begin' ? 1 : -1
+    else if (simple === '/w:fldSimple') simpleDepth--
+    else if (simple) {
+      if (!tag.endsWith('/>')) simpleDepth++
+    } else if (!tag.endsWith('/>') && (complexDepth > 0 || simpleDepth > 0)) return true
+  }
+  return false
+}
+
 export function onlyXeFields(xml: string): boolean {
   // fldSimple instructions fold too (extractRuns turns XE / REF / simple
   // fields into the same runs as the fldChar form); one without w:instr can't
@@ -553,7 +580,7 @@ export function onlyXeFields(xml: string): boolean {
   const instrs = fieldInstructions(xml)
   if (instrs.length === 0 && simple.length === 0) return false
   if (!fieldCharsBalanced(xml)) return false
-  if (!deletedFieldsWhole(xml)) return false
+  if (!deletedFieldsWhole(xml) || hasDeletionInsideField(xml)) return false
   // an instruction-less field stays editable unless it nests another field,
   // which the empty-instruction run could not carry through a save
   if (instrs.some((text) => text.trim() === '') && fieldsNested(xml)) return false
@@ -1181,10 +1208,16 @@ export function shdDisplayFill(
 
 /** w:tblStyleRowBandSize of a tblPr (instance or style level); undefined when absent or not positive */
 export function rowBandSizeOf(tblPr: XNode | undefined): number | undefined {
-  const n = parseInt(
-    attrsOf(findChild(tblPr ?? {}, 'w:tblStyleRowBandSize') ?? {})['w:val'] ?? '',
-    10,
-  )
+  return bandSizeOf(tblPr, 'w:tblStyleRowBandSize')
+}
+
+/** the same for columns, w:tblStyleColBandSize */
+export function colBandSizeOf(tblPr: XNode | undefined): number | undefined {
+  return bandSizeOf(tblPr, 'w:tblStyleColBandSize')
+}
+
+function bandSizeOf(tblPr: XNode | undefined, tag: string): number | undefined {
+  const n = parseInt(attrsOf(findChild(tblPr ?? {}, tag) ?? {})['w:val'] ?? '', 10)
   return n > 0 ? n : undefined
 }
 

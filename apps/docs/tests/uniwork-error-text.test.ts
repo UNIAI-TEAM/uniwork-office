@@ -75,7 +75,7 @@ describe('docs transport: UniWork error text by code', () => {
   it('en: the 413 code is the desktop "unavailable" text (Q-5)', async () => {
     setModuleLang('en')
     expect((await errorFor({ uniworkCode: 'payload_too_large' })).text).toBe(
-      'UniWork AI isn’t responding right now. Your document and Save still work.',
+      'Mind isn’t responding right now. Your document and Save still work.',
     )
   })
 

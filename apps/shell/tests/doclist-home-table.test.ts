@@ -72,6 +72,8 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
 
   beforeEach(() => {
     localStorage.clear()
+    // Với tôi opens as cards (UNI-3045); the tests here read its table
+    localStorage.setItem('uniwork.wb.doclist.layout', JSON.stringify({ 'ws-1:shared': 'list' }))
     localStorage.setItem('genoffice.lang', 'vi')
     document.documentElement.lang = 'vi'
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -221,21 +223,16 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
 
   it('draws the workspace table on the shared columns, dates and sizes', async () => {
     await mount()
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
-    const text = (id: string, col: string) =>
-      host.querySelector(`[data-doc-id="${id}"] [data-col="${col}"]`)?.textContent
-    expect(text('doc-a', 'updated')).toBe('09:05')
-    expect(text('doc-b', 'updated')).toBe('Hôm qua, 16:30')
-    expect(text('doc-c', 'updated')).toBe('02/03/2025')
-    expect(text('doc-c', 'size')).toBe('4,8 MB')
+    expect(columnIds()).toEqual(['select', 'name', 'access', 'updated', 'actions'])
+    const date = (id: string) =>
+      host.querySelector(`[data-doc-id="${id}"] [data-col="updated"]`)?.textContent
+    expect(date('doc-a')).toContain('09:05')
+    expect(date('doc-b')).toContain('Hôm qua, 16:30')
+    expect(date('doc-c')).toContain('02/03/2025')
+    // the size has no column: it is the name's tooltip
+    expect(
+      host.querySelector('[data-doc-id="doc-c"] .dh-doc-open')!.getAttribute('title'),
+    ).toContain('4,8 MB')
     // the newest first, as the screen default says
     expect(rowIds()).toEqual(['doc-a', 'doc-b', 'doc-c'])
     expect(header('updated')?.getAttribute('aria-sort')).toBe('descending')
@@ -269,7 +266,8 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
     // another screen has its own sort
     await remount('recent')
     expect(header('updated')?.getAttribute('aria-sort')).toBe('descending')
-    expect(lastCall('uniworkListDocuments')).not.toHaveProperty('sort')
+    // Gần đây says its own order: the server would page by the last edit
+    expect(lastCall('uniworkListDocuments')).toMatchObject({ sort: 'activity', order: 'desc' })
   })
 
   it('sends the sort on Recent, Shared with me, Shared by me and Trash too', async () => {
@@ -281,22 +279,14 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
     ] as const
     for (const [subView, fn] of cases) {
       await remount(subView)
-      await click(header('size')!.querySelector('button'))
-      expect(lastCall(fn), subView).toMatchObject({ sort: 'size', order: 'desc' })
+      await click(header('name')!.querySelector('button'))
+      expect(lastCall(fn), subView).toMatchObject({ sort: 'name', order: 'asc' })
     }
   })
 
   it('hides the Recent column until the server sends last_activity, then shows and sorts it', async () => {
     await mount('recent')
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
+    expect(columnIds()).toEqual(['select', 'name', 'access', 'updated', 'actions'])
     expect(host.textContent).not.toMatch(/undefined|NaN/)
 
     recentItems = items.map((d, i) => ({
@@ -307,22 +297,18 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
       },
     }))
     await remount('recent')
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'activity',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
+    expect(columnIds()).toEqual(['select', 'name', 'activity', 'access', 'updated', 'actions'])
     expect(
       host.querySelector('[data-doc-id="doc-b"] [data-col="activity"]')?.textContent,
     ).toContain('Bạn đã sửa')
     expect(header('activity')?.getAttribute('aria-sort')).toBe('descending')
     await click(header('activity')!.querySelector('button'))
     expect(lastCall('uniworkListDocuments')).toMatchObject({ sort: 'activity', order: 'asc' })
+  })
+
+  it('asks Shared by me for the newest share with no saved sort, as the web', async () => {
+    await mount('shared-by-me')
+    expect(lastCall('uniworkListSharedByMe')).toMatchObject({ sort: 'shared', order: 'desc' })
   })
 
   it('sends shared_with as the shared sort key on Shared by me', async () => {
@@ -341,29 +327,11 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
 
   it('draws Trash and the shelf on the same table, with their screen column and row actions', async () => {
     await mount('trash')
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'deleted',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
+    expect(columnIds()).toEqual(['select', 'name', 'deleted', 'access', 'updated', 'actions'])
     expect(host.querySelector('.dh-doc-table')?.getAttribute('role')).toBe('table')
 
     await remount('archive')
-    expect(columnIds()).toEqual([
-      'select',
-      'name',
-      'shelved',
-      'access',
-      'editor',
-      'updated',
-      'size',
-      'actions',
-    ])
+    expect(columnIds()).toEqual(['select', 'name', 'shelved', 'access', 'updated', 'actions'])
     const shelved =
       host.querySelector('[data-doc-id="doc-a"] [data-col="shelved"]')?.textContent ?? ''
     expect(shelved).toContain('Lan Nguyễn')
@@ -383,8 +351,9 @@ describe('DocumentsHome renders its screens through the shared table (UNI-2047 A
     expect(source.style.gridTemplateColumns).toBe(
       host.querySelector<HTMLElement>('.dh-doc-head')!.style.gridTemplateColumns,
     )
-    expect(source.querySelector('[data-col="updated"]')?.textContent).toBe('Hôm qua, 16:30')
-    expect(source.querySelector('[data-col="size"]')?.textContent).toBe('4,8 MB')
+    // who and when in one cell, as the web; the size has no column
+    expect(source.querySelector('[data-col="updated"]')?.textContent).toContain('Hôm qua, 16:30')
+    expect(source.querySelector('[data-col="size"]')).toBeNull()
     // no checkbox: a source file cannot be selected
     expect(source.querySelector('input[type="checkbox"]')).toBeNull()
   })

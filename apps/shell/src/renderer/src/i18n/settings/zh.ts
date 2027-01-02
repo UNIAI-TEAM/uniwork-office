@@ -3,6 +3,8 @@ export const zh = {
   setTabSleep: '休眠不活跃的标签页',
   setTabSleepDesc:
     '标签页多到一定数量后，长时间没有查看的会释放内存；回到它时会重新打开文件。有未保存修改或已固定的标签页不会休眠。',
+  setStayOnHome: '从首页打开文档时留在首页',
+  setStayOnHomeDesc: '从首页打开的文档在后台加入标签页，不切换过去；点击标签页时才加载。',
   tabSleeping: '已休眠',
   setGeneralSub: '语言、主题、文档和启动偏好。',
   setAboutSub: '版本、更新和应用信息。',

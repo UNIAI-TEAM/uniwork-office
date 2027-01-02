@@ -12,14 +12,25 @@ export const DOC_LIST_SCREENS = [
   'shelved',
   'trash',
   'elsewhere',
+  'other-workspaces',
   'device',
 ] as const
 export type DocListScreen = (typeof DOC_LIST_SCREENS)[number]
 
 export type SpecialColumnId =
   'activity' | 'starred' | 'shared' | 'shared_with' | 'shelved' | 'deleted'
+/** UNI-3045: the list "Từ workspace khác" has its own four */
+export type OtherColumnId = 'from' | 'sender' | 'level' | 'sent'
 export type ColumnId =
-  'select' | 'name' | SpecialColumnId | 'access' | 'editor' | 'updated' | 'size' | 'actions'
+  | 'select'
+  | 'name'
+  | SpecialColumnId
+  | OtherColumnId
+  | 'access'
+  | 'editor'
+  | 'updated'
+  | 'size'
+  | 'actions'
 
 export interface SortSpec {
   column: ColumnId
@@ -35,6 +46,7 @@ const SPECIAL: Record<DocListScreen, SpecialColumnId | null> = {
   shelved: 'shelved',
   trash: 'deleted',
   elsewhere: null,
+  'other-workspaces': null,
   device: null,
 }
 
@@ -57,10 +69,19 @@ export const COLUMN_LABEL_KEY: Record<ColumnId, DocListKey> = {
   updated: 'dlColUpdated',
   size: 'dlColSize',
   actions: 'dlColActions',
+  from: 'dlColFrom',
+  sender: 'dlColSender',
+  level: 'dlColLevel',
+  sent: 'dlColSent',
 }
 
-/** the order columns hide in as the table narrows: Dung lượng, then Người sửa gần nhất, then Truy cập */
-export const NARROW_HIDING_ORDER = ['size', 'editor', 'access'] as const
+/**
+ * The screens whose rows say who and when in one column, "Sửa gần nhất", as the web does (it is
+ * the `updated` column, with the editor's face and name where there is room). Their size and the
+ * reader's level are the name's tooltip. The device list keeps its own date and size columns.
+ */
+export const mergesEdit = (screen: DocListScreen): boolean =>
+  screen !== 'device' && screen !== 'other-workspaces'
 
 const REM = 16
 /**
@@ -71,18 +92,28 @@ const REM = 16
 const WIDTH = {
   select: 32,
   updated: 118,
-  actions: 76,
+  /** Chia sẻ, Sao and "…" (the web's number); the device list and a compact table draw two */
+  actions: 108,
+  narrowActions: 76,
   special: 118,
   access: 128,
   editor: 130,
   size: 84,
+  /** "Sửa gần nhất" with a face, a name and the date; and "Ai thấy" (the web's numbers) */
+  edit: 224,
+  seen: 136,
 }
+export const EDIT_WIDTH = WIDTH.edit
 /** V-LAYOUT F-05: the Trash cell holds a name over "20 thg 10 · Còn 13 ngày", the countdown never cut */
 const DELETED_WIDTH = 160
 /** the shelf's row carries a Bỏ lưu trữ button and the trash row a Khôi phục button before its "…": their actions track is wider */
 export const BUTTON_ACTIONS_WIDTH = 176
 export const hasButtonActions = (screen: DocListScreen): boolean =>
   screen === 'shelved' || screen === 'trash'
+const actionsWidth = (screen: DocListScreen): number => {
+  if (hasButtonActions(screen)) return BUTTON_ACTIONS_WIDTH
+  return screen === 'device' ? WIDTH.narrowActions : WIDTH.actions
+}
 /**
  * V-FIX2 N-02: whether a row draws the buttons its screen gives it in a table of this kind. A compact
  * Trash row (a 768 / 720 window) leaves Khôi phục to its "…" menu, which has the same entry: the
@@ -90,62 +121,58 @@ export const hasButtonActions = (screen: DocListScreen): boolean =>
  */
 export const showsRowButton = (screen: DocListScreen, compact: boolean): boolean =>
   !(screen === 'trash' && compact)
-/**
- * RV-3: Từ nơi khác draws neither Chọn (a source file of another module cannot be selected) nor
- * Truy cập (it has no access level), so its ladder budgets neither.
- */
+/** RV-3: Từ nơi khác draws no Chọn (a source file of another module cannot be selected) */
 const hasSelectColumn = (screen: DocListScreen): boolean => screen !== 'elsewhere'
-const hasAccessColumn = (screen: DocListScreen): boolean => screen !== 'elsewhere'
 /** the table's 1px borders, both sides */
 const BORDER = 2
 /** the room Tên keeps before a column joins */
 const NAME_FLOOR = 184
 
 /**
- * Table width (px) a hideable column needs to show, derived the way the web's
- * `docListRungs` does: every column on screen up to and including it + the
- * border + the Name floor, rounded up to the next rem. That is 34 / 42 / 48 rem
- * for Truy cập / Người sửa / Dung lượng, and 42 / 50 / 55 rem with a screen
- * column, so a ~870 px list shows everything and ~710 px hides at most Dung
- * lượng (plus Người sửa with a screen column). Tên, Chọn, Cập nhật, Thao tác
- * and the screen column never hide.
+ * Table width (px) a column that joins late needs, derived the way the web's `docListRungs` does:
+ * every column on screen up to and including it + the border + the Name floor, rounded up to the
+ * next rem. The editor's face and name join "Sửa gần nhất" before Ai thấy, which hides first.
+ * Tên, Chọn, Sửa gần nhất, Thao tác and the screen column never hide.
  */
 const rem = (px: number): number => Math.ceil(px / REM) * REM
 function rungsOf(
   special: number,
   actions: number,
-  screen?: DocListScreen,
-): Record<(typeof NARROW_HIDING_ORDER)[number], number> {
-  const select = screen && !hasSelectColumn(screen) ? 0 : WIDTH.select
-  const base = select + WIDTH.updated + actions + special + BORDER + NAME_FLOOR
-  const access = screen && !hasAccessColumn(screen) ? base : base + WIDTH.access
-  const editor = access + WIDTH.editor
-  return { access: rem(access), editor: rem(editor), size: rem(editor + WIDTH.size) }
-}
-/**
- * RV7-9: the px a coarse pointer adds to the Starred actions track while its rows draw the Sao button
- * (two 44px buttons: 108px against the ladder's 76px; documents-home.css `--dh-star-actions-track`).
- * DocList feeds it to the ladder, so the ⋯ is never clipped just above a rung.
- */
-export const COARSE_STAR_ACTIONS_EXTRA = 32
-
-function rungsFor(
   screen: DocListScreen,
-  actionsExtra: number,
-): Record<(typeof NARROW_HIDING_ORDER)[number], number> {
-  if (screen === 'trash') return rungsOf(DELETED_WIDTH, BUTTON_ACTIONS_WIDTH)
-  if (screen === 'shelved') return rungsOf(WIDTH.special, BUTTON_ACTIONS_WIDTH)
-  return rungsOf(SPECIAL[screen] ? WIDTH.special : 0, WIDTH.actions + actionsExtra, screen)
+): { editor: number; access: number } {
+  const select = hasSelectColumn(screen) ? WIDTH.select : 0
+  const face = select + WIDTH.edit + actions + special + BORDER + NAME_FLOOR
+  return { editor: rem(face), access: rem(face + WIDTH.seen) }
 }
+function rungsFor(screen: DocListScreen): ReturnType<typeof rungsOf> {
+  if (screen === 'trash') return rungsOf(DELETED_WIDTH, BUTTON_ACTIONS_WIDTH, screen)
+  if (screen === 'shelved') return rungsOf(WIDTH.special, BUTTON_ACTIONS_WIDTH, screen)
+  return rungsOf(SPECIAL[screen] ? WIDTH.special : 0, actionsWidth(screen), screen)
+}
+/** whether a merged "Sửa gần nhất" has room for the editor's face and name beside the date */
+export function showsEditorFace(screen: DocListScreen, width?: number): boolean {
+  if (!mergesEdit(screen)) return false
+  if (typeof width !== 'number' || !Number.isFinite(width)) return true
+  return width >= rungsFor(screen).editor
+}
+
+/** the web's ladder for "Từ workspace khác": Từ and Ngày gửi join first, then who and the level */
+const OTHER_RUNGS: Record<OtherColumnId, number> = {
+  from: 40 * REM,
+  sender: 53 * REM,
+  level: 53 * REM,
+  sent: 40 * REM,
+}
+
 /** the device list has only Dung lượng to hide */
 const DEVICE_SIZE_RUNG = 40 * REM
 
 /**
  * The columns of a screen at a table width in px, in the fixed order
- * Chọn · Tên · [đặc trưng] · Truy cập · Người sửa gần nhất · Cập nhật ·
- * Dung lượng · Thao tác. No (or an unusable) width means the full table.
+ * Chọn · Tên · [đặc trưng] · Ai thấy · Sửa gần nhất · Thao tác (the device list: Chọn · Tên ·
+ * Cập nhật · Dung lượng · Thao tác). No (or an unusable) width means the full table.
  */
-export function columnsFor(screen: DocListScreen, width?: number, actionsExtra = 0): ColumnId[] {
+export function columnsFor(screen: DocListScreen, width?: number): ColumnId[] {
   const w = typeof width === 'number' && Number.isFinite(width) ? width : Number.POSITIVE_INFINITY
   if (screen === 'device') {
     return [
@@ -156,17 +183,27 @@ export function columnsFor(screen: DocListScreen, width?: number, actionsExtra =
       'actions',
     ]
   }
+  if (screen === 'other-workspaces') {
+    const joins = (column: OtherColumnId) => (w >= OTHER_RUNGS[column] ? [column] : [])
+    return [
+      'select',
+      'name',
+      ...joins('from'),
+      ...joins('sender'),
+      ...joins('level'),
+      ...joins('sent'),
+      'actions',
+    ]
+  }
   const special = SPECIAL[screen]
-  const rungs = rungsFor(screen, actionsExtra)
+  const rungs = rungsFor(screen)
   return [
     // a source file of another module cannot be selected: its page has no Chọn column
     ...(hasSelectColumn(screen) ? (['select'] as const) : []),
     'name',
     ...(special ? [special] : []),
-    ...(hasAccessColumn(screen) && w >= rungs.access ? (['access'] as const) : []),
-    ...(w >= rungs.editor ? (['editor'] as const) : []),
+    ...(w >= rungs.access ? (['access'] as const) : []),
     'updated',
-    ...(w >= rungs.size ? (['size'] as const) : []),
     'actions',
   ]
 }
@@ -190,9 +227,9 @@ const usable = (width?: number): width is number =>
   typeof width === 'number' && Number.isFinite(width) && width > 0
 
 /** the width under which a table cannot hold the full Tên floor next to Chọn, Cập nhật and Thao tác */
-export function isCompact(screen: DocListScreen, width?: number, actionsExtra = 0): boolean {
+export function isCompact(screen: DocListScreen, width?: number): boolean {
   if (!usable(width)) return false
-  const actions = hasButtonActions(screen) ? BUTTON_ACTIONS_WIDTH : WIDTH.actions + actionsExtra
+  const actions = actionsWidth(screen)
   const select = hasSelectColumn(screen) ? WIDTH.select : 0
   return width < rem(select + NAME_FLOOR + WIDTH.updated + actions + BORDER)
 }
@@ -202,12 +239,11 @@ export function fitColumns(
   screen: DocListScreen,
   columns: readonly ColumnId[],
   width?: number,
-  actionsExtra = 0,
 ): ColumnId[] {
   if (!usable(width)) return [...columns]
   const special = SPECIAL[screen]
   const specialWidth = screen === 'trash' ? DELETED_WIDTH : WIDTH.special
-  const actions = hasButtonActions(screen) ? BUTTON_ACTIONS_WIDTH : WIDTH.actions + actionsExtra
+  const actions = actionsWidth(screen)
   const specialRung = rem(
     (hasSelectColumn(screen) ? WIDTH.select : 0) +
       NAME_FLOOR +
@@ -216,7 +252,7 @@ export function fitColumns(
       specialWidth +
       BORDER,
   )
-  const compact = isCompact(screen, width, actionsExtra)
+  const compact = isCompact(screen, width)
   return columns.filter(
     (column) =>
       !(special !== null && column === special && width < specialRung) &&
@@ -231,15 +267,18 @@ export function defaultSort(screen: DocListScreen): SortSpec {
   return { column: special, dir: screen === 'trash' ? 'asc' : 'desc' }
 }
 
-/** Chọn, Truy cập and Thao tác never sort; the screen column sorts on its own screen only; the device list has no Người sửa */
+/** Chọn, Ai thấy and Thao tác never sort; the screen column sorts on its own screen only; only
+ *  the device list has a size column to sort by */
 export function isSortable(screen: DocListScreen, column: ColumnId): boolean {
+  // UNI-3045: the route of "Từ workspace khác" has one order, newest first
+  if (screen === 'other-workspaces') return false
   switch (column) {
     case 'name':
     case 'updated':
-    case 'size':
       return true
+    case 'size':
+      return !mergesEdit(screen)
     case 'editor':
-      return screen !== 'device'
     case 'select':
     case 'access':
     case 'actions':

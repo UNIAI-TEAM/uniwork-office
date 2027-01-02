@@ -17,6 +17,8 @@ export interface AiSkillsLabels {
   removeTitle: string
   /** read-only chip row on a sent bubble */
   attachedTitle: string
+  /** read-only row of file names on a sent bubble */
+  filesTitle: string
   /** shown in the menu when 3 skills are already selected */
   maxSkillsHint: string
   /** shown above the composer when attached skills + prompt exceed UniWork AI's 8,000-rune limit */
@@ -35,9 +37,9 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: '返回',
     removeTitle: '移除技能',
     attachedTitle: '本条消息附带的技能',
+    filesTitle: '本条消息附带的文件',
     maxSkillsHint: '每条消息最多附加 3 个技能',
-    uniworkTooLongNotice:
-      '附带的技能对于 UniWork AI 来说过长（超过 8,000 个字符）。请移除一个技能。',
+    uniworkTooLongNotice: '附带的技能对于 Mind 来说过长（超过 8,000 个字符）。请移除一个技能。',
   },
   en: {
     addTitle: 'Add',
@@ -50,9 +52,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Back',
     removeTitle: 'Remove skill',
     attachedTitle: 'Skills attached to this message',
+    filesTitle: 'Files attached to this message',
     maxSkillsHint: 'Up to 3 skills per message',
     uniworkTooLongNotice:
-      'The attached skills are too long for UniWork AI (over 8,000 characters). Remove a skill.',
+      'The attached skills are too long for Mind (over 8,000 characters). Remove a skill.',
   },
   ja: {
     addTitle: '追加',
@@ -65,9 +68,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: '戻る',
     removeTitle: 'スキルを外す',
     attachedTitle: 'このメッセージに添付したスキル',
+    filesTitle: 'このメッセージに添付したファイル',
     maxSkillsHint: '1件のメッセージに最大3つのスキルを添付できます',
     uniworkTooLongNotice:
-      '添付されたスキルが UniWork AI の上限（8,000文字）を超えています。スキルを外してください。',
+      '添付されたスキルが Mind の上限（8,000文字）を超えています。スキルを外してください。',
   },
   ko: {
     addTitle: '추가',
@@ -80,8 +84,9 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: '뒤로',
     removeTitle: '스킬 제거',
     attachedTitle: '이 메시지에 첨부된 스킬',
+    filesTitle: '이 메시지에 첨부된 파일',
     maxSkillsHint: '메시지당 최대 3개의 스킬을 첨부할 수 있습니다',
-    uniworkTooLongNotice: '첨부된 스킬이 UniWork AI 한도(8,000자)를 초과합니다. 스킬을 제거하세요.',
+    uniworkTooLongNotice: '첨부된 스킬이 Mind 한도(8,000자)를 초과합니다. 스킬을 제거하세요.',
   },
   fr: {
     addTitle: 'Ajouter',
@@ -94,9 +99,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Retour',
     removeTitle: 'Retirer la compétence',
     attachedTitle: 'Compétences jointes à ce message',
+    filesTitle: 'Fichiers joints à ce message',
     maxSkillsHint: 'Jusqu’à 3 compétences par message',
     uniworkTooLongNotice:
-      'Les compétences jointes sont trop longues pour UniWork AI (plus de 8 000 caractères). Retirez une compétence.',
+      'Les compétences jointes sont trop longues pour Mind (plus de 8 000 caractères). Retirez une compétence.',
   },
   de: {
     addTitle: 'Hinzufügen',
@@ -109,9 +115,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Zurück',
     removeTitle: 'Skill entfernen',
     attachedTitle: 'An diese Nachricht angehängte Skills',
+    filesTitle: 'An diese Nachricht angehängte Dateien',
     maxSkillsHint: 'Bis zu 3 Skills pro Nachricht',
     uniworkTooLongNotice:
-      'Die angehängten Skills sind für UniWork AI zu lang (über 8.000 Zeichen). Entfernen Sie einen Skill.',
+      'Die angehängten Skills sind für Mind zu lang (über 8.000 Zeichen). Entfernen Sie einen Skill.',
   },
   es: {
     addTitle: 'Añadir',
@@ -124,9 +131,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Atrás',
     removeTitle: 'Quitar habilidad',
     attachedTitle: 'Habilidades adjuntas a este mensaje',
+    filesTitle: 'Archivos adjuntos a este mensaje',
     maxSkillsHint: 'Hasta 3 habilidades por mensaje',
     uniworkTooLongNotice:
-      'Las habilidades adjuntas son demasiado largas para UniWork AI (más de 8.000 caracteres). Quite una habilidad.',
+      'Las habilidades adjuntas son demasiado largas para Mind (más de 8.000 caracteres). Quite una habilidad.',
   },
   th: {
     addTitle: 'เพิ่ม',
@@ -139,9 +147,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'ย้อนกลับ',
     removeTitle: 'นำทักษะออก',
     attachedTitle: 'ทักษะที่แนบกับข้อความนี้',
+    filesTitle: 'ไฟล์ที่แนบกับข้อความนี้',
     maxSkillsHint: 'แนบได้สูงสุด 3 ทักษะต่อข้อความ',
     uniworkTooLongNotice:
-      'ทักษะที่แนบมามีความยาวเกินขีดจำกัดของ UniWork AI (เกิน 8,000 อักขระ) โปรดนำทักษะออก',
+      'ทักษะที่แนบมามีความยาวเกินขีดจำกัดของ Mind (เกิน 8,000 อักขระ) โปรดนำทักษะออก',
   },
   id: {
     addTitle: 'Tambah',
@@ -154,9 +163,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Kembali',
     removeTitle: 'Hapus keterampilan',
     attachedTitle: 'Keterampilan yang dilampirkan pada pesan ini',
+    filesTitle: 'Berkas yang dilampirkan pada pesan ini',
     maxSkillsHint: 'Maksimal 3 keterampilan per pesan',
     uniworkTooLongNotice:
-      'Keterampilan yang dilampirkan terlalu panjang untuk UniWork AI (lebih dari 8.000 karakter). Hapus satu keterampilan.',
+      'Keterampilan yang dilampirkan terlalu panjang untuk Mind (lebih dari 8.000 karakter). Hapus satu keterampilan.',
   },
   ru: {
     addTitle: 'Добавить',
@@ -169,9 +179,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Назад',
     removeTitle: 'Убрать навык',
     attachedTitle: 'Навыки, приложенные к этому сообщению',
+    filesTitle: 'Файлы, приложенные к этому сообщению',
     maxSkillsHint: 'Не более 3 навыков на сообщение',
     uniworkTooLongNotice:
-      'Приложенные навыки слишком велики для UniWork AI (более 8 000 символов). Уберите навык.',
+      'Приложенные навыки слишком велики для Mind (более 8 000 символов). Уберите навык.',
   },
   ar: {
     addTitle: 'إضافة',
@@ -184,9 +195,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'رجوع',
     removeTitle: 'إزالة المهارة',
     attachedTitle: 'المهارات المرفقة بهذه الرسالة',
+    filesTitle: 'الملفات المرفقة بهذه الرسالة',
     maxSkillsHint: 'ما يصل إلى 3 مهارات لكل رسالة',
     uniworkTooLongNotice:
-      'المهارات المرفقة طويلة جدًا بالنسبة إلى UniWork AI (أكثر من 8000 حرف). أزل مهارة.',
+      'المهارات المرفقة طويلة جدًا بالنسبة إلى Mind (أكثر من 8000 حرف). أزل مهارة.',
   },
   pt: {
     addTitle: 'Adicionar',
@@ -199,9 +211,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Voltar',
     removeTitle: 'Remover habilidade',
     attachedTitle: 'Habilidades anexadas a esta mensagem',
+    filesTitle: 'Arquivos anexados a esta mensagem',
     maxSkillsHint: 'Até 3 habilidades por mensagem',
     uniworkTooLongNotice:
-      'As habilidades anexadas são longas demais para o UniWork AI (mais de 8.000 caracteres). Remova uma habilidade.',
+      'As habilidades anexadas são longas demais para o Mind (mais de 8.000 caracteres). Remova uma habilidade.',
   },
   it: {
     addTitle: 'Aggiungi',
@@ -214,9 +227,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Indietro',
     removeTitle: 'Rimuovi competenza',
     attachedTitle: 'Competenze allegate a questo messaggio',
+    filesTitle: 'File allegati a questo messaggio',
     maxSkillsHint: 'Fino a 3 competenze per messaggio',
     uniworkTooLongNotice:
-      'Le competenze allegate sono troppo lunghe per UniWork AI (oltre 8.000 caratteri). Rimuovi una competenza.',
+      'Le competenze allegate sono troppo lunghe per Mind (oltre 8.000 caratteri). Rimuovi una competenza.',
   },
   pl: {
     addTitle: 'Dodaj',
@@ -229,9 +243,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Wstecz',
     removeTitle: 'Usuń umiejętność',
     attachedTitle: 'Umiejętności dołączone do tej wiadomości',
+    filesTitle: 'Pliki dołączone do tej wiadomości',
     maxSkillsHint: 'Maksymalnie 3 umiejętności na wiadomość',
     uniworkTooLongNotice:
-      'Dołączone umiejętności są za długie dla UniWork AI (ponad 8000 znaków). Usuń umiejętność.',
+      'Dołączone umiejętności są za długie dla Mind (ponad 8000 znaków). Usuń umiejętność.',
   },
   cs: {
     addTitle: 'Přidat',
@@ -244,9 +259,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Zpět',
     removeTitle: 'Odebrat dovednost',
     attachedTitle: 'Dovednosti připojené k této zprávě',
+    filesTitle: 'Soubory připojené k této zprávě',
     maxSkillsHint: 'Nejvýše 3 dovednosti na zprávu',
     uniworkTooLongNotice:
-      'Připojené dovednosti jsou pro UniWork AI příliš dlouhé (přes 8 000 znaků). Odeberte dovednost.',
+      'Připojené dovednosti jsou pro Mind příliš dlouhé (přes 8 000 znaků). Odeberte dovednost.',
   },
   nl: {
     addTitle: 'Toevoegen',
@@ -259,9 +275,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Terug',
     removeTitle: 'Vaardigheid verwijderen',
     attachedTitle: 'Vaardigheden bij dit bericht',
+    filesTitle: 'Bestanden bij dit bericht',
     maxSkillsHint: 'Maximaal 3 vaardigheden per bericht',
     uniworkTooLongNotice:
-      'De bijgevoegde vaardigheden zijn te lang voor UniWork AI (meer dan 8.000 tekens). Verwijder een vaardigheid.',
+      'De bijgevoegde vaardigheden zijn te lang voor Mind (meer dan 8.000 tekens). Verwijder een vaardigheid.',
   },
   ms: {
     addTitle: 'Tambah',
@@ -274,9 +291,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Kembali',
     removeTitle: 'Buang kemahiran',
     attachedTitle: 'Kemahiran yang dilampirkan pada mesej ini',
+    filesTitle: 'Fail yang dilampirkan pada mesej ini',
     maxSkillsHint: 'Sehingga 3 kemahiran setiap mesej',
     uniworkTooLongNotice:
-      'Kemahiran yang dilampirkan terlalu panjang untuk UniWork AI (melebihi 8,000 aksara). Buang satu kemahiran.',
+      'Kemahiran yang dilampirkan terlalu panjang untuk Mind (melebihi 8,000 aksara). Buang satu kemahiran.',
   },
   he: {
     addTitle: 'הוספה',
@@ -289,9 +307,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'חזרה',
     removeTitle: 'הסרת מיומנות',
     attachedTitle: 'מיומנויות שצורפו להודעה זו',
+    filesTitle: 'קבצים שצורפו להודעה זו',
     maxSkillsHint: 'עד 3 מיומנויות להודעה',
     uniworkTooLongNotice:
-      'המיומנויות המצורפות ארוכות מדי עבור UniWork AI (מעל 8,000 תווים). הסר מיומנות.',
+      'המיומנויות המצורפות ארוכות מדי עבור Mind (מעל 8,000 תווים). הסר מיומנות.',
   },
   hi: {
     addTitle: 'जोड़ें',
@@ -304,9 +323,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'वापस',
     removeTitle: 'कौशल हटाएँ',
     attachedTitle: 'इस संदेश के साथ जुड़े कौशल',
+    filesTitle: 'इस संदेश के साथ जुड़ी फ़ाइलें',
     maxSkillsHint: 'प्रति संदेश अधिकतम 3 कौशल',
     uniworkTooLongNotice:
-      'जुड़े हुए कौशल UniWork AI के लिए बहुत लंबे हैं (8,000 वर्णों से अधिक)। कोई कौशल हटाएँ।',
+      'जुड़े हुए कौशल Mind के लिए बहुत लंबे हैं (8,000 वर्णों से अधिक)। कोई कौशल हटाएँ।',
   },
   'zh-TW': {
     addTitle: '新增',
@@ -319,8 +339,9 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: '返回',
     removeTitle: '移除技能',
     attachedTitle: '此訊息附帶的技能',
+    filesTitle: '此訊息附帶的檔案',
     maxSkillsHint: '每則訊息最多附加 3 個技能',
-    uniworkTooLongNotice: '附帶的技能對 UniWork AI 而言過長（超過 8,000 個字元）。請移除一個技能。',
+    uniworkTooLongNotice: '附帶的技能對 Mind 而言過長（超過 8,000 個字元）。請移除一個技能。',
   },
   hu: {
     addTitle: 'Hozzáadás',
@@ -333,9 +354,10 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Vissza',
     removeTitle: 'Képesség eltávolítása',
     attachedTitle: 'Az üzenethez csatolt képességek',
+    filesTitle: 'Az üzenethez csatolt fájlok',
     maxSkillsHint: 'Üzenetenként legfeljebb 3 képesség',
     uniworkTooLongNotice:
-      'A csatolt képességek túl hosszúak a UniWork AI számára (több mint 8000 karakter). Távolítson el egy képességet.',
+      'A csatolt képességek túl hosszúak a Mind számára (több mint 8000 karakter). Távolítson el egy képességet.',
   },
   vi: {
     addTitle: 'Thêm',
@@ -348,8 +370,9 @@ export const AI_SKILLS_LABELS: Record<Lang, AiSkillsLabels> = {
     back: 'Quay lại',
     removeTitle: 'Gỡ kỹ năng',
     attachedTitle: 'Kỹ năng đính kèm tin nhắn này',
+    filesTitle: 'Tệp đính kèm tin nhắn này',
     maxSkillsHint: 'Tối đa 3 kỹ năng mỗi tin nhắn',
     uniworkTooLongNotice:
-      'Kỹ năng đính kèm quá dài đối với UniWork AI (hơn 8.000 ký tự). Hãy gỡ bớt một kỹ năng.',
+      'Kỹ năng đính kèm quá dài đối với Mind (hơn 8.000 ký tự). Hãy gỡ bớt một kỹ năng.',
   },
 }

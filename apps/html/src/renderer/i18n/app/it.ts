@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const it = {
-  redactMenuLabel: 'Nascondi la selezione all’IA',
+  redactMenuLabel: 'Nascondi la selezione a Mind',
   redactDialogDesc:
     'Le parole restano nel documento e nel file; il modello vede solo il segnaposto. Dai un nome perché sappia cosa rappresenta.',
   redactDialogScope:
-    'Nascondere vale solo per l’IA di questa app. La CLI, gli strumenti MCP e l’esportazione senza interfaccia leggono direttamente il file e vedono comunque queste parole.',
+    'Nascondere vale solo per Mind di questa app. La CLI, gli strumenti MCP e l’esportazione senza interfaccia leggono direttamente il file e vedono comunque queste parole.',
   redactDialogPlaceholder: 'Nome del segnaposto, es. telefono del cliente',
   redactCancel: 'Annulla',
   redactInsert: 'Nascondi',
@@ -67,7 +67,7 @@ export const it = {
   inspectHint:
     "Fai clic su un elemento nell'anteprima per selezionarlo, doppio clic per modificare il testo",
   nodeDynamic:
-    "Questo elemento è stato creato dallo script della pagina e non esiste nel sorgente; modificalo dal sorgente o con l'IA",
+    'Questo elemento è stato creato dallo script della pagina e non esiste nel sorgente; modificalo dal sorgente o con Mind',
   nodeDynamicShort: 'generato da script',
   nodeDirty:
     'Lo script della pagina ha modificato questo elemento; le modifiche nel sorgente potrebbero essere sovrascritte',
@@ -180,6 +180,7 @@ export const it = {
   imageRemoveBg: 'Rimuovi sfondo',
   imageResetSize: 'Reimposta dimensioni',
   imageCutoutTolerance: 'Tolleranza',
+  imageCutoutAlmostAll: "Verrebbe rimossa quasi tutta l'immagine; riduci la tolleranza.",
   imageCutoutHint:
     "I colori di sfondo vengono campionati dai bordi dell'immagine; una tolleranza più alta rimuove più colori simili. Circa il {pct}% dei pixel rimossi in questa anteprima.",
   imageCropHint:
@@ -196,6 +197,8 @@ export const it = {
   presentInTab: 'In questa scheda',
   presentFullscreen: 'Schermo intero',
   presentNewTab: 'Nuova scheda',
-  aiNotEnabled: 'L’IA non è attiva per il tuo spazio di lavoro',
+  aiNotEnabled: 'Mind non è attivo per il tuo spazio di lavoro',
   viewOnly: 'Sola lettura',
+  base64Badge: '[dati Base64 · {size}]',
+  base64Tooltip: 'Dati Base64 (circa {size})',
 } satisfies Record<keyof typeof zh, string>

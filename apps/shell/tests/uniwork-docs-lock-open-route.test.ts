@@ -22,13 +22,20 @@ describe('the shell open router (G5-04g)', () => {
     const route = source.slice(source.indexOf('function routeDocumentPath('))
     const guard = route.indexOf('refuseLockedOpenPath(uniworkDocs?.service, filePath)')
     const exists = route.indexOf('if (!existsSync(filePath)) return false')
-    const firstModule = route.indexOf('tabManager.openDocsTab(filePath)')
+    const firstModule = route.indexOf('tabManager.openDocsTab(filePath')
     expect(guard).toBeGreaterThan(-1)
     // refused before the existence check, and long before any module opens
     expect(guard).toBeLessThan(exists)
     expect(guard).toBeLessThan(firstModule)
+    // a refused open brings the person to the panel on Home; a tab added behind their back does not
     expect(route).toMatch(
-      /if \(refuseLockedOpenPath\(uniworkDocs\?\.service, filePath\)\) return false/,
+      /if \(refuseLockedOpenPath\(uniworkDocs\?\.service, filePath\)\) \{\s*if \(!background\) uniworkDocs\?\.service\.openRefused\(\)\s*return false\s*\}/,
+    )
+    expect(source).toMatch(
+      /showHome: \(\) => \{\s*revealShellWindow\(\)\s*tabManager\?\.openHomeTab\(\)\s*\}/,
+    )
+    expect(read('src/main/uniwork-docs/wiring.ts')).toMatch(
+      /showOpenRefused: \(\) => wiring\.showHome\?\.\(\)/,
     )
     // the funnel decision is imported, not re-implemented here
     expect(source).toMatch(/import \{ refuseLockedOpenPath \} from '\.\/uniwork-docs\/service'/)

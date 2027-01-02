@@ -37,6 +37,13 @@ export {
 } from './content-control'
 export { reconcileGridColumns } from './table-widths'
 export {
+  effectiveCellBorders,
+  effectiveCellFill,
+  styledCell,
+  type StyledCell,
+  type StyledCellAt,
+} from './table-style-cells'
+export {
   parseDocx,
   paraCsFormat,
   styleRunFormat,
@@ -69,7 +76,12 @@ export { assertZipInflatesWithinLimits, assertZipWithinLimits, DOCX_ZIP_LIMITS }
 export { LAZY_MEDIA_SCHEME, isLazyMediaPart, lazyMediaUrl, parseLazyMediaUrl } from './lazy-media'
 export { setAltChunkHtmlConverter, type AltChunkHtmlConverter } from './alt-chunk'
 export { tocLevelOf } from './parse-fields'
-export { EMPTY_EA_THEME_FONT, mergeStyleBorders, themeLangEaSlotFont } from './parse-props'
+export {
+  EMPTY_EA_THEME_FONT,
+  mergeStyleBorders,
+  rawPPrOf,
+  themeLangEaSlotFont,
+} from './parse-props'
 export {
   APP_PROPERTIES_PATH,
   APP_PROPERTY_KEYS,
@@ -135,6 +147,7 @@ export {
   generateCaptionXml,
   generateIndexFieldXml,
   generateParagraphXml,
+  generateRubyXml,
   mergeRPrModel,
   generateTableModelXml,
   generateTableXml,
@@ -217,6 +230,14 @@ export {
   type BlankStyleToggles,
   type CustomNumberingLevel,
 } from './blank'
+export {
+  BUILT_IN_TABLE_NORMAL_XML,
+  BUILT_IN_TABLE_STYLES,
+  builtInTableStyle,
+  type BuiltInTableStyle,
+  type BuiltInTableStyleGroup,
+} from './builtin-table-styles'
+export { builtInTableStyleInfos } from './builtin-table-style-infos'
 export {
   DEFAULT_SECTION,
   applySectionSettings,
@@ -307,18 +328,22 @@ export {
   applyTrackedChangesXml,
   cleanMoveRangeMarkers,
   countTrackedChangesXml,
+  isWhollyDeletedParagraph,
+  unwrapBlockRevision,
   dropStoryOwnedRecords,
   readPropChangeXml,
   readTrackedChangeRecords,
   resolvePropChangeXml,
   type PropChangeRecord,
   type RevisionResolution,
+  type CellParagraphPropertiesPatch,
   type RevisionXmlFilter,
   type RevisionXmlMode,
   type RevisionXmlResult,
   type RevisionXmlType,
   type TrackedChangeRecord,
 } from './revision-xml'
+export { patchParagraphText } from './paragraph-text-patch'
 export {
   resolveParagraphProps,
   resolveCtxOf,
@@ -401,3 +426,10 @@ export {
   rewriteSeqResultsXml,
   type StyledParagraph,
 } from './seq-fields'
+export {
+  dropPictureParagraphRevision,
+  pictureParagraphRevision,
+  type PictureParagraphRevision,
+} from './picture-paragraph-revision'
+export { tiffToDataUrlAsync } from './tiff'
+export { hfLineSlots } from './hf-source'

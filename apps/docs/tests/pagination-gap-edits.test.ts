@@ -70,6 +70,21 @@ describe('page layout when saving', () => {
     expect(editor.view.dom.querySelector('.page-gap')).toBe(gap)
   })
 
+  // a save tags every anchor with a new epoch, also where the index stays
+  it.each([0, 1])('keeps the boundary when a save only moves the anchors by %i', (shift) => {
+    const blocks = [para('page one'), para('page two'), para('last')]
+    const anchored = (epoch: number, by: number) =>
+      blocks.map((b, i) => ({ ...b, attrs: { docxIndex: i + by, docxEpoch: epoch } }))
+    const editor = createEditor(anchored(1, 0))
+    setPageGaps(editor.view, [{ el: editor.view.dom.children[1] as HTMLElement, metrics: m }])
+    const gap = editor.view.dom.querySelector('.page-gap')
+    expect(gap).not.toBeNull()
+    const saved = editor.schema.nodeFromJSON({ type: 'doc', content: anchored(2, shift) })
+    editor.view.dispatch(rebaseSavedContent(editor.state, saved))
+    expect(editor.state.doc.eq(saved)).toBe(true)
+    expect(editor.view.dom.querySelector('.page-gap')).toBe(gap)
+  })
+
   it.each(['text', 'indent'])(
     'does not reuse an old boundary for changed %s at the same positions',
     (change) => {
@@ -209,5 +224,33 @@ describe('page gaps across edits next to them', () => {
     setPageGaps(editor.view, [{ pos: 1 + 'Hello '.length, kind: 'inline', metrics: m }])
     expect(gapsOf(editor)).toEqual([{ pos: 7, kind: 'inline', inline: true }])
     expect(pageDomGaps(editor)).toBe(1)
+  })
+})
+
+describe('an open header in a page gap', () => {
+  it('keeps the keys pressed in it away from the body', () => {
+    const editor = createEditor([para('one'), para('two'), para('three')])
+    const header = document.createElement('div')
+    header.className = 'page-hf-editor'
+    const lead = editor.view.dom.children[2] as HTMLElement
+    setPageGaps(editor.view, [{ el: lead, metrics: m, hfEls: [header] }])
+    // the body's caret is at the start of "two", where Backspace joins the paragraph to the one before
+    editor.commands.setTextSelection(6)
+    const press = () => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Backspace',
+        keyCode: 8,
+        bubbles: true,
+        cancelable: true,
+      })
+      header.dispatchEvent(event)
+      return event
+    }
+    expect(press().defaultPrevented).toBe(false)
+    expect(editor.getText({ blockSeparator: '|' })).toBe('one|two|three')
+    // without the open header, the key is the body's
+    header.className = ''
+    press()
+    expect(editor.getText({ blockSeparator: '|' })).toBe('onetwo|three')
   })
 })

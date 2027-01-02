@@ -125,6 +125,36 @@ describe('egress', () => {
   })
 })
 
+describe('discard-blank (UNI-3062)', () => {
+  it('names every lock, and only a true answer says it was done', async () => {
+    const answers = [{ discarded: true }, { discarded: false }, { discarded: 'true' }, {}]
+    const fetch = vi.fn<FetchLike>(async () => json(200, answers.shift()))
+    const api = client(fetch)
+    expect(await api.discardBlank(DOC, ['l1', 'l2'], () => true)).toBe(true)
+    expect(await api.discardBlank(DOC, [], () => true)).toBe(false)
+    expect(await api.discardBlank(DOC, [], () => true)).toBe(false)
+    expect(await api.discardBlank(DOC, [], () => true)).toBe(false)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe(`${ORIGIN}/api/v1/documents/${DOC}/discard-blank`)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ edit_lock_ids: ['l1', 'l2'] })
+  })
+
+  it('sends nothing when, right before it would leave, it no longer should', async () => {
+    const fetch = vi.fn<FetchLike>(async () => json(200, { discarded: true }))
+    const go = vi.fn(() => false)
+    expect(await codeOf(client(fetch).discardBlank(DOC, [], go))).not.toBe('resolved')
+    expect(go).toHaveBeenCalledTimes(1)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('is asked once when it fails', async () => {
+    const fetch = vi.fn<FetchLike>(async () => envelope(503, 'unavailable'))
+    expect(await codeOf(client(fetch).discardBlank(DOC, [], () => true))).not.toBe('resolved')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('workspace slugs', () => {
   it('reads as empty when the server sends none', async () => {
     const api = client(async () => json(200, { workspaces: [{ id: 'ws_1', name: 'Team' }] }))
@@ -1115,9 +1145,8 @@ describe('401: one shared refresh, one retry (real account session)', () => {
       updatedBy: 'u_3',
       updatedFrom: '2026-10-15T00:00:00Z',
     })
-    // DH1-BE-1: the server forwards `format` to `/documents/recent`, so a
-    // format-only Recent keeps the caller's recent scope. Only the filters
-    // that route cannot forward (updater, date) need the flat workspace list.
+    // `/documents/recent` reads the type, updater and date filters (web
+    // listRecentDocuments): a filtered Recent keeps the caller's recent scope
     await api.listDocuments({ workspaceId: 'ws_1', types: ['pdf'] })
     await api.listDocuments({ workspaceId: 'ws_1', updatedBy: 'u_4' })
     await api.listDocuments({
@@ -1138,8 +1167,8 @@ describe('401: one shared refresh, one retry (real account session)', () => {
       `${ORIGIN}/api/v1/workspaces/ws_1/documents?archived=1&limit=50&type=xlsx&updated_by=u_2&updated_from=2026-10-10T00%3A00%3A00Z`,
       `${ORIGIN}/api/v1/workspaces/ws_1/documents?parent_id=fold_1&limit=50&type=pptx&updated_by=u_3&updated_from=2026-10-15T00%3A00%3A00Z`,
       `${ORIGIN}/api/v1/workspaces/ws_1/documents/recent?limit=50&kind=file&type=pdf`,
-      `${ORIGIN}/api/v1/workspaces/ws_1/documents?limit=50&kind=file&updated_by=u_4`,
-      `${ORIGIN}/api/v1/workspaces/ws_1/documents?limit=50&kind=file&updated_by=u_4&updated_from=2026-10-16T00%3A00%3A00Z`,
+      `${ORIGIN}/api/v1/workspaces/ws_1/documents/recent?limit=50&kind=file&updated_by=u_4`,
+      `${ORIGIN}/api/v1/workspaces/ws_1/documents/recent?limit=50&kind=file&updated_by=u_4&updated_from=2026-10-16T00%3A00%3A00Z`,
       `${ORIGIN}/api/v1/workspaces/ws_1/members`,
     ])
   })
@@ -1190,16 +1219,24 @@ describe('UniNote pages on the library lists (UNI-1953 CT1-1)', () => {
     expect(seen[0]).toContain('kind=file')
   })
 
-  it('listDocuments with includePages keeps files and pages, never a folder', async () => {
+  it('Recent with includePages keeps files, pages and folders, as the web lists them', async () => {
     const { api, seen } = serve()
     const list = await api.listDocuments({ workspaceId: 'ws_1', includePages: true })
     expect(list.documents.map((d) => [d.id, d.kind])).toEqual([
       ['f1', 'file'],
       ['p1', 'page'],
+      ['d1', 'folder'],
     ])
+    expect(seen[0]).toContain('/documents/recent')
     expect(seen[0]).not.toContain('kind=file')
     // a page has no document format, whatever its title ends in
     expect(list.documents[1]!.format).toBeNull()
+  })
+
+  it('a search with includePages still lists files and pages only', async () => {
+    const { api } = serve()
+    const list = await api.listDocuments({ workspaceId: 'ws_1', query: 'a', includePages: true })
+    expect(list.documents.map((d) => d.id)).toEqual(['f1', 'p1'])
   })
 
   it('listSharedWithMe stays files-only by default', async () => {
@@ -1208,12 +1245,13 @@ describe('UniNote pages on the library lists (UNI-1953 CT1-1)', () => {
     expect(shared.documents.map((d) => d.id)).toEqual(['f1'])
   })
 
-  it('listSharedWithMe with includePages keeps the page row as a page', async () => {
+  it('listSharedWithMe with includePages keeps pages and shared folders, as the web', async () => {
     const { api } = serve()
     const shared = await api.listSharedWithMe({ workspaceId: 'ws_1', includePages: true })
     expect(shared.documents.map((d) => [d.id, d.kind])).toEqual([
       ['f1', 'file'],
       ['p1', 'page'],
+      ['d1', 'folder'],
     ])
   })
 })
@@ -1254,6 +1292,62 @@ describe('document sources (UNI-1961)', () => {
       `${ORIGIN}/api/v1/workspaces/ws_1/documents/sources?source=task&type=page&type=docx&type=txt&q=plan&cursor=c_2&limit=100`,
     ])
     expect(fetch.mock.calls[0]![1].method).toBe('GET')
+  })
+
+  // a list sorted by name carries the last name in its cursor: cut, page 2 cannot be read
+  it('sends a long cursor whole on every list, and refuses one past any sane size', async () => {
+    const lists: Array<(api: ReturnType<typeof client>, cursor: string) => Promise<unknown>> = [
+      (api, cursor) => api.listSources({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listDocuments({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listSharedWithMe({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listSharedByMe({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listTrash({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listFavorites({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listShelved({ workspaceId: 'ws_1', cursor }),
+      (api, cursor) => api.listChildren({ workspaceId: 'ws_1', parentId: null, cursor }),
+      (api, cursor) => api.searchDocuments({ workspaceId: 'ws_1', query: 'ab', cursor }),
+      (api, cursor) => api.listOrgMembers({ orgSlug: 'uniwork', cursor }),
+    ]
+    const cursor = 'c'.repeat(900)
+    for (const list of lists) {
+      const fetch = vi.fn<FetchLike>(async () => json(200, {}))
+      // the empty answer is refused by the parsers: only the request is looked at
+      await list(client(fetch), cursor).catch(() => {})
+      expect(new URL(String(fetch.mock.calls[0]![0])).searchParams.get('cursor')).toBe(cursor)
+      await expect(list(client(fetch), 'c'.repeat(8193))).rejects.toThrow()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('sends the header sort and reads which rows are documents already (UNI-3045)', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      json(200, { items: [sourceItem({ document_id: 'doc_9' })], next_cursor: null }),
+    )
+    const api = client(fetch)
+    const page = await api.listSources({ workspaceId: 'ws_1', sort: 'name', order: 'asc' })
+    expect(fetch.mock.calls[0]![0]).toBe(
+      `${ORIGIN}/api/v1/workspaces/ws_1/documents/sources?sort=name&order=asc&limit=50`,
+    )
+    expect(page.items[0]!.documentId).toBe('doc_9')
+  })
+
+  it('reads the unit on the other side of a task given between units, and only a whole one', async () => {
+    const fetch = vi.fn<FetchLike>(async () =>
+      json(200, {
+        items: [
+          sourceItem({ unit: { id: 'unit_1', name: 'Ban Điều hành' } }),
+          sourceItem({ id: 'task:src_2', unit: { id: 'unit_1' } }),
+          sourceItem({ id: 'task:src_3', unit: 'Ban' }),
+        ],
+        next_cursor: null,
+      }),
+    )
+    const page = await client(fetch).listSources({ workspaceId: 'ws_1' })
+    expect(page.items.map((item) => item.unit)).toEqual([
+      { id: 'unit_1', name: 'Ban Điều hành' },
+      undefined,
+      undefined,
+    ])
   })
 
   it('parses the web shape leniently: optional fields take their defaults', async () => {

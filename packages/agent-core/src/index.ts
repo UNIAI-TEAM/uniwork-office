@@ -62,6 +62,30 @@ export type {
 } from './image-url-registry'
 export { clarificationOptions, composeSkills } from './skill'
 export type { AgentSkill, ExecutedToolCall } from './skill'
+export { MindRouteError, mindPath } from './mind-port'
+export { MIND_SKILLS_MAX_BYTES } from './mind-types'
+export type {
+  MindChange,
+  MindEditorPort,
+  MindPath,
+  MindPlanStep,
+  MindReview,
+  MindRoutes,
+} from './mind-port'
+export { MIND_FILES_MAX, MIND_FILE_NAME_MAX_RUNES } from './mind-types'
+export { MindTurn } from './mind-turn'
+export type { MindPrepared, MindSendOptions, MindTurnEvents, MindTurnOptions } from './mind-turn'
+export type {
+  MindFrame,
+  MindMessage,
+  MindToolCall,
+  MindToolResult,
+  MindToolSpec,
+  MindSkill,
+  MindTurnStartRequest,
+  MindTurnStarted,
+  MindUsage,
+} from './mind-types'
 export { withAttachedSkills, type AttachedSkill } from './attached-skills'
 export {
   AgentLoop,
@@ -83,6 +107,7 @@ export type {
   AgentLoopEvents,
   AgentLoopOptions,
   AgentRunEnd,
+  AgentRunOptions,
   AgentRunResult,
   CompactionOptions,
   ToolExecutedEvent,
@@ -93,6 +118,7 @@ export {
   createIpcTransport,
   desktopAiRun,
   IPC_STREAM_SILENCE_TIMEOUT_MS,
+  onNewSession,
 } from './electron-transport'
 export { streamText, writerInput } from './stream-text'
 export type { StreamTextOptions, StreamTextOutcome } from './stream-text'

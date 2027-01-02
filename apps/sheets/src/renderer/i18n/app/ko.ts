@@ -11,15 +11,15 @@ export const ko = {
   appQueriesConnections: '쿼리 및 연결',
   appQueriesConnectionsTitle: '통합 문서의 쿼리와 데이터 연결 목록 보기',
   // ── Withholding cells from the model ──
-  redactMenuLabel: '선택한 부분을 AI에서 숨기기',
+  redactMenuLabel: '선택한 부분을 Mind에서 숨기기',
   redactDialogDesc:
-    '선택한 내용은 그대로 두고 AI에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 AI가 무엇을 뜻하는지 알 수 있습니다.',
+    '선택한 내용은 그대로 두고 Mind에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 Mind가 무엇을 뜻하는지 알 수 있습니다.',
   redactDialogScope:
-    '이 앱의 AI에만 적용됩니다. CLI, MCP 도구, 창 없는 내보내기는 파일을 직접 읽으므로 이 단어들은 여전히 보입니다.',
+    '이 앱의 Mind에만 적용됩니다. CLI, MCP 도구, 창 없는 내보내기는 파일을 직접 읽으므로 이 단어들은 여전히 보입니다.',
   redactDialogPlaceholder: '자리표시자 이름, 예: 고객 전화',
   redactCancel: '취소',
   redactInsert: '숨기기',
-  redactEnable: '선택한 부분을 오른쪽 클릭해 AI에서 숨깁니다.',
+  redactEnable: '선택한 부분을 오른쪽 클릭해 Mind에서 숨깁니다.',
   redactNeedsSavedRow:
     '이 행은 아직 파일에 저장되지 않았습니다. 먼저 저장한 다음 셀을 숨겨 주세요.',
   redactRecoveredFromNames:
@@ -50,7 +50,20 @@ export const ko = {
   appBreakInserted: '선택한 위치에 페이지 나누기가 삽입됨',
   appBreakRemoved: '페이지 나누기가 제거됨',
   appBreakNoneHere: '선택한 위치에 수동 페이지 나누기가 없습니다.',
-  appCrossHighlight: '활성 행 및 열 강조 표시',
+  appCrossHighlight: '포커스 셀',
+  appFocusCellTip: '활성 셀의 행과 열을 강조 표시합니다',
+  appZoomTo100: '100%로 확대/축소',
+  appSplit: '나누기',
+  appSplitTip: '창을 따로 스크롤되는 창으로 나눕니다',
+  appPageLayoutView: '페이지 레이아웃',
+  appPageLayoutViewTitle: '인쇄되는 모양대로 시트를 페이지별로 보고 머리글과 바닥글을 추가합니다',
+  appPageLayoutAddHeader: '머리글을 추가하려면 클릭',
+  appPageLayoutAddFooter: '바닥글을 추가하려면 클릭',
+  appPageLayoutLoading: '페이지 배치 중…',
+  appPageLayoutUnavailable: '지금은 이 시트의 페이지를 표시할 수 없습니다.',
+  appRuler: '눈금자',
+  appRulerTip: '페이지 옆에 눈금자를 표시합니다(페이지 레이아웃 보기)',
+  appSheetRightToLeft: '시트 오른쪽에서 왼쪽',
   appCrossHighlightOn: '행·열 강조를 켰습니다.',
   appCrossHighlightOff: '행·열 강조를 껐습니다.',
   appPageBreakPreviewTitle: '그리드에 페이지 경계 표시',
@@ -317,16 +330,16 @@ export const ko = {
   appLargeFilterApplying: '파일에 필터를 적용하는 중…',
   appLargeFilterSelectValues:
     '전체 선택을 해제한 뒤 유지할 값을 선택하세요. 검색은 열 전체에 적용됩니다.',
-  appReadyInitial: '준비 완료 — 로컬 결정적 AI 명령을 사용할 수 있습니다.',
-  appAiThinking: 'AI가 생각하는 중…',
-  appAiDone: 'AI가 완료되었습니다',
+  appReadyInitial: '준비 완료 — 로컬 결정적 Mind 명령을 사용할 수 있습니다.',
+  appAiThinking: 'Mind가 생각하는 중…',
+  appAiDone: 'Mind가 완료되었습니다',
   appAiTurnLimit:
     '(요청당 도구 호출 한도에 도달하여, 지금까지 읽은 정보를 기반으로 한 답변입니다. 불완전할 수 있습니다.)',
   appAiTruncatedNote: '(응답이 길이 제한으로 잘려 내용이 불완전할 수 있습니다.)',
   appAiStopped: '(중지됨)',
-  appAiNoSummary: 'AI가 완료되었지만 요약은 생성되지 않았습니다.',
+  appAiNoSummary: 'Mind가 완료되었지만 요약은 생성되지 않았습니다.',
   appAiNoAction:
-    'AI가 아무 작업도 수행하지 않았고 응답도 없습니다. 다시 시도하거나 다르게 표현해 보세요.',
+    'Mind가 아무 작업도 수행하지 않았고 응답도 없습니다. 다시 시도하거나 다르게 표현해 보세요.',
   appNewConversation: '새 대화를 시작했습니다.',
   // Streaming load / edit gating
   appPivotCellNoEdit: '이 셀은 피벗 테이블에 속해 있어 아직 편집할 수 없습니다.',
@@ -653,6 +666,8 @@ export const ko = {
     '이 차트 종류는 해당 편집을 지원하지 않아 저장을 중단했습니다 — 차트 변경을 실행 취소하십시오.',
   appSaveErrMoveOverlap:
     '수식, 서식 범위, 도형 또는 표가 이동한 행에 걸쳐 있어 저장을 중단했습니다 — 해당 이동을 실행 취소하십시오.',
+  appSaveErrPushedOff:
+    '삽입한 행 또는 열 때문에 사용 중인 셀이 시트 끝을 벗어나 저장을 중단했습니다 — 해당 삽입을 실행 취소하십시오.',
   appFromTextCsvTitle: 'CSV/텍스트 파일을 현재 선택 영역으로 가져오기',
   appCsvImported: '파일에서 {rows}행 × {columns}열을 {cell} 위치로 가져왔습니다.',
   appCsvEmpty: 'CSV 파일에 데이터가 없습니다.',
@@ -665,7 +680,7 @@ export const ko = {
   appStructuralShiftBlocked:
     '이 시트의 차트나 표가 해당 행/열에 고정되어 있어 이동할 수 없으며, 구조 변경은 저장되지 않았습니다. 실행 취소({undoKeys}) 후 다시 저장하세요.',
   appAiChangesNotSaved:
-    'AI 변경 사항이 적용되었습니다(저장 안 됨). {undoKeys}로 실행 취소, {saveKeys}로 파일에 저장하세요.',
+    'Mind 변경 사항이 적용되었습니다(저장 안 됨). {undoKeys}로 실행 취소, {saveKeys}로 파일에 저장하세요.',
   // Floating objects / chart editing
   appChartUpdated: '차트를 업데이트했습니다.',
   appChartNotEditable: '이 차트는 편집할 수 없습니다.',
@@ -691,6 +706,8 @@ export const ko = {
   appNamesNeedFile: '먼저 XLSX 파일을 여십시오. 정의된 이름은 파일에 저장됩니다.',
   appNameGone: '해당 이름이 더 이상 없습니다.',
   appNameApplyFailed: '이름을 적용할 수 없습니다.',
+  appNameInvalid:
+    '이 이름은 사용할 수 없습니다. 문자, 밑줄 또는 백슬래시로 시작해야 하고, 공백이 없어야 하며, A1, R, C처럼 셀로 보이거나 TRUE, FALSE이면 안 됩니다.',
   appNamesUpdated: '이름을 업데이트했습니다 — {saveKeys}로 저장합니다.',
   appLinkInternal: '링크가 통합 문서 내부를 가리킵니다: {location}',
   appLinkSheetNotFound: '시트 "{name}"을(를) 찾을 수 없습니다.',
@@ -750,7 +767,7 @@ export const ko = {
   appRibbonExpand: '리본 확장',
   appRibbonCompact: '간단 리본(아이콘만)',
   appTabView: '보기',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: '차트 디자인',
   // Title bar / status
   appAutoSave: '자동 저장',
@@ -768,8 +785,8 @@ export const ko = {
   appRevisionChip: '리비전 {revision}',
   appOpenWorkbookTitle: '통합 문서 열기',
   appOpenXlsx: 'XLSX 열기',
-  appHideAi: 'AI 숨기기',
-  appShowAi: 'AI 표시',
+  appHideAi: 'Mind 숨기기',
+  appShowAi: 'Mind 표시',
   // Chart text dialog
   appCategoryAxisTitle: '항목 축 제목',
   appValueAxisTitle: '값 축 제목',
@@ -845,10 +862,10 @@ export const ko = {
   appGroupChartActions: '차트 작업',
   appRemoveFromSheet: '시트에서 제거',
   // AI Tab
-  appGroupAiAssistant: 'AI 도우미',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: '사이드바 대화',
   appGroupAiStarters: '빠른 시작',
-  appAiStarterDetail: 'AI 패널로 보내기',
+  appAiStarterDetail: 'Mind 패널로 보내기',
   // Insert tab
   appGroupTables: '표',
   appFromSelection: '현재 선택 영역 기준',
@@ -1233,7 +1250,7 @@ export const ko = {
   appSheetsCellsFormulas: '시트, 셀, 수식',
   appTranslate: '번역',
   appGroupLanguage: '언어',
-  appTranslateTitle: 'AI로 선택 영역 번역',
+  appTranslateTitle: 'Mind로 선택 영역 번역',
   appTranslatePrompt: '선택한 범위의 텍스트를 {language}로 번역하여 원래 셀에 다시 써 주세요.',
   appNewCommentDetail: '추가 또는 편집',
   appDeleteLabel: '삭제',
@@ -1381,6 +1398,10 @@ export const ko = {
   appFindTitle: '찾기 및 선택',
   appReplace: '바꾸기',
   appGoTo: '이동',
+  appFindSelect: '찾기 및 선택',
+  appModeReady: '준비',
+  appModeEnter: '입력',
+  appModeEdit: '편집',
   appInsertCells: '셀 삽입…',
   appDeleteCells: '셀 삭제…',
   appProtectedCellBlocked:

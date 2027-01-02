@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BULK_CONCURRENCY,
   bulkActionsFor,
+  bulkRowsFor,
   bulkSummary,
   bulkWorkFor,
   runBulk,
@@ -214,13 +215,17 @@ describe('bulkActionsFor: Tải xuống takes the any-row rule (UNI-2068 ZB)', (
     expect(bulkActionsFor('workspace', [viewer('v')], false, true)).toEqual(['download'])
   })
 
-  it('one file among folders and pages is enough; the other actions still need every row', () => {
+  it('one row that allows an action is enough, for Tải xuống as for the others', () => {
     const mixed = [doc('a'), folder('f'), page('p')]
-    expect(bulkActionsFor('workspace', mixed, false, true)).toEqual(['move', 'download', 'trash'])
-    // the rest of the rule is untouched: trash needs a manager on every row, download does not
+    expect(bulkActionsFor('workspace', mixed, false, true)).toEqual([
+      'move',
+      'download',
+      'shelve',
+      'trash',
+    ])
     expect(
       bulkActionsFor('workspace', [doc('a'), viewer('v', { kind: 'file' })], false, true),
-    ).toEqual(['download'])
+    ).toEqual(['move', 'download', 'shelve', 'trash'])
   })
 
   it('a folder-only or page-only selection has no Download', () => {
@@ -260,37 +265,44 @@ describe('bulkActionsFor: the actions every selected row has (UNI-2047 A5)', () 
     ])
   })
 
-  it('one row without the right takes the action away from the whole batch', () => {
+  it('a row without the right is left out of the batch, not the action out of the bar (web)', () => {
     const viewer = doc('v', { canManage: false, canEdit: false })
-    expect(bulkActionsFor('workspace', [MANAGER('a'), viewer])).toEqual([])
+    expect(bulkActionsFor('workspace', [MANAGER('a'), viewer])).toEqual(['move', 'shelve', 'trash'])
     expect(bulkActionsFor('workspace', [viewer])).toEqual([])
+    const plan = bulkRowsFor('trash', 'workspace', [MANAGER('a'), viewer])
+    expect([plan.docs.map((d) => d.id), plan.skipped.map((d) => d.id)]).toEqual([['a'], ['v']])
   })
 
-  it('a folder cannot be shelved, so a batch with a folder keeps Move and the trash', () => {
-    expect(bulkActionsFor('workspace', [MANAGER('a'), doc('f', { kind: 'folder' })])).toEqual([
-      'move',
-      'trash',
-    ])
+  it('a folder cannot be shelved: Lưu trữ runs on the files of the batch only', () => {
+    const rows = [MANAGER('a'), doc('f', { kind: 'folder' })]
+    expect(bulkActionsFor('workspace', rows)).toEqual(['move', 'shelve', 'trash'])
+    expect(bulkRowsFor('shelve', 'workspace', rows).skipped.map((d) => d.id)).toEqual(['f'])
   })
 
   it('a shelved search hit cannot be shelved again', () => {
     const hit = doc('h', { shelvedAt: '2026-10-19T08:00:00.000Z' })
-    expect(bulkActionsFor('workspace', [MANAGER('a'), hit])).toEqual(['trash'])
+    expect(bulkActionsFor('workspace', [hit])).toEqual(['trash'])
+    expect(bulkRowsFor('shelve', 'workspace', [MANAGER('a'), hit]).docs.map((d) => d.id)).toEqual([
+      'a',
+    ])
   })
 
   it('shelved: Bỏ lưu trữ + Chuyển vào thùng rác for rows the person manages', () => {
     const shelved = (id: string) => doc(id, { shelvedAt: '2026-10-19T08:00:00.000Z' })
     expect(bulkActionsFor('shelved', [shelved('a'), shelved('b')])).toEqual(['unshelve', 'trash'])
+    expect(bulkActionsFor('shelved', [{ ...shelved('b'), canManage: false }])).toEqual([])
     expect(
-      bulkActionsFor('shelved', [shelved('a'), { ...shelved('b'), canManage: false }]),
-    ).toEqual([])
+      bulkRowsFor('trash', 'shelved', [shelved('a'), { ...shelved('b'), canManage: false }])
+        .skipped,
+    ).toHaveLength(1)
   })
 
   it('trash: only Khôi phục, and only for rows the person manages', () => {
     const trashed = (id: string, canManage = true) =>
       doc(id, { archived: true, canManage, archivedAt: '2026-10-19T08:00:00.000Z' })
     expect(bulkActionsFor('trash', [trashed('a'), trashed('b')])).toEqual(['restore'])
-    expect(bulkActionsFor('trash', [trashed('a'), trashed('b', false)])).toEqual([])
+    expect(bulkActionsFor('trash', [trashed('a'), trashed('b', false)])).toEqual(['restore'])
+    expect(bulkActionsFor('trash', [trashed('b', false)])).toEqual([])
   })
 
   it('no rows, no actions', () => {
@@ -303,21 +315,24 @@ describe('bulkActionsFor: Di chuyển (UNI-2078 slice 3)', () => {
     doc(id, { canManage: false, canEdit: true, myLevel: 'edit', ...partial })
   const viewer = (id: string) => doc(id, { canManage: false, canEdit: false })
 
-  it("is offered when every selected row's menu offers move (an editor moves without managing)", () => {
+  it("is offered when a selected row's menu offers move (an editor moves without managing)", () => {
     expect(bulkActionsFor('workspace', [editor('a'), editor('b')])).toEqual(['move'])
-    expect(bulkActionsFor('workspace', [doc('a'), editor('b')])).toEqual(['move'])
+    expect(bulkRowsFor('move', 'workspace', [doc('a'), editor('b')]).docs).toHaveLength(2)
   })
 
-  it('one row without move takes it away from the batch: a viewer, a shelved hit', () => {
-    expect(bulkActionsFor('workspace', [editor('a'), viewer('v')])).toEqual([])
+  it('a row without move stays where it is: a viewer, a shelved hit', () => {
+    expect(bulkActionsFor('workspace', [editor('a'), viewer('v')])).toEqual(['move'])
     const hit = doc('h', { shelvedAt: '2026-10-19T08:00:00.000Z' })
-    expect(bulkActionsFor('workspace', [doc('a'), hit])).not.toContain('move')
+    expect(bulkRowsFor('move', 'workspace', [doc('a'), hit]).skipped.map((d) => d.id)).toEqual([
+      'h',
+    ])
     expect(bulkActionsFor('workspace', [viewer('v')])).not.toContain('move')
   })
 
   it('a folder row can move along with files and pages', () => {
     const rows = [doc('a'), doc('f', { kind: 'folder' }), doc('p', { kind: 'page' })]
-    expect(bulkActionsFor('workspace', rows)).toEqual(['move', 'trash'])
+    expect(bulkActionsFor('workspace', rows)).toEqual(['move', 'shelve', 'trash'])
+    expect(bulkRowsFor('move', 'workspace', rows).docs).toHaveLength(3)
   })
 
   it('sits right after Chia sẻ on the live bar: Share, Move, Download, Archive, Trash', () => {
@@ -331,7 +346,7 @@ describe('bulkActionsFor: Di chuyển (UNI-2078 slice 3)', () => {
     ])
   })
 
-  it('the shelf, the trash and a trashed row have none', () => {
+  it('the shelf, the trash and a trashed row never move', () => {
     const shelved = (id: string) => doc(id, { shelvedAt: '2026-10-19T08:00:00.000Z' })
     const trashed = (id: string) =>
       doc(id, { archived: true, archivedAt: '2026-10-19T08:00:00.000Z' })
@@ -339,31 +354,41 @@ describe('bulkActionsFor: Di chuyển (UNI-2078 slice 3)', () => {
       'move',
     )
     expect(bulkActionsFor('trash', [trashed('a'), trashed('b')], true, true)).not.toContain('move')
-    expect(bulkActionsFor('workspace', [doc('a'), trashed('t')])).not.toContain('move')
+    expect(bulkRowsFor('move', 'workspace', [doc('a'), trashed('t')]).skipped).toHaveLength(1)
   })
 })
 
 describe('bulkWorkFor("move") and its summary (UNI-2078 slice 3)', () => {
   const move = vi.mocked(moveDocument)
   const moved = (id = 'x') => ({ ok: true, value: { id, title: id, renamedTo: null } }) as never
+  const owner = { accountId: 'acc_1', organizationId: 'org_1' }
+  const to = (parentId: string | null) => ({ parentId, owner })
   const t: TFunc = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key)
 
   it('moves each row into the one chosen folder, null = the workspace root', async () => {
     move.mockReset()
     move.mockResolvedValue(moved())
-    expect(await bulkWorkFor('move', 'workspace', 'target-folder')(doc('d1'))).toEqual({ ok: true })
-    expect(move).toHaveBeenCalledWith({ documentId: 'd1', parentId: 'target-folder' })
-    await bulkWorkFor('move', 'workspace', null)(doc('d2'))
-    expect(move).toHaveBeenLastCalledWith({ documentId: 'd2', parentId: null })
+    expect(await bulkWorkFor('move', 'workspace', to('target-folder'))(doc('d1'))).toEqual({
+      ok: true,
+    })
+    expect(move).toHaveBeenCalledWith({ documentId: 'd1', parentId: 'target-folder', ...owner })
+    await bulkWorkFor('move', 'workspace', to(null))(doc('d2'))
+    expect(move).toHaveBeenLastCalledWith({ documentId: 'd2', parentId: null, ...owner })
     await bulkWorkFor('move', 'workspace')(doc('d3'))
-    expect(move).toHaveBeenLastCalledWith({ documentId: 'd3', parentId: null })
+    // no picker, so it names nobody, which main refuses
+    expect(move).toHaveBeenLastCalledWith({
+      documentId: 'd3',
+      parentId: null,
+      accountId: '',
+      organizationId: '',
+    })
   })
 
   it('passes the refusal on, with the throttle mark', async () => {
     move.mockReset()
     move.mockResolvedValueOnce({ ok: false, error: 'document_too_deep' } as never)
     move.mockResolvedValueOnce({ ok: false, error: 'server_error', retryable: true } as never)
-    const work = bulkWorkFor('move', 'workspace', 'f')
+    const work = bulkWorkFor('move', 'workspace', to('f'))
     expect(await work(doc('a'))).toEqual({ ok: false, error: 'document_too_deep' })
     expect(await work(doc('b'))).toEqual({ ok: false, error: 'server_error', retryable: true })
   })
@@ -377,7 +402,7 @@ describe('bulkWorkFor("move") and its summary (UNI-2078 slice 3)', () => {
     const refresh = vi.fn()
     const result = await runBulkAction({
       docs: docs(5),
-      work: bulkWorkFor('move', 'workspace', 'dest'),
+      work: bulkWorkFor('move', 'workspace', to('dest')),
       refresh,
       sleep: noSleep,
     })
@@ -393,7 +418,7 @@ describe('bulkWorkFor("move") and its summary (UNI-2078 slice 3)', () => {
     move
       .mockResolvedValueOnce({ ok: false, error: 'server_error', retryable: true } as never)
       .mockResolvedValueOnce(moved('d1'))
-    const result = await runBulk([doc('d1')], bulkWorkFor('move', 'workspace', 'dest'), {
+    const result = await runBulk([doc('d1')], bulkWorkFor('move', 'workspace', to('dest')), {
       sleep: noSleep,
     })
     expect(move).toHaveBeenCalledTimes(2)
@@ -474,21 +499,26 @@ describe('bulk: delete forever (UNI-2078)', () => {
     expect(bulkActionsFor('trash', [trashed('a')], false, false, false)).toEqual(['restore'])
   })
 
-  it('every selected row must offer it: one row below manage (and no admin scope) hides it', () => {
+  it('a row below manage (and no admin scope) is never purged', () => {
     const edit = trashed('e', { canManage: false, canEdit: true, myLevel: 'edit' })
-    expect(bulkActionsFor('trash', [trashed('a'), edit], false, false, true)).toEqual([])
+    expect(bulkActionsFor('trash', [edit], false, false, true)).toEqual([])
+    expect(bulkRowsFor('purge', 'trash', [trashed('a'), edit]).skipped.map((d) => d.id)).toEqual([
+      'e',
+    ])
   })
 
   it('admin_scope rows offer purge but not restore (the web’s canManageTrashed)', () => {
     expect(bulkActionsFor('trash', [admin('a'), admin('b')], false, false, true)).toEqual(['purge'])
-    // a mixed manager + admin selection keeps only what both can do
-    expect(bulkActionsFor('trash', [trashed('a'), admin('b')], false, false, true)).toEqual([
-      'purge',
-    ])
+    // a mixed manager + admin selection offers both; Khôi phục runs on the manager's row only
+    const mixed = [trashed('a'), admin('b')]
+    expect(bulkActionsFor('trash', mixed, false, false, true)).toEqual(['restore', 'purge'])
+    expect(bulkRowsFor('restore', 'trash', mixed).skipped.map((d) => d.id)).toEqual(['b'])
   })
 
-  it('a mixed selection of live and trashed rows has no purge', () => {
-    expect(bulkActionsFor('workspace', [doc('a'), trashed('b')], false, false, true)).toEqual([])
+  it('only a trashed row is ever purged', () => {
+    expect(
+      bulkRowsFor('purge', 'workspace', [doc('a'), trashed('b')]).docs.map((d) => d.id),
+    ).toEqual(['b'])
     expect(bulkActionsFor('workspace', [doc('a')], false, false, true)).not.toContain('purge')
     expect(
       bulkActionsFor('shelved', [doc('a', { shelvedAt: 'x' })], false, true, true),

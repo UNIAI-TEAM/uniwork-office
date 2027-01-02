@@ -43,6 +43,7 @@ export const hu = {
     'A mappa túl sok elemet tartalmaz ahhoz, hogy egyszerre a kukába kerüljön. Előbb törölje a tartalmát kisebb adagokban.',
   ufTrashImpactError: 'Nem sikerült megszámolni a mappa elemeit. Törlés előtt próbálja újra.',
   ufFolderGone: 'A mappa már nincs itt.',
+  ufFolderShelved: 'Ez a mappa archivált és csak olvasható.',
   ufFolderNoAccess: 'Már nincs hozzáférése ehhez a mappához.',
   ufNoPermission: 'Nincs jogosultsága a mappa módosításához.',
   ufEmptyFolder: 'Ez a mappa üres',
@@ -74,4 +75,9 @@ export const hu = {
   ufCreateWorkspaceNote:
     'A mappa nevét a munkaterület minden tagja látni fogja. A benne lévő dokumentumokat csak Ön láthatja, amíg meg nem osztja őket.',
   ufCardEmpty: 'Üres',
+  ufCardFoldersOne: '{n} mappa',
+  ufCardFoldersOther: '{n} mappa',
+  ufHeadItemsOne: '{n} elem',
+  ufHeadItemsOther: '{n} elem',
+  ufHeadEditors: 'Legutóbb szerkesztette: {names}',
 } satisfies Record<keyof typeof zh, string>

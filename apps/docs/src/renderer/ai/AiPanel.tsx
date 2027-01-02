@@ -1,4 +1,5 @@
 import {
+  MindPlusGlyph,
   AiWorkGroup,
   ClarifyCard,
   AiSkillChips,
@@ -32,16 +33,23 @@ import {
   AiQueueStrip,
   AI_QUEUE_LABELS,
   AiUsageChip,
-  ack as ackUniworkDisclosure,
   addTokenUsage,
-  isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
-  useUniworkDisclosureAck,
+  clearSentText,
+  withoutSentFiles,
+  useSendLeftBehind,
+  useTimedNotice,
+  useUniworkNotice,
+  type PendingSend,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   useOverlayDock,
 } from '@genoffice/ui'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@genoffice/docx-engine'
@@ -79,7 +87,19 @@ import {
   type AiSidePart,
   type AiSideState,
 } from './run-snapshot'
-import { countWords, findNumId, type NumIds } from './protocol'
+import {
+  countWords,
+  findNumId,
+  getSelectionScope,
+  selectionOnlySpan,
+  type NumIds,
+} from './protocol'
+import {
+  keepAiScope,
+  keptAiScope,
+  selectionInScope,
+  type AiScopeRange,
+} from '../editor/ai-scope-guard'
 import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
 import {
   markDocSeen,
@@ -98,8 +118,7 @@ import {
   countFragmentBlocks,
   DOC_MAX_CHARS,
   extractFragment,
-  type DocWriteResult,
-  type DocWriteSpec,
+  type AiDocWriter,
 } from './doc-writer'
 import { EditQueueCard } from './EditQueueCard'
 import { withReceipt, withoutReceipts, type ClarifyQa } from './clarify-receipts'
@@ -124,26 +143,20 @@ import { workedStepsLabel } from './worked-steps'
 import { docHasAiMarks } from '../editor/ai-marker'
 import { useI18n, t as tModule, aiLangDirective, getLang, type StringKey } from '../i18n/locale'
 import { AiErrorAction, Markdown, uniworkErrorForEntry, useAiModelNeedHint } from '@genoffice/ui'
-import { AiComposer, AiScopeQuote, AiTypingIndicator, type AiScopeQuoteData } from '@genoffice/ui'
-import { AiSaveDraftCard } from '@genoffice/ui'
 import {
-  AskUniModeBody,
-  AskUniModeToggle,
-  askUniChatPaneProps,
-  askUniFileName,
-  askUniLiveText,
-  useAskUniMode,
+  AiComposer,
+  AiScopeQuote,
+  AiTypingIndicator,
+  storedScopeQuote,
+  type AiScopeQuoteData,
 } from '@genoffice/ui'
+import { AiSaveDraftCard } from '@genoffice/ui'
 import {
   AI_RUN_DONE_EVENT,
   AI_SAVE_OFFER_EVENT,
   type AiRunDoneDetail,
   type AiSaveOfferDetail,
 } from './save-offer'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
-import attachIcon from '../assets/attach-icon.png'
 import { IconNewChat, IconSidebarCollapse } from '../components/icons'
 import { isWebFrame } from '../capabilities'
 import { docsUniworkBoundForAi } from '../uniwork-doc-state'
@@ -311,9 +324,13 @@ interface AiPanelProps {
     displayText?: string
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
+    /** the start's question lets the panel open first */
+    delayMs?: number
   } | null
-  /** the last preset nonce taken, kept by App so a remounted panel (a new document key) never runs it again */
-  presetSeen?: { current: number | null }
+  /** App's line of handed-over questions; this panel only says when each is run */
+  handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
+  /** false while the window still loads its document */
+  presetReady?: boolean
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (Read Mode): it is not an active dialog, whatever `open` says */
@@ -326,6 +343,8 @@ interface AiPanelProps {
   onCollapse?: () => void
   /** Absolute path of the currently open file (used for chat-history persistence) */
   filePath?: string | null
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   /** queued selection-scoped edits (owned by App, which also owns the anchors) */
   editQueue?: DocsEditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
@@ -374,13 +393,15 @@ export function AiPanel({
   docEmpty,
   numIdFallback,
   preset,
-  presetSeen,
+  handed,
+  presetReady,
   open = true,
   dockHidden = false,
   hideRail = false,
   onExpand,
   onCollapse,
   filePath,
+  restoreHistory = true,
   editQueue = [],
   onQueueEditInstruction,
   onQueueRemove,
@@ -398,7 +419,6 @@ export function AiPanel({
   sideState,
 }: AiPanelProps) {
   const { t, lang } = useI18n()
-  const askUni = useAskUniMode(lang, filePath)
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar' || lang === 'he'
   // a picked UniWork AI that is not offered (or any provider still missing a model) keeps every
@@ -418,6 +438,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -433,18 +454,25 @@ export function AiPanel({
     scope: AiScopeQuoteData | null
   }>({
     busy,
+    gate: uniworkGate,
     submit: (text, meta) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy || pendingSendRef.current) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
+      if (scopeGone(meta.scope)) {
+        // held, not retried: the next text selected for another reason is not what it was about
+        msgQueue.hold()
+        showScopeGone()
+        return false
+      }
       return runWith(text, text, meta.attachments, meta.scope)
     },
   })
   /** Wall-clock start of the current run, drives the elapsed badge */
   const runStartedAtRef = useRef(0)
-  /** a send waiting on a phased open's tail; Stop / New chat abort it before it runs */
-  const pendingSendRef = useRef<{ aborted: boolean } | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const pendingSendRef = useRef<PendingSend | null>(null)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** the ask-before-saving card of the last run (a never-saved document it changed); one per run */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -484,7 +512,7 @@ export function AiPanel({
   const [trackTipFocus, setTrackTipFocus] = useState(false)
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
     chat,
@@ -573,17 +601,10 @@ export function AiPanel({
   numIdFallbackRef.current = numIdFallback
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  /** attachments consumed by the most recent send — retry resends the same set */
+  /** attachments of the last turn that started — retry resends the same set */
   const lastAttachmentsRef = useRef<AttachmentMeta[]>([])
-  /** the scope quote of the last send, so a retry reuses it instead of re-reading the live selection */
+  /** the scope quote of the last turn that started, so a retry reuses it instead of re-reading the live selection */
   const lastScopeRef = useRef<AiScopeQuoteData | undefined>(undefined)
-  /** composer attachments plus everything already sent this session (deduped by path) */
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) =>
-      seen.has(a.path) ? false : (seen.add(a.path), true),
-    )
-  }
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const boundRef = useRef(bound)
@@ -594,6 +615,12 @@ export function AiPanel({
   sideStateRef.current = sideState
   const trackChangesRef = useRef(trackChanges)
   trackChangesRef.current = trackChanges
+  /** "Selection only" (#3161): off by default; a send with a selection then carries only that selection */
+  const [selectionOnly, setSelectionOnly] = useState(false)
+  const selectionOnlyRef = useRef(selectionOnly)
+  selectionOnlyRef.current = selectionOnly
+  /** the run about to start is limited to the selection; read by the docs skill as its context is built */
+  const scopedRunRef = useRef<AiScopeRange | null>(null)
   const commentsAccessRef = useRef(commentsAccess)
   commentsAccessRef.current = commentsAccess
   const hfAccessRef = useRef(hfAccess)
@@ -623,7 +650,7 @@ export function AiPanel({
       markDocSeen(editorRef.current)
     }
   }
-  /** instruction of the in-flight run */
+  /** The writer needs the user's original request even when the run resumes with Continue. */
   const instructionRef = useRef('')
   /** document state before the run's first edit — attached to the turn's final
       segment at run end (mid-turn segments never show the action toolbar) */
@@ -645,7 +672,7 @@ export function AiPanel({
     }
     return k
   }
-  /** last sent instruction, for one-click retry */
+  /** instruction of the last turn that started, for one-click retry */
   const lastInstructionRef = useRef('')
   /** Tool activity of the whole run (with args/output, accumulated across turns) — for full
       transcript persistence, and so persisting needn't do side effects inside a setState updater */
@@ -666,7 +693,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath ?? null, tempChatId })
       .then((ids) => {
         chatRefIds.current = ids
-        return api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? api.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -695,7 +724,9 @@ export function AiPanel({
           })),
         )
         // restore model context: follow-ups after reopening a file continue the previous conversation (only when the loop is idle with no history)
-        loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        loopRef.current?.restore(
+          uniworkGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* history load failures are silent */
@@ -765,7 +796,8 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope } : {}),
+        ...(scope ? { scope: storedScopeQuote(scope) } : {}),
+        ...uniworkGate.conversation.sign(role),
       })
       .catch(() => {
         /* silent */
@@ -794,12 +826,11 @@ export function AiPanel({
    * into the document as a draft by the tool. A stream that stops early leaves the
    * user a keep-or-discard choice; a stream that produced nothing is retried once.
    */
-  const runDocWriter = async (
-    spec: DocWriteSpec,
-    onProgress: (html: string) => void,
-    signal?: AbortSignal,
-  ): Promise<DocWriteResult> => {
-    const { system, user, writer } = buildDocWriterRequest(spec, aiLangDirective())
+  const runDocWriter: AiDocWriter['write'] = async (spec, onProgress, signal) => {
+    const { system, user, writer } = buildDocWriterRequest(
+      { ...spec, instruction: instructionRef.current },
+      aiLangDirective(),
+    )
     const epoch = writerEpochRef.current
     let closed = false
     let chipTimer: ReturnType<typeof setTimeout> | null = null
@@ -863,6 +894,21 @@ export function AiPanel({
     decidePartial(false)
   }
 
+  const mountedRef = useRef(true)
+  // the panel goes (another account, another document): what it started stops with it
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      abandonWriter()
+      clarifyResolverRef.current?.({ answers: '', cancelled: true })
+      clarifyResolverRef.current = null
+      loopRef.current?.cancel()
+    }
+    // unmount only: everything it stops is held in a ref
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   /** folds a run's document changes into one undo step (the loop's run hooks drive it) */
   const runHistoryRef = useRef<DocsRunHistoryGroup | null>(null)
   if (!runHistoryRef.current)
@@ -914,8 +960,9 @@ export function AiPanel({
                 .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
                 .map((a) => a.path),
           }),
+          () => scopedRunRef.current,
         ),
-        createFilesSkill(availableAttachments),
+        createFilesSkill(() => sentAttachmentsRef.current),
       ]),
       captureSnapshot: () => captureRunSnapshot(editorRef.current, sideStateRef.current),
       events: {
@@ -1075,30 +1122,31 @@ export function AiPanel({
     })
   }
 
-  // one question per preset: StrictMode's second effect run and a remount find it taken
-  const ownPresetSeen = useRef<number | null>(null)
-  const presetNonceRef = presetSeen ?? ownPresetSeen
-  useEffect(() => {
-    if (!preset || presetNonceRef.current === preset.nonce) return
-    presetNonceRef.current = preset.nonce
-    // the run lands in the chat: leave Ask UNI so it is the one on screen
-    askUni.leave()
-    // a preset that does not run waits in the composer, word for word; the composer takes focus once
-    // the chat pane shows, unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (refused: boolean) => {
-      setInput(preset.text)
-      if (!(refused && uniworkGate.isBlocked())) askUni.leave(() => inputRef.current?.focus())
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
+  const notice = useUniworkNotice<UniworkCloudSnapshotLike>(window.desktop, filePath)
+  useSendLeftBehind(pendingSendRef, uniworkGate, notice)
+  const cloudSnapshot = notice.status
+
+  const dropHandedQuestions = useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    ready: presetReady,
+    delayMs: (first) => first.delayMs,
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the
+      // UniWork AI disclosure (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setInput((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer
       if (!preset.autoRun) toComposer(false)
-      else if (!runWith(preset.text, preset.displayText ?? preset.text)) toComposer(true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce])
+      else if (!mayRun || !runWith(preset.text, preset.displayText ?? preset.text)) toComposer(true)
+    },
+  })
 
   // keep the scope hint & quick actions in sync with the editor selection
   // (skip while collapsed — dock stays mounted but must not re-render per keystroke)
@@ -1143,9 +1191,20 @@ export function AiPanel({
     const { from, to, empty } = editor.state.selection
     if (empty) return undefined
     const text = redactDocRange(editor.state.doc, from, to, ' ').replace(/\s+/g, ' ').trim()
-    if (!text) return undefined
+    const only = selectionOnlyRef.current
+    // a selected picture has no words, but "Selection only" still holds the run to it
+    if (!text && !only) return undefined
+    const words = countWords(text)
     return {
-      label: t('aiScopeSelection', { words: countWords(text) }),
+      label: only ? t('aiScopeOnlyQuote', { words }) : t('aiScopeSelection', { words }),
+      ...(only
+        ? {
+            only,
+            keep:
+              keepAiScope(editor, selectionOnlySpan(editor, getSelectionScope(editor))) ??
+              undefined,
+          }
+        : {}),
       text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text,
     }
   }
@@ -1188,10 +1247,13 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const run = () =>
+  const run = () => {
+    // the files of this message are those the box holds now, not when the skills are ready
+    const files = attachmentsRef.current
     skillAttachments.send(input.trim(), (prepared) =>
-      runWith(input.trim(), input.trim(), undefined, undefined, prepared),
+      runWith(input.trim(), input.trim(), undefined, undefined, prepared, files),
     )
+  }
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
   const MAX_IMAGES_PER_MESSAGE = 20
@@ -1212,9 +1274,63 @@ export function AiPanel({
     }
     if (failures.length > 0) {
       setAttachNotice(failures.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
     return images
+  }
+
+  /** "Selection only" was on, and what was selected then is no longer in the document */
+  const scopeGone = (scope: AiScopeQuoteData | null | undefined): boolean =>
+    scope?.only === true && !keptAiScope(editorRef.current, scope.keep)
+  const showScopeGone = () => {
+    setAttachNotice(t('aiScopeOnlyGone'))
+  }
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+    // Restored history is painted above the live turn: without this the
+    // previous conversation survives "New chat" on screen (#195).
+    setHistoricChat([])
+    sentAttachmentsRef.current = []
+  }
+
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (
+    instruction: string,
+    files: AttachmentMeta[],
+    scope: AiScopeQuoteData | undefined,
+  ) => {
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      // this turn's own question and its reply
+      leaveConversation(2)
+    })
+    persistMessage('user', instruction, undefined, files, scope)
+  }
+
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (
+    instruction: string,
+    files: AttachmentMeta[],
+    scope: AiScopeQuoteData | undefined,
+  ) => {
+    pendingSendRef.current = null
+    joinConversation(instruction, files, scope)
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
+    lastAttachmentsRef.current = files
+    lastScopeRef.current = scope
+    lastInstructionRef.current = instruction
+    if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
+    // read by the docs skill as the run builds its context, from the same selection
+    scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
   }
 
   const runWith = (
@@ -1224,6 +1340,9 @@ export function AiPanel({
     /** null = a retry that had no scope; undefined = capture the live selection */
     retryScope?: AiScopeQuoteData | null,
     prepared?: PreparedSkillMessage,
+    /** the files the box held at Send, from a send from the box alone: nothing else may clear its
+     * text or take its files */
+    boxFiles?: AttachmentMeta[],
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const loop = loopRef.current
@@ -1231,32 +1350,29 @@ export function AiPanel({
       return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = prepared?.permit ?? uniworkGate.permit()
     runSkillsRef.current = prepared ?? null
-    setInput('')
-    // The message consumes the composer attachments: they ride along (echoed on the
+    if (boxFiles) setInput(clearSentText(instruction))
+    // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
-    const sentAtts = attachmentsOverride ?? attachmentsRef.current
-    if (!attachmentsOverride && sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments([])
-    }
-    lastAttachmentsRef.current = sentAtts
+    const sentAtts = attachmentsOverride ?? boxFiles ?? []
+    if (!attachmentsOverride && sentAtts.length > 0) setAttachments(withoutSentFiles(sentAtts))
     // the queue batch and the continue action carry their own display text: no selection quote
     const scope =
       retryScope !== undefined
         ? (retryScope ?? undefined)
-        : displayInstruction === instruction
+        : displayInstruction === instruction || selectionOnlyRef.current
           ? selectionScopeQuote()
           : undefined
-    lastScopeRef.current = scope
+    // a queued or retried "Selection only" message whose selection is gone must not go out with
+    // the whole document instead
+    if (scopeGone(scope)) {
+      showScopeGone()
+      return false
+    }
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
-    if (scope) setInactiveSelectionShown(editor, true)
-    instructionRef.current = instruction
-    lastInstructionRef.current = instruction
+    if (scope && (!scope.only || selectionInScope(editor, scope.keep)))
+      setInactiveSelectionShown(editor, true)
     runToolsRef.current = []
     runSnapshotRef.current = null
     runUsageRef.current = undefined
@@ -1278,48 +1394,72 @@ export function AiPanel({
     )
     runStartedAtRef.current = Date.now()
     setBusy(true)
-    // claimed before the async image read so Stop / New chat can flag this send at any point
+    // claimed before the async image read so Stop / New chat can end this send at any point
     const generation = currentDocGeneration()
-    const pending = { aborted: false }
+    /** every way it ends without a run, New chat and the panel's end apart */
+    const end = () => {
+      pendingSendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given === 'same') {
+        // stopped, or what it was about is gone: the question stays on screen, without a reply
+        joinConversation(instruction, sentAtts, scope)
+        setChat((prev) => prev.slice(0, -1))
+        return
+      }
+      // for another organization or file than the conversation on screen: nothing of it stays
+      setChat((prev) => prev.slice(0, -2))
+      if (given === 'stranger') return
+      prepared?.restore()
+      if (instruction !== DOCS_CONTINUE_INSTRUCTION)
+        setInput((draft) => belowDraft(draft, instruction))
+      if (sentAtts.length > 0)
+        setAttachments((prev) => [
+          ...prev,
+          ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+        ])
+    }
+    const pending: PendingSend = {
+      end,
+      permit,
+      keep: () => joinConversation(instruction, sentAtts, scope),
+    }
     pendingSendRef.current = pending
-    persistMessage('user', instruction, undefined, sentAtts, scope)
     // a rejected image read must not strand the run (busy would stay true forever): degrade to a no-image send
     void collectImageAttachments(sentAtts)
       .catch((): AgentImage[] => {
         setAttachNotice(t('aiImagesSendFailed'))
-        window.setTimeout(() => setAttachNotice(null), 5000)
         return []
       })
       // a phased open still streaming its tail: the context must describe the whole document
       .then(async (images) => {
         await waitForFullContent()
-        // a newer send (after New chat) owns the panel now: leave its state alone
-        if (pendingSendRef.current !== pending) return
-        pendingSendRef.current = null
-        // the wait ended because another document replaced this one, or the
-        // user stopped / reset the chat meanwhile: nothing to run
-        if (
-          pending.aborted ||
-          currentDocGeneration() !== generation ||
-          (prepared && !prepared.isCurrent())
-        ) {
-          setChat((prev) =>
-            prev.filter(
-              (m, i) => !(i === prev.length - 1 && m.role === 'assistant' && m.streaming),
-            ),
-          )
-          setBusy(false)
+        // stopped, a new chat, or the panel went (another account): nothing may start
+        if (!mountedRef.current || pendingSendRef.current !== pending) return
+        // the organization, the file or what was selected is not that of Send: nothing to run
+        const given = permit()
+        if (given !== 'same' || currentDocGeneration() !== generation || scopeGone(scope)) {
+          if (given === 'same' && scope?.only) showScopeGone()
+          end()
           return
         }
-        return loop.run(prepared?.instruction ?? instruction, images)
+        startTurn(instruction, sentAtts, scope)
+        return loop.run(
+          prepared?.instruction ?? instruction,
+          images,
+          // Continue sends the turns of the scoped run it goes on from, and none before them
+          scope?.only
+            ? { isolated: true, continued: instruction === DOCS_CONTINUE_INSTRUCTION }
+            : undefined,
+        )
       })
     return true
   }
 
   const cancel = () => {
+    pendingSendRef.current?.end()
     skillAttachments.cancel()
     msgQueue.hold()
-    if (pendingSendRef.current) pendingSendRef.current.aborted = true
     dismissClarify()
     loopRef.current?.cancel()
     inputRef.current?.focus()
@@ -1330,15 +1470,18 @@ export function AiPanel({
     const loop = loopRef.current
     if (!loop || loop.busy || editQueue.length === 0) return
     const entries = liveItems(resolveQueue(editorRef.current, editQueue))
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear?.()
+      setAttachNotice(t('aiQueueOrphan'))
       return
     }
     const instruction = buildQueueInstruction(entries)
     const display = buildQueueSummary(t('aiQueueSubmitted', { count: entries.length }), entries)
     // consumed at send: the run rewrites the anchored passages, which would
     // orphan the anchors anyway; a failed run is retried via the retry action
-    if (runWith(instruction, display)) onQueueConsume?.(editQueue.map((item) => item.qid))
+    // its passages are marked in the document: the live selection says nothing about them
+    if (runWith(instruction, display, undefined, null))
+      onQueueConsume?.(editQueue.map((item) => item.qid))
   }
 
   const retry = () =>
@@ -1349,49 +1492,43 @@ export function AiPanel({
       lastScopeRef.current ?? null,
     )
 
-  const continueRun = () => runWith(DOCS_CONTINUE_INSTRUCTION, t('aiContinue'))
+  /** goes on with the last run, held to the selection when that one was */
+  const continueRun = () =>
+    runWith(
+      DOCS_CONTINUE_INSTRUCTION,
+      t('aiContinue'),
+      undefined,
+      lastScopeRef.current?.only ? lastScopeRef.current : null,
+    )
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
+    // the draft a send is still preparing is on its way already
+    if (skillAttachments.isPreparing()) return
     const text = input.trim()
     if (!text) return
     // snapshot + consume the composer attachments exactly like a send does: the
     // queued message owns them, and pump time hands them to runWith as an override
     const attachments = attachmentsRef.current
-    if (attachments.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...attachments.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments([])
-    }
+    if (attachments.length > 0) setAttachments([])
     msgQueue.enqueue(text, { attachments, scope: selectionScopeQuote() ?? null })
     setInput('')
   }
 
   const newChat = () => {
+    dropHandedQuestions()
     skillAttachments.clear()
     msgQueue.clear()
-    if (pendingSendRef.current) {
-      pendingSendRef.current.aborted = true
-      pendingSendRef.current = null
-    }
+    pendingSendRef.current = null
     abandonWriter()
     dismissClarify()
-    loopRef.current?.reset()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
     setBusy(false)
-    setChat([])
     setSaveOffer(null)
-    // Restored history is painted above the live turn: without this the
-    // previous conversation survives "New chat" on screen (#195).
-    setHistoricChat([])
-    // Unsent composer attachments would otherwise ride into the next chat's
-    // file context (availableAttachments merges sent + live). The typed
-    // draft itself is kept — only staged files are dropped.
+    // The typed draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
     inputRef.current?.focus()
   }
 
@@ -1411,7 +1548,6 @@ export function AiPanel({
     }
     if (result.rejected.length > 0) {
       setAttachNotice(result.rejected.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
   }
 
@@ -1556,26 +1692,7 @@ export function AiPanel({
     resizer.setPointerCapture(e.pointerId)
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudSnapshotLike | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -1583,26 +1700,9 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  // The ack key holds the document path, and an untitled document's first Save gives it one: the
-  // same document must not be asked again, so the ack of the untitled key moves to the new path
-  // (layout effect: the card never paints for the one render in between)
-  const ackPathRef = useRef(filePath)
-  useLayoutEffect(() => {
-    const previous = ackPathRef.current
-    ackPathRef.current = filePath
-    if (previous || !filePath) return
-    const account = cloudSnapshot?.accountId ?? ''
-    const org = cloudSnapshot?.orgId ?? ''
-    if (isUniworkDisclosureAcked({ account, org, document: 'local' })) {
-      ackUniworkDisclosure({ account, org, document: filePath })
-    }
-  }, [filePath, cloudSnapshot])
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** the last turn on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -1737,8 +1837,7 @@ export function AiPanel({
             lang={lang}
             onMove={(side) => window.desktop.setAiPanelPrefs({ side })}
           />
-          <AskUniModeToggle mode={askUni} lang={lang} />
-          {(chat.length > 0 || historicChat.length > 0) && !askUni.active && (
+          {(chat.length > 0 || historicChat.length > 0) && (
             <button
               className="ai-header-btn"
               onClick={newChat}
@@ -1763,653 +1862,658 @@ export function AiPanel({
 
       {/* Single panel-level polite live region: announces transport notices while running and the finished answer once when it ends */}
       <div className="ai-sr-status" aria-live="polite" aria-atomic="true">
-        {askUniLiveText(askUni, liveText)}
+        {liveText}
       </div>
 
-      <AskUniModeBody mode={askUni} documentName={askUniFileName(filePath ?? null)} />
-
-      <div {...askUniChatPaneProps(askUni)}>
-        <div
-          ref={logRef}
-          className="ai-chat"
-          aria-busy={busy ? 'true' : undefined}
-          onScroll={onLogScroll}
-        >
-          {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
-          {historicChat.length > 0 && (
-            <>
-              {historicRows}
-              <div className="ai-history-sep">{t('aiHistorySep')}</div>
-            </>
-          )}
-          {chat.length === 0 && historicChat.length === 0 && (
-            <div className="ai-chat-empty">
-              <div className="ai-chat-empty-title">
-                {t(docEmpty ? 'aiEmptyDraftTitle' : 'aiEmptyTitle')}
-              </div>
-              <div className="ai-chat-empty-body">
-                {t(docEmpty ? 'aiEmptyDraftBody1' : 'aiEmptyBody1')}
-                <br />
-                {t(docEmpty ? 'aiEmptyDraftBody2' : 'aiEmptyBody2')}
-              </div>
-              <div className="ai-starter-list">
-                {(readOnly
-                  ? docEmpty
-                    ? []
-                    : READ_ONLY_STARTER_PROMPTS
-                  : docEmpty
-                    ? DRAFT_STARTER_PROMPTS
-                    : EDIT_STARTER_PROMPTS
-                ).map((p) => (
-                  <button
-                    key={p}
-                    className="ai-starter"
-                    onClick={() => {
-                      setInput(t(p))
-                      inputRef.current?.focus()
-                    }}
-                  >
-                    {t(p)}
-                  </button>
-                ))}
-              </div>
+      <div
+        ref={logRef}
+        className="ai-chat"
+        aria-busy={busy ? 'true' : undefined}
+        onScroll={onLogScroll}
+      >
+        {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
+        {historicChat.length > 0 && (
+          <>
+            {historicRows}
+            <div className="ai-history-sep">{t('aiHistorySep')}</div>
+          </>
+        )}
+        {chat.length === 0 && historicChat.length === 0 && (
+          <div className="ai-chat-empty">
+            <div className="ai-chat-empty-title">
+              {t(docEmpty ? 'aiEmptyDraftTitle' : 'aiEmptyTitle')}
             </div>
-          )}
-          {chat.map((entry, i) => {
-            if (
-              entry.role === 'assistant' &&
-              !entry.text &&
-              !entry.streaming &&
-              !entry.error &&
-              !entry.notes?.length &&
-              !entry.tools?.length &&
-              !entry.stopped &&
-              !entry.snapshot &&
-              !entry.rollbackKept
-            ) {
-              return null
-            }
-            const isLast = i === chat.length - 1
-            // Action row appears once per completed reply: on the turn's final segment only
-            // (mid-turn segments have a following assistant entry; the live turn ends when !busy)
-            const turnEnded = isTurnEnded(chat, i, busy)
-            const showToolbar =
-              entry.role === 'assistant' &&
-              !entry.streaming &&
-              turnEnded &&
-              // edits-only turns have no text but still carry the rollback point
-              !!(entry.text || entry.error || entry.snapshot)
-            const chipView = getEntryResultChipView(
-              chat,
-              i,
-              busy,
-              (key, vars) => aiUniworkText(lang, key, vars),
-              {
-                mutated: Boolean(entry.snapshot),
-                stopped: Boolean(entry.stopped),
-                hasStreamedText: entry.streamedText ?? Boolean(entry.text?.trim()),
-                clarifyAsked: Boolean(entry.clarifyReceipts?.length),
-                droppedToolCalls: droppedCallsOfNotes(entry.notes),
-                toolExecutions: entry.tools,
-                error: uniworkErrorForEntry(entry.errorKey, entry.error),
-              },
-            )
-            const chip = chipView?.chip ?? null
-            const chipLabel = chipView?.labelText ?? null
-            const stoppedText = chipView?.stoppedText ?? null
-            // a stop before the first token leaves only the stop filler as body: the stopped line replaces it
-            const bodyText =
-              stoppedText && entry.stopped && entry.streamedText === false ? '' : entry.text
-            // the chip is the first word of the answer paragraph, in the same node as the text
-            const chipLead =
-              chip && chipLabel ? (
-                <>
-                  <span className="ai-result-chip" data-chip={chip.chip} data-tone={chip.tone}>
-                    {chipLabel}
-                  </span>
-                  {bodyText ? <span className="ai-result-chip-sep">: </span> : null}
-                </>
-              ) : undefined
-            return (
-              <div
-                key={i}
-                className={`ai-msg ai-msg-${entry.role}${entry.role === 'assistant' && entry.streaming ? ' ai-msg-streaming' : ''}`}
-              >
-                {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
-                {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
-                {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
-                  <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
-                )}
-                {entry.role === 'assistant' && Boolean(entry.notes?.length || entry.waitLine) && (
-                  <div className="ai-msg-live">
-                    {entry.notes?.map((note, k) => (
-                      <div key={`un${k}`} className="ai-msg-notice">
-                        {note.text}
-                      </div>
-                    ))}
-                    {entry.waitLine && <div className="ai-msg-notice">{entry.waitLine}</div>}
-                  </div>
-                )}
-                {entry.role === 'assistant' && !entry.text && entry.streaming ? (
-                  <span className="ai-typing-row">
-                    <AiTypingIndicator
-                      label={entry.tools?.length ? t('aiWorking') : t('aiThinking')}
-                    />
-                  </span>
-                ) : entry.role === 'assistant' ? (
-                  <div className="ai-msg-answer" dir="auto">
-                    {(bodyText || chipLead) && (
-                      <Markdown text={bodyText || ''} nav={docNav} lead={chipLead} />
-                    )}
-                  </div>
-                ) : (
-                  <span dir="auto">{entry.text}</span>
-                )}
-                {stoppedText && (
-                  <div className="ai-run-stopped" dir="auto">
-                    {stoppedText}
-                  </div>
-                )}
-                {entry.rollbackKept && (
-                  <div className="ai-run-stopped ai-rollback-kept" role="status" dir="auto">
-                    {t('aiRollbackKept', {
-                      parts: entry.rollbackKept
-                        .map((part) => t(SIDE_PART_KEYS[part]))
-                        .join(t('aiSidePartSep')),
-                    })}
-                  </div>
-                )}
-                {(chip?.chip === 'edited' || i === acceptAt) && (
-                  <div className="ai-result-actions">
+            <div className="ai-chat-empty-body">
+              {t(docEmpty ? 'aiEmptyDraftBody1' : 'aiEmptyBody1')}
+              <br />
+              {t(docEmpty ? 'aiEmptyDraftBody2' : 'aiEmptyBody2')}
+            </div>
+            <div className="ai-starter-list">
+              {(readOnly
+                ? docEmpty
+                  ? []
+                  : READ_ONLY_STARTER_PROMPTS
+                : docEmpty
+                  ? DRAFT_STARTER_PROMPTS
+                  : EDIT_STARTER_PROMPTS
+              ).map((p) => (
+                <button
+                  key={p}
+                  className="ai-starter"
+                  onClick={() => {
+                    setInput(t(p))
+                    inputRef.current?.focus()
+                  }}
+                >
+                  {t(p)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {chat.map((entry, i) => {
+          if (
+            entry.role === 'assistant' &&
+            !entry.text &&
+            !entry.streaming &&
+            !entry.error &&
+            !entry.notes?.length &&
+            !entry.tools?.length &&
+            !entry.stopped &&
+            !entry.snapshot &&
+            !entry.rollbackKept
+          ) {
+            return null
+          }
+          const isLast = i === chat.length - 1
+          // Action row appears once per completed reply: on the turn's final segment only
+          // (mid-turn segments have a following assistant entry; the live turn ends when !busy)
+          const turnEnded = isTurnEnded(chat, i, busy)
+          const showToolbar =
+            entry.role === 'assistant' &&
+            !entry.streaming &&
+            turnEnded &&
+            // edits-only turns have no text but still carry the rollback point
+            !!(entry.text || entry.error || entry.snapshot)
+          const chipView = getEntryResultChipView(
+            chat,
+            i,
+            busy,
+            (key, vars) => aiUniworkText(lang, key, vars),
+            {
+              mutated: Boolean(entry.snapshot),
+              stopped: Boolean(entry.stopped),
+              hasStreamedText: entry.streamedText ?? Boolean(entry.text?.trim()),
+              clarifyAsked: Boolean(entry.clarifyReceipts?.length),
+              droppedToolCalls: droppedCallsOfNotes(entry.notes),
+              toolExecutions: entry.tools,
+              error: uniworkErrorForEntry(entry.errorKey, entry.error),
+            },
+          )
+          const chip = chipView?.chip ?? null
+          const chipLabel = chipView?.labelText ?? null
+          const stoppedText = chipView?.stoppedText ?? null
+          // a stop before the first token leaves only the stop filler as body: the stopped line replaces it
+          const bodyText =
+            stoppedText && entry.stopped && entry.streamedText === false ? '' : entry.text
+          // the chip is the first word of the answer paragraph, in the same node as the text
+          const chipLead =
+            chip && chipLabel ? (
+              <>
+                <span className="ai-result-chip" data-chip={chip.chip} data-tone={chip.tone}>
+                  {chipLabel}
+                </span>
+                {bodyText ? <span className="ai-result-chip-sep">: </span> : null}
+              </>
+            ) : undefined
+          return (
+            <div
+              key={i}
+              className={`ai-msg ai-msg-${entry.role}${entry.role === 'assistant' && entry.streaming ? ' ai-msg-streaming' : ''}`}
+            >
+              {entry.role === 'user' && <AiSkillChips lang={lang} names={entry.skills ?? []} />}
+              {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
+              {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
+                <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
+              )}
+              {entry.role === 'assistant' && Boolean(entry.notes?.length || entry.waitLine) && (
+                <div className="ai-msg-live">
+                  {entry.notes?.map((note, k) => (
+                    <div key={`un${k}`} className="ai-msg-notice">
+                      {note.text}
+                    </div>
+                  ))}
+                  {entry.waitLine && <div className="ai-msg-notice">{entry.waitLine}</div>}
+                </div>
+              )}
+              {entry.role === 'assistant' && !entry.text && entry.streaming ? (
+                <span className="ai-typing-row">
+                  <AiTypingIndicator
+                    label={entry.tools?.length ? t('aiWorking') : t('aiThinking')}
+                  />
+                </span>
+              ) : entry.role === 'assistant' ? (
+                <div className="ai-msg-answer" dir="auto">
+                  {(bodyText || chipLead) && (
+                    <Markdown text={bodyText || ''} nav={docNav} lead={chipLead} />
+                  )}
+                </div>
+              ) : (
+                <span dir="auto">{entry.text}</span>
+              )}
+              {stoppedText && (
+                <div className="ai-run-stopped" dir="auto">
+                  {stoppedText}
+                </div>
+              )}
+              {entry.rollbackKept && (
+                <div className="ai-run-stopped ai-rollback-kept" role="status" dir="auto">
+                  {t('aiRollbackKept', {
+                    parts: entry.rollbackKept
+                      .map((part) => t(SIDE_PART_KEYS[part]))
+                      .join(t('aiSidePartSep')),
+                  })}
+                </div>
+              )}
+              {(chip?.chip === 'edited' || i === acceptAt) && (
+                <div className="ai-result-actions">
+                  <button
+                    type="button"
+                    className="ai-result-view-changes"
+                    onClick={focusFirstAiChange}
+                  >
+                    {aiUniworkText(lang, 'aiResultViewChanges')}
+                  </button>
+                  {i === acceptAt && (
                     <button
                       type="button"
-                      className="ai-result-view-changes"
-                      onClick={focusFirstAiChange}
+                      className="ai-result-view-changes ai-accept-changes"
+                      data-tip={t('aiAcceptMarkedTitle')}
+                      onClick={() => {
+                        clearAiHighlights()
+                        setScopeTick((n) => n + 1)
+                      }}
                     >
-                      {aiUniworkText(lang, 'aiResultViewChanges')}
+                      {t('aiAcceptMarked')}
                     </button>
-                    {i === acceptAt && (
+                  )}
+                  {chip?.chip === 'edited' && (
+                    <span className="ai-result-edited-hint">
+                      {singleShortcutHint(aiUniworkText(lang, 'aiResultEditedHint'))}
+                    </span>
+                  )}
+                </div>
+              )}
+              {entry.role === 'assistant' && entry.usage && (
+                <div className="ai-message-usage">
+                  <AiUsageChip usage={entry.usage} lang={lang} />
+                </div>
+              )}
+              {entry.clarifyReceipts?.map((qa, k) => (
+                <div key={`ca${k}`} className="ai-clarify-answered">
+                  {qa.map((pair, m) => (
+                    <div key={m} className="ai-clarify-answered-row">
+                      <div className="ai-clarify-answered-q">{pair.q}</div>
+                      <div className="ai-clarify-answered-a">{pair.a}</div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
+              {entry.mindmap && (
+                <MindMapCard
+                  t={t}
+                  wheelZoom="always"
+                  tree={entry.mindmap}
+                  onAsk={(label) => {
+                    setInput(t('aiMindMapAskPrompt', { label }))
+                    inputRef.current?.focus()
+                  }}
+                  onJumpBlock={(index) => navigateToBlock(editorRef.current, index)}
+                  onInsert={
+                    !readOnly && (protection === 'none' || protection === 'trackedChanges')
+                      ? async (svg, size) => {
+                          const target = editorRef.current
+                          const doc = target.state.doc
+                          const canvas = await svgToCanvas(svg, size.width * 2, size.height * 2)
+                          if (
+                            !canvas ||
+                            target !== editorRef.current ||
+                            target.isDestroyed ||
+                            !target.isEditable ||
+                            target.state.doc !== doc ||
+                            readOnlyRef.current ||
+                            (protectionRef.current !== 'none' &&
+                              protectionRef.current !== 'trackedChanges')
+                          )
+                            return
+                          const dataUrl = canvas.toDataURL('image/png')
+                          const scale = Math.min(1, 620 / size.width)
+                          insertPictureAtSelection(target, {
+                            dataUrl,
+                            base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
+                            mime: 'image/png',
+                            widthPx: Math.max(1, Math.round(size.width * scale)),
+                            heightPx: Math.max(1, Math.round(size.height * scale)),
+                            label: t('aiMindMapTitle'),
+                          })
+                        }
+                      : undefined
+                  }
+                />
+              )}
+              {entry.error && (
+                <div className="ai-msg-error">
+                  {uniworkErrorLineText(chip, entry.error, (error) =>
+                    t('aiErrorPrefix', { error }),
+                  )}
+                </div>
+              )}
+              {entry.error && (
+                <AiErrorAction
+                  chip={chip}
+                  lang={lang}
+                  waiting={Boolean(entry.waitLine)}
+                  onRetry={isLast && canRetry && lastInstructionRef.current ? retry : undefined}
+                  onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
+                  onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
+                />
+              )}
+              {showToolbar && (
+                <div className="ai-msg-toolbar">
+                  {entry.text && (
+                    <button
+                      className="ai-msg-tool-btn"
+                      onClick={() => copyMessage(entry.text, i)}
+                      aria-label={t('aiCopyReplyTitle')}
+                      data-tip={t('aiCopyReplyTitle')}
+                    >
+                      {copiedIdx === i ? (
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      ) : (
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                          <path
+                            d="M14.6113 5.34253C16.0608 5.3428 17.2363 6.518 17.2363 7.96753V15.5066C17.2361 16.956 16.0607 18.1313 14.6113 18.1316H7.07227C5.62267 18.1316 4.44751 16.9561 4.44727 15.5066V7.96753C4.44732 6.51783 5.62255 5.34253 7.07227 5.34253H14.6113ZM7.07227 6.59253C6.31291 6.59253 5.69732 7.20819 5.69727 7.96753V15.5066C5.69751 16.2658 6.31302 16.8816 7.07227 16.8816H14.6113C15.3703 16.8813 15.9861 16.2656 15.9863 15.5066V7.96753C15.9863 7.20835 15.3705 6.5928 14.6113 6.59253H7.07227ZM10.0176 2.8689C10.3626 2.86905 10.6426 3.14882 10.6426 3.4939C10.6425 3.83888 10.3626 4.11874 10.0176 4.1189H4.59961C3.84022 4.1189 3.22461 4.73451 3.22461 5.4939V11.324C3.22433 11.6689 2.94461 11.949 2.59961 11.949C2.25461 11.949 1.97489 11.6689 1.97461 11.324V5.4939C1.97461 4.04415 3.14987 2.8689 4.59961 2.8689H10.0176Z"
+                            fill="currentColor"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  )}
+                  {isLast &&
+                    canRetry &&
+                    lastInstructionRef.current &&
+                    !isUniworkRefusalErrorKey(entry.errorKey) &&
+                    // the labelled "Thử lại" under the error line is the retry of an error turn
+                    chip?.errorLine?.action !== 'retry' && (
                       <button
-                        type="button"
-                        className="ai-result-view-changes ai-accept-changes"
-                        data-tip={t('aiAcceptMarkedTitle')}
-                        onClick={() => {
-                          clearAiHighlights()
-                          setScopeTick((n) => n + 1)
-                        }}
+                        className="ai-msg-tool-btn"
+                        onClick={retry}
+                        aria-label={t('aiRegenerateTitle')}
+                        data-tip={t('aiRegenerateTitle')}
                       >
-                        {t('aiAcceptMarked')}
+                        {/* 24-canvas glyph at 18px (near-full-bleed paths, sized for optical
+                          parity with the copy icon): stroke 1.5 paints 1.125px (1:16) */}
+                        <svg
+                          style={{ width: 18, height: 18 }}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden
+                        >
+                          <path d="M3.68881 9.85339C4.1791 8.0054 5.28205 6.30704 6.9459 5.09101C10.8046 2.27085 16.2188 3.11279 19.0389 6.97147C19.7242 7.90904 20.1932 8.93842 20.4553 10.0001" />
+                          <path d="M2.00452 8.46411L2.87229 10.7059C2.96814 10.9535 3.24658 11.0765 3.4942 10.9807L5.73594 10.1129" />
+                          <path d="M20.3308 14.4908C19.8405 16.3388 18.7376 18.0372 17.0738 19.2532C13.215 22.0734 7.80083 21.2314 4.98071 17.3728C4.22167 16.3342 3.72792 15.183 3.48686 13.9999" />
+                          <path d="M22.0151 15.8801L21.1474 13.6384C21.0515 13.3908 20.7731 13.2677 20.5255 13.3636L18.2837 14.2314" />
+                        </svg>
                       </button>
                     )}
-                    {chip?.chip === 'edited' && (
-                      <span className="ai-result-edited-hint">
-                        {singleShortcutHint(aiUniworkText(lang, 'aiResultEditedHint'))}
-                      </span>
+                  {entry.snapshot && (
+                    <>
+                      {/* hairline between reply actions (icons) and the document action (icon+label);
+                          CSS shows it only when an icon button actually precedes it */}
+                      <span className="ai-rollback-sep" aria-hidden />
+                      <RollbackButton
+                        disabled={busy}
+                        onClick={() => rollback(i, entry.snapshot!)}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+              {entry.turnLimit && isLast && canRetry && (
+                <button className="ai-continue-btn" onClick={continueRun}>
+                  {t('aiContinue')}
+                </button>
+              )}
+            </div>
+          )
+        })}
+        {saveOffer && !busy && (
+          <AiSaveDraftCard
+            lang={lang}
+            name={saveOffer.name}
+            onSave={() => {
+              setSaveOffer(null)
+              const detail: AiSaveOfferDetail = { name: saveOffer.name }
+              window.dispatchEvent(new CustomEvent(AI_SAVE_OFFER_EVENT, { detail }))
+            }}
+            onLater={() => setSaveOffer(null)}
+          />
+        )}
+      </div>
+
+      {activeClarify && (
+        <div className="ai-composer">
+          <ClarifyCard
+            t={t}
+            questions={activeClarify}
+            onSubmit={(answers, qa) => {
+              setChat((prev) => withReceipt(prev, qa))
+              clarifyResolverRef.current?.({ answers })
+              clarifyResolverRef.current = null
+              setActiveClarify(null)
+            }}
+            onSkip={dismissClarify}
+          />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
+        </div>
+      )}
+      <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
+        {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+        {activePartial && (
+          <div className="ai-queue ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
+            <div className="ai-queue-head">
+              <span className="ai-queue-title">{t('aiPartialTitle')}</span>
+            </div>
+            <div className="ai-queue-hint">
+              {t('aiPartialBody', { blocks: activePartial.blocks })}
+            </div>
+            <div className="ai-queue-foot">
+              <button
+                type="button"
+                className="ai-queue-discard"
+                onClick={() => decidePartial(false)}
+              >
+                {t('aiPartialDiscard')}
+              </button>
+              <button type="button" className="ai-queue-send" onClick={() => decidePartial(true)}>
+                {t('aiPartialAdopt')}
+              </button>
+            </div>
+          </div>
+        )}
+        {busy && editsPaused && (
+          <div className="ai-edits-paused" role="status">
+            {t('aiEditsPaused')}
+          </div>
+        )}
+        <EditQueueCard
+          items={editQueue}
+          editor={editor}
+          busy={busy}
+          onEditInstruction={(qid, text) => onQueueEditInstruction?.(qid, text)}
+          onRemove={(qid) => onQueueRemove?.(qid)}
+          onDiscardAll={() => onQueueClear?.()}
+          onSend={sendQueue}
+          onFocus={(qid) => onQueueFocus?.(qid)}
+        />
+        <SkillAttachmentDraft state={skillAttachments} lang={lang} />
+        <AiComposer
+          queueStrip={
+            <AiQueueStrip
+              items={msgQueue.queued}
+              labels={AI_QUEUE_LABELS[lang]}
+              onUpdate={msgQueue.update}
+              onRemove={msgQueue.remove}
+              onClear={msgQueue.clear}
+              held={msgQueue.held}
+              onTogglePause={msgQueue.togglePaused}
+              onMove={msgQueue.move}
+              onEditing={msgQueue.setEditing}
+            />
+          }
+          onQueue={enqueueDraft}
+          queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
+          header={
+            (scope || attachments.length > 0) && (
+              <>
+                {scope && (
+                  <div className="ai-scope-row">
+                    <span className="ai-scope-hint">
+                      <button
+                        type="button"
+                        className="ai-scope-label"
+                        onClick={() => setScopePreviewOpen((v) => !v)}
+                        aria-expanded={scopePreviewOpen}
+                        data-tip={t('aiScopeSelectionTip')}
+                      >
+                        {t('aiScopeSelection', { words: scope.words })}
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-scope-clear"
+                        onClick={clearScopeSelection}
+                        data-tip={t('aiScopeClearTitle')}
+                        aria-label={t('aiScopeClearTitle')}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 32 32" aria-hidden>
+                          <path
+                            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                            fill="currentColor"
+                          />
+                        </svg>
+                      </button>
+                    </span>
+                    <button
+                      type="button"
+                      className={`mind-pill ai-track-btn ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
+                      onClick={() => setSelectionOnly((v) => !v)}
+                      aria-pressed={selectionOnly}
+                      data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
+                    >
+                      <span className="ai-track-dot" aria-hidden />
+                      <span className="ai-track-label">{t('aiScopeOnly')}</span>
+                    </button>
+                    {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
+                  </div>
+                )}
+                {attachments.length > 0 && (
+                  <div className="ai-attachments" onScroll={onAttachmentsScroll}>
+                    {attachments.map((a) =>
+                      ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
+                        <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
+                          {attachmentPreviews[a.path] ? (
+                            <img src={attachmentPreviews[a.path]} alt={a.name} />
+                          ) : (
+                            <span className="ai-attachment-thumb-pending" aria-hidden>
+                              <img src={fileImageIcon} alt="" />
+                            </span>
+                          )}
+                          <button
+                            className="ai-attachment-thumb-remove"
+                            onClick={() => removeAttachment(a.path)}
+                            data-tip={t('aiRemoveAttachmentTitle')}
+                            aria-label={t('aiRemoveAttachmentTitle')}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                              <path
+                                d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="0.25"
+                              />
+                            </svg>
+                          </button>
+                        </span>
+                      ) : (
+                        <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
+                          <span className="ai-attachment-card-icon">
+                            <AttachmentCardIcon ext={a.ext} />
+                          </span>
+                          <span className="ai-attachment-card-meta">
+                            <span className="ai-attachment-card-name">
+                              {truncateCardName(a.name)}
+                            </span>
+                            <span className="ai-attachment-card-size">
+                              {formatAttachmentSize(a.sizeBytes)}
+                            </span>
+                          </span>
+                          <button
+                            className="ai-attachment-thumb-remove"
+                            onClick={() => removeAttachment(a.path)}
+                            data-tip={t('aiRemoveAttachmentTitle')}
+                            aria-label={t('aiRemoveAttachmentTitle')}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                              <path
+                                d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                                fill="currentColor"
+                                stroke="currentColor"
+                                strokeWidth="0.25"
+                              />
+                            </svg>
+                          </button>
+                        </span>
+                      ),
                     )}
                   </div>
                 )}
-                {entry.role === 'assistant' && entry.usage && (
-                  <div className="ai-message-usage">
-                    <AiUsageChip usage={entry.usage} lang={lang} />
-                  </div>
-                )}
-                {entry.clarifyReceipts?.map((qa, k) => (
-                  <div key={`ca${k}`} className="ai-clarify-answered">
-                    {qa.map((pair, m) => (
-                      <div key={m} className="ai-clarify-answered-row">
-                        <div className="ai-clarify-answered-q">{pair.q}</div>
-                        <div className="ai-clarify-answered-a">{pair.a}</div>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                {entry.tools && entry.tools.length > 0 && <ToolChipList tools={entry.tools} />}
-                {entry.mindmap && (
-                  <MindMapCard
-                    t={t}
-                    wheelZoom="always"
-                    tree={entry.mindmap}
-                    onAsk={(label) => {
-                      setInput(t('aiMindMapAskPrompt', { label }))
-                      inputRef.current?.focus()
-                    }}
-                    onJumpBlock={(index) => navigateToBlock(editorRef.current, index)}
-                    onInsert={
-                      !readOnly && (protection === 'none' || protection === 'trackedChanges')
-                        ? async (svg, size) => {
-                            const target = editorRef.current
-                            const doc = target.state.doc
-                            const canvas = await svgToCanvas(svg, size.width * 2, size.height * 2)
-                            if (
-                              !canvas ||
-                              target !== editorRef.current ||
-                              target.isDestroyed ||
-                              !target.isEditable ||
-                              target.state.doc !== doc ||
-                              readOnlyRef.current ||
-                              (protectionRef.current !== 'none' &&
-                                protectionRef.current !== 'trackedChanges')
-                            )
-                              return
-                            const dataUrl = canvas.toDataURL('image/png')
-                            const scale = Math.min(1, 620 / size.width)
-                            insertPictureAtSelection(target, {
-                              dataUrl,
-                              base64: dataUrl.slice(dataUrl.indexOf(',') + 1),
-                              mime: 'image/png',
-                              widthPx: Math.max(1, Math.round(size.width * scale)),
-                              heightPx: Math.max(1, Math.round(size.height * scale)),
-                              label: t('aiMindMapTitle'),
-                            })
+              </>
+            )
+          }
+          value={input}
+          busy={busy}
+          placeholder={t('aiInputPlaceholder')}
+          hintIdle={t('aiHintIdle')}
+          hintBusy={t('aiHintBusy')}
+          hintIdleTitle={t('aiHintIdleTitle')}
+          sendLabel={t('aiSend')}
+          stopLabel={t('aiStop')}
+          iconOnly
+          textareaRef={inputRef}
+          onChange={setInput}
+          onSend={run}
+          onStop={cancel}
+          onPasteFiles={(files) => void onPasteFiles(files)}
+          lang={lang}
+          viewOnly={readOnly ? true : undefined}
+          uniwork={{
+            lang,
+            note: composerNoteState,
+            onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
+            onAnnounce: setComposerAnnouncement,
+            onSendBlockedChange: uniworkGate.onSendBlockedChange,
+            registerBlockedHandler: uniworkGate.registerBlockedHandler,
+            disclosure: notice.disclosure,
+          }}
+          plus={
+            <>
+              {skillAttachments.enabled ? (
+                <SkillAttachmentMenu
+                  state={skillAttachments}
+                  lang={lang}
+                  onAddFile={() => void pickAttachments()}
+                />
+              ) : (
+                <button
+                  className="mind-icon-btn ai-attach-btn"
+                  onClick={pickAttachments}
+                  data-tip={t('aiAttachTitle')}
+                  aria-label={t('aiAttachTitle')}
+                >
+                  <MindPlusGlyph />
+                </button>
+              )}
+            </>
+          }
+          tools={
+            <>
+              {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
+              {!readOnly && (
+                // under tracked-changes protection the pill is on and locked: aria-disabled (not
+                // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on
+                // hover and on keyboard focus (the global ScreenTip overflowed the panel)
+                <span
+                  className={`ai-track-wrap${trackForced ? ' forced' : ''}`}
+                  onMouseEnter={trackForced ? () => setTrackTipHover(true) : undefined}
+                  onMouseLeave={trackForced ? () => setTrackTipHover(false) : undefined}
+                >
+                  <button
+                    className={`mind-pill ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
+                    onClick={toggleTrackChanges}
+                    aria-disabled={trackForced ? true : undefined}
+                    aria-describedby={trackForced ? 'ai-track-forced-reason' : undefined}
+                    onFocus={trackForced ? () => setTrackTipFocus(true) : undefined}
+                    onBlur={trackForced ? () => setTrackTipFocus(false) : undefined}
+                    onKeyDown={
+                      trackForced
+                        ? (e) => {
+                            if (e.key === 'Escape') {
+                              setTrackTipFocus(false)
+                              setTrackTipHover(false)
+                            }
                           }
                         : undefined
                     }
-                  />
-                )}
-                {entry.error && (
-                  <div className="ai-msg-error">
-                    {uniworkErrorLineText(chip, entry.error, (error) =>
-                      t('aiErrorPrefix', { error }),
-                    )}
-                  </div>
-                )}
-                {entry.error && (
-                  <AiErrorAction
-                    chip={chip}
-                    lang={lang}
-                    waiting={Boolean(entry.waitLine)}
-                    onRetry={isLast && !busy && lastInstructionRef.current ? retry : undefined}
-                    onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
-                    onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
-                  />
-                )}
-                {showToolbar && (
-                  <div className="ai-msg-toolbar">
-                    {entry.text && (
-                      <button
-                        className="ai-msg-tool-btn"
-                        onClick={() => copyMessage(entry.text, i)}
-                        aria-label={t('aiCopyReplyTitle')}
-                        data-tip={t('aiCopyReplyTitle')}
+                    data-tip={
+                      trackForced
+                        ? undefined
+                        : trackShown
+                          ? t('aiTrackOnTitle')
+                          : t('aiTrackOffTitle')
+                    }
+                  >
+                    {trackForced ? (
+                      <svg
+                        className="ai-track-lock"
+                        width="10"
+                        height="10"
+                        viewBox="0 0 16 16"
+                        fill="currentColor"
+                        aria-hidden
                       >
-                        {copiedIdx === i ? (
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        ) : (
-                          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                            <path
-                              d="M14.6113 5.34253C16.0608 5.3428 17.2363 6.518 17.2363 7.96753V15.5066C17.2361 16.956 16.0607 18.1313 14.6113 18.1316H7.07227C5.62267 18.1316 4.44751 16.9561 4.44727 15.5066V7.96753C4.44732 6.51783 5.62255 5.34253 7.07227 5.34253H14.6113ZM7.07227 6.59253C6.31291 6.59253 5.69732 7.20819 5.69727 7.96753V15.5066C5.69751 16.2658 6.31302 16.8816 7.07227 16.8816H14.6113C15.3703 16.8813 15.9861 16.2656 15.9863 15.5066V7.96753C15.9863 7.20835 15.3705 6.5928 14.6113 6.59253H7.07227ZM10.0176 2.8689C10.3626 2.86905 10.6426 3.14882 10.6426 3.4939C10.6425 3.83888 10.3626 4.11874 10.0176 4.1189H4.59961C3.84022 4.1189 3.22461 4.73451 3.22461 5.4939V11.324C3.22433 11.6689 2.94461 11.949 2.59961 11.949C2.25461 11.949 1.97489 11.6689 1.97461 11.324V5.4939C1.97461 4.04415 3.14987 2.8689 4.59961 2.8689H10.0176Z"
-                              fill="currentColor"
-                            />
-                          </svg>
-                        )}
-                      </button>
+                        <path d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm1.5 0h5V5a2.5 2.5 0 0 0-5 0v2Z" />
+                      </svg>
+                    ) : (
+                      <span className="ai-track-dot" aria-hidden />
                     )}
-                    {isLast &&
-                      !busy &&
-                      lastInstructionRef.current &&
-                      !isUniworkRefusalErrorKey(entry.errorKey) &&
-                      // the labelled "Thử lại" under the error line is the retry of an error turn
-                      chip?.errorLine?.action !== 'retry' && (
-                        <button
-                          className="ai-msg-tool-btn"
-                          onClick={retry}
-                          aria-label={t('aiRegenerateTitle')}
-                          data-tip={t('aiRegenerateTitle')}
-                        >
-                          {/* 24-canvas glyph at 18px (near-full-bleed paths, sized for optical
-                          parity with the copy icon): stroke 1.5 paints 1.125px (1:16) */}
-                          <svg
-                            style={{ width: 18, height: 18 }}
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden
-                          >
-                            <path d="M3.68881 9.85339C4.1791 8.0054 5.28205 6.30704 6.9459 5.09101C10.8046 2.27085 16.2188 3.11279 19.0389 6.97147C19.7242 7.90904 20.1932 8.93842 20.4553 10.0001" />
-                            <path d="M2.00452 8.46411L2.87229 10.7059C2.96814 10.9535 3.24658 11.0765 3.4942 10.9807L5.73594 10.1129" />
-                            <path d="M20.3308 14.4908C19.8405 16.3388 18.7376 18.0372 17.0738 19.2532C13.215 22.0734 7.80083 21.2314 4.98071 17.3728C4.22167 16.3342 3.72792 15.183 3.48686 13.9999" />
-                            <path d="M22.0151 15.8801L21.1474 13.6384C21.0515 13.3908 20.7731 13.2677 20.5255 13.3636L18.2837 14.2314" />
-                          </svg>
-                        </button>
-                      )}
-                    {entry.snapshot && (
-                      <>
-                        {/* hairline between reply actions (icons) and the document action (icon+label);
-                          CSS shows it only when an icon button actually precedes it */}
-                        <span className="ai-rollback-sep" aria-hidden />
-                        <RollbackButton
-                          disabled={busy}
-                          onClick={() => rollback(i, entry.snapshot!)}
-                        />
-                      </>
-                    )}
-                  </div>
-                )}
-                {entry.turnLimit && isLast && !busy && (
-                  <button className="ai-continue-btn" onClick={continueRun}>
-                    {t('aiContinue')}
+                    <span className="ai-track-label">{t('aiTrackChanges')}</span>
                   </button>
-                )}
-              </div>
-            )
-          })}
-          {saveOffer && !busy && (
-            <AiSaveDraftCard
-              lang={lang}
-              name={saveOffer.name}
-              onSave={() => {
-                setSaveOffer(null)
-                const detail: AiSaveOfferDetail = { name: saveOffer.name }
-                window.dispatchEvent(new CustomEvent(AI_SAVE_OFFER_EVENT, { detail }))
-              }}
-              onLater={() => setSaveOffer(null)}
-            />
-          )}
-        </div>
-
-        {activeClarify && (
-          <div className="ai-composer">
-            <ClarifyCard
-              t={t}
-              questions={activeClarify}
-              onSubmit={(answers, qa) => {
-                setChat((prev) => withReceipt(prev, qa))
-                clarifyResolverRef.current?.({ answers })
-                clarifyResolverRef.current = null
-                setActiveClarify(null)
-              }}
-              onSkip={dismissClarify}
-            />
-          </div>
-        )}
-        <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
-          {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-          {activePartial && (
-            <div className="ai-queue ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
-              <div className="ai-queue-head">
-                <span className="ai-queue-title">{t('aiPartialTitle')}</span>
-              </div>
-              <div className="ai-queue-hint">
-                {t('aiPartialBody', { blocks: activePartial.blocks })}
-              </div>
-              <div className="ai-queue-foot">
-                <button
-                  type="button"
-                  className="ai-queue-discard"
-                  onClick={() => decidePartial(false)}
-                >
-                  {t('aiPartialDiscard')}
-                </button>
-                <button type="button" className="ai-queue-send" onClick={() => decidePartial(true)}>
-                  {t('aiPartialAdopt')}
-                </button>
-              </div>
-            </div>
-          )}
-          {busy && editsPaused && (
-            <div className="ai-edits-paused" role="status">
-              {t('aiEditsPaused')}
-            </div>
-          )}
-          <EditQueueCard
-            items={editQueue}
-            editor={editor}
-            busy={busy}
-            onEditInstruction={(qid, text) => onQueueEditInstruction?.(qid, text)}
-            onRemove={(qid) => onQueueRemove?.(qid)}
-            onDiscardAll={() => onQueueClear?.()}
-            onSend={sendQueue}
-            onFocus={(qid) => onQueueFocus?.(qid)}
-          />
-          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
-          <AiComposer
-            queueStrip={
-              <AiQueueStrip
-                items={msgQueue.queued}
-                labels={AI_QUEUE_LABELS[lang]}
-                onUpdate={msgQueue.update}
-                onRemove={msgQueue.remove}
-                onClear={msgQueue.clear}
-                paused={msgQueue.paused}
-                onTogglePause={msgQueue.togglePaused}
-                onMove={msgQueue.move}
-              />
-            }
-            onQueue={enqueueDraft}
-            queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
-            header={
-              (scope || attachments.length > 0) && (
-                <>
-                  {scope && (
-                    <div className="ai-scope-row">
-                      <span className="ai-scope-hint">
-                        <button
-                          type="button"
-                          className="ai-scope-label"
-                          onClick={() => setScopePreviewOpen((v) => !v)}
-                          aria-expanded={scopePreviewOpen}
-                          data-tip={t('aiScopeSelectionTip')}
-                        >
-                          {t('aiScopeSelection', { words: scope.words })}
-                        </button>
-                        <button
-                          type="button"
-                          className="ai-scope-clear"
-                          onClick={clearScopeSelection}
-                          data-tip={t('aiScopeClearTitle')}
-                          aria-label={t('aiScopeClearTitle')}
-                        >
-                          <svg width="12" height="12" viewBox="0 0 32 32" aria-hidden>
-                            <path
-                              d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                              fill="currentColor"
-                            />
-                          </svg>
-                        </button>
-                      </span>
-                      {scopePreviewOpen && <div className="ai-scope-preview">{scope.preview}</div>}
-                    </div>
-                  )}
-                  {attachments.length > 0 && (
-                    <div className="ai-attachments" onScroll={onAttachmentsScroll}>
-                      {attachments.map((a) =>
-                        ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
-                          <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
-                            {attachmentPreviews[a.path] ? (
-                              <img src={attachmentPreviews[a.path]} alt={a.name} />
-                            ) : (
-                              <span className="ai-attachment-thumb-pending" aria-hidden>
-                                <img src={fileImageIcon} alt="" />
-                              </span>
-                            )}
-                            <button
-                              className="ai-attachment-thumb-remove"
-                              onClick={() => removeAttachment(a.path)}
-                              data-tip={t('aiRemoveAttachmentTitle')}
-                              aria-label={t('aiRemoveAttachmentTitle')}
-                            >
-                              <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                                <path
-                                  d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                                  fill="currentColor"
-                                  stroke="currentColor"
-                                  strokeWidth="0.25"
-                                />
-                              </svg>
-                            </button>
-                          </span>
-                        ) : (
-                          <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
-                            <span className="ai-attachment-card-icon">
-                              <AttachmentCardIcon ext={a.ext} />
-                            </span>
-                            <span className="ai-attachment-card-meta">
-                              <span className="ai-attachment-card-name">
-                                {truncateCardName(a.name)}
-                              </span>
-                              <span className="ai-attachment-card-size">
-                                {formatAttachmentSize(a.sizeBytes)}
-                              </span>
-                            </span>
-                            <button
-                              className="ai-attachment-thumb-remove"
-                              onClick={() => removeAttachment(a.path)}
-                              data-tip={t('aiRemoveAttachmentTitle')}
-                              aria-label={t('aiRemoveAttachmentTitle')}
-                            >
-                              <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                                <path
-                                  d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                                  fill="currentColor"
-                                  stroke="currentColor"
-                                  strokeWidth="0.25"
-                                />
-                              </svg>
-                            </button>
-                          </span>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </>
-              )
-            }
-            value={input}
-            busy={busy}
-            placeholder={t('aiInputPlaceholder')}
-            hintIdle={t('aiHintIdle')}
-            hintBusy={t('aiHintBusy')}
-            hintIdleTitle={t('aiHintIdleTitle')}
-            sendLabel={t('aiSend')}
-            stopLabel={t('aiStop')}
-            iconOnly
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
-            textareaRef={inputRef}
-            onChange={setInput}
-            onSend={run}
-            onStop={cancel}
-            onPasteFiles={(files) => void onPasteFiles(files)}
-            lang={lang}
-            viewOnly={readOnly ? true : undefined}
-            uniwork={{
-              lang,
-              note: composerNoteState,
-              onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
-              onAnnounce: setComposerAnnouncement,
-              onSendBlockedChange: uniworkGate.onSendBlockedChange,
-              registerBlockedHandler: uniworkGate.registerBlockedHandler,
-              disclosure: {
-                orgName: cloudSnapshot?.orgName ?? undefined,
-                ackKey: {
-                  account: cloudSnapshot?.accountId ?? '',
-                  org: cloudSnapshot?.orgId ?? '',
-                  document: filePath ?? 'local',
-                },
-                variant: filePath ? 'document' : 'local',
-              },
-            }}
-            footerStart={
-              <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                {skillAttachments.enabled ? (
-                  <SkillAttachmentMenu
-                    state={skillAttachments}
-                    lang={lang}
-                    onAddFile={() => void pickAttachments()}
-                  />
-                ) : (
-                  <button
-                    className="ai-attach-btn"
-                    onClick={pickAttachments}
-                    data-tip={t('aiAttachTitle')}
-                    aria-label={t('aiAttachTitle')}
-                  >
-                    <img src={attachIcon} alt="" aria-hidden />
-                  </button>
-                )}
-                {!readOnly && (
-                  // under tracked-changes protection the pill is on and locked: aria-disabled (not
-                  // disabled) keeps it in the Tab order, and the reason is an in-panel tip that opens on
-                  // hover and on keyboard focus (the global ScreenTip overflowed the panel)
-                  <span
-                    className={`ai-track-wrap${trackForced ? ' forced' : ''}`}
-                    onMouseEnter={trackForced ? () => setTrackTipHover(true) : undefined}
-                    onMouseLeave={trackForced ? () => setTrackTipHover(false) : undefined}
-                  >
-                    <button
-                      className={`ai-track-btn${trackShown ? ' on' : ''}${trackForced ? ' locked' : ''}`}
-                      onClick={toggleTrackChanges}
-                      aria-disabled={trackForced ? true : undefined}
-                      aria-describedby={trackForced ? 'ai-track-forced-reason' : undefined}
-                      onFocus={trackForced ? () => setTrackTipFocus(true) : undefined}
-                      onBlur={trackForced ? () => setTrackTipFocus(false) : undefined}
-                      onKeyDown={
-                        trackForced
-                          ? (e) => {
-                              if (e.key === 'Escape') {
-                                setTrackTipFocus(false)
-                                setTrackTipHover(false)
-                              }
-                            }
-                          : undefined
-                      }
-                      data-tip={
-                        trackForced
-                          ? undefined
-                          : trackShown
-                            ? t('aiTrackOnTitle')
-                            : t('aiTrackOffTitle')
-                      }
+                  {trackForced && (
+                    <span
+                      id="ai-track-forced-reason"
+                      className="ai-track-tip"
+                      role="tooltip"
+                      data-open={trackTipHover || trackTipFocus ? 'true' : 'false'}
                     >
-                      {trackForced ? (
-                        <svg
-                          className="ai-track-lock"
-                          width="10"
-                          height="10"
-                          viewBox="0 0 16 16"
-                          fill="currentColor"
-                          aria-hidden
-                        >
-                          <path d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm1.5 0h5V5a2.5 2.5 0 0 0-5 0v2Z" />
-                        </svg>
-                      ) : (
-                        <span className="ai-track-dot" aria-hidden />
-                      )}
-                      <span className="ai-track-label">{t('aiTrackChanges')}</span>
-                    </button>
-                    {trackForced && (
-                      <span
-                        id="ai-track-forced-reason"
-                        className="ai-track-tip"
-                        role="tooltip"
-                        data-open={trackTipHover || trackTipFocus ? 'true' : 'false'}
-                      >
-                        {t('aiTrackForced')}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </>
-            }
-          />
-        </div>
+                      {t('aiTrackForced')}
+                    </span>
+                  )}
+                </span>
+              )}
+            </>
+          }
+          picker={
+            <>
+              <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+            </>
+          }
+        />
       </div>
     </aside>
   )

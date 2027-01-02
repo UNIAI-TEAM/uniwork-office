@@ -25,7 +25,13 @@ import type { IntegrationsApi } from '../../shared/integrations-api'
 import type { UniworkWorkApi } from '../../shared/uniwork-work-api'
 import { markText } from '../../shared/text-marks'
 import { openLocalHint, extensionsForFilter } from '../../shared/open-extensions'
-import { useDismissablePopover, useEscapeToClose, useMediaMatch } from '@genoffice/ui'
+import {
+  UniAiMark,
+  isCommandKey,
+  useDismissablePopover,
+  useEscapeToClose,
+  useMediaMatch,
+} from '@genoffice/ui'
 import { boxOf, clipBoxesOf, followMenuAnchor } from './folder-menu-anchor'
 import { buttonMenuAnchor, placeMenuAt, type MenuAnchor } from './menu-placement'
 import { HomeSidebar } from './HomeSidebar'
@@ -35,6 +41,7 @@ import type { SortSpec } from './doclist/columns'
 import { deviceFileMenu, deviceFolderMenu, deviceOpenItems } from './doclist/device-menu'
 import { deviceRows } from './doclist/device-model'
 import { DocList } from './doclist/DocList'
+import { useDocSelection } from './doclist/selection'
 import type { DocRowExtra, DocSubline } from './doclist/DocRow'
 import { readSort, writeSort } from './doclist/persist'
 import { useI18n } from './locale'
@@ -48,7 +55,7 @@ import {
   writeActiveWorkspaceId,
   type WorkspaceListState,
 } from './active-workspace'
-import { skillUpdateDue } from './IntegrationsPane'
+import { skillUpdateDue } from './skill-update'
 import { getPractice, isPracticeId, requirePractice, type PracticeId } from '@uniwork/practice-core'
 import { AgentIntentBanner } from './AgentIntentBanner'
 import { NewChatPane } from './NewChatPane'
@@ -61,6 +68,7 @@ import { UniworkOpenCard } from './UniworkOpenCard'
 import { publishUniworkNotice } from './uniwork-notice-bus'
 import {
   onDocumentsIntentRoute,
+  openFolderInDocuments,
   refuseDocumentsIntent,
   type DocumentsIntent,
 } from './documents-intent-bus'
@@ -78,11 +86,17 @@ import {
   DocumentsHome,
   type ElsewhereSource as DocumentsHomeElsewhereSource,
 } from './uniwork-home/DocumentsHome'
+import { resetZipDownloadStore } from './uniwork-zip-download/zip-download-store'
 import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/documents-home-model'
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
 import type { FolderMenuItem } from './uniwork-folders/FolderMenu'
 import { useOfflineToggle } from './OfflineToggle'
-import { useAskUniOpenRequest } from './askuni-entry'
+import {
+  knowAskUniAccount,
+  noteAskUniAccount,
+  requestAskUniAbout,
+  useAskUniOpenRequest,
+} from './askuni-entry'
 
 export const HOME_AREA_KEY = 'uniwork.wb.homeArea'
 export type HomeArea = 'uniwork' | 'device'
@@ -1230,6 +1244,8 @@ export function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
+const NO_SELECTION: ReadonlySet<string> = new Set()
+
 export function Home({ active = true }: { active?: boolean } = {}) {
   const wide = useMediaMatch('(min-width: 1024px)')
   const i18n = useI18n()
@@ -1332,7 +1348,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const [rowMenu, setRowMenu] = useState<string | null>(null)
   // G5-05u: "Dùng khi không có mạng" in a UniWork recents row's menu
   const offlineToggle = useOfflineToggle()
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [selected, setSelected, rangeAnchor] = useDocSelection()
   const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
   // unavailable recent entry (missing flag) the user clicked — offer list removal
@@ -1343,6 +1359,10 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const [recentsAccount, setRecentsAccount] = useState('')
   // DH1-R4-1: reset the kept per-workspace sub-view and folder when the account changes
   const uniworkAccountRef = useRef<string | null>(null)
+  // UNI-3045: whose downloads the result bar names
+  const downloadsOwnerRef = useRef<{ account: string; org: string } | null>(null)
+  // UNI-3045: steps up when that owner changes, by id: a dialog opened for the old one closes
+  const [ownerEpoch, setOwnerEpoch] = useState(0)
   // the signed-in organization, shown under the wordmark ('' = the edition label)
   const [orgName, setOrgName] = useState('')
   // single source of account state: AccountEntry reports every change (initial
@@ -1361,6 +1381,20 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     }
     if (s !== null) uniworkAccountRef.current = acctKey
     setRecentsAccount(acctKey)
+    if (s !== null) {
+      // the cached profile still names the person while UniWork is unreachable
+      const known = s.loggedIn || s.state === 'server-unreachable'
+      const account = known ? (s.profile?.accountId ?? s.email ?? '') : ''
+      const before = downloadsOwnerRef.current
+      const same = before?.account === account
+      const org = s.org?.id ?? (same ? before.org : '')
+      // its lines name files: not for the next account or organization
+      if (before && (!same || (before.org !== '' && before.org !== org))) {
+        resetZipDownloadStore()
+        setOwnerEpoch((n) => n + 1)
+      }
+      downloadsOwnerRef.current = { account, org }
+    }
     // the cached profile still names the user while UniWork is unreachable
     if (!s?.loggedIn && !(s?.state === 'server-unreachable' && s.profile)) {
       setAccountName('')
@@ -1448,6 +1482,16 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     setSelectedProjectId(null)
   }
 
+  // UNI-3045: a workspace joined since the list was read (Recent already names it). The list goes the way
+  // of a refresh, so a chosen workspace left meanwhile gives way; a failed read leaves all as it was
+  const readWorkspacesAgain = async () => {
+    const account = uniworkAccountRef.current
+    const result = await window.aiOffice.uniworkListWorkspaces?.().catch(() => null)
+    if (result?.ok && account === uniworkAccountRef.current) {
+      setUwWsState((prev) => afterWorkspaceList(prev, result, readActiveWorkspaceId()))
+    }
+  }
+
   const openUniworkDocFromPane = (doc: UniworkDocSummary) => {
     if (openingDocId) return
     setOpeningDocId(doc.id)
@@ -1483,6 +1527,37 @@ export function Home({ active = true }: { active?: boolean } = {}) {
     selectUniworkWorkspace(docsRoute.workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docsRoute, acctView, isSignedIn, uwWsState.workspaces, uwWsState.workspaceError])
+
+  // a page's back arrow: the Documents of its workspace, out of the Workbench / Ask UNI
+  const [pageBack, setPageBack] = useState<{ workspaceId: string } | null>(null)
+  useEffect(
+    () =>
+      window.aiOffice.onUniworkShowDocuments?.(({ workspaceId, folderId }) => {
+        // a folder of the page's path: the Documents home opens it
+        if (folderId) openFolderInDocuments({ workspaceId, folderId })
+        else setPageBack({ workspaceId })
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (!pageBack) return
+    selectArea('uniwork')
+    const workspaces = uwWsState.workspaces
+    // a new window has no workspace list yet: the place is kept until it has
+    if (workspaces === null) return
+    setPageBack(null)
+    if (workspaces.some((w) => w.id === pageBack.workspaceId))
+      selectUniworkWorkspace(pageBack.workspaceId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageBack, uwWsState.workspaces])
+
+  // a page's "Hỏi Mind": Mind, with that document as what the next question is about
+  // (the open request it raises brings New chat forward, as Ctrl/Cmd+J does)
+  useEffect(() => window.aiOffice.onUniworkShowMind?.(requestAskUniAbout), [])
+  useEffect(() => window.aiOffice.onAccountStatus?.(noteAskUniAccount), [])
+  // after the listeners above: a window made for a page's request gets it now
+  // and only once it is known who is signed in
+  useEffect(() => void knowAskUniAccount().then(() => window.aiOffice.uniworkHomeReady?.()), [])
 
   const goHomeList = (next: 'recent' | 'starred' = 'recent') => {
     setView(next)
@@ -1764,7 +1839,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
+      if (!isCommandKey(event) || event.altKey || event.shiftKey) return
       if (event.key !== 'f' && event.key !== 'p') return
       const input = searchInputRef.current
       if (!input) return
@@ -2046,6 +2121,12 @@ export function Home({ active = true }: { active?: boolean } = {}) {
 
   const toggleStar = (path: string) => {
     void window.aiOffice.toggleStar(path).then(refresh)
+  }
+
+  /** star the documents in a folder, so Ask AI can answer from all of them (#3167) */
+  const starFolderFiles = (path: string) => {
+    setFolderMenu(null)
+    void window.aiOffice.starFolderFiles?.(path).then(refresh)
   }
 
   const removeRecent = (paths: string[]) => {
@@ -2465,6 +2546,11 @@ export function Home({ active = true }: { active?: boolean } = {}) {
               {t('revealInFolder')}
             </button>
           )}
+          {(rootEntry?.readable ?? true) && (
+            <button role="menuitem" onClick={() => starFolderFiles(entry.path)}>
+              {t('starFolderFiles')}
+            </button>
+          )}
           {!rootEntry && editableAt(entry.path) && (
             <>
               <div className="row-menu-divider" />
@@ -2832,6 +2918,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             renameFolder: () => startRenameFolder(folder, 'table'),
             moveFolder: () => startMove([folder.path]),
             revealFolder: () => void window.aiOffice.revealPath(folder.path),
+            starFolderFiles: () => starFolderFiles(folder.path),
             deleteFolder: () => setConfirmDeleteFolder(folder.path),
           },
           t,
@@ -2907,6 +2994,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
         foldersFirst
         selected={selected}
         onSelectedChange={setSelected}
+        anchor={rangeAnchor}
         label={label}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
@@ -3020,8 +3108,9 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           writeSort('device', next)
         }}
         unsortedDefault
-        selected={selected}
-        onSelectedChange={setSelected}
+        // hits have no checkbox: the folder's ticked rows are neither marked here nor cleared by Esc
+        selected={NO_SELECTION}
+        onSelectedChange={() => {}}
         label={t(total === 1 ? 'searchResultCountOne' : 'searchResultCount', { n: total })}
         openMenuId={rowMenu}
         onOpenMenuChange={setRowMenu}
@@ -3570,20 +3659,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             data-nav="chat"
             onClick={goNewChat}
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M3.5 3.5h9A1.5 1.5 0 0 1 14 5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.2V11.5H3.5A1.5 1.5 0 0 1 2 10V5a1.5 1.5 0 0 1 1.5-1.5z"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M5.5 7h5M5.5 9h3.2"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <UniAiMark size={16} />
             <span className="nav-label">{t('askUniTitle')}</span>
           </button>
           {projectMode && (
@@ -3709,7 +3785,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
           accountName={accountName}
         />
       ) : chatMode ? (
-        <NewChatPane />
+        <NewChatPane userName={accountName} />
       ) : area === 'uniwork' ? (
         uniworkPaneReady ? null : acctView === 'loading' ? (
           <main className="content">
@@ -3755,6 +3831,10 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             workspaceId={activeUwWorkspaceId}
             workspaces={uwWsState.workspaces}
             organizationName={orgName}
+            viewerName={accountName || undefined}
+            viewerId={recentsAccount || undefined}
+            ownerEpoch={ownerEpoch}
+            homeActive={active}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}
             initialDriveView={uniworkDriveViewByWs[activeUwWorkspaceId]}
@@ -3778,6 +3858,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             }}
             onOpenDocument={openUniworkDocFromPane}
             openingId={openingDocId}
+            onReadWorkspaces={readWorkspacesAgain}
             sidebarHost={uniworkSidebarSlot}
             sidebarIdle={chatMode || eduMode}
             onSidebarNavigate={leaveAiMode}

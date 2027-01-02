@@ -11,15 +11,15 @@ export const pl = {
   appQueriesConnections: 'Zapytania i połączenia',
   appQueriesConnectionsTitle: 'Pokaż zapytania i połączenia danych skoroszytu',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Ukryj zaznaczenie przed AI',
+  redactMenuLabel: 'Ukryj zaznaczenie przed Mind',
   redactDialogDesc:
     'Zaznaczona zawartość zostaje w dokumencie i w pliku; model widzi tylko symbol. Nadaj mu nazwę, by wiedział, co oznacza.',
   redactDialogScope:
-    'Ukrywanie dotyczy tylko AI w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
+    'Ukrywanie dotyczy tylko Mind w tej aplikacji. CLI, narzędzia MCP i eksport bez okienka czytują plik bezpośrednio i nadal widzą te słowa.',
   redactDialogPlaceholder: 'Nazwa symbolu, np. telefon klienta',
   redactCancel: 'Anuluj',
   redactInsert: 'Ukryj',
-  redactEnable: 'Kliknij prawym na zaznaczeniu, aby ukryć je przed AI.',
+  redactEnable: 'Kliknij prawym na zaznaczeniu, aby ukryć je przed Mind.',
   redactNeedsSavedRow:
     'Ten wiersz nie jest jeszcze w pliku. Zapisz najpierw, a potem ukryj komórkę.',
   redactRecoveredFromNames:
@@ -51,7 +51,21 @@ export const pl = {
   appBreakInserted: 'wstawiono podział strony w miejscu zaznaczenia',
   appBreakRemoved: 'usunięto podział strony',
   appBreakNoneHere: 'Brak ręcznego podziału strony w miejscu zaznaczenia.',
-  appCrossHighlight: 'Wyróżnij aktywny wiersz i kolumnę',
+  appCrossHighlight: 'Komórka fokusu',
+  appFocusCellTip: 'Wyróżnij wiersz i kolumnę aktywnej komórki',
+  appZoomTo100: 'Powiększ do 100%',
+  appSplit: 'Podziel',
+  appSplitTip: 'Podziel okno na okienka przewijane osobno',
+  appPageLayoutView: 'Układ strony',
+  appPageLayoutViewTitle:
+    'Zobacz arkusz strona po stronie tak, jak zostanie wydrukowany, i dodaj nagłówki oraz stopki',
+  appPageLayoutAddHeader: 'Kliknij, aby dodać nagłówek',
+  appPageLayoutAddFooter: 'Kliknij, aby dodać stopkę',
+  appPageLayoutLoading: 'Układanie stron…',
+  appPageLayoutUnavailable: 'Strony tego arkusza nie mogą być teraz wyświetlone.',
+  appRuler: 'Linijka',
+  appRulerTip: 'Pokaż linijki przy stronach (widok Układ strony)',
+  appSheetRightToLeft: 'Arkusz od prawej do lewej',
   appCrossHighlightOn: 'Wyróżnianie wiersza i kolumny włączone.',
   appCrossHighlightOff: 'Wyróżnianie wiersza i kolumny wyłączone.',
   appPageBreakPreviewTitle: 'Pokaż granice stron na siatce',
@@ -327,16 +341,16 @@ export const pl = {
   appLargeFilterApplying: 'Stosowanie filtru do pliku…',
   appLargeFilterSelectValues:
     'Wyczyść zaznaczenie, a następnie zaznacz wartości, które chcesz zachować. Wyszukiwanie obejmuje całą kolumnę.',
-  appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie AI.',
-  appAiThinking: 'AI myśli…',
-  appAiDone: 'AI zakończyła pracę',
+  appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie Mind.',
+  appAiThinking: 'Mind myśli…',
+  appAiDone: 'Mind zakończył pracę',
   appAiTurnLimit:
     '(Osiągnięto limit rund wywołań narzędzi dla tego żądania; powyższa odpowiedź opiera się na dotychczas odczytanych informacjach i może być niekompletna.)',
   appAiTruncatedNote: '(Odpowiedź została ucięta przez limit długości i może być niepełna.)',
   appAiStopped: '(zatrzymano)',
-  appAiNoSummary: 'AI zakończyła bez podsumowania.',
+  appAiNoSummary: 'Mind zakończył bez podsumowania.',
   appAiNoAction:
-    'AI nie wykonała żadnej akcji i nie udzieliła odpowiedzi. Spróbuj ponownie lub przeformułuj.',
+    'Mind nie wykonał żadnej akcji i nie udzielił odpowiedzi. Spróbuj ponownie lub przeformułuj.',
   appNewConversation: 'Rozpoczęto nową rozmowę.',
   appPivotCellNoEdit:
     'Ta komórka jest częścią tabeli przestawnej — edycja nie jest jeszcze obsługiwana.',
@@ -667,6 +681,8 @@ export const pl = {
     'Ten typ wykresu nie obsługuje tej edycji; zapisywanie przerwano — cofnij zmianę wykresu.',
   appSaveErrMoveOverlap:
     'Formuła, sformatowany zakres, kształt lub tabela obejmuje przenoszone wiersze; zapisywanie przerwano — cofnij przeniesienie.',
+  appSaveErrPushedOff:
+    'Wstawione wiersze lub kolumny wypychają używane komórki poza koniec arkusza; zapisywanie przerwano — cofnij wstawienie.',
   appFromTextCsvTitle: 'Importuj plik CSV/tekstowy do bieżącego zaznaczenia',
   appCsvImported: 'Zaimportowano {rows} wierszy × {columns} kolumn z pliku do {cell}.',
   appCsvEmpty: 'Plik CSV nie zawiera danych.',
@@ -680,7 +696,7 @@ export const pl = {
   appStructuralShiftBlocked:
     'Wykres lub tabela w tym arkuszu jest zakotwiczona w zmienianych wierszach/kolumnach; nie można ich przesunąć, zmiana strukturalna nie została zapisana. Cofnij ją ({undoKeys}) i zapisz ponownie.',
   appAiChangesNotSaved:
-    'Zmiany AI zastosowane (niezapisane). Cofnij za pomocą {undoKeys}; zapisz plikiem {saveKeys}.',
+    'Zmiany Mind zastosowane (niezapisane). Cofnij za pomocą {undoKeys}; zapisz plikiem {saveKeys}.',
   appChartUpdated: 'Zaktualizowano wykres.',
   appChartNotEditable: 'Tego wykresu nie można edytować.',
   appChartEditRecorded: 'Zarejestrowano edycję wykresu — zapisz za pomocą {saveKeys}.',
@@ -704,6 +720,8 @@ export const pl = {
   appNamesNeedFile: 'Najpierw otwórz plik XLSX — zdefiniowane nazwy są zapisywane w pliku.',
   appNameGone: 'Ta nazwa już nie istnieje.',
   appNameApplyFailed: 'Nie można zastosować nazwy.',
+  appNameInvalid:
+    'Ta nazwa jest niedozwolona. Musi zaczynać się od litery, podkreślenia lub ukośnika odwrotnego, nie może zawierać spacji ani przypominać komórki, np. A1, R lub C, ani być słowem TRUE lub FALSE.',
   appNamesUpdated: 'Zaktualizowano zdefiniowane nazwy — zapisz za pomocą {saveKeys}.',
   appLinkInternal: 'Link wskazuje wnętrze skoroszytu: {location}',
   appLinkSheetNotFound: 'Nie znaleziono arkusza „{name}”.',
@@ -763,7 +781,7 @@ export const pl = {
   appRibbonExpand: 'Rozwiń Wstążkę',
   appRibbonCompact: 'Zwinięta Wstążka (tylko ikony)',
   appTabView: 'Widok',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Projekt wykresu',
   appAutoSave: 'Autozapis',
   appAutoSaveTitle: 'Autozapis jest dostępny tylko dla plików w chmurze',
@@ -780,8 +798,8 @@ export const pl = {
   appRevisionChip: 'Wersja {revision}',
   appOpenWorkbookTitle: 'Otwórz skoroszyt',
   appOpenXlsx: 'Otwórz XLSX',
-  appHideAi: 'Ukryj AI',
-  appShowAi: 'Pokaż AI',
+  appHideAi: 'Ukryj Mind',
+  appShowAi: 'Pokaż Mind',
   appCategoryAxisTitle: 'Tytuł osi kategorii',
   appValueAxisTitle: 'Tytuł osi wartości',
   appTitleText: 'Tekst tytułu',
@@ -851,10 +869,10 @@ export const pl = {
   appFormatPaneDetail: 'Osie, szerokość przerwy, rozsunięcie',
   appGroupChartActions: 'Akcje wykresu',
   appRemoveFromSheet: 'Usuń z arkusza',
-  appGroupAiAssistant: 'Asystent AI',
+  appGroupAiAssistant: 'Asystent Mind',
   appAiOpenPanelDetail: 'Pasek boczny czatu',
   appGroupAiStarters: 'Szybki start',
-  appAiStarterDetail: 'Wyślij do panelu AI',
+  appAiStarterDetail: 'Wyślij do panelu Mind',
   appGroupTables: 'Tabele',
   appFromSelection: 'Z zaznaczenia',
   appEditPivotTable: 'Edytuj tabelę przestawną',
@@ -1235,7 +1253,7 @@ export const pl = {
   appSheetsCellsFormulas: 'Arkusze, komórki, formuły',
   appTranslate: 'Przetłumacz',
   appGroupLanguage: 'Język',
-  appTranslateTitle: 'Przetłumacz zaznaczenie z AI',
+  appTranslateTitle: 'Przetłumacz zaznaczenie z Mind',
   appTranslatePrompt:
     'Przetłumacz tekst z zaznaczonego zakresu na {language} i wpisz tłumaczenia do tych samych komórek.',
   appNewCommentDetail: 'Dodaj lub edytuj',
@@ -1385,6 +1403,10 @@ export const pl = {
   appFindTitle: 'Znajdź i zaznacz',
   appReplace: 'Zamień',
   appGoTo: 'Przejdź do',
+  appFindSelect: 'Znajdź i zaznacz',
+  appModeReady: 'Gotowy',
+  appModeEnter: 'Wprowadź',
+  appModeEdit: 'Edycja',
   appInsertCells: 'Wstaw komórki…',
   appDeleteCells: 'Usuń komórki…',
   appProtectedCellBlocked:

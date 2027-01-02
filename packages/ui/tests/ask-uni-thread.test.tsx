@@ -2,12 +2,18 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskUniMessagesResult } from '@genoffice/ai-provider/askuni'
+import {
+  asAskUniProposal,
+  asAskUniStep,
+  type AskUniMessagesResult,
+  type AskUniProposalResult,
+} from '@genoffice/ai-provider/askuni'
 import {
   AskUniAdapterProvider,
   AskUniThread,
   clearAskUniRatings,
   type AskStreamState,
+  type AskUniProposalApi,
   type AskUniStreamHandle,
 } from '../src/ask-uni'
 import { askUniText } from '../src/strings-ask-uni'
@@ -25,11 +31,14 @@ const IDLE: AskStreamState = {
   question: '',
   conversationId: null,
   draft: '',
-  counts: {},
+  steps: [],
+  thinking: '',
+  proposals: [],
   citations: [],
   message: null,
   errorCode: null,
   retryAfterSeconds: null,
+  started: false,
   reloadTick: 0,
 }
 
@@ -319,11 +328,27 @@ describe('AskUniThread (adapter)', () => {
 
     it('shows the draft with the citations that already arrived, and the step summary', async () => {
       await mount({
-        state: live({ draft: 'Lan owns it [S1]', citations: [CITE], counts: { task: 3 } }),
+        state: live({
+          draft: 'Lan owns it [S1]',
+          citations: [CITE],
+          steps: [
+            {
+              tool: 'list_tasks',
+              label: '',
+              counts: {},
+              note: '',
+              thought: '',
+              kind: '',
+              pages: [],
+              ref: '',
+              range: '',
+            },
+          ],
+        }),
       })
       const last = turns()[5]!
       expect(last.textContent).toContain('Lan owns it')
-      expect(last.textContent).toContain('Looked at 3 tasks')
+      expect(last.textContent).toContain('Writing the answer…')
       expect(last.querySelector('[aria-label="Source 1: Q3 plan.docx"]')).not.toBeNull()
     })
 
@@ -407,13 +432,13 @@ describe('AskUniThread (adapter)', () => {
     it('retry keeps the question and asks it again; some codes offer none', async () => {
       await mount({ state: failed('provider_error') })
       const retry = [...host.querySelectorAll('button')].find(
-        (b) => b.textContent === en('askUniV2Retry'),
+        (b) => b.textContent === en('askUniV2AskAgain'),
       )
       await act(async () => retry!.click())
       expect(stream.retry).toHaveBeenCalledTimes(1)
       await mount({ state: failed('quota') })
       expect(
-        [...host.querySelectorAll('button')].some((b) => b.textContent === en('askUniV2Retry')),
+        [...host.querySelectorAll('button')].some((b) => b.textContent === en('askUniV2AskAgain')),
       ).toBe(false)
     })
   })
@@ -497,6 +522,306 @@ describe('AskUniThread (adapter)', () => {
       lang: 'vi',
       state: { status: 'streaming', question: 'q', conversationId: 'conv-1' },
     })
-    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('UNI đang suy nghĩ…')
+    expect(host.querySelector('.askuni-v2-working')?.textContent).toContain('Mind đang suy nghĩ…')
+  })
+})
+
+describe('a live turn becoming the stored one', () => {
+  let host: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+  })
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+
+  const rows = ['p1', 'p2'].map((id, i) =>
+    asAskUniProposal({
+      id,
+      messageId: 'a9',
+      position: i + 1,
+      tool: 'create_task',
+      level: 'l1',
+      mode: 'plan',
+      status: 'pending',
+      updatedAt: '2027-01-01T03:00:00Z',
+      preview: { target: { kind: 'task', id: '', title: id } },
+    })!,
+  )
+  const question = msg('u9', 'user', 'Plan it')
+  const answer = msg('a9', 'assistant', 'Here is the plan.', { proposals: rows })
+  const state = (over: Partial<AskStreamState>): AskUniStreamHandle => ({
+    state: { ...IDLE, question: 'Plan it', conversationId: 'conv-1', ...over },
+    ask: vi.fn(),
+    stop: vi.fn(),
+    retry: vi.fn(),
+    reset: vi.fn(),
+  })
+  const flush = () =>
+    act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+  const render = async (
+    fake: FakeAdapter,
+    api: AskUniProposalApi,
+    stream: AskUniStreamHandle,
+    conversationId = 'conv-1',
+  ) => {
+    await act(async () => {
+      root.render(
+        h(AskUniAdapterProvider, {
+          adapter: { ...fake.adapter, proposals: api },
+          children: h(AskUniThread, {
+            conversationId,
+            stream,
+            onRegenerate: () => {},
+            actionsOn: true,
+          }),
+        }),
+      )
+    })
+    await flush()
+  }
+
+  it('keeps the unticked step and the press in flight when the history arrives late', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockResolvedValueOnce({ ok: true, messages: [] })
+    const press = Promise.withResolvers<AskUniProposalResult>()
+    const applyMany = vi.fn(() => press.promise)
+    const api = { applyMany } as unknown as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    const done = state({
+      status: 'done',
+      message: { ...answer, proposals: [] },
+      proposals: rows,
+      reloadTick: 1,
+    })
+    await render(fake, api, done)
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    await act(async () => boxes()[0]!.click())
+    const approve = () =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Approve'))!
+    await act(async () => approve().click())
+
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    await flush()
+    expect(boxes().map((b) => b.checked)).toEqual([false, true])
+    expect(approve().disabled).toBe(true)
+
+    await act(async () => press.resolve({ ok: false, error: 'unknown_outcome', rows: [] }))
+    expect(host.textContent).toContain('The outcome is not clear. Open the item to check.')
+    expect(applyMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists a failed turn the server stored once, with no second question', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValueOnce({ ok: true, messages: [] })
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
+    await render(
+      fake,
+      api,
+      state({ status: 'error', errorCode: 'stream_ended', started: true, reloadTick: 1 }),
+    )
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(1)
+    expect(host.querySelector('.askuni-v2-error')).toBeNull()
+  })
+
+  const failedTurn = state({
+    status: 'error',
+    errorCode: 'stream_ended',
+    started: true,
+    reloadTick: 1,
+  })
+
+  it('keeps a failed turn on screen when the turn before it only now arrives', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValueOnce({ ok: true, messages: [] })
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    fake.loadMessages.mockResolvedValue({
+      ok: true,
+      messages: [msg('u8', 'user', 'Earlier'), msg('a8', 'assistant', 'Done.')],
+    })
+    await render(fake, api, failedTurn)
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(2)
+    expect(host.querySelector('.askuni-v2-error')).not.toBeNull()
+  })
+
+  it('lists a failed turn once when the first history read already holds it', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    const api = {} as AskUniProposalApi
+    // the server had taken the turn up before the history answered: it may hold the turn
+    await render(fake, api, state({ status: 'streaming', started: true }))
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
+    await render(fake, api, failedTurn)
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(1)
+    expect(host.querySelector('.askuni-v2-error')).toBeNull()
+    expect(host.querySelector('[aria-live]')?.textContent).toBe(
+      askUniText('en', 'askUniV2AnswerReady'),
+    )
+  })
+
+  it('keeps the undo of a change the stored answer does not list yet', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValue({
+      ok: true,
+      messages: [question, msg('a9', 'assistant', 'Done.')],
+    })
+    const undo = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      canUndo: true,
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    await render(fake, {} as AskUniProposalApi, {
+      ...failedTurn,
+      state: { ...failedTurn.state, proposals: [undo] },
+    })
+    const undoShown = () => host.querySelector('button[aria-label="Undo"]')
+    expect(undoShown()).not.toBeNull()
+    expect(host.querySelector('[aria-live]')?.textContent).toBe(
+      askUniText('en', 'askUniV2AnswerReady'),
+    )
+    // the next question drops the turn's own rows: the stored answer keeps the change
+    const undone = { ...undo, status: 'undone', updatedAt: '2027-01-01T03:00:02Z' }
+    const api = {
+      undo: vi.fn(async () => ({ ok: true as const, rows: [undone] })),
+    } as unknown as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', question: 'Next' }))
+    await act(async () => (undoShown() as HTMLButtonElement).click())
+    // undone, the row stays on the answer that never listed it
+    expect(undoShown()).toBeNull()
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+  })
+
+  it('keeps Retry when the same question’s old answer arrived before the server took this one up', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [question, answer] })
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    await render(fake, api, state({ status: 'streaming', started: true }))
+    await render(fake, api, failedTurn)
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(2)
+    expect(host.querySelector('.askuni-v2-retry')).not.toBeNull()
+  })
+
+  it('keeps an applied change when the history never supplies its answer, and no waiting one', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValue({ ok: false, error: 'offline' })
+    const applied = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      canUndo: true,
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    const undone = { ...applied, status: 'undone', updatedAt: '2027-01-01T03:00:02Z' }
+    const api = {
+      undo: vi.fn(async () => ({ ok: true as const, rows: [undone] })),
+    } as unknown as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', proposals: [applied, rows[1]!] }))
+    // Stop keeps what is applied; then the next question, before any read succeeded
+    await render(fake, api, state({ status: 'stopped', proposals: [applied] }))
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    await render(fake, api, state({ status: 'streaming', question: 'Next' }))
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    const undo = host.querySelector('button[aria-label="Undo"]') as HTMLButtonElement
+    expect(undo).not.toBeNull()
+    // undone from the card that stands alone: it stays, and nothing says Mind did not answer
+    await act(async () => undo.click())
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    expect(host.querySelector('button[aria-label="Undo"]')).toBeNull()
+    expect(host.textContent).not.toContain(askUniText('en', 'askUniNoticeUnavailable'))
+  })
+
+  it('says nothing of the words of an answer it only holds the card of', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValue({ ok: false, error: 'offline' })
+    const applied = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', proposals: [applied] }))
+    await render(fake, api, { ...failedTurn, state: { ...failedTurn.state, proposals: [applied] } })
+    await render(fake, api, state({ status: 'streaming', question: 'Next' }))
+    expect(host.querySelectorAll('.askuni-p-row')).toHaveLength(1)
+    expect(host.querySelector('.askuni-v2-notice')).toBeNull()
+    expect(host.querySelector('button[aria-label="Copy"]')).toBeNull()
+  })
+
+  it('lets the history speak for an answer once it holds it, a later undo and all', async () => {
+    const fake = fakeAdapter()
+    const applied = asAskUniProposal({
+      ...rows[0],
+      mode: 'auto',
+      status: 'applied',
+      canUndo: true,
+      updatedAt: '2027-01-01T03:00:01Z',
+    })!
+    const undone = { ...applied, status: 'undone', updatedAt: '2027-01-01T03:00:02Z' }
+    const api = {} as AskUniProposalApi
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [] })
+    await render(fake, api, state({ status: 'streaming', proposals: [applied] }))
+    fake.loadMessages.mockResolvedValue({
+      ok: true,
+      messages: [question, msg('a9', 'assistant', 'Done.', { proposals: [undone] })],
+    })
+    await render(fake, api, { ...failedTurn, state: { ...failedTurn.state, proposals: [applied] } })
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [] })
+    await render(fake, api, state({ status: 'idle' }), 'conv-2')
+    fake.loadMessages.mockReturnValue(Promise.withResolvers<AskUniMessagesResult>().promise)
+    await render(fake, api, state({ status: 'idle' }))
+    expect(host.querySelector('button[aria-label="Undo"]')).toBeNull()
+  })
+
+  it('keeps Retry for a question that never started, though the same one is already answered', async () => {
+    const fake = fakeAdapter()
+    const history = Promise.withResolvers<AskUniMessagesResult>()
+    fake.loadMessages.mockReturnValueOnce(history.promise)
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming' }))
+    await act(async () => history.resolve({ ok: true, messages: [question, answer] }))
+    await render(fake, api, state({ status: 'error', errorCode: 'offline' }))
+    expect(host.querySelectorAll('.askuni-v2-turn.is-user')).toHaveLength(2)
+    expect(host.querySelector('.askuni-v2-retry')).not.toBeNull()
+  })
+
+  it('shows the finished answer’s own steps, and announces the one in hand', async () => {
+    const fake = fakeAdapter()
+    fake.loadMessages.mockResolvedValue({ ok: true, messages: [] })
+    const step = asAskUniStep({ tool: 'list_tasks', label: 'late tasks' })!
+    const api = {} as AskUniProposalApi
+    await render(fake, api, state({ status: 'streaming', steps: [step] }))
+    expect(host.querySelector('[aria-live]')?.textContent).not.toBe(
+      askUniText('en', 'askUniThinking'),
+    )
+    // the finished answer carries one step more than the stream told
+    const second = asAskUniStep({ tool: 'list_meetings', label: 'this week' })!
+    await render(
+      fake,
+      api,
+      state({ status: 'done', steps: [step], message: { ...answer, steps: [step, second] } }),
+    )
+    expect(host.textContent).toContain('Done in 2 steps')
   })
 })

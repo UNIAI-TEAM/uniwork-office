@@ -178,6 +178,8 @@ export const hu = {
     'A beállítások az Ön által kezelt {count} dokumentumra egyformán vonatkoznak.',
   shrBulkAppliesToOther:
     'A beállítások az Ön által kezelt {count} dokumentumra egyformán vonatkoznak.',
+  shrBulkSkippedOne: '{count} dokumentum kimarad, amelyet nem oszthat meg.',
+  shrBulkSkippedOther: '{count} dokumentum kimarad, amelyeket nem oszthat meg.',
   shrBulkUpdateExisting:
     'A már hozzáféréssel rendelkező személyek jogosultsági szintjének módosítása',
   shrBulkWorkspaceLabel: 'A dokumentumokat tartalmazó munkaterület',

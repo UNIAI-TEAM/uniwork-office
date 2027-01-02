@@ -1,0 +1,415 @@
+/* Mind's box (UNI-3062 point 13): the one frame of every box that writes to Mind, as the web's
+ * composer draws it (dev-uniwork packages/views/ai/ask-uni-composer.tsx, ask-uni-send-row.tsx).
+ * Chrome tokens only; the blue is Mind's own and not an editor's colour. No app styles a box of its
+ * own. A host may set its width, and Home draws the web's Home variant (askuni-v2/frame.css). */
+
+.mind-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  transition: border-color 150ms ease;
+}
+
+.mind-box:has(.mind-box-field:focus) {
+  border-color: var(--border-control);
+}
+
+/* ---- the text ---- */
+
+.mind-box .mind-box-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  max-height: 168px;
+  /* an empty field is as tall as its placeholder: a narrow panel wraps it, with no scroll arrows */
+  field-sizing: content;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: none;
+  overflow-y: auto;
+}
+
+.mind-box .mind-box-field::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+.mind-box .mind-box-field:disabled {
+  opacity: 0.6;
+}
+
+/* the line of keys under the field, where a panel says one */
+.mind-box .ai-input-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- the row ---- */
+
+.mind-box-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mind-box-start,
+.mind-box-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* the left side takes what the picker and Send leave: an editor's own pill gives way first */
+.mind-box-start {
+  flex: 1 1 0;
+}
+
+.mind-box-end {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+/* "+": a quiet square button */
+.mind-box :is(.mind-icon-btn, .ai-plus-btn) {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mind-box :is(.mind-icon-btn, .ai-plus-btn) svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mind-box .ai-plus-btn.has-skills {
+  color: var(--mind-action);
+}
+
+/* the picker and an editor's own pills: the web's quiet text buttons */
+.mind-box :is(.ai-model-chip, .askuni2-pill, .mind-pill) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mind-box .mind-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.mind-box
+  :is(.mind-icon-btn, .ai-plus-btn, .ai-model-chip, .askuni2-pill, .mind-pill):hover:not(:disabled),
+.mind-box :is(.ai-plus-btn, .ai-model-chip).open {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mind-box
+  :is(
+    .mind-icon-btn,
+    .ai-plus-btn,
+    .ai-model-chip,
+    .askuni2-pill,
+    .mind-pill,
+    .mind-cta,
+    .mind-send
+  ):focus-visible {
+  outline: 2px solid var(--mind-action);
+  outline-offset: 1px;
+}
+
+.mind-box :is(.mind-icon-btn, .askuni2-pill, .mind-pill):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* a pill that is on: a wash of Mind's blue, as the web's chips that are on */
+.mind-box .mind-pill.on {
+  background: color-mix(in srgb, var(--mind-action) 12%, transparent);
+  color: var(--mind-action);
+}
+
+/* ---- Send and Stop ---- */
+
+.mind-box .mind-send {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--mind-action);
+  color: var(--mind-action-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* while Mind answers, the web's Stop is round with the ring about it */
+.mind-box .mind-send.is-stop {
+  border-radius: 999px;
+}
+
+.mind-box .mind-send.has-label {
+  width: auto;
+  padding: 0 10px;
+}
+
+.mind-box .mind-send:hover:not(:disabled, [aria-disabled='true']) {
+  opacity: 0.9;
+}
+
+.mind-box .mind-send:is(:disabled, [aria-disabled='true']) {
+  background: var(--mind-action);
+  color: var(--mind-action-text);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mind-box .mind-send.is-stop::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid transparent;
+  border-top-color: var(--mind-action);
+  border-radius: 999px;
+  pointer-events: none;
+  animation: mind-send-ring 1.2s linear infinite;
+}
+
+@keyframes mind-send-ring {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mind-box .mind-send.is-stop::after {
+    display: none;
+  }
+}
+
+/* ---- the line that stands on the box ---- */
+
+/* the web's composer notes: a quiet strip tucked on the box's top edge */
+.mind-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 16px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: start;
+}
+
+.mind-note > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.mind-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mind-note button:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mind-note button:focus-visible {
+  outline: 2px solid var(--mind-action);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---- the box over selected text ---- */
+
+.mind-box.ai-ask-pop {
+  position: fixed;
+  z-index: 90;
+  max-height: calc(var(--ui-vh, 1vh) * 100 - 16px);
+  overflow-y: auto;
+  box-shadow: var(--shadow-menu);
+  font-size: 13px;
+}
+
+.ai-ask-pop-title {
+  padding: 0 28px 0 4px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.ai-ask-pop-sub {
+  margin-top: -4px;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-ask-pop-close {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ai-ask-pop-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ai-ask-pop-close:focus-visible {
+  outline: 2px solid var(--mind-action);
+  outline-offset: 1px;
+}
+
+.ai-ask-pop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-ask-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.ai-ask-chip:hover {
+  border-color: var(--mind-action);
+  background: var(--hover);
+}
+
+.ai-ask-pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* the box's buttons in words: the quiet one and the main one */
+.mind-box .mind-cta {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--mind-action);
+  color: var(--mind-action-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mind-box .mind-cta:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .mind-box
+    :is(
+      .mind-icon-btn,
+      .ai-plus-btn,
+      .ai-model-chip,
+      .askuni2-pill,
+      .mind-pill,
+      .mind-cta,
+      .mind-send
+    ) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

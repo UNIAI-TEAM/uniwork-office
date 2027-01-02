@@ -7,6 +7,7 @@ import {
   DEFAULT_TILE_PX,
   PDF_DEFAULT_PAGES,
   PDF_PAGE_PREVIEW_CHARS,
+  NOTE_PREVIEW_CHARS,
   READ_WHERE,
   describeRoutes,
 } from '../document-options'
@@ -30,7 +31,11 @@ export const convertCommand: CommandDef = {
     { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
     { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
     { name: 'force', description: 'overwrite an existing output file' },
-    { name: 'password', value: 'pw', description: 'password for an encrypted PDF' },
+    {
+      name: 'password',
+      value: 'pw',
+      description: 'password for an encrypted PDF, or .xls to .xlsx',
+    },
     {
       name: 'neutralize-formulas',
       description: 'xlsx to CSV: export formula-like text with a leading apostrophe',
@@ -130,6 +135,11 @@ export const slidesCommand: CommandDef = {
         'read: also list the deck layouts (name, index, placeholders) for addSlideWithLayout',
     },
     {
+      name: 'comments',
+      description:
+        'read: list review comments (slide, slideId, authorId, idx, author, date, text); authorId and idx are what deleteComment takes; at most 1000 for the whole deck (commentsNote says so), all of one page with --slide',
+    },
+    {
       name: 'max-chars',
       value: 'n',
       description:
@@ -179,7 +189,8 @@ export const slidesCommand: CommandDef = {
 export const sheetCommand: CommandDef = {
   name: 'sheet',
   summary: 'Read or edit an .xlsx with the same write path the app uses.',
-  usage: 'sheet <read|apply|links|check> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
+  usage:
+    'sheet <read|apply|links|check|recalc> <file.xlsx> (--cells <file|-> | --ops <file|->) [options]',
   options: [
     { name: 'sheet', value: 'name', description: 'worksheet (default: the active one)' },
     { name: 'range', value: 'A1:D20', description: 'read: cell range (default: up to 500×100)' },
@@ -205,6 +216,20 @@ export const sheetCommand: CommandDef = {
         'read: also return cell formats (bold, fill, number format, alignment) by address, column widths and row heights',
     },
     {
+      name: 'notes',
+      description:
+        'read: list the notes and threaded comments on the cells read (sheet, A1 address, author, text; threads and replies add id, parentId, date, done); at most 1000, except that a one-cell --range lists its whole thread',
+    },
+    {
+      name: 'full',
+      description: 'read: whole note texts instead of 300-character previews (with --notes)',
+    },
+    {
+      name: 'max-chars',
+      value: 'n',
+      description: `read: preview length per note (default ${NOTE_PREVIEW_CHARS}); clipped text ends in …(+n chars)`,
+    },
+    {
       name: 'cells',
       value: 'file',
       description:
@@ -216,13 +241,17 @@ export const sheetCommand: CommandDef = {
       description:
         'apply: JSON array of workbook DSL ops (the in-app propose_operations vocabulary; `genoffice guide sheets`); "-" reads stdin',
     },
-    { name: 'dry-run', description: 'apply --ops: validate and print the plan without writing' },
+    { name: 'dry-run', description: 'apply: validate and print the plan without writing' },
     ...BATCH_OPTIONS,
-    { name: 'out', value: 'path', description: 'apply/links: write here instead of in place' },
+    {
+      name: 'out',
+      value: 'path',
+      description: 'apply/links/recalc: write here instead of in place',
+    },
     {
       name: 'force',
       description:
-        'apply/links: overwrite an existing --out file; link maintenance requires a closed output',
+        'apply/links/recalc: overwrite an existing --out file; link maintenance and recalc require a closed output',
     },
     {
       name: 'update',

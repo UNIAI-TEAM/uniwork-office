@@ -120,6 +120,9 @@ describe('Ask UNI mode (shell Home My AI)', () => {
     host.querySelector(`button[aria-label="${en.askUniSend}"]`) as HTMLButtonElement
   const stopBtn = () =>
     host.querySelector(`button[aria-label="${en.askUniStop}"]`) as HTMLButtonElement
+  /** a pointer's click: the box holds back a key's press right after a send */
+  const pressStop = () =>
+    stopBtn().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
   const newChatBtn = () =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(en.askUniNewChat)) as
       HTMLButtonElement | undefined
@@ -315,7 +318,7 @@ describe('Ask UNI mode (shell Home My AI)', () => {
       expect(stopBtn()).not.toBeNull()
       expect(sendBtn()).toBeNull()
       await act(async () => {
-        stopBtn().click()
+        pressStop()
       })
       expect(host.textContent).not.toContain(en.askUniThinking)
       expect(host.textContent).toContain(en.askUniStopped)
@@ -390,7 +393,7 @@ describe('Ask UNI mode (shell Home My AI)', () => {
       await sendQuestion('Never answers')
       expect(composer().disabled).toBe(true)
       await act(async () => {
-        stopBtn().click()
+        pressStop()
       })
       await flush()
       expect(composer().disabled).toBe(false)
@@ -745,7 +748,7 @@ describe('Ask UNI mode (shell Home My AI)', () => {
       await mount()
       await sendQuestion('Find the contract')
       expect(host.textContent).toContain(
-        'You are offline. Ask UNI needs a connection to search documents.',
+        'You are offline. Mind needs a connection to search documents.',
       )
       expect(composer().value).toBe('Find the contract')
       expect(composer().disabled).toBe(false)

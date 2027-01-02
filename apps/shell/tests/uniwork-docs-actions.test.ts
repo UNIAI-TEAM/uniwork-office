@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { dirname, basename, join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import type { WebContents } from 'electron'
 import {
@@ -26,6 +26,8 @@ import { createModuleSaveRequester } from '../src/main/uniwork-docs/module-save'
 import type { UniworkDocSummary, UniworkDocStatus } from '../src/shared/home-api'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import { installUniworkModuleSeams } from '../src/main/uniwork-docs/modules'
+import { blankDocuments } from '../src/main/uniwork-docs/blank-documents'
 import { BINDING_FILE, BindingStore, LAST_OWNER_FILE } from '../src/main/uniwork-docs/binding-store'
 import type { FetchLike } from '../src/main/uniwork-docs/client'
 import type { SaveCoordinator } from '../src/main/uniwork-docs/save-coordinator'
@@ -42,6 +44,7 @@ import {
 import { createStoreLayer } from '../src/main/uniwork-sync/store'
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/compliance'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * G8-17 S18: create a blank document, upload a file, rename, archive / restore
@@ -50,6 +53,41 @@ import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/com
  * assert the calls, the one-document rule, the `my_level` gate and the name
  * errors the renderer shows at the field.
  */
+
+// UNI-3062: modules.ts builds what the editors get. Their mains pull Electron, so they are stand-ins
+// here, and only the policy Docs receives is kept.
+const editors = vi.hoisted(() => {
+  const docsPolicies: unknown[] = []
+  return { docsPolicies, none: () => undefined }
+})
+vi.mock('../../docs/src/main/docs-main', () => ({
+  setUniworkDocumentPolicy: (policy: unknown) => void editors.docsPolicies.push(policy),
+  setDocsUserSaveHook: editors.none,
+  clearDocsOriginalsFor: editors.none,
+  clearDocsRecoveryCopy: editors.none,
+}))
+vi.mock('../../sheets/src/main/sheets-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setSheetsUserSaveHook: editors.none,
+  clearWorkbookRecovery: editors.none,
+}))
+vi.mock('../../slides/src/main/slides-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setSlidesUserSaveHook: editors.none,
+  clearSlidesRecovery: editors.none,
+}))
+vi.mock('../../pdf/src/main/pdf-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setPdfUserSaveHook: editors.none,
+}))
+vi.mock('../../markdown/src/main/markdown-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setMarkdownUserSaveHook: editors.none,
+}))
+vi.mock('../../html/src/main/html-main', () => ({
+  setUniworkDocumentPolicy: editors.none,
+  setHtmlUserSaveHook: editors.none,
+}))
 
 const ORIGIN = 'https://uniwork.example'
 const profile: DeploymentProfile = {
@@ -156,6 +194,10 @@ function fakeServer(
     nameTaken?: boolean
     /** D's bare 400 `invalid_request` for a title over 500 runes, on create/rename */
     nameRefused?: boolean
+    /** UNI-3062: what discard-blank answers (default true) */
+    discarded?: boolean
+    /** UNI-3062: the discard-blank answer is held until this settles */
+    discardGate?: () => Promise<void>
     /** a conflict on archive/restore */
     lifecycleConflict?: boolean
     /** the archive route answers this status (UNI-2047 A-FIX4: a throttle is marked retryable) */
@@ -287,7 +329,10 @@ function fakeServer(
     archived: false,
     revision: 41,
     /** every document the server now holds, by id */
-    documents: new Map<string, { title: string; bytes: Uint8Array; archived?: boolean }>(),
+    documents: new Map<
+      string,
+      { title: string; bytes: Uint8Array; archived?: boolean; revision?: number }
+    >(),
     /** D's create dedupe: the row id a create Idempotency-Key produced */
     createdByKey: new Map<string, string>(),
     /** checksum_sha256 the upload POST answered, keyed by its upload_id */
@@ -324,13 +369,17 @@ function fakeServer(
   /** every request the fake saw, in order */
   const calls: Call[] = []
 
+  /** a document made here starts at revision 1, as D makes it */
+  const revisionOf = (id: string) =>
+    id === DOC ? state.revision : (state.documents.get(id)?.revision ?? 1)
+
   const docJson = (id: string) => ({
     id,
     organization_id: 'org_a',
     workspace_id: WS,
     title: id === DOC ? state.title : (state.documents.get(id)?.title ?? 'new.docx'),
     kind: state.kind,
-    revision: String(state.revision),
+    revision: String(revisionOf(id)),
     current_version: 1,
     ...(options.omitMyLevel ? {} : { my_level: state.myLevel }),
     ...(state.visibility && id === DOC ? { visibility: state.visibility } : {}),
@@ -568,6 +617,11 @@ function fakeServer(
         next_cursor: null,
       })
     }
+    if (/\/discard-blank$/.test(u.pathname)) {
+      call.body = JSON.parse(String(init.body))
+      await options.discardGate?.()
+      return json(200, { discarded: options.discarded !== false })
+    }
     // archive / restore
     const archive = /^\/api\/v1\/documents\/([A-Za-z0-9_-]+)\/archive$/.exec(u.pathname)
     if (archive) {
@@ -706,12 +760,14 @@ function fakeServer(
       const body = JSON.parse(String(init.body)) as { upload_id: string; base_revision: string }
       call.body = body
       const id = commit[1]!
-      if (body.base_revision !== String(state.revision)) {
+      if (body.base_revision !== String(revisionOf(id))) {
         return envelope(409, 'document_version_conflict')
       }
-      state.revision += 1
+      const row = state.documents.get(id)
+      if (id !== DOC && row) row.revision = revisionOf(id) + 1
+      else state.revision += 1
       return json(200, {
-        document: { ...docJson(id), revision: String(state.revision) },
+        document: docJson(id),
         version: {
           id: `ver_${id}`,
           document_id: id,
@@ -1001,6 +1057,10 @@ function setup(
   server: FakeServer,
   options: {
     pathOpen?: boolean
+    /** UNI-3062: a UniNote shown in a tab or window */
+    pageOpen?: boolean
+    /** UNI-3062: runs before a request leaves, as a renewal of the sign-in would */
+    renewal?: () => Promise<void>
     /** SAVE-01: a module Save writes these bytes to the path, then fires onUserSave */
     moduleSaveWrites?: string
     /** SAVE-01 r2: the module answers the Save request with this (default true) */
@@ -1060,6 +1120,8 @@ function setup(
   const treeChanged: Array<{ workspaceId: string }> = []
   /** SAVE-01 r2: every path the module's Save was asked to write */
   const moduleSaveCalls: string[] = []
+  /** UNI-3062: paths the shell was told to take out of its recents and starred */
+  const forgotten: string[] = []
   const uploadFile = join(dir, 'Q3 report.docx')
   writeFileSync(uploadFile, 'uploaded bytes')
   const ui: ConflictUi = {
@@ -1111,10 +1173,15 @@ function setup(
     identity: () => currentIdentity,
     keystoreLocked: () => false,
     selectedOrg: () => currentOrg,
-    authorized: <T>(call: (token: string) => Promise<T>) => call(TOKEN),
+    authorized: async <T>(call: (token: string) => Promise<T>) => {
+      await options.renewal?.()
+      return call(TOKEN)
+    },
     fetch: (url, init) => server.fetch(url, init),
     openPath: () => true,
     isPathOpen: () => options.pathOpen === true,
+    isPageOpen: () => options.pageOpen === true,
+    forgetFile: (path) => forgotten.push(path),
     firstSaveFlushTimeoutMs: options.firstSaveFlushTimeoutMs,
     syncStore,
     requestFirstSaveName: options.requestFirstSaveName,
@@ -1161,8 +1228,10 @@ function setup(
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
+  asPressed(service)
   return {
     service,
+    ui,
     statuses,
     renamed,
     progress,
@@ -1171,6 +1240,7 @@ function setup(
     uploadFile,
     treeChanged,
     moduleSaveCalls,
+    forgotten,
     syncStore,
     setShellTab: (next: boolean) => {
       shellTab = next
@@ -1199,6 +1269,418 @@ const copiesIn = (documentId: string): string[] =>
 
 const binding = (path: string): Record<string, unknown> =>
   JSON.parse(readFileSync(join(path, '..', BINDING_FILE), 'utf8')) as Record<string, unknown>
+
+/** what a close of `documentId` asks the server, with everything else in order */
+async function discardAsked(documentId: string): Promise<boolean> {
+  let asked = false
+  await blankDocuments.closed(documentId, {
+    account: () => 'default/acc_1',
+    online: () => true,
+    openElsewhere: () => false,
+    pending: async () => false,
+    discard: async () => ((asked = true), false),
+    discarded: () => {},
+  })
+  return asked
+}
+
+describe('a blank document this run made (UNI-3062)', () => {
+  it('is remembered for its close, a file and a UniNote alike', async () => {
+    const ctx = setup(fakeServer())
+    const input = { workspaceId: WS, folderId: null, name: 'Untitled document.docx' }
+    const file = await ctx.service.createDocument({ ...input, format: 'docx' })
+    const page = await ctx.service.createPage({ ...input, name: 'Ghi chú' })
+    if (!file.ok || !page.ok) throw new Error('not created')
+    expect(await discardAsked(file.value.id)).toBe(true)
+    expect(await discardAsked(page.value.id)).toBe(true)
+  })
+
+  it('is forgotten with the session', async () => {
+    const ctx = setup(fakeServer())
+    const file = await ctx.service.createDocument({
+      workspaceId: WS,
+      folderId: null,
+      name: 'Untitled document.docx',
+      format: 'docx',
+    })
+    if (!file.ok) throw new Error('not created')
+    await ctx.service.lockSession()
+    expect(await discardAsked(file.value.id)).toBe(false)
+  })
+})
+
+describe('a blank document left as it is (UNI-3062)', () => {
+  const discards = (server: FakeServer) =>
+    server.calls.filter((c) => c.path.endsWith('/discard-blank'))
+
+  /** something that stays unanswered until the test answers it */
+  function held<T>(value: T) {
+    let reached!: () => void
+    let answer!: () => void
+    const asked = new Promise<void>((resolve) => (reached = resolve))
+    const gate = new Promise<void>((resolve) => (answer = resolve))
+    const wait = async () => {
+      reached()
+      await gate
+      return value
+    }
+    return { wait, asked, answer: () => answer() }
+  }
+
+  async function blankOpened(server = fakeServer(), options: Parameters<typeof setup>[1] = {}) {
+    blankDocuments.forget()
+    const ctx = setup(server, options)
+    const created = await ctx.service.createDocument({
+      workspaceId: WS,
+      folderId: null,
+      name: 'Untitled document.docx',
+      format: 'docx',
+    })
+    if (!created.ok) throw new Error('create failed')
+    const opened = await ctx.service.openDocument(created.value.id)
+    if (!opened.ok) throw new Error('open failed')
+    return { ctx, server, id: created.value.id, path: opened.value.path }
+  }
+
+  it('is the only kind whose close asks its view', async () => {
+    const { ctx, path } = await blankOpened()
+    expect(ctx.service.isBlankHere(path)).toBe(true)
+    expect(ctx.service.isBlankHere(join(path, '..', 'another.docx'))).toBe(false)
+    ctx.service.noteEditorDirty(path, true)
+    expect(ctx.service.isBlankHere(path)).toBe(false)
+  })
+
+  it('is asked to be discarded, leaves the lists, and its copy stays on disk', async () => {
+    const { ctx, server, id, path } = await blankOpened()
+    const pushed = ctx.treeChanged.length
+    await ctx.service.leftBlank({ path })
+    expect(discards(server).map((c) => c.path)).toEqual([`/api/v1/documents/${id}/discard-blank`])
+    expect(existsSync(path)).toBe(true)
+    expect(ctx.forgotten).toEqual([path])
+    expect(ctx.treeChanged.length).toBe(pushed + 1)
+  })
+
+  it('names every edit lock this run was given', async () => {
+    const { ctx, server, id, path } = await blankOpened()
+    blankDocuments.lockGranted(id, 'lock_lost')
+    blankDocuments.lockGranted(id, 'lock_after_it')
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)[0]?.body).toEqual({ edit_lock_ids: ['lock_lost', 'lock_after_it'] })
+  })
+
+  it('stays in the lists when the server keeps the document', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer({ discarded: false }))
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toHaveLength(1)
+    expect(ctx.forgotten).toEqual([])
+  })
+
+  /** every file under the test's own folder: the copies, their bindings, the stores */
+  const filesHeld = (): string[] =>
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+
+  it.each([
+    ['the server discards it', {}],
+    ['the server keeps it', { discarded: false }],
+    ['the request fails', { discardGate: async () => Promise.reject(new Error('down')) }],
+  ])('removes no file, whether %s', async (_how, answers) => {
+    const { ctx, path } = await blankOpened(fakeServer(answers), { syncStore: true })
+    const before = filesHeld()
+    const bytes = readFileSync(path)
+    await ctx.service.leftBlank({ path })
+    expect(before).toContain(path)
+    expect(before.filter((file) => !existsSync(file))).toEqual([])
+    expect(readFileSync(path)).toEqual(bytes)
+  })
+
+  it.each([
+    ['the editor reported a change, even one undone', 'dirty'],
+    ['something was done to it without a save', 'worked'],
+  ])('is not asked about after %s', async (_why, how) => {
+    const { ctx, server, path } = await blankOpened()
+    if (how === 'dirty') {
+      ctx.service.noteEditorDirty(path, true)
+      ctx.service.noteEditorDirty(path, false)
+    } else ctx.service.worked({ path })
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('is not asked about while its copy differs from what the server has', async () => {
+    const { ctx, server, path } = await blankOpened()
+    writeFileSync(path, 'words saved to disk and not sent')
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it('is not asked about offline', async () => {
+    const { ctx, server, path } = await blankOpened()
+    await ctx.service.setQueueOnline(false)
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('is not asked about when the queue cannot be read', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer(), { syncStore: true })
+    vi.spyOn(ctx.service, 'openSyncStore').mockResolvedValue({ kind: 'locked' } as never)
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it('is asked about with a queue that can be read and holds nothing', async () => {
+    const { ctx, server, path } = await blankOpened(fakeServer(), { syncStore: true })
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toHaveLength(1)
+  })
+
+  it.each(['a save under way', 'a first save being named'])(
+    'is not asked about with %s',
+    async (what) => {
+      const { ctx, server, path } = await blankOpened()
+      const inside = ctx.service as unknown as {
+        coordinator: { isSaving(path: string): boolean }
+        firstSaveOps: Map<string, unknown>
+      }
+      if (what === 'a save under way')
+        vi.spyOn(inside.coordinator, 'isSaving').mockReturnValue(true)
+      else vi.spyOn(inside.firstSaveOps, 'has').mockReturnValue(true)
+      await ctx.service.leftBlank({ path })
+      expect(discards(server)).toEqual([])
+    },
+  )
+
+  it.each([
+    ['one waiting to be sent: not asked about', { state: 'queued' }, 0],
+    ['one that cannot be read: not asked about', null, 0],
+    ['only one already done with: asked about', { state: 'committed' }, 1],
+  ])('with an intent in the queue, %s', async (_what, record, asked) => {
+    const { ctx, server, path } = await blankOpened(fakeServer(), { syncStore: true })
+    vi.spyOn(ctx.service, 'openSyncStore').mockResolvedValue({
+      kind: 'ok',
+      records: () => ({ read: async () => ({ kind: 'ok' }) }),
+    } as never)
+    vi.spyOn(
+      ctx.service as unknown as { queueRecordFor(): Promise<unknown> },
+      'queueRecordFor',
+    ).mockResolvedValue(record)
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toHaveLength(asked)
+  })
+
+  /** holds every request that is about to leave from now on, until the test lets them go */
+  function renewing() {
+    const options: { renewal?: () => Promise<void> } = {}
+    const arm = () => {
+      const gate = held(undefined)
+      let first = true
+      options.renewal = async () => {
+        // only the command itself waits; whatever the test does meanwhile goes through
+        if (!first) return
+        first = false
+        await gate.wait()
+      }
+      return gate
+    }
+    return { options, arm }
+  }
+
+  /** what Docs asks before its own File > Open reads a path, installed as index.ts installs it */
+  function editorAsks(service: UniworkDocsService): (path: string) => boolean {
+    installUniworkModuleSeams(service, null, { registry: service.sourceViews })
+    const policy = editors.docsPolicies.at(-1) as { refuseOpen(path: string): boolean }
+    return (path) => policy.refuseOpen(path)
+  }
+
+  it.each([
+    'an opening by its id',
+    'an opening by the path of its copy',
+    'an editor asking to open its copy',
+    'another account',
+    'another organization',
+  ])('is not sent when %s comes while the sign-in is renewed', async (what) => {
+    const { options, arm } = renewing()
+    const { ctx, server, id, path } = await blankOpened(fakeServer(), options)
+    const renewal = arm()
+    const leaving = ctx.service.leftBlank({ path })
+    await renewal.asked
+    if (what === 'an opening by its id') expect((await ctx.service.openDocument(id)).ok).toBe(true)
+    else if (what === 'an opening by the path of its copy') ctx.service.openingPath(path)
+    // File > Open inside an editor: its policy is all the shell hears before the file is read
+    else if (what === 'an editor asking to open its copy')
+      expect(editorAsks(ctx.service)(path)).toBe(false)
+    else if (what === 'another organization') ctx.service.noteSelectedOrg('org_b')
+    else ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
+    renewal.answer()
+    await leaving
+    expect(discards(server)).toEqual([])
+    expect(ctx.forgotten).toEqual([])
+  })
+
+  it('is still sent when what an editor asks to open is refused', async () => {
+    const { options, arm } = renewing()
+    const { ctx, server, path } = await blankOpened(fakeServer(), options)
+    const renewal = arm()
+    const leaving = ctx.service.leftBlank({ path })
+    await renewal.asked
+    vi.spyOn(ctx.service, 'refuseLockedPath').mockReturnValue(true)
+    expect(editorAsks(ctx.service)(path)).toBe(true)
+    renewal.answer()
+    await leaving
+    expect(discards(server)).toHaveLength(1)
+  })
+
+  it('says nothing of an opening when an editor asks about a view-only source', async () => {
+    const { ctx, path } = await blankOpened()
+    const opening = vi.spyOn(ctx.service, 'openingPath')
+    const source = join(dirname(path), 'source.docx')
+    ctx.service.sourceViews.add(source, {} as never)
+    const asks = editorAsks(ctx.service)
+    expect(asks(source)).toBe(false)
+    expect(opening).not.toHaveBeenCalled()
+    expect(asks(path)).toBe(false)
+    expect(opening).toHaveBeenCalledWith(path)
+  })
+
+  // UNI-3062: the Mind notice names the organization the question goes to, the document's own
+  it("tells an editor the document's organization and its name", async () => {
+    const { ctx, path } = await blankOpened()
+    // installed as the shell does it, with the view-only sources merged in
+    const views = { registry: ctx.service.sourceViews }
+    installUniworkModuleSeams(ctx.service, null, views, (orgId) => `name of ${orgId}`)
+    const policy = editors.docsPolicies.at(-1) as { docOrg(path: string): unknown }
+    const owned = ctx.service.docOrg(path)!
+    expect(owned.orgId).toBeTruthy()
+    const answer = { orgId: owned.orgId, orgName: `name of ${owned.orgId}` }
+    expect(policy.docOrg(path)).toEqual(answer)
+    // another organization selected: still the document's
+    ctx.service.noteSelectedOrg('org_b')
+    expect(policy.docOrg(path)).toEqual(answer)
+    expect(policy.docOrg(join(dirname(path), 'other.docx'))).toBeNull()
+    // a view-only source is no document: its question goes to the selected organization
+    const source = join(dirname(path), 'source.docx')
+    ctx.service.sourceViews.add(source, {} as never)
+    expect(policy.docOrg(source)).toEqual({ orgId: null })
+  })
+
+  it('keeps bytes written to the copy while the command is out', async () => {
+    const answer = held(undefined)
+    const { ctx, server, path } = await blankOpened(fakeServer({ discardGate: answer.wait }))
+    const leaving = ctx.service.leftBlank({ path })
+    await answer.asked
+    writeFileSync(path, 'words that arrived late')
+    answer.answer()
+    await leaving
+    expect(discards(server)).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).toBe('words that arrived late')
+  })
+
+  it.each(['organization', 'account'])(
+    'leaves the lists alone when the %s changes while the command is out',
+    async (what) => {
+      const answer = held(undefined)
+      const { ctx, path } = await blankOpened(fakeServer({ discardGate: answer.wait }))
+      const leaving = ctx.service.leftBlank({ path })
+      await answer.asked
+      if (what === 'organization') ctx.service.noteSelectedOrg('org_b')
+      else
+        ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
+      const pushed = ctx.treeChanged.length
+      answer.answer()
+      await leaving
+      expect(ctx.forgotten).toEqual([])
+      expect(ctx.treeChanged.length).toBe(pushed)
+    },
+  )
+
+  it('makes an opening by its id wait for the answer that is out', async () => {
+    const answer = held(undefined)
+    const { ctx, server, id, path } = await blankOpened(fakeServer({ discardGate: answer.wait }))
+    const leaving = ctx.service.leftBlank({ path })
+    await answer.asked
+    let open = false
+    const opened = ctx.service.openDocument(id).then(() => (open = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(open).toBe(false)
+    answer.answer()
+    await Promise.all([leaving, opened])
+    expect(discards(server)).toHaveLength(1)
+    expect(ctx.forgotten).toEqual([])
+  })
+
+  it('lets a copy opened by its path through at once, and keeps it in the lists', async () => {
+    const answer = held(undefined)
+    const options: { pathOpen?: boolean } = {}
+    const { ctx, path } = await blankOpened(fakeServer({ discardGate: answer.wait }), options)
+    const leaving = ctx.service.leftBlank({ path })
+    await answer.asked
+    expect(ctx.service.openingPath(path)).toBeUndefined()
+    // the tab the path was opened in
+    options.pathOpen = true
+    answer.answer()
+    await leaving
+    expect(existsSync(path)).toBe(true)
+    expect(ctx.forgotten).toEqual([])
+  })
+
+  it('is told of every file by the one router that opens it', () => {
+    // the main process cannot be loaded in a test: this pins the call where every path opens
+    const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+    const from = main.indexOf('function openDocumentPath(')
+    const body = main.slice(from, main.indexOf('\n}\n', from))
+    expect(body).toMatch(
+      /uniworkDocs\?\.service\.openingPath\(filePath\)\s+return routeDocumentPath\(/,
+    )
+  })
+
+  it('is kept from the moment somebody asks for another name', async () => {
+    const { ctx, id } = await blankOpened()
+    const renaming = ctx.service.renameDocument(id, 'Untitled document.docx')
+    expect(blankDocuments.has(id)).toBe(false)
+    await renaming
+  })
+
+  it('is not asked about while its copy is open in another tab', async () => {
+    const options: { pathOpen?: boolean } = {}
+    const { ctx, server, path } = await blankOpened(fakeServer(), options)
+    options.pathOpen = true
+    await ctx.service.leftBlank({ path })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('is not asked about a UniNote open elsewhere', async () => {
+    blankDocuments.forget()
+    const server = fakeServer()
+    const ctx = setup(server, { pageOpen: true })
+    const page = await ctx.service.createPage({ workspaceId: WS, folderId: null, name: 'Ghi chú' })
+    if (!page.ok) throw new Error('not created')
+    await ctx.service.leftBlank({ page: { documentId: page.value.id, workspaceId: WS } })
+    expect(discards(server)).toEqual([])
+  })
+
+  it('asks about a UniNote by its id, and an opening of it waits', async () => {
+    blankDocuments.forget()
+    const answer = held(undefined)
+    const server = fakeServer({ discardGate: answer.wait })
+    const ctx = setup(server)
+    const page = await ctx.service.createPage({ workspaceId: WS, folderId: null, name: 'Ghi chú' })
+    if (!page.ok) throw new Error('not created')
+    const leaving = ctx.service.leftBlank({
+      page: { documentId: page.value.id, workspaceId: WS },
+    })
+    await answer.asked
+    let open = false
+    const opened = ctx.service.whileOpening(page.value.id, async () => (open = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(open).toBe(false)
+    answer.answer()
+    await Promise.all([leaving, opened])
+    expect(discards(server)).toHaveLength(1)
+  })
+})
 
 describe('create a blank document', () => {
   it('creates one document and opens it by id, with one local copy bound to that same file', async () => {
@@ -1570,6 +2052,42 @@ describe('UNI-1959 first save of a blank document asks name + folder', () => {
     if (!opened.ok) throw new Error('open failed')
     return { id: created.value.id, path: opened.value.path }
   }
+
+  /** a cloud document with edits the server has not seen, its naming already answered */
+  async function editedCloudDocument(server: FakeServer) {
+    const win = dialogWindow()
+    const ctx = setup(server, {
+      syncStore: true,
+      moduleSaveWrites: 'bytes v2',
+      requestFirstSaveName: win.request,
+    })
+    const doc = await createdAndOpened(ctx)
+    writeFileSync(doc.path, 'edited before close')
+    return { ctx, doc, win }
+  }
+
+  it('saves to UniWork without a second question once the person chose Save', async () => {
+    const server = fakeServer()
+    const { ctx, doc, win } = await editedCloudDocument(server)
+    const closing = ctx.service.confirmClose(doc.path, false, true)
+    await vi.waitFor(() => expect(win.asked).toHaveLength(1), { timeout: 8000 })
+    win.answers[0]!('continue')
+    await expect(closing).resolves.toBe(true)
+    expect(commitsOf(server)).toHaveLength(1)
+    expect(ctx.ui.chooseUnsavedClose).not.toHaveBeenCalled()
+  })
+
+  it('still asks when that upload fails', async () => {
+    const server = fakeServer({
+      versionUploadGate: () => Promise.reject(new TypeError('fetch failed')),
+    })
+    const { ctx, doc, win } = await editedCloudDocument(server)
+    const closing = ctx.service.confirmClose(doc.path, false, true)
+    await vi.waitFor(() => expect(win.asked).toHaveLength(1), { timeout: 8000 })
+    win.answers[0]!('continue')
+    await expect(closing).resolves.toBe(false)
+    expect(ctx.ui.chooseUnsavedClose).toHaveBeenCalledTimes(1)
+  })
 
   it('asks once for a document created blank in this session, holds the upload until answered, never asks twice', async () => {
     const server = fakeServer()
@@ -3416,7 +3934,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3478,7 +3996,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3595,7 +4113,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity(null)
     releasePost()
-    expect((await firstCreate).ok).toBe(true)
+    expect(await firstCreate).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3622,7 +4140,7 @@ describe('the FD-11 tree-changed push', () => {
     await onPostReached
     ctx.setIdentity({ accountId: 'acc_2', deviceSessionId: 'dev_2', deploymentId: 'default' })
     releasePost()
-    expect((await secondCreate).ok).toBe(true)
+    expect(await secondCreate).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3749,7 +4267,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -3814,7 +4332,7 @@ describe('the FD-11 tree-changed push', () => {
 
     releasePost()
     const created = await createPromise
-    expect(created.ok).toBe(true)
+    expect(created).toEqual({ ok: false, error: 'not_signed_in' })
 
     for (const timer of scheduled) {
       if (!timer.cancelled) {
@@ -4092,7 +4610,8 @@ describe('SAVE-01 first save', () => {
       target: { kind: 'my_folder' },
     })
 
-    expect(saved.ok).toBe(true)
+    // UNI-3045: nor is the answer for whoever is there next
+    expect(saved).toEqual({ ok: false, error: 'not_signed_in' })
     expect(ctx.treeChanged).toEqual([])
   })
 
@@ -5139,11 +5658,13 @@ describe('SAVE-01 first save r2 (S01-R1 fixes)', () => {
       writeFileSync(file, 'bytes')
 
       if ('getDocumentFailsFor' in mode) {
-        // the created id is up_1: refuse its detail read
+        // the created id is up_1: refuse its detail read, once (UNI-3045: it is read again
+        // before it goes to the trash, and stays when that read fails too)
         const orig = server.fetch
+        let refusals = 0
         server.fetch = ((url: string, init: RequestInit) => {
           const m = /^.*\/documents\/(up_\d+)$/.exec(new URL(url).pathname)
-          if (m && init.method === 'GET') {
+          if (m && init.method === 'GET' && ++refusals === 1) {
             return Promise.resolve(
               new Response(JSON.stringify({ error: { code: 'unavailable' } }), {
                 status: 500,
@@ -5258,7 +5779,7 @@ describe('SAVE-01 first save r2 (S01-R1 fixes)', () => {
     }
     expect(bound.schema).toBe(2)
     expect(bound.documentId).toBe('up_1')
-    expect(bound.baseRevision).toBe('41')
+    expect(bound.baseRevision).toBe('1')
     expect(bound.baseVersion).toBe(1)
     expect(bound.baseChecksum).toBe(hex(enc('bytes v1')))
 
@@ -6139,7 +6660,7 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
 
       const again = await t.save(setup(t.server, { syncStore: true }).service)
 
-      expect(again).toEqual({ ok: false, error: 'conflict' })
+      expect(again).toEqual({ ok: false, error: 'first_save_made_earlier' })
       expect(readFileSync(copy, 'utf8')).toBe('edits next to a lost binding')
       expect(existsSync(binding)).toBe(false)
       expect(archives(t.server)).toEqual([])
@@ -6189,7 +6710,7 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
         : (real.readdir as (...a: unknown[]) => Promise<unknown>)(path, ...rest)) as never)
     try {
       const again = await setup(server, { syncStore: true }).service.firstSave(input(file))
-      expect(again).toEqual({ ok: false, error: 'conflict' })
+      expect(again).toEqual({ ok: false, error: 'first_save_made_earlier' })
     } finally {
       vi.mocked(readdir).mockImplementation(((...args: unknown[]) =>
         (real.readdir as (...a: unknown[]) => Promise<unknown>)(...args)) as never)
@@ -6343,22 +6864,20 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
   })
 
   it.each(kinds)(
-    '(i) R1-12 %s: bind and compensation archive both fail: the orphan keeps its key, a restart reuses key + document',
+    '(i) R1-12 %s: bind and compensation archive both fail: the orphan keeps its record, a restart binds the same document',
     async (kind) => {
       const t = arrange(kind, { archiveFailsFor: [kind === 'chunked' ? 'new_1' : 'up_1'] })
       const first = setup(t.server, { syncStore: true })
       vi.spyOn(first.service.store, 'write').mockRejectedValueOnce(new Error('disk full'))
       const orphaned = await t.save(first.service)
       expect(orphaned.ok ? '' : orphaned.error).toBe('first_save_orphaned')
-      const keyOfFirst = t.creates()[0]!.idempotencyKey
       expect(t.rows()).toHaveLength(1)
       const id = t.rows()[0]!
 
       const restarted = await t.save(setup(t.server, { syncStore: true }).service)
 
       expect(restarted.ok).toBe(true)
-      expect(t.creates()).toHaveLength(2)
-      expect(t.creates()[1]!.idempotencyKey).toBe(keyOfFirst)
+      expect(t.creates()).toHaveLength(1)
       expect(t.rows()).toEqual([id])
       expect(JSON.parse(readFileSync(t.bindingOf(id), 'utf8')).documentId).toBe(id)
       expect(t.server.state.documents.get(id)?.archived).toBeUndefined()

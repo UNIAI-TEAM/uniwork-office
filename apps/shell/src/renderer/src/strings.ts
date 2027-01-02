@@ -63,6 +63,7 @@ export const strings = {
     moreActions: '更多操作',
     open: '打开',
     revealInFolder: '打开所在文件夹',
+    starFolderFiles: '星标此文件夹中的所有文件',
     copyPath: '复制路径',
     rename: '重命名',
     duplicate: '创建副本',
@@ -163,9 +164,9 @@ export const strings = {
     setAiShowSidebar: '显示 AI 侧栏',
     setAiShowSidebarDesc:
       '关闭后，编辑器会隐藏 AI 侧栏和侧边按钮；功能区或菜单里的 AI 操作仍会打开面板，新文档也不会自动打开。',
-    setAiShowAskTrigger: '选中文字时显示「AI 修改」浮窗',
+    setAiShowAskTrigger: '选中文字时显示「Mind 修改」浮窗',
     setAiShowAskTriggerDesc:
-      '关闭后，跟随文本选区出现的「AI 修改」快捷按钮将不再显示；AI 面板仍可正常使用。',
+      '关闭后，跟随文本选区出现的「Mind 修改」快捷按钮将不再显示；AI 面板仍可正常使用。',
     setAiOpenInNewDocs: '新文档中打开 AI 面板',
     setAiOpenInNewDocsDesc: '关闭后，新打开的文档默认收起 AI 面板；需要时点一下即可展开。',
     settings: '设置',
@@ -254,7 +255,7 @@ export const strings = {
       '助手自己拉起 UniWork Office ({cmd} mcp)，不需要在这里开任何开关，UniWork Office 也不用开着。功能与 CLI 完全相同。',
     intgMcpHttpTitle: '本地 HTTP 服务',
     intgMcpHttpDesc:
-      '在 UniWork Office 内运行，助手通过网址连接，可以看着它在 Word 编辑器里逐步生成。需要 UniWork Office 保持打开；目前只支持 Word。',
+      '在 UniWork Office 内运行，助手通过网址连接，可以看着它在 Word、PowerPoint 或 Excel 编辑器里逐步生成。需要 UniWork Office 保持打开。',
     intgMcpHttpAdvanced: '高级：其他地址与日志',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: '在终端运行一次：',
@@ -391,6 +392,7 @@ export const strings = {
     moreActions: 'More actions',
     open: 'Open',
     revealInFolder: 'Reveal in folder',
+    starFolderFiles: 'Star all files in this folder',
     copyPath: 'Copy path',
     rename: 'Rename',
     duplicate: 'Duplicate',
@@ -492,9 +494,9 @@ export const strings = {
     setAiShowSidebar: 'Show the AI sidebar',
     setAiShowSidebarDesc:
       'When off, the editors hide the AI sidebar and its side button; an AI action in the ribbon or a menu still opens the panel, and new documents never open it.',
-    setAiShowAskTrigger: 'Show Ask UNI on selection',
+    setAiShowAskTrigger: 'Show Ask Mind on selection',
     setAiShowAskTriggerDesc:
-      'Show an Ask UNI button beside selected text or cells. Turning it off leaves the AI sidebar available.',
+      'Show an Ask Mind button beside selected text or cells. Turning it off leaves the AI sidebar available.',
     setAiOpenInNewDocs: 'Open the AI panel in new documents',
     setAiOpenInNewDocsDesc:
       'When off, newly opened documents start with the AI panel collapsed; it is one click away when needed.',
@@ -591,7 +593,7 @@ export const strings = {
       'The assistant launches UniWork Office ({cmd} mcp) itself: nothing to switch on here, and UniWork Office does not need to be open. Same features as the CLI.',
     intgMcpHttpTitle: 'Local HTTP server',
     intgMcpHttpDesc:
-      'Runs inside UniWork Office; the assistant connects to a URL and you can watch it build the document step by step in the Word editor. UniWork Office must stay open; Word documents only for now.',
+      'Runs inside UniWork Office; the assistant connects to a URL and you can watch it build the document step by step in the Word, PowerPoint or Excel editor. UniWork Office must stay open.',
     intgMcpHttpAdvanced: 'Advanced: other endpoints and log',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Run this once in a terminal:',
@@ -735,6 +737,7 @@ export const strings = {
     moreActions: 'その他の操作',
     open: '開く',
     revealInFolder: 'フォルダーで表示',
+    starFolderFiles: 'このフォルダー内のすべてのファイルにスターを付ける',
     copyPath: 'パスをコピー',
     rename: '名前の変更',
     duplicate: '複製を作成',
@@ -839,9 +842,9 @@ export const strings = {
     setAiShowSidebar: 'AI サイドバーを表示',
     setAiShowSidebarDesc:
       'オフにすると、エディターは AI サイドバーとサイドボタンを非表示にします。リボンやメニューの AI 操作ならパネルを開けますが、新規ドキュメントでは自動的に開きません。',
-    setAiShowAskTrigger: '選択時に「AI に修正依頼」チップを表示',
+    setAiShowAskTrigger: '選択時に「Mind に修正依頼」チップを表示',
     setAiShowAskTriggerDesc:
-      'オフにすると、テキスト選択に追従する「AI に修正依頼」ボタンが表示されなくなります。AI パネルは引き続き利用できます。',
+      'オフにすると、テキスト選択に追従する「Mind に修正依頼」ボタンが表示されなくなります。AI パネルは引き続き利用できます。',
     setAiOpenInNewDocs: '新しいドキュメントで AI パネルを開く',
     setAiOpenInNewDocsDesc:
       'オフにすると、新しく開いたドキュメントは AI パネルを折りたたんだ状態で始まります。必要なときはワンクリックで開けます。',
@@ -941,7 +944,7 @@ export const strings = {
       'アシスタントが UniWork Office ({cmd} mcp) を自分で起動します。ここで何かをオンにする必要はなく、UniWork Office を開いておく必要もありません。機能は CLI と同じです。',
     intgMcpHttpTitle: 'ローカル HTTP サーバー',
     intgMcpHttpDesc:
-      'UniWork Office 内で動作し、アシスタントは URL で接続します。Word エディター上で文書が段階的に生成される様子を見られます。UniWork Office を開いたままにする必要があり、現時点では Word のみ対応です。',
+      'UniWork Office 内で動作し、アシスタントは URL で接続します。Word、PowerPoint、Excel のエディター上で文書が段階的に生成される様子を見られます。UniWork Office を開いたままにする必要があります。',
     intgMcpHttpAdvanced: '詳細：その他のエンドポイントとログ',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'ターミナルで一度だけ実行します：',
@@ -1092,6 +1095,7 @@ export const strings = {
     moreActions: '기타 작업',
     open: '열기',
     revealInFolder: '폴더에서 보기',
+    starFolderFiles: '이 폴더의 모든 파일에 별표',
     copyPath: '경로 복사',
     rename: '이름 바꾸기',
     duplicate: '복사본 만들기',
@@ -1193,9 +1197,9 @@ export const strings = {
     setAiShowSidebar: 'AI 사이드바 표시',
     setAiShowSidebarDesc:
       '끄면 편집기가 AI 사이드바와 측면 버튼을 숨깁니다. 리본이나 메뉴의 AI 작업으로는 패널을 열 수 있지만, 새 문서에서는 자동으로 열리지 않습니다.',
-    setAiShowAskTrigger: '선택 시 「AI 수정 요청」칩 표시',
+    setAiShowAskTrigger: '선택 시 「Mind 수정 요청」칩 표시',
     setAiShowAskTriggerDesc:
-      '끄면 텍스트 선택을 따라가는 「AI 수정 요청」버튼이 더 이상 표시되지 않습니다. AI 패널은 계속 사용할 수 있습니다.',
+      '끄면 텍스트 선택을 따라가는 「Mind 수정 요청」버튼이 더 이상 표시되지 않습니다. AI 패널은 계속 사용할 수 있습니다.',
     setAiOpenInNewDocs: '새 문서에서 AI 패널 열기',
     setAiOpenInNewDocsDesc:
       '끄면 새로 여는 문서는 AI 패널이 접힌 상태로 시작합니다. 필요할 때 한 번 클릭하면 열립니다.',
@@ -1292,7 +1296,7 @@ export const strings = {
       '어시스턴트가 UniWork Office ({cmd} mcp)를 직접 실행합니다. 여기서 켤 것이 없고 UniWork Office가 열려 있을 필요도 없습니다. 기능은 CLI와 같습니다.',
     intgMcpHttpTitle: '로컬 HTTP 서버',
     intgMcpHttpDesc:
-      'UniWork Office 안에서 실행되며 어시스턴트가 URL로 연결합니다. Word 편집기에서 문서가 단계별로 만들어지는 과정을 볼 수 있습니다. UniWork Office를 열어 두어야 하며 현재는 Word만 지원합니다.',
+      'UniWork Office 안에서 실행되며 어시스턴트가 URL로 연결합니다. Word, PowerPoint, Excel 편집기에서 문서가 단계별로 만들어지는 과정을 볼 수 있습니다. UniWork Office를 열어 두어야 합니다.',
     intgMcpHttpAdvanced: '고급: 기타 주소와 로그',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: '터미널에서 한 번만 실행하세요:',
@@ -1440,6 +1444,7 @@ export const strings = {
     moreActions: 'Autres actions',
     open: 'Ouvrir',
     revealInFolder: 'Afficher dans le dossier',
+    starFolderFiles: 'Ajouter aux favoris tous les fichiers de ce dossier',
     copyPath: 'Copier le chemin',
     rename: 'Renommer',
     duplicate: 'Dupliquer',
@@ -1545,9 +1550,9 @@ export const strings = {
     setAiShowSidebar: 'Afficher le panneau IA',
     setAiShowSidebarDesc:
       'Désactivé, les éditeurs masquent le panneau IA et son bouton latéral ; une action IA dans le ruban ou un menu l’ouvre toujours, et les nouveaux documents ne l’ouvrent jamais.',
-    setAiShowAskTrigger: "Afficher la puce « Demander à l'IA » sur sélection",
+    setAiShowAskTrigger: 'Afficher la puce « Demander à Mind » sur sélection',
     setAiShowAskTriggerDesc:
-      "Désactivée, le bouton flottant « Demander à l'IA » qui suit la sélection n’apparaît plus. Le panneau IA reste disponible.",
+      'Désactivée, le bouton flottant « Demander à Mind » qui suit la sélection n’apparaît plus. Le panneau IA reste disponible.',
     setAiOpenInNewDocs: 'Ouvrir le panneau IA dans les nouveaux documents',
     setAiOpenInNewDocsDesc:
       "Désactivé : les documents nouvellement ouverts démarrent avec le panneau IA replié ; un clic suffit pour l'afficher.",
@@ -1649,7 +1654,7 @@ export const strings = {
       'L’assistant lance lui-même UniWork Office ({cmd} mcp) : rien à activer ici, et UniWork Office n’a pas besoin d’être ouvert. Mêmes fonctions que la CLI.',
     intgMcpHttpTitle: 'Serveur HTTP local',
     intgMcpHttpDesc:
-      'Tourne dans UniWork Office ; l’assistant se connecte à une URL et vous voyez le document se construire pas à pas dans l’éditeur Word. UniWork Office doit rester ouvert ; documents Word uniquement pour l’instant.',
+      'Tourne dans UniWork Office ; l’assistant se connecte à une URL et vous voyez le document se construire pas à pas dans l’éditeur Word, PowerPoint ou Excel. UniWork Office doit rester ouvert.',
     intgMcpHttpAdvanced: 'Avancé : autres adresses et journal',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Exécutez ceci une fois dans un terminal :',
@@ -1800,6 +1805,7 @@ export const strings = {
     moreActions: 'Weitere Aktionen',
     open: 'Öffnen',
     revealInFolder: 'Im Ordner anzeigen',
+    starFolderFiles: 'Alle Dateien in diesem Ordner markieren',
     copyPath: 'Pfad kopieren',
     rename: 'Umbenennen',
     duplicate: 'Duplizieren',
@@ -1908,9 +1914,9 @@ export const strings = {
     setAiShowSidebar: 'KI-Seitenleiste anzeigen',
     setAiShowSidebarDesc:
       'Wenn aus, blenden die Editoren die KI-Seitenleiste und ihre Seitenschaltfläche aus; eine KI-Aktion im Menüband oder im Menü öffnet das Panel weiterhin, und neue Dokumente öffnen es nie.',
-    setAiShowAskTrigger: '„KI fragen“-Chip bei Auswahl anzeigen',
+    setAiShowAskTrigger: '„Mind fragen“-Chip bei Auswahl anzeigen',
     setAiShowAskTriggerDesc:
-      'Ist die Option aus, erscheint der schwebende „KI fragen“-Knopf nicht mehr bei der Textauswahl. Das KI-Panel bleibt verfügbar.',
+      'Ist die Option aus, erscheint der schwebende „Mind fragen“-Knopf nicht mehr bei der Textauswahl. Das KI-Panel bleibt verfügbar.',
     setAiOpenInNewDocs: 'KI-Panel in neuen Dokumenten öffnen',
     setAiOpenInNewDocsDesc:
       'Wenn aus, starten neu geöffnete Dokumente mit eingeklapptem KI-Panel; ein Klick genügt, um es zu öffnen.',
@@ -2010,7 +2016,7 @@ export const strings = {
       'Der Assistent startet UniWork Office ({cmd} mcp) selbst: hier ist nichts einzuschalten, und UniWork Office muss nicht geöffnet sein. Gleicher Funktionsumfang wie die CLI.',
     intgMcpHttpTitle: 'Lokaler HTTP-Server',
     intgMcpHttpDesc:
-      'Läuft in UniWork Office; der Assistent verbindet sich über eine URL, und Sie sehen im Word-Editor zu, wie das Dokument Schritt für Schritt entsteht. UniWork Office muss geöffnet bleiben; derzeit nur Word-Dokumente.',
+      'Läuft in UniWork Office; der Assistent verbindet sich über eine URL, und Sie sehen im Word-, PowerPoint- oder Excel-Editor zu, wie das Dokument Schritt für Schritt entsteht. UniWork Office muss geöffnet bleiben.',
     intgMcpHttpAdvanced: 'Erweitert: weitere Adressen und Protokoll',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Einmal im Terminal ausführen:',
@@ -2161,6 +2167,7 @@ export const strings = {
     moreActions: 'Más acciones',
     open: 'Abrir',
     revealInFolder: 'Mostrar en la carpeta',
+    starFolderFiles: 'Destacar todos los archivos de esta carpeta',
     copyPath: 'Copiar ruta',
     rename: 'Cambiar nombre',
     duplicate: 'Duplicar',
@@ -2268,9 +2275,9 @@ export const strings = {
     setAiShowSidebar: 'Mostrar el panel de IA',
     setAiShowSidebarDesc:
       'Desactivado, los editores ocultan el panel de IA y su botón lateral; una acción de IA en la cinta o en un menú sigue abriendo el panel, y los documentos nuevos no lo abren.',
-    setAiShowAskTrigger: 'Mostrar la ficha «Pedir a la IA» al seleccionar',
+    setAiShowAskTrigger: 'Mostrar la ficha «Pedir a Mind» al seleccionar',
     setAiShowAskTriggerDesc:
-      'Al desactivarla, el botón flotante «Pedir a la IA» que sigue la selección ya no aparece. El panel de IA sigue disponible.',
+      'Al desactivarla, el botón flotante «Pedir a Mind» que sigue la selección ya no aparece. El panel de IA sigue disponible.',
     setAiOpenInNewDocs: 'Abrir el panel de IA en documentos nuevos',
     setAiOpenInNewDocsDesc:
       'Si está desactivado, los documentos recién abiertos empiezan con el panel de IA plegado; se abre con un clic cuando lo necesites.',
@@ -2369,7 +2376,7 @@ export const strings = {
       'El asistente lanza UniWork Office ({cmd} mcp) por sí mismo: nada que activar aquí, y UniWork Office no necesita estar abierto. Mismas funciones que la CLI.',
     intgMcpHttpTitle: 'Servidor HTTP local',
     intgMcpHttpDesc:
-      'Se ejecuta dentro de UniWork Office; el asistente se conecta a una URL y puedes ver cómo construye el documento paso a paso en el editor de Word. UniWork Office debe permanecer abierto; por ahora solo documentos Word.',
+      'Se ejecuta dentro de UniWork Office; el asistente se conecta a una URL y puedes ver cómo construye el documento paso a paso en el editor de Word, PowerPoint o Excel. UniWork Office debe permanecer abierto.',
     intgMcpHttpAdvanced: 'Avanzado: otras direcciones y registro',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Ejecuta esto una vez en una terminal:',
@@ -2520,6 +2527,7 @@ export const strings = {
     moreActions: 'การดำเนินการเพิ่มเติม',
     open: 'เปิด',
     revealInFolder: 'แสดงในโฟลเดอร์',
+    starFolderFiles: 'ติดดาวไฟล์ทั้งหมดในโฟลเดอร์นี้',
     copyPath: 'คัดลอกเส้นทาง',
     rename: 'เปลี่ยนชื่อ',
     duplicate: 'สร้างสำเนา',
@@ -2621,9 +2629,9 @@ export const strings = {
     setAiShowSidebar: 'แสดงแถบข้าง AI',
     setAiShowSidebarDesc:
       'เมื่อปิด ตัวแก้ไขจะซ่อนแถบข้าง AI และปุ่มด้านข้าง; คำสั่ง AI ในริบบิ้นหรือเมนูยังเปิดแผง AI ได้ และเอกสารใหม่จะไม่เปิดให้',
-    setAiShowAskTrigger: 'แสดงชิป «ถาม AI» เมื่อเลือกข้อความ',
+    setAiShowAskTrigger: 'แสดงชิป «ถาม Mind» เมื่อเลือกข้อความ',
     setAiShowAskTriggerDesc:
-      'เมื่อปิด ปุ่มลอย «ถาม AI» ที่ตามการเลือกข้อความจะไม่แสดงอีกต่อไป แผง AI ยังใช้งานได้',
+      'เมื่อปิด ปุ่มลอย «ถาม Mind» ที่ตามการเลือกข้อความจะไม่แสดงอีกต่อไป แผง AI ยังใช้งานได้',
     setAiOpenInNewDocs: 'เปิดแผง AI ในเอกสารใหม่',
     setAiOpenInNewDocsDesc:
       'เมื่อปิด เอกสารที่เปิดใหม่จะเริ่มโดยพับแผง AI ไว้ คลิกครั้งเดียวเพื่อเปิดเมื่อต้องการ',
@@ -2718,7 +2726,7 @@ export const strings = {
       'ผู้ช่วยจะเรียก UniWork Office ({cmd} mcp) ขึ้นมาเอง ไม่ต้องเปิดสวิตช์ใดที่นี่ และไม่ต้องเปิด UniWork Office ไว้ ความสามารถเหมือน CLI ทุกประการ',
     intgMcpHttpTitle: 'เซิร์ฟเวอร์ HTTP ในเครื่อง',
     intgMcpHttpDesc:
-      'ทำงานอยู่ใน UniWork Office ผู้ช่วยเชื่อมต่อผ่าน URL และคุณจะเห็นเอกสารค่อย ๆ ถูกสร้างขึ้นในตัวแก้ไข Word ต้องเปิด UniWork Office ไว้ตลอด ปัจจุบันรองรับเฉพาะ Word',
+      'ทำงานอยู่ใน UniWork Office ผู้ช่วยเชื่อมต่อผ่าน URL และคุณจะเห็นเอกสารค่อย ๆ ถูกสร้างขึ้นในตัวแก้ไข Word, PowerPoint หรือ Excel ต้องเปิด UniWork Office ไว้ตลอด',
     intgMcpHttpAdvanced: 'ขั้นสูง: ที่อยู่อื่นและบันทึก',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'รันคำสั่งนี้ครั้งเดียวในเทอร์มินัล:',
@@ -2865,6 +2873,7 @@ export const strings = {
     moreActions: 'Tindakan lainnya',
     open: 'Buka',
     revealInFolder: 'Tampilkan di folder',
+    starFolderFiles: 'Beri bintang semua file di folder ini',
     copyPath: 'Salin jalur',
     rename: 'Ganti nama',
     duplicate: 'Duplikat',
@@ -2970,9 +2979,9 @@ export const strings = {
     setAiShowSidebar: 'Tampilkan bilah sisi AI',
     setAiShowSidebarDesc:
       'Saat nonaktif, editor menyembunyikan bilah sisi AI dan tombol sisinya; tindakan AI di pita atau menu tetap membuka panel, dan dokumen baru tidak membukanya.',
-    setAiShowAskTrigger: 'Tampilkan chip "Tanya AI" saat memilih',
+    setAiShowAskTrigger: 'Tampilkan chip "Tanya Mind" saat memilih',
     setAiShowAskTriggerDesc:
-      'Jika dimatikan, tombol mengambang "Tanya AI" yang mengikuti pilihan tidak lagi muncul. Panel AI tetap tersedia.',
+      'Jika dimatikan, tombol mengambang "Tanya Mind" yang mengikuti pilihan tidak lagi muncul. Panel AI tetap tersedia.',
     setAiOpenInNewDocs: 'Buka panel AI di dokumen baru',
     setAiOpenInNewDocsDesc:
       'Jika nonaktif, dokumen yang baru dibuka dimulai dengan panel AI terlipat; cukup satu klik saat dibutuhkan.',
@@ -3069,7 +3078,7 @@ export const strings = {
       'Asisten menjalankan UniWork Office ({cmd} mcp) sendiri: tidak ada yang perlu dinyalakan di sini, dan UniWork Office tidak perlu terbuka. Fitur sama dengan CLI.',
     intgMcpHttpTitle: 'Server HTTP lokal',
     intgMcpHttpDesc:
-      'Berjalan di dalam UniWork Office; asisten terhubung lewat URL dan Anda bisa melihat dokumen dibangun langkah demi langkah di editor Word. UniWork Office harus tetap terbuka; untuk saat ini hanya dokumen Word.',
+      'Berjalan di dalam UniWork Office; asisten terhubung lewat URL dan Anda bisa melihat dokumen dibangun langkah demi langkah di editor Word, PowerPoint, atau Excel. UniWork Office harus tetap terbuka.',
     intgMcpHttpAdvanced: 'Lanjutan: alamat lain dan log',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Jalankan ini sekali di terminal:',
@@ -3218,6 +3227,7 @@ export const strings = {
     moreActions: 'Другие действия',
     open: 'Открыть',
     revealInFolder: 'Показать в папке',
+    starFolderFiles: 'Отметить звёздочкой все файлы в этой папке',
     copyPath: 'Скопировать путь',
     rename: 'Переименовать',
     duplicate: 'Создать копию',
@@ -3321,9 +3331,9 @@ export const strings = {
     setAiShowSidebar: 'Показывать панель ИИ',
     setAiShowSidebarDesc:
       'Когда выключено, редакторы скрывают панель ИИ и боковую кнопку; команда ИИ на ленте или в меню по-прежнему открывает панель, а новые документы не открывают её.',
-    setAiShowAskTrigger: 'Показывать чип «Спросить ИИ» при выделении',
+    setAiShowAskTrigger: 'Показывать чип «Спросить Mind» при выделении',
     setAiShowAskTriggerDesc:
-      'При отключении плавающая кнопка «Спросить ИИ», следующая за выделением, больше не появляется. Панель ИИ остаётся доступной.',
+      'При отключении плавающая кнопка «Спросить Mind», следующая за выделением, больше не появляется. Панель ИИ остаётся доступной.',
     setAiOpenInNewDocs: 'Открывать панель ИИ в новых документах',
     setAiOpenInNewDocsDesc:
       'Если выключено, новые документы открываются со свёрнутой панелью ИИ; она доступна в один клик.',
@@ -3420,7 +3430,7 @@ export const strings = {
       'Ассистент сам запускает UniWork Office ({cmd} mcp): здесь ничего включать не нужно, и UniWork Office не обязан быть открыт. Те же возможности, что у CLI.',
     intgMcpHttpTitle: 'Локальный HTTP-сервер',
     intgMcpHttpDesc:
-      'Работает внутри UniWork Office; ассистент подключается по URL, и вы видите, как документ шаг за шагом собирается в редакторе Word. UniWork Office должен оставаться открытым; пока только документы Word.',
+      'Работает внутри UniWork Office; ассистент подключается по URL, и вы видите, как документ шаг за шагом собирается в редакторе Word, PowerPoint или Excel. UniWork Office должен оставаться открытым.',
     intgMcpHttpAdvanced: 'Дополнительно: другие адреса и журнал',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Выполните один раз в терминале:',
@@ -3571,6 +3581,7 @@ export const strings = {
     moreActions: 'إجراءات أخرى',
     open: 'فتح',
     revealInFolder: 'إظهار في المجلد',
+    starFolderFiles: 'تمييز كل الملفات في هذا المجلد بنجمة',
     copyPath: 'نسخ المسار',
     rename: 'إعادة تسمية',
     duplicate: 'إنشاء نسخة',
@@ -3674,9 +3685,9 @@ export const strings = {
     setAiShowSidebar: 'إظهار الشريط الجانبي للذكاء الاصطناعي',
     setAiShowSidebarDesc:
       'عند الإيقاف، تخفي المحررات الشريط الجانبي للذكاء الاصطناعي وزره الجانبي؛ ويظل إجراء الذكاء الاصطناعي في الشريط أو في القائمة يفتح اللوحة، ولا تفتح المستندات الجديدة اللوحة.',
-    setAiShowAskTrigger: 'إظهار شريحة «اسأل الذكاء الاصطناعي» عند التحديد',
+    setAiShowAskTrigger: 'إظهار شريحة «اسأل Mind» عند التحديد',
     setAiShowAskTriggerDesc:
-      'عند الإيقاف، لا يظهر الزر العائم «اسأل الذكاء الاصطناعي» الذي يتبع التحديد. تبقى لوحة الذكاء الاصطناعي متاحة.',
+      'عند الإيقاف، لا يظهر الزر العائم «اسأل Mind» الذي يتبع التحديد. تبقى لوحة الذكاء الاصطناعي متاحة.',
     setAiOpenInNewDocs: 'فتح لوحة الذكاء الاصطناعي في المستندات الجديدة',
     setAiOpenInNewDocsDesc:
       'عند الإيقاف، تبدأ المستندات المفتوحة حديثًا بلوحة الذكاء الاصطناعي مطوية؛ تكفي نقرة واحدة لفتحها عند الحاجة.',
@@ -3772,7 +3783,7 @@ export const strings = {
       'يشغّل المساعد UniWork Office ({cmd} mcp) بنفسه: لا شيء لتفعيله هنا، ولا يلزم أن يكون UniWork Office مفتوحًا. نفس إمكانات CLI.',
     intgMcpHttpTitle: 'خادم HTTP محلي',
     intgMcpHttpDesc:
-      'يعمل داخل UniWork Office؛ يتصل المساعد عبر عنوان URL ويمكنك مشاهدة المستند يُبنى خطوة بخطوة في محرر Word. يجب أن يبقى UniWork Office مفتوحًا؛ مستندات Word فقط حاليًا.',
+      'يعمل داخل UniWork Office؛ يتصل المساعد عبر عنوان URL ويمكنك مشاهدة المستند يُبنى خطوة بخطوة في محرر Word أو PowerPoint أو Excel. يجب أن يبقى UniWork Office مفتوحًا.',
     intgMcpHttpAdvanced: 'متقدم: عناوين أخرى والسجل',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'شغّل هذا مرة واحدة في الطرفية:',
@@ -3915,6 +3926,7 @@ export const strings = {
     moreActions: 'Mais ações',
     open: 'Abrir',
     revealInFolder: 'Mostrar na pasta',
+    starFolderFiles: 'Marcar com estrela todos os arquivos desta pasta',
     copyPath: 'Copiar caminho',
     rename: 'Renomear',
     duplicate: 'Duplicar',
@@ -4019,9 +4031,9 @@ export const strings = {
     setAiShowSidebar: 'Mostrar a barra lateral de IA',
     setAiShowSidebarDesc:
       'Desligada, os editores ocultam a barra lateral de IA e o botão lateral; uma ação de IA na faixa ou em um menu ainda abre o painel, e novos documentos não o abrem.',
-    setAiShowAskTrigger: 'Mostrar o chip «Perguntar à IA» na seleção',
+    setAiShowAskTrigger: 'Mostrar o chip «Perguntar ao Mind» na seleção',
     setAiShowAskTriggerDesc:
-      'Quando desativado, o botão flutuante «Perguntar à IA» que segue a seleção não aparece mais. O painel de IA continua disponível.',
+      'Quando desativado, o botão flutuante «Perguntar ao Mind» que segue a seleção não aparece mais. O painel de IA continua disponível.',
     setAiOpenInNewDocs: 'Abrir o painel de IA em novos documentos',
     setAiOpenInNewDocsDesc:
       'Quando desativado, os documentos recém-abertos começam com o painel de IA recolhido; basta um clique quando precisar.',
@@ -4120,7 +4132,7 @@ export const strings = {
       'O assistente inicia o UniWork Office ({cmd} mcp) sozinho: nada para ligar aqui, e o UniWork Office não precisa estar aberto. Mesmos recursos da CLI.',
     intgMcpHttpTitle: 'Servidor HTTP local',
     intgMcpHttpDesc:
-      'Roda dentro do UniWork Office; o assistente conecta por URL e você acompanha o documento sendo montado passo a passo no editor Word. O UniWork Office precisa ficar aberto; por enquanto só documentos Word.',
+      'Roda dentro do UniWork Office; o assistente conecta por URL e você acompanha o documento sendo montado passo a passo no editor Word, PowerPoint ou Excel. O UniWork Office precisa ficar aberto.',
     intgMcpHttpAdvanced: 'Avançado: outros endereços e log',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Execute isto uma vez no terminal:',
@@ -4264,6 +4276,7 @@ export const strings = {
     moreActions: 'Altre azioni',
     open: 'Apri',
     revealInFolder: 'Mostra nella cartella',
+    starFolderFiles: 'Aggiungi a Speciali tutti i file di questa cartella',
     copyPath: 'Copia percorso',
     rename: 'Rinomina',
     duplicate: 'Duplica',
@@ -4366,9 +4379,9 @@ export const strings = {
     setAiShowSidebar: 'Mostra il pannello IA',
     setAiShowSidebarDesc:
       'Quando è spento, gli editor nascondono il pannello IA e il pulsante laterale; un’azione IA nella scheda o in un menu apre comunque il pannello, e i nuovi documenti non lo aprono.',
-    setAiShowAskTrigger: "Mostra la scheda «Chiedi all'IA» sulla selezione",
+    setAiShowAskTrigger: 'Mostra la scheda «Chiedi a Mind» sulla selezione',
     setAiShowAskTriggerDesc:
-      "Disattivata, il pulsante fluttuante «Chiedi all'IA» che segue la selezione non appare più. Il pannello IA resta disponibile.",
+      'Disattivata, il pulsante fluttuante «Chiedi a Mind» che segue la selezione non appare più. Il pannello IA resta disponibile.',
     setAiOpenInNewDocs: 'Apri il pannello IA nei nuovi documenti',
     setAiOpenInNewDocsDesc:
       'Se disattivato, i documenti appena aperti iniziano con il pannello IA ridotto; basta un clic quando serve.',
@@ -4469,7 +4482,7 @@ export const strings = {
       'L’assistente avvia UniWork Office ({cmd} mcp) da sé: niente da attivare qui, e UniWork Office non deve essere aperto. Stesse funzioni della CLI.',
     intgMcpHttpTitle: 'Server HTTP locale',
     intgMcpHttpDesc:
-      'Gira dentro UniWork Office; l’assistente si collega a un URL e puoi vedere il documento prendere forma passo dopo passo nell’editor Word. UniWork Office deve restare aperto; per ora solo documenti Word.',
+      'Gira dentro UniWork Office; l’assistente si collega a un URL e puoi vedere il documento prendere forma passo dopo passo nell’editor Word, PowerPoint o Excel. UniWork Office deve restare aperto.',
     intgMcpHttpAdvanced: 'Avanzato: altri indirizzi e registro',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Esegui questo una volta nel terminale:',
@@ -4612,6 +4625,7 @@ export const strings = {
     moreActions: 'Więcej działań',
     open: 'Otwórz',
     revealInFolder: 'Pokaż w folderze',
+    starFolderFiles: 'Oznacz gwiazdką wszystkie pliki w tym folderze',
     copyPath: 'Kopiuj ścieżkę',
     rename: 'Zmień nazwę',
     duplicate: 'Utwórz kopię',
@@ -4715,9 +4729,9 @@ export const strings = {
     setAiShowSidebar: 'Pokaż panel AI',
     setAiShowSidebarDesc:
       'Gdy wyłączone, edytory ukrywają panel AI i przycisk boczny; działanie AI na wstążce lub w menu nadal otwiera panel, a nowe dokumenty go nie otwierają.',
-    setAiShowAskTrigger: 'Pokaż chip „Zapytaj AI” przy zaznaczeniu',
+    setAiShowAskTrigger: 'Pokaż chip „Zapytaj Mind” przy zaznaczeniu',
     setAiShowAskTriggerDesc:
-      'Po wyłączeniu pływający przycisk „Zapytaj AI” podążający za zaznaczeniem nie będzie się pojawiać. Panel AI pozostaje dostępny.',
+      'Po wyłączeniu pływający przycisk „Zapytaj Mind” podążający za zaznaczeniem nie będzie się pojawiać. Panel AI pozostaje dostępny.',
     setAiOpenInNewDocs: 'Otwieraj panel AI w nowych dokumentach',
     setAiOpenInNewDocsDesc:
       'Gdy wyłączone, nowo otwarte dokumenty zaczynają ze zwiniętym panelem AI; wystarczy jedno kliknięcie, gdy jest potrzebny.',
@@ -4815,7 +4829,7 @@ export const strings = {
       'Asystent sam uruchamia UniWork Office ({cmd} mcp): nic tu nie trzeba włączać, a UniWork Office nie musi być otwarty. Te same funkcje co CLI.',
     intgMcpHttpTitle: 'Lokalny serwer HTTP',
     intgMcpHttpDesc:
-      'Działa wewnątrz UniWork Office; asystent łączy się przez URL, a Ty widzisz, jak dokument powstaje krok po kroku w edytorze Word. UniWork Office musi pozostać otwarty; na razie tylko dokumenty Word.',
+      'Działa wewnątrz UniWork Office; asystent łączy się przez URL, a Ty widzisz, jak dokument powstaje krok po kroku w edytorze Word, PowerPoint lub Excel. UniWork Office musi pozostać otwarty.',
     intgMcpHttpAdvanced: 'Zaawansowane: inne adresy i dziennik',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Uruchom to raz w terminalu:',
@@ -4958,6 +4972,7 @@ export const strings = {
     moreActions: 'Další akce',
     open: 'Otevřít',
     revealInFolder: 'Zobrazit ve složce',
+    starFolderFiles: 'Označit hvězdičkou všechny soubory v této složce',
     copyPath: 'Kopírovat cestu',
     rename: 'Přejmenovat',
     duplicate: 'Duplikovat',
@@ -5122,7 +5137,7 @@ export const strings = {
       'Asistent spustí UniWork Office ({cmd} mcp) sám: tady není co zapínat a UniWork Office nemusí být otevřený. Stejné funkce jako CLI.',
     intgMcpHttpTitle: 'Místní HTTP server',
     intgMcpHttpDesc:
-      'Běží uvnitř UniWork Office; asistent se připojí přes URL a v editoru Word sledujete, jak dokument krok za krokem vzniká. UniWork Office musí zůstat otevřený; zatím jen dokumenty Word.',
+      'Běží uvnitř UniWork Office; asistent se připojí přes URL a v editoru Word, PowerPoint nebo Excel sledujete, jak dokument krok za krokem vzniká. UniWork Office musí zůstat otevřený.',
     intgMcpHttpAdvanced: 'Pokročilé: další adresy a protokol',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Spusťte jednou v terminálu:',
@@ -5219,9 +5234,9 @@ export const strings = {
     setAiShowSidebar: 'Zobrazit AI panel',
     setAiShowSidebarDesc:
       'Při vypnutí editory skryjí AI panel a boční tlačítko; akce AI na pásu karet nebo v nabídce panel stále otevře a nové dokumenty ho neotevřou.',
-    setAiShowAskTrigger: 'Zobrazit chip „Zeptat se AI” při výběru',
+    setAiShowAskTrigger: 'Zobrazit chip „Zeptat se Mind” při výběru',
     setAiShowAskTriggerDesc:
-      'Když je vypnuto, plovoucí tlačítko „Zeptat se AI” následující výběr se již nezobrazuje. Panel AI zůstává dostupný.',
+      'Když je vypnuto, plovoucí tlačítko „Zeptat se Mind” následující výběr se již nezobrazuje. Panel AI zůstává dostupný.',
     setAiOpenInNewDocs: 'Otevírat panel AI v nových dokumentech',
     setAiOpenInNewDocsDesc:
       'Když je vypnuto, nově otevřené dokumenty začínají se sbaleným panelem AI; v případě potřeby stačí jedno kliknutí.',
@@ -5301,6 +5316,7 @@ export const strings = {
     moreActions: 'Meer acties',
     open: 'Openen',
     revealInFolder: 'Tonen in map',
+    starFolderFiles: 'Alle bestanden in deze map een ster geven',
     copyPath: 'Pad kopiëren',
     rename: 'Naam wijzigen',
     duplicate: 'Dupliceren',
@@ -5404,9 +5420,9 @@ export const strings = {
     setAiShowSidebar: 'AI-zijbalk weergeven',
     setAiShowSidebarDesc:
       'Uitgeschakeld verbergen de editors de AI-zijbalk en de zijknop; een AI-actie in het lint of een menu opent het paneel wel, en nieuwe documenten openen het niet.',
-    setAiShowAskTrigger: 'Toon de «Vraag AI»-chip bij selectie',
+    setAiShowAskTrigger: 'Toon de «Vraag Mind»-chip bij selectie',
     setAiShowAskTriggerDesc:
-      'Als dit uit staat, verschijnt de zwevende «Vraag AI»-knop bij de selectie niet meer. Het AI-paneel blijft beschikbaar.',
+      'Als dit uit staat, verschijnt de zwevende «Vraag Mind»-knop bij de selectie niet meer. Het AI-paneel blijft beschikbaar.',
     setAiOpenInNewDocs: 'AI-paneel openen in nieuwe documenten',
     setAiOpenInNewDocsDesc:
       'Indien uit, starten nieuw geopende documenten met een ingeklapt AI-paneel; één klik volstaat wanneer je het nodig hebt.',
@@ -5505,7 +5521,7 @@ export const strings = {
       'De assistent start UniWork Office ({cmd} mcp) zelf: hier hoeft niets aan, en UniWork Office hoeft niet open te staan. Dezelfde functies als de CLI.',
     intgMcpHttpTitle: 'Lokale HTTP-server',
     intgMcpHttpDesc:
-      'Draait in UniWork Office; de assistent verbindt via een URL en je ziet het document stap voor stap ontstaan in de Word-editor. UniWork Office moet open blijven; voorlopig alleen Word-documenten.',
+      'Draait in UniWork Office; de assistent verbindt via een URL en je ziet het document stap voor stap ontstaan in de Word-, PowerPoint- of Excel-editor. UniWork Office moet open blijven.',
     intgMcpHttpAdvanced: 'Geavanceerd: andere adressen en logboek',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Voer dit één keer uit in een terminal:',
@@ -5648,6 +5664,7 @@ export const strings = {
     moreActions: 'Tindakan lain',
     open: 'Buka',
     revealInFolder: 'Tunjukkan dalam folder',
+    starFolderFiles: 'Bintangkan semua fail dalam folder ini',
     copyPath: 'Salin laluan',
     rename: 'Namakan semula',
     duplicate: 'Buat salinan',
@@ -5752,9 +5769,9 @@ export const strings = {
     setAiShowSidebar: 'Tunjuk bar sisi AI',
     setAiShowSidebarDesc:
       'Bila dimatikan, editor menyembunyikan bar sisi AI dan butang sisi; tindakan AI pada riben atau menu masih membuka panel, dan dokumen baru tidak membukanya.',
-    setAiShowAskTrigger: 'Papar cip "Tanya AI" semasa pilihan',
+    setAiShowAskTrigger: 'Papar cip "Tanya Mind" semasa pilihan',
     setAiShowAskTriggerDesc:
-      'Apabila dimatikan, butang terapung "Tanya AI" yang mengikut pilihan tidak lagi muncul. Panel AI masih tersedia.',
+      'Apabila dimatikan, butang terapung "Tanya Mind" yang mengikut pilihan tidak lagi muncul. Panel AI masih tersedia.',
     setAiOpenInNewDocs: 'Buka panel AI dalam dokumen baharu',
     setAiOpenInNewDocsDesc:
       'Jika dimatikan, dokumen yang baru dibuka bermula dengan panel AI dilipat; cukup satu klik apabila diperlukan.',
@@ -5853,7 +5870,7 @@ export const strings = {
       'Pembantu melancarkan UniWork Office ({cmd} mcp) sendiri: tiada apa yang perlu dihidupkan di sini, dan UniWork Office tidak perlu dibuka. Ciri sama seperti CLI.',
     intgMcpHttpTitle: 'Pelayan HTTP tempatan',
     intgMcpHttpDesc:
-      'Berjalan di dalam UniWork Office; pembantu menyambung melalui URL dan anda boleh melihat dokumen dibina langkah demi langkah dalam editor Word. UniWork Office mesti kekal dibuka; buat masa ini dokumen Word sahaja.',
+      'Berjalan di dalam UniWork Office; pembantu menyambung melalui URL dan anda boleh melihat dokumen dibina langkah demi langkah dalam editor Word, PowerPoint atau Excel. UniWork Office mesti kekal dibuka.',
     intgMcpHttpAdvanced: 'Lanjutan: alamat lain dan log',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Jalankan ini sekali dalam terminal:',
@@ -5995,6 +6012,7 @@ export const strings = {
     moreActions: 'פעולות נוספות',
     open: 'פתיחה',
     revealInFolder: 'הצגה בתיקייה',
+    starFolderFiles: 'סימון בכוכב של כל הקבצים בתיקייה זו',
     copyPath: 'העתקת נתיב',
     rename: 'שינוי שם',
     duplicate: 'יצירת עותק',
@@ -6094,9 +6112,9 @@ export const strings = {
     setAiShowSidebar: 'הצג את סרגל ה-AI',
     setAiShowSidebarDesc:
       'כשכבוי, העורכים מסתירים את סרגל ה-AI ואת כפתור הצד; פעולת AI בסרגל הכלים או בתפריט עדיין פותחת את הלוח, ומסמכים חדשים אינם פותחים אותו.',
-    setAiShowAskTrigger: 'הצג את השבב «שאל את ה-AI» בעת בחירה',
+    setAiShowAskTrigger: 'הצג את השבב «שאל את Mind» בעת בחירה',
     setAiShowAskTriggerDesc:
-      'כשהאפשרות כבויה, הכפתור הצף «שאל את ה-AI» שעוקב אחר הבחירה לא יופיע עוד. לוח ה-AI נשאר זמין.',
+      'כשהאפשרות כבויה, הכפתור הצף «שאל את Mind» שעוקב אחר הבחירה לא יופיע עוד. לוח ה-AI נשאר זמין.',
     setAiOpenInNewDocs: 'פתיחת לוח ה-AI במסמכים חדשים',
     setAiOpenInNewDocsDesc:
       'כאשר כבוי, מסמכים שנפתחו זה עתה מתחילים עם לוח ה-AI מקופל; לחיצה אחת מספיקה כשצריך.',
@@ -6191,7 +6209,7 @@ export const strings = {
       'העוזר מפעיל את UniWork Office ({cmd} mcp) בעצמו: אין מה להפעיל כאן, ו‑UniWork Office לא חייב להיות פתוח. אותן יכולות כמו ב‑CLI.',
     intgMcpHttpTitle: 'שרת HTTP מקומי',
     intgMcpHttpDesc:
-      'פועל בתוך UniWork Office; העוזר מתחבר דרך כתובת URL ואפשר לראות את המסמך נבנה צעד אחר צעד בעורך Word. UniWork Office חייב להישאר פתוח; בשלב זה מסמכי Word בלבד.',
+      'פועל בתוך UniWork Office; העוזר מתחבר דרך כתובת URL ואפשר לראות את המסמך נבנה צעד אחר צעד בעורך Word, PowerPoint או Excel. UniWork Office חייב להישאר פתוח.',
     intgMcpHttpAdvanced: 'מתקדם: כתובות נוספות ויומן',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'הריצו זאת פעם אחת בטרמינל:',
@@ -6329,6 +6347,7 @@ export const strings = {
     moreActions: 'अधिक कार्रवाइयाँ',
     open: 'खोलें',
     revealInFolder: 'फ़ोल्डर में दिखाएँ',
+    starFolderFiles: 'इस फ़ोल्डर की सभी फ़ाइलों को तारांकित करें',
     copyPath: 'पथ कॉपी करें',
     rename: 'नाम बदलें',
     duplicate: 'प्रतिलिपि बनाएँ',
@@ -6431,9 +6450,9 @@ export const strings = {
     setAiShowSidebar: 'AI साइडबार दिखाएँ',
     setAiShowSidebarDesc:
       'बंद होने पर संपादक AI साइडबार और उसका साइड बटन छिपा देते हैं; रिबन या मेन्यू में AI क्रिया से पैनल फिर भी खुलता है, और नए दस्तावेज़ इसे नहीं खोलते।',
-    setAiShowAskTrigger: 'चयन पर «AI से पूछें» चिप दिखाएँ',
+    setAiShowAskTrigger: 'चयन पर «Mind से पूछें» चिप दिखाएँ',
     setAiShowAskTriggerDesc:
-      'बंद करने पर, चयन का अनुसरण करने वाला «AI से पूछें» फ़्लोटिंग बटन अब नहीं दिखता। AI पैनल उपलब्ध रहता है।',
+      'बंद करने पर, चयन का अनुसरण करने वाला «Mind से पूछें» फ़्लोटिंग बटन अब नहीं दिखता। AI पैनल उपलब्ध रहता है।',
     setAiOpenInNewDocs: 'नए दस्तावेज़ों में AI पैनल खोलें',
     setAiOpenInNewDocsDesc:
       'बंद होने पर, नए खोले गए दस्तावेज़ AI पैनल संक्षिप्त अवस्था में शुरू होते हैं; ज़रूरत पड़ने पर एक क्लिक में खुल जाता है।',
@@ -6530,7 +6549,7 @@ export const strings = {
       'सहायक खुद UniWork Office ({cmd} mcp) चलाता है: यहाँ कुछ चालू करने की ज़रूरत नहीं, और UniWork Office खुला होना भी ज़रूरी नहीं। सुविधाएँ CLI जैसी ही।',
     intgMcpHttpTitle: 'स्थानीय HTTP सर्वर',
     intgMcpHttpDesc:
-      'UniWork Office के अंदर चलता है; सहायक URL से जुड़ता है और आप Word संपादक में दस्तावेज़ को चरण-दर-चरण बनते देख सकते हैं। UniWork Office खुला रहना चाहिए; अभी केवल Word दस्तावेज़।',
+      'UniWork Office के अंदर चलता है; सहायक URL से जुड़ता है और आप Word, PowerPoint या Excel संपादक में दस्तावेज़ को चरण-दर-चरण बनते देख सकते हैं। UniWork Office खुला रहना चाहिए।',
     intgMcpHttpAdvanced: 'उन्नत: अन्य पते और लॉग',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'टर्मिनल में इसे एक बार चलाएँ:',
@@ -6673,6 +6692,7 @@ export const strings = {
     moreActions: 'További műveletek',
     open: 'Megnyitás',
     revealInFolder: 'Megjelenítés a mappában',
+    starFolderFiles: 'A mappa összes fájljának csillagozása',
     copyPath: 'Elérési út másolása',
     rename: 'Átnevezés',
     duplicate: 'Duplikálás',
@@ -6777,9 +6797,9 @@ export const strings = {
     setAiShowSidebar: 'AI-oldalsáv megjelenítése',
     setAiShowSidebarDesc:
       'Kikapcsolva a szerkesztők elrejtik az AI-oldalsávot és annak oldalsó gombját; a menüszalagon vagy a menüben indított AI-művelet továbbra is megnyitja a panelt, az új dokumentumok viszont soha nem nyitják meg.',
-    setAiShowAskTrigger: 'Ask UNI megjelenítése kijelöléskor',
+    setAiShowAskTrigger: 'A „Mind kérdezése” gomb megjelenítése kijelöléskor',
     setAiShowAskTriggerDesc:
-      'Ask UNI gombot jelenít meg a kijelölt szöveg vagy cellák mellett. Kikapcsolásakor az AI oldalsáv továbbra is elérhető.',
+      '„Mind kérdezése” gombot jelenít meg a kijelölt szöveg vagy cellák mellett. Kikapcsolásakor az AI oldalsáv továbbra is elérhető.',
     setAiOpenInNewDocs: 'AI-panel megnyitása új dokumentumokban',
     setAiOpenInNewDocsDesc:
       'Kikapcsolva az újonnan megnyitott dokumentumok összecsukott AI-panellel indulnak; szükség esetén egy kattintással elérhető.',
@@ -6879,7 +6899,7 @@ export const strings = {
       'Az asszisztens maga indítja el a UniWork Office-t ({cmd} mcp). Itt nincs mit bekapcsolni, és az alkalmazásnak sem kell nyitva lennie. Funkciói megegyeznek a parancssoréival.',
     intgMcpHttpTitle: 'Helyi HTTP-kiszolgáló',
     intgMcpHttpDesc:
-      'A UniWork Office-on belül fut; az asszisztens egy URL-hez csatlakozik, te pedig lépésről lépésre nézheted, ahogy elkészíti a dokumentumot a Word-szerkesztőben. A UniWork Office-nak nyitva kell maradnia; egyelőre csak Word-dokumentumokhoz működik.',
+      'A UniWork Office-on belül fut; az asszisztens egy URL-hez csatlakozik, te pedig lépésről lépésre nézheted, ahogy elkészíti a dokumentumot a Word-, PowerPoint- vagy Excel-szerkesztőben. A UniWork Office-nak nyitva kell maradnia.',
     intgMcpHttpAdvanced: 'Speciális: egyéb végpontok és a napló',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Futtasd egyszer egy terminálban:',
@@ -7020,6 +7040,7 @@ export const strings = {
     moreActions: 'Thêm thao tác',
     open: 'Mở',
     revealInFolder: 'Hiện trong thư mục',
+    starFolderFiles: 'Gắn sao tất cả tệp trong thư mục này',
     copyPath: 'Sao chép đường dẫn',
     moveToProject: 'Chuyển sang dự án',
     rename: 'Đổi tên',
@@ -7247,9 +7268,9 @@ export const strings = {
     setAiShowSidebar: 'Hiện thanh bên AI',
     setAiShowSidebarDesc:
       'Khi tắt, trình soạn thảo ẩn thanh bên AI và nút bên; thao tác AI trong dải công cụ hoặc trình đơn vẫn mở bảng AI, và tài liệu mới sẽ không mở nó.',
-    setAiShowAskTrigger: 'Hiện nút Hỏi UNI khi chọn nội dung',
+    setAiShowAskTrigger: 'Hiện nút Hỏi Mind khi chọn nội dung',
     setAiShowAskTriggerDesc:
-      'Hiện nút Hỏi UNI bên cạnh văn bản hoặc ô đã chọn. Khi tắt, bạn vẫn dùng được thanh bên AI.',
+      'Hiện nút Hỏi Mind bên cạnh văn bản hoặc ô đã chọn. Khi tắt, bạn vẫn dùng được thanh bên AI.',
     setAiOpenInNewDocs: 'Mở bảng AI trong tài liệu mới',
     setAiOpenInNewDocsDesc:
       'Khi tắt, tài liệu mới mở sẽ thu gọn bảng AI; chỉ cần một lần bấm để mở lại khi cần.',
@@ -7288,7 +7309,7 @@ export const strings = {
       'Trợ lý sẽ tự khởi chạy UniWork Office ({cmd} mcp): không cần bật gì ở đây và UniWork Office không cần phải mở. Có đầy đủ tính năng tương tự CLI.',
     intgMcpHttpTitle: 'Máy chủ HTTP trên máy này',
     intgMcpHttpDesc:
-      'Chạy bên trong UniWork Office; trợ lý kết nối với một URL và bạn có thể theo dõi nó tạo tài liệu từng bước trong trình chỉnh sửa Word. UniWork Office phải luôn mở; hiện tại chỉ hỗ trợ tài liệu Word.',
+      'Chạy bên trong UniWork Office; trợ lý kết nối với một URL và bạn có thể theo dõi nó tạo tài liệu từng bước trong trình chỉnh sửa Word, PowerPoint hoặc Excel. UniWork Office phải luôn mở.',
     intgMcpHttpAdvanced: 'Nâng cao: các điểm cuối khác và nhật ký',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: 'Chạy lệnh này một lần trong terminal:',
@@ -7357,6 +7378,7 @@ export const strings = {
     moreActions: '更多動作',
     open: '開啟',
     revealInFolder: '開啟所在資料夾',
+    starFolderFiles: '將此資料夾中的所有檔案加上星號',
     copyPath: '複製路徑',
     rename: '重新命名',
     duplicate: '建立副本',
@@ -7455,9 +7477,9 @@ export const strings = {
     setAiShowSidebar: '顯示 AI 側欄',
     setAiShowSidebarDesc:
       '關閉後，編輯器會隱藏 AI 側欄和側邊按鈕；功能區或選單中的 AI 操作仍可開啟面板，新文件也不會自動開啟。',
-    setAiShowAskTrigger: '選取文字時顯示「AI 修改」浮窗',
+    setAiShowAskTrigger: '選取文字時顯示「Mind 修改」浮窗',
     setAiShowAskTriggerDesc:
-      '關閉後，跟隨文字選取範圍出現的「AI 修改」快捷按鈕將不再顯示；AI 面板仍可正常使用。',
+      '關閉後，跟隨文字選取範圍出現的「Mind 修改」快捷按鈕將不再顯示；AI 面板仍可正常使用。',
     setAiOpenInNewDocs: '在新文件中開啟 AI 面板',
     setAiOpenInNewDocsDesc: '關閉後，新開啟的文件預設收合 AI 面板；需要時點一下即可展開。',
     settings: '設定',
@@ -7546,7 +7568,7 @@ export const strings = {
       '助理自己啟動 UniWork Office ({cmd} mcp)，不需要在這裡開任何開關，UniWork Office 也不用開著。功能與 CLI 完全相同。',
     intgMcpHttpTitle: '本機 HTTP 服務',
     intgMcpHttpDesc:
-      '在 UniWork Office 內執行，助理透過網址連線，可以看著它在 Word 編輯器裡逐步產生。需要 UniWork Office 保持開啟；目前只支援 Word。',
+      '在 UniWork Office 內執行，助理透過網址連線，可以看著它在 Word、PowerPoint 或 Excel 編輯器裡逐步產生。需要 UniWork Office 保持開啟。',
     intgMcpHttpAdvanced: '進階：其他位址與記錄',
     intgMcpClaudeTitle: 'Claude Code',
     intgMcpClaudeDesc: '在終端機執行一次：',

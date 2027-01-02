@@ -22,6 +22,8 @@ export { AskUniActions, answerPlainText, clearAskUniRatings } from './AskUniActi
 export { AskUniTurn, type AskUniTurnMessage } from './AskUniAnswer'
 export { CitationMarker, KindIcon, SourceChips, knownKind } from './AskUniCitation'
 export { AskUniSteps } from './AskUniSteps'
+export type { AskUniProposalApi } from './proposals/api'
+export { AskUniModeButton, AskUniTaintedNote, writeModeState } from './AskUniModeButton'
 export { AskUniThread, type AskUniThreadProps } from './AskUniThread'
 export {
   useAskUniStream,
@@ -35,10 +37,10 @@ export {
 export { useAskUniDocFlags } from './use-ask-uni-doc-flags'
 export {
   AskUniModeBody,
-  AskUniModeToggle,
   askUniChatPaneProps,
   askUniFileName,
   askUniLiveText,
   useAskUniMode,
   type AskUniMode,
 } from './AskUniPanelMode'
+export { askUniEnding, useAskUniQueue } from './queue'

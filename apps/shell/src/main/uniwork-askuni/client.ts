@@ -48,6 +48,10 @@ const KINDS: Record<string, AskUniCitationKind> = {
   chat: 'chat',
   member: 'member',
   members: 'member',
+  // a citation of a place opens as what it is a place in
+  page: 'document',
+  message: 'chat',
+  moment: 'meeting',
 }
 const NOTICES: ReadonlySet<string> = new Set<AskUniNotice>(['no_sources', 'empty_answer'])
 
@@ -55,7 +59,10 @@ const NOTICES: ReadonlySet<string> = new Set<AskUniNotice>(['no_sources', 'empty
 export function askUniCodeOfError(error: unknown): AskUniErrorCode {
   if (!(error instanceof UniworkDocError)) return 'error'
   const { status, serverCode } = error
-  if (status === 402 || serverCode === 'ai_quota_exceeded') return 'quota'
+  // a used-up quota is answered with 403 quota_exceeded, which is not a missing right
+  if (status === 402 || serverCode === 'ai_quota_exceeded' || serverCode === 'quota_exceeded') {
+    return 'quota'
+  }
   if (status === 429) return 'rate_limited'
   if (status === 503 && serverCode === 'ai_disabled') return 'disabled'
   if (status === 403 && serverCode) return 'forbidden'
@@ -91,8 +98,9 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 
 /** a message never carries more citations than this (shared with the v2 stream) */
 export const ASKUNI_MAX_CITATIONS = 50
-/** the server's source ids are S1, S2, ...; anything else is not a citation */
-const SOURCE_ID = /^S\d{1,15}$/
+/** the server's source ids are S1, S2, ..., with a place for a page, comment, message or moment
+ *  (`S1@p12`, `S3@09:15:12`); anything else is not a citation */
+const SOURCE_ID = /^S\d{1,15}(?:@(?:[pcm]\d{1,9}|\d{2}:\d{2}:\d{2}))?$/
 
 /** one server citation -> the contract's, bounded (shared with the v2 stream) */
 export function parseCitation(raw: unknown): AskUniCitation | null {
@@ -146,6 +154,13 @@ function parseAnswer(raw: unknown): AskUniResult {
   }
 }
 
+/**
+ * Sent with every question that names none. Without a mode the server runs the one the person saved
+ * on the web, and a surface without the proposal card (the editor panels, the one-body ask) would
+ * let Mind change something unseen.
+ */
+export const ASKUNI_MODE = 'ask'
+
 export function createAskUniClient(options: UniworkDocsClientOptions): AskUniClient {
   const send = createUniworkSend(options)
   return {
@@ -158,6 +173,7 @@ export function createAskUniClient(options: UniworkDocsClientOptions): AskUniCli
             conversation_id: req.conversationId ?? '',
             question: req.question,
             locale: req.locale,
+            mode: ASKUNI_MODE,
           },
           timeoutMs: options.metadataTimeoutMs ?? ASK_TIMEOUT_MS,
           read: async (response) => parseAnswer(await response.json()),

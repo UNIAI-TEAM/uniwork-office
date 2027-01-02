@@ -11,15 +11,15 @@ export const de = {
   appQueriesConnections: 'Abfragen und Verbindungen',
   appQueriesConnectionsTitle: 'Abfragen und Datenverbindungen der Arbeitsmappe anzeigen',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Auswahl vor der KI verbergen',
+  redactMenuLabel: 'Auswahl vor Mind verbergen',
   redactDialogDesc:
     'Das Ausgewählte bleibt im Dokument und in der Datei; das Modell sieht nur den Platzhalter. Geben Sie ihm einen Namen.',
   redactDialogScope:
-    'Das Verbergen gilt nur für die KI dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
+    'Das Verbergen gilt nur für Mind dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
   redactDialogPlaceholder: 'Name des Platzhalters, z. B. Telefonnummer des Kunden',
   redactCancel: 'Abbrechen',
   redactInsert: 'Verbergen',
-  redactEnable: 'Rechtsklick auf eine Auswahl, um sie vor der KI zu verbergen.',
+  redactEnable: 'Rechtsklick auf eine Auswahl, um sie vor Mind zu verbergen.',
   redactNeedsSavedRow:
     'Diese Zeile ist noch nicht in der Datei. Bitte zuerst speichern und dann die Zelle ausblenden.',
   redactRecoveredFromNames:
@@ -54,7 +54,21 @@ export const de = {
   appBreakInserted: 'Seitenumbruch an der Auswahl eingefügt',
   appBreakRemoved: 'Seitenumbruch entfernt',
   appBreakNoneHere: 'Kein manueller Seitenumbruch an der Auswahl.',
-  appCrossHighlight: 'Aktive Zeile und Spalte hervorheben',
+  appCrossHighlight: 'Fokuszelle',
+  appFocusCellTip: 'Zeile und Spalte der aktiven Zelle hervorheben',
+  appZoomTo100: 'Zoom auf 100 %',
+  appSplit: 'Teilen',
+  appSplitTip: 'Das Fenster in getrennt scrollbare Bereiche teilen',
+  appPageLayoutView: 'Seitenlayout',
+  appPageLayoutViewTitle:
+    'Das Blatt Seite für Seite wie gedruckt ansehen und Kopf- und Fußzeilen hinzufügen',
+  appPageLayoutAddHeader: 'Klicken, um Kopfzeile hinzuzufügen',
+  appPageLayoutAddFooter: 'Klicken, um Fußzeile hinzuzufügen',
+  appPageLayoutLoading: 'Seiten werden angeordnet…',
+  appPageLayoutUnavailable: 'Die Seiten dieses Blatts können gerade nicht angezeigt werden.',
+  appRuler: 'Lineal',
+  appRulerTip: 'Lineale an den Seiten anzeigen (Ansicht Seitenlayout)',
+  appSheetRightToLeft: 'Blatt von rechts nach links',
   appCrossHighlightOn: 'Zeilen-/Spaltenhervorhebung aktiviert.',
   appCrossHighlightOff: 'Zeilen-/Spaltenhervorhebung deaktiviert.',
   appPageBreakPreviewTitle: 'Seitengrenzen im Raster anzeigen',
@@ -334,17 +348,17 @@ export const de = {
   appLargeFilterApplying: 'Filter wird auf die Datei angewendet …',
   appLargeFilterSelectValues:
     'Heben Sie die Auswahl auf und wählen Sie die gewünschten Werte. Die Suche umfasst die gesamte Spalte.',
-  appReadyInitial: 'Bereit für einen lokalen, deterministischen KI-Befehl.',
-  appAiThinking: 'KI denkt nach…',
-  appAiDone: 'KI ist fertig',
+  appReadyInitial: 'Bereit für einen lokalen, deterministischen Mind-Befehl.',
+  appAiThinking: 'Mind denkt nach…',
+  appAiDone: 'Mind ist fertig',
   appAiTurnLimit:
     '(Limit der Toolaufruf-Runden für diese Anfrage erreicht; die Antwort oben basiert auf dem bisher Gelesenen und ist möglicherweise unvollständig.)',
   appAiTruncatedNote:
     '(Die Antwort wurde durch das Längenlimit abgeschnitten und ist möglicherweise unvollständig.)',
   appAiStopped: '(gestoppt)',
-  appAiNoSummary: 'KI ist fertig, hat aber keine Zusammenfassung erstellt.',
+  appAiNoSummary: 'Mind ist fertig, hat aber keine Zusammenfassung erstellt.',
   appAiNoAction:
-    'Die KI hat nichts ausgeführt und keine Antwort gegeben. Versuchen Sie es erneut oder formulieren Sie um.',
+    'Mind hat nichts ausgeführt und keine Antwort gegeben. Versuchen Sie es erneut oder formulieren Sie um.',
   appNewConversation: 'Neue Unterhaltung gestartet.',
   appPivotCellNoEdit:
     'Diese Zelle gehört zu einer PivotTable — ihre Bearbeitung wird noch nicht unterstützt.',
@@ -694,6 +708,8 @@ export const de = {
     'Dieser Diagrammtyp unterstützt diese Bearbeitung nicht; Speichern abgebrochen — machen Sie die Diagrammänderung rückgängig.',
   appSaveErrMoveOverlap:
     'Eine Formel, ein formatierter Bereich, eine Form oder eine Tabelle erstreckt sich über die verschobenen Zeilen; Speichern abgebrochen — machen Sie die Verschiebung rückgängig.',
+  appSaveErrPushedOff:
+    'Die eingefügten Zeilen oder Spalten schieben verwendete Zellen über das Ende des Blatts hinaus; Speichern abgebrochen — machen Sie das Einfügen rückgängig.',
   appFromTextCsvTitle: 'CSV-/Textdatei in die aktuelle Auswahl importieren',
   appCsvImported: '{rows} Zeilen × {columns} Spalten aus der Datei nach {cell} importiert.',
   appCsvEmpty: 'Die CSV-Datei enthält keine Daten.',
@@ -707,7 +723,7 @@ export const de = {
   appStructuralShiftBlocked:
     'Ein Diagramm oder eine Tabelle auf diesem Blatt ist an den betroffenen Zeilen/Spalten verankert; sie können nicht verschoben werden, die Strukturänderung wurde nicht gespeichert. Machen Sie sie rückgängig ({undoKeys}) und speichern Sie erneut.',
   appAiChangesNotSaved:
-    'KI-Änderungen angewendet (nicht gespeichert). Rückgängig mit {undoKeys}; speichern mit {saveKeys}.',
+    'Mind-Änderungen angewendet (nicht gespeichert). Rückgängig mit {undoKeys}; speichern mit {saveKeys}.',
   appChartUpdated: 'Diagramm aktualisiert.',
   appChartNotEditable: 'Dieses Diagramm ist nicht bearbeitbar.',
   appChartEditRecorded: 'Diagrammbearbeitung aufgezeichnet — mit {saveKeys} speichern.',
@@ -735,6 +751,8 @@ export const de = {
     'Öffnen Sie zuerst eine XLSX-Datei — definierte Namen werden in die Datei gespeichert.',
   appNameGone: 'Dieser Name existiert nicht mehr.',
   appNameApplyFailed: 'Der Name konnte nicht angewendet werden.',
+  appNameInvalid:
+    'Dieser Name ist nicht erlaubt. Er muss mit einem Buchstaben, Unterstrich oder umgekehrten Schrägstrich beginnen, darf keine Leerzeichen enthalten und nicht wie eine Zelle aussehen, z. B. A1, R oder C, und nicht TRUE oder FALSE sein.',
   appNamesUpdated: 'Definierte Namen aktualisiert — mit {saveKeys} speichern.',
   appLinkInternal: 'Der Link zeigt in die Arbeitsmappe: {location}',
   appLinkSheetNotFound: 'Das Blatt „{name}“ wurde nicht gefunden.',
@@ -793,7 +811,7 @@ export const de = {
   appRibbonExpand: 'Menüband erweitern',
   appRibbonCompact: 'Kompaktes Menüband (nur Symbole)',
   appTabView: 'Ansicht',
-  appTabAi: 'KI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Diagrammentwurf',
   appAutoSave: 'AutoSpeichern',
   appAutoSaveTitle: 'AutoSpeichern ist nur für Clouddateien verfügbar',
@@ -811,8 +829,8 @@ export const de = {
   appRevisionChip: 'Revision {revision}',
   appOpenWorkbookTitle: 'Arbeitsmappe öffnen',
   appOpenXlsx: 'XLSX öffnen',
-  appHideAi: 'KI ausblenden',
-  appShowAi: 'KI einblenden',
+  appHideAi: 'Mind ausblenden',
+  appShowAi: 'Mind einblenden',
   appCategoryAxisTitle: 'Titel der Kategorieachse',
   appValueAxisTitle: 'Titel der Wertachse',
   appTitleText: 'Titeltext',
@@ -881,10 +899,10 @@ export const de = {
   appFormatPaneDetail: 'Achsen, Abstandsbreite, Explosion',
   appGroupChartActions: 'Diagrammaktionen',
   appRemoveFromSheet: 'Vom Blatt entfernen',
-  appGroupAiAssistant: 'KI-Assistent',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Chat-Seitenleiste',
   appGroupAiStarters: 'Schnellstart',
-  appAiStarterDetail: 'An KI-Bereich senden',
+  appAiStarterDetail: 'An Mind-Bereich senden',
   appGroupTables: 'Tabellen',
   appFromSelection: 'Aus der Auswahl',
   appEditPivotTable: 'PivotTable bearbeiten',
@@ -1265,7 +1283,7 @@ export const de = {
   appSheetsCellsFormulas: 'Blätter, Zellen, Formeln',
   appTranslate: 'Übersetzen',
   appGroupLanguage: 'Sprache',
-  appTranslateTitle: 'Auswahl mit KI übersetzen',
+  appTranslateTitle: 'Auswahl mit Mind übersetzen',
   appTranslatePrompt:
     'Übersetze den Text der Auswahl nach {language} und schreibe die Übersetzungen in dieselben Zellen zurück.',
   appNewCommentDetail: 'Hinzufügen oder bearbeiten',
@@ -1417,6 +1435,10 @@ export const de = {
   appFindTitle: 'Suchen und Auswählen',
   appReplace: 'Ersetzen',
   appGoTo: 'Gehe zu',
+  appFindSelect: 'Suchen und Auswählen',
+  appModeReady: 'Bereit',
+  appModeEnter: 'Eingeben',
+  appModeEdit: 'Bearbeiten',
   appInsertCells: 'Zellen einfügen…',
   appDeleteCells: 'Zellen löschen…',
   appProtectedCellBlocked:

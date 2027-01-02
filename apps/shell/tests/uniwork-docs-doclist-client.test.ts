@@ -52,6 +52,22 @@ describe('list calls with no sort / order / activity (today’s requests, pinned
   })
 })
 
+describe('Recent across workspaces (UNI-3045)', () => {
+  it('only the Documents home asks for them: not a picker, not a search', async () => {
+    const { api, seen } = setup()
+    await api.listDocuments({ workspaceId: 'ws_1', includePages: true })
+    await api.listDocuments({ workspaceId: 'ws_1', includePages: true, cursor: 'c1' })
+    await api.listDocuments({ workspaceId: 'ws_1' })
+    await api.listDocuments({ workspaceId: 'ws_1', includePages: true, query: 'plan' })
+    expect(seen).toEqual([
+      `${BASE}/recent?limit=50&kind=document&elsewhere=true`,
+      `${BASE}/recent?cursor=c1&limit=50&kind=document&elsewhere=true`,
+      `${BASE}/recent?limit=50&kind=file`,
+      `${BASE}?q=plan&limit=50&kind=document`,
+    ])
+  })
+})
+
 describe('sort / order / activity are sent only when set', () => {
   it('listDocuments (recent): sort=activity with an activity filter stays on /recent', async () => {
     const { api, seen } = setup()
@@ -74,6 +90,7 @@ describe('sort / order / activity are sent only when set', () => {
     const { api, seen } = setup()
     await api.listDocuments({
       workspaceId: 'ws_1',
+      query: 'budget',
       types: ['docx'],
       updatedBy: 'u_1',
       updatedFrom: '2026-10-01T00:00:00Z',
@@ -81,7 +98,7 @@ describe('sort / order / activity are sent only when set', () => {
       order: 'desc',
     })
     expect(seen).toEqual([
-      `${BASE}?limit=50&kind=file&type=docx&updated_by=u_1&updated_from=2026-10-01T00%3A00%3A00Z&sort=updated&order=desc`,
+      `${BASE}?q=budget&limit=50&kind=file&type=docx&updated_by=u_1&updated_from=2026-10-01T00%3A00%3A00Z&sort=updated&order=desc`,
     ])
   })
 
@@ -89,11 +106,10 @@ describe('sort / order / activity are sent only when set', () => {
   // param; sort=activity there is a 400, and an activity filter would be ignored silently
   it('listDocuments: the flat route drops activity and a sort it does not know', async () => {
     const { api, seen } = setup()
-    const flat = { workspaceId: 'ws_1', updatedBy: 'u_1', activity: 'edited' } as const
+    const flat = { workspaceId: 'ws_1', query: 'plan', activity: 'edited' } as const
     await api.listDocuments({ ...flat, sort: 'activity', order: 'desc' })
     await api.listDocuments({ ...flat, sort: 'shared', order: 'asc' })
     await api.listDocuments({ ...flat, sort: 'size', order: 'asc' })
-    // a title search is the other thing that moves Recent onto the flat route
     await api.listDocuments({
       workspaceId: 'ws_1',
       query: 'budget',
@@ -101,9 +117,9 @@ describe('sort / order / activity are sent only when set', () => {
       sort: 'activity',
     })
     expect(seen).toEqual([
-      `${BASE}?limit=50&kind=file&updated_by=u_1`,
-      `${BASE}?limit=50&kind=file&updated_by=u_1`,
-      `${BASE}?limit=50&kind=file&updated_by=u_1&sort=size&order=asc`,
+      `${BASE}?q=plan&limit=50&kind=file`,
+      `${BASE}?q=plan&limit=50&kind=file`,
+      `${BASE}?q=plan&limit=50&kind=file&sort=size&order=asc`,
       `${BASE}?q=budget&limit=50&kind=file`,
     ])
   })
@@ -215,7 +231,7 @@ describe('Type picks: one type= per pick (UNI-2113)', () => {
     await api.listShelved({ workspaceId: 'ws_1', types: [...types] })
     const q = 'type=page&type=docx&type=xlsx'
     expect(seen).toEqual([
-      `${BASE}/recent?limit=50&kind=document&${q}`,
+      `${BASE}/recent?limit=50&kind=document&${q}&elsewhere=true`,
       `${BASE}?parent_id=fold_1&limit=50&${q}`,
       `${BASE}?parent_id=&limit=50&${q}`,
       `${BASE}/shared-with-me?limit=50&${q}`,
@@ -231,8 +247,8 @@ describe('Type picks: one type= per pick (UNI-2113)', () => {
     await api.listDocuments({ workspaceId: 'ws_1', includePages: true, types: ['page', 'pdf'] })
     await api.listChildren({ workspaceId: 'ws_1', parentId: null, types: ['page'] })
     expect(seen).toEqual([
-      `${BASE}/recent?limit=50&kind=document&type=page`,
-      `${BASE}/recent?limit=50&kind=document&type=page&type=pdf`,
+      `${BASE}/recent?limit=50&kind=document&type=page&elsewhere=true`,
+      `${BASE}/recent?limit=50&kind=document&type=page&type=pdf&elsewhere=true`,
       `${BASE}?parent_id=&limit=50&type=page`,
     ])
     for (const url of seen) {

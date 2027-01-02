@@ -202,6 +202,97 @@ describe('Home UniWork sidebar in Ask UNI / Workbench mode (UNI-1932)', () => {
     expect(workbenchNav()!.getAttribute('aria-current')).toBe('page')
   }
 
+  // a window made for a page's request gets it only after Home says it listens
+  it('says it is ready once it listens to the requests of a page', async () => {
+    api.onUniworkShowDocuments = vi.fn(() => () => {})
+    api.onUniworkShowMind = vi.fn(() => () => {})
+    api.uniworkHomeReady = vi.fn()
+    await mountHome()
+    expect(api.uniworkHomeReady).toHaveBeenCalledTimes(1)
+    const readyAt = api.uniworkHomeReady.mock.invocationCallOrder[0]!
+    expect(api.onUniworkShowDocuments.mock.invocationCallOrder[0]).toBeLessThan(readyAt)
+    expect(api.onUniworkShowMind.mock.invocationCallOrder[0]).toBeLessThan(readyAt)
+  })
+
+  it('keeps the workspace a page asked for until the workspace list has come', async () => {
+    let arrive: (value: UniworkResult<UniworkWorkspaceRef[]>) => void = () => {}
+    api.uniworkListWorkspaces = vi.fn(() => new Promise((resolve) => (arrive = resolve)))
+    let show: (request: { workspaceId: string }) => void = () => {}
+    api.onUniworkShowDocuments = vi.fn((cb: typeof show) => ((show = cb), () => {}))
+    await mountHome()
+    await act(async () => show({ workspaceId: 'ws-2' }))
+    await flush()
+    await act(async () => arrive(ok([...workspaces, { id: 'ws-2', name: 'Design' }])))
+    await flush()
+    expect(api.uniworkFolderTree).toHaveBeenLastCalledWith('ws-2')
+  })
+
+  it('reads the workspace list again to open a folder of one joined since (UNI-3045)', async () => {
+    const joined = { id: 'ws-3', name: 'Warehouse' }
+    let lists = 0
+    api.uniworkListWorkspaces = vi.fn(async () =>
+      ok(++lists === 1 ? workspaces : [...workspaces, joined]),
+    )
+    // the Continue strip of the root is Recent: it already names the workspace
+    api.uniworkListDocuments = vi.fn(async () =>
+      ok({
+        documents: [
+          {
+            id: 'f-stock',
+            workspaceId: 'ws-3',
+            workspaceName: 'Warehouse',
+            title: 'Stock',
+            format: null,
+            updatedAt: '2026-10-01T10:00:00Z',
+            kind: 'folder' as const,
+            parentId: null,
+            lastActivity: { kind: 'opened', at: '2026-10-01T10:00:00Z' },
+          },
+        ],
+        nextCursor: null,
+      }),
+    )
+    await mountHome()
+    await flush(8)
+    await click(host.querySelector('[data-continue-id="f-stock"]'))
+    await flush(8)
+    expect(lists).toBe(2)
+    expect(api.uniworkListChildren).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: 'ws-3', parentId: 'f-stock' }),
+    )
+  })
+
+  it('moves off a chosen workspace the list read again no longer holds, as a refresh does (UNI-3045)', async () => {
+    // left elsewhere: the read that a pressed folder asks for holds neither it nor the folder's
+    const design = { id: 'ws-2', name: 'Design' }
+    let lists = 0
+    api.uniworkListWorkspaces = vi.fn(async () => ok(++lists === 1 ? workspaces : [design]))
+    api.uniworkListDocuments = vi.fn(async () =>
+      ok({
+        documents: [
+          {
+            id: 'f-stock',
+            workspaceId: 'ws-3',
+            workspaceName: 'Warehouse',
+            title: 'Stock',
+            format: null,
+            updatedAt: '2026-10-01T10:00:00Z',
+            kind: 'folder' as const,
+            parentId: null,
+            lastActivity: { kind: 'opened', at: '2026-10-01T10:00:00Z' },
+          },
+        ],
+        nextCursor: null,
+      }),
+    )
+    await mountHome()
+    await flush(8)
+    await click(host.querySelector('[data-continue-id="f-stock"]'))
+    await flush(8)
+    expect(lists).toBe(2)
+    expect(api.uniworkFolderTree).toHaveBeenLastCalledWith('ws-2')
+  })
+
   it('baseline: UniWork tab shows the nav with the Workspace documents item current', async () => {
     await mountHome()
     expect(uwNav()).not.toBeNull()

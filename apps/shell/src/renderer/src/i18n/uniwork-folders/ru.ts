@@ -45,6 +45,7 @@ export const ru = {
     'В папке слишком много элементов, поэтому её нельзя переместить в корзину за один раз. Сначала удалите содержимое частями.',
   ufTrashImpactError: 'Не удалось подсчитать содержимое папки. Повторите попытку перед удалением.',
   ufFolderGone: 'Этой папки здесь больше нет.',
+  ufFolderShelved: 'Эта папка в архиве и доступна только для чтения.',
   ufFolderNoAccess: 'У вас больше нет доступа к этой папке.',
   ufNoPermission: 'У вас нет прав на изменение этой папки.',
   ufEmptyFolder: 'Эта папка пуста',
@@ -75,4 +76,9 @@ export const ru = {
   ufCreateWorkspaceNote:
     'Название папки увидят все в рабочем пространстве. Документы внутри остаются видны только вам, пока вы ими не поделитесь.',
   ufCardEmpty: 'Пусто',
+  ufCardFoldersOne: '{n} папка',
+  ufCardFoldersOther: 'Папки: {n}',
+  ufHeadItemsOne: '{n} элемент',
+  ufHeadItemsOther: 'Элементы: {n}',
+  ufHeadEditors: 'Недавно изменяли: {names}',
 } satisfies Record<keyof typeof zh, string>

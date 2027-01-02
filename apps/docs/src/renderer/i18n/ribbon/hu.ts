@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const hu = {
   ...ribbonCommonHu,
-  ribbonAiCreditNote: 'AI-t használ, és kreditet fogyaszt',
+  ribbonAiCreditNote: 'Mindot használ, és kreditet fogyaszt',
   ribbonAiRewriteConfirm:
-    'Ez a művelet meghívja az AI-asszisztenst: kreditet fogyaszt, és átírhatja a teljes tartalmat. Folytatod? (Többé nem kérdezünk rá.)',
+    'Ez a művelet meghívja a Mindot: kreditet fogyaszt, és átírhatja a teljes tartalmat. Folytatod? (Többé nem kérdezünk rá.)',
   ribbonTabHome: 'Kezdőlap',
   ribbonTabDraw: 'Rajzolás',
   ribbonTabLayout: 'Elrendezés',
@@ -49,6 +49,7 @@ export const hu = {
   ribbonImageLoadFail: 'Nem sikerült betölteni a képet',
   ribbonImageProcessFail: 'Nem sikerült feldolgozni a képet',
   ribbonCutoutTolerance: 'Tűrés',
+  ribbonCutoutAlmostAll: 'Szinte a teljes kép eltűnne; csökkentse a tűrést.',
   ribbonCutoutHint:
     'A háttérszínek mintavételezése a kép szélein történik; a magasabb tűrés több hasonló színt távolít el. Ebben az előnézetben az eltávolított képpontok aránya kb. {pct}%.',
   ribbonOk: 'OK',
@@ -62,7 +63,7 @@ export const hu = {
   ribbonOpen: 'Megnyitás…',
   ribbonSave: 'Mentés',
   ribbonSaveAs: 'Mentés másként…',
-  ribbonNameWithAi: 'Elnevezés AI-val…',
+  ribbonNameWithAi: 'Elnevezés Mind-del…',
   ribbonConvert: 'Átalakítás',
   ribbonConvertTip: 'Átalakítás PDF-, HTML-, Markdown-formátumba vagy képpé',
   ribbonConvertPdf: 'Átalakítás PDF-be…',
@@ -188,7 +189,7 @@ export const hu = {
   ribbonReplaceTip: 'Szöveg keresése és cseréje',
   ribbonSelectAll: 'Az összes kijelölése',
   ribbonSelectAllTip: 'A teljes dokumentum kijelölése',
-  ribbonAiAssistantTip: 'AI-asszisztens megnyitása',
+  ribbonAiAssistantTip: 'Mind megnyitása',
   ribbonRemoveTableStyleTip: 'Táblázatstílus eltávolítása',
   ribbonNoStyle: 'Nincs stílus',
   ribbonApplyTableStyleTip: 'Táblázatstílus alkalmazása: {name}',
@@ -625,7 +626,7 @@ export const hu = {
   ribbonSourceSiteName: 'Webhely neve',
   ribbonSourcePublisher: 'Kiadó',
   ribbonEditorBtn: 'Szerkesztő',
-  ribbonEditorTip: 'Az AI ellenőrzi a helyesírást, a nyelvtant és a központozást',
+  ribbonEditorTip: 'A Mind ellenőrzi a helyesírást, a nyelvtant és a központozást',
   ribbonEditorPrompt:
     'Javítsd át a teljes dokumentumot: javítsd az elírásokat, a központozási és nyelvtani hibákat úgy, hogy az eredeti jelentés és a bekezdések szerkezete változatlan maradjon.',
   ribbonGroupProofing: 'Nyelvi ellenőrzés',
@@ -633,7 +634,7 @@ export const hu = {
   ribbonSpellcheckTip:
     'Helyesírás-ellenőrzés gépelés közben — a lehetséges helyesírási hibák piros aláhúzással jelennek meg',
   ribbonTranslate: 'Fordítás',
-  ribbonTranslateTip: 'Az AI lefordítja a dokumentumot',
+  ribbonTranslateTip: 'A Mind lefordítja a dokumentumot',
   ribbonTranslatePrompt:
     'Fordítsd le a teljes dokumentumot {lang} nyelvre, miközben a bekezdések szerkezete és a címsorok szintje változatlan marad.',
   ribbonTranslateSelectionPrompt:
@@ -679,14 +680,14 @@ export const hu = {
   ribbonPrevCommentTip: 'Ugrás az előző megjegyzésre',
   ribbonNextComment: 'Következő',
   ribbonNextCommentTip: 'Ugrás a következő megjegyzésre',
-  ribbonAiComments: 'Megjegyzések megoldása AI-val',
-  ribbonAiRevisions: 'Módosítások AI-összefoglalása',
+  ribbonAiComments: 'Megjegyzések megoldása Mind-del',
+  ribbonAiRevisions: 'Módosítások Mind-összefoglalása',
   ribbonAiRevisionsTip:
-    'Az AI elolvassa a {count} függőben lévő módosítást, szakaszonként összefoglalja a változásokat, és jelzi a kockázatokat',
+    'A Mind elolvassa a {count} függőben lévő módosítást, szakaszonként összefoglalja a változásokat, és jelzi a kockázatokat',
   ribbonAiRevisionsPrompt:
     'Foglald össze a dokumentum összes függőben lévő, követett módosítását: kezdd az általános statisztikákkal (beszúrások/törlések száma, szerzők, dátumtartomány), majd írd le a módosításokat szakaszonként (hivatkozz a blokkok sorszámára), és zárd a lehetséges aggályok felsorolásával (pl. törölt kötelezettségek vagy minősítések, megváltozott számok/dátumok/összegek). Csak összefoglaló készüljön — ne módosítsd a dokumentumot, és egyetlen módosítást se fogadj el vagy utasíts el.',
   ribbonAiCommentsTip:
-    'Az AI végigmegy a {count} megoldatlan megjegyzésen: elvégzi a kért módosításokat, válaszban leírja, mi változott, majd megoldottnak jelöli azokat',
+    'A Mind végigmegy a {count} megoldatlan megjegyzésen: elvégzi a kért módosításokat, válaszban leírja, mi változott, majd megoldottnak jelöli azokat',
   ribbonAiCommentsPrompt:
     'Kezeld a dokumentum összes megoldatlan megjegyzését: mindegyiknél hajtsd végre a kért módosítást, válaszolj azzal, hogy leírod, mi változott, majd jelöld megoldottnak; ha egy megjegyzés kérdés vagy kétértelmű, válaszolj a dokumentum módosítása nélkül.',
   ribbonShowCommentsTip: 'Megjegyzések megjelenítése ({count})',
@@ -873,6 +874,28 @@ export const hu = {
   ribbonTextDirectionRotate90: 'Összes szöveg elforgatása 90°-kal',
   ribbonTextDirectionRotate270: 'Összes szöveg elforgatása 270°-kal',
   ribbonBorderStyle: 'Szegélystílusok',
+  ribbonBorderLineStyle: 'Vonalstílus',
+  ribbonThemeBorders: 'Téma szegélyei',
+  ribbonBorderPainter: 'Szegélyfestő',
+  ribbonBorderPainterTip:
+    'A toll vonalát rajzolja a cellák rákattintott vagy végighúzott szélére. Esc: kilépés.',
+  ribbonPenSingle: 'Egyszeres vonal',
+  ribbonPenDotted: 'Pontozott',
+  ribbonPenDashed: 'Szaggatott',
+  ribbonPenDotDash: 'Pont-vonal',
+  ribbonPenDotDotDash: 'Pont-pont-vonal',
+  ribbonPenDouble: 'Dupla vonal',
+  ribbonPenTriple: 'Hármas vonal',
+  ribbonPenThick: 'Vastag vonal',
+  ribbonPenSwatch: '{style}, {weight} pt, szín {color}',
+  ribbonTableStylesCustom: 'Egyéni',
+  ribbonTableStylesPlain: 'Egyszerű táblázatok',
+  ribbonTableStylesGrid: 'Rácsos táblázatok',
+  ribbonTableStylesList: 'Listatáblázatok',
+  ribbonTableStyleClear: 'Törlés',
+  ribbonTableStylesMore: 'További táblázatstílusok',
+  ribbonTableStylesPrev: 'Előző stílusok',
+  ribbonTableStylesNext: 'Következő stílusok',
   ribbonViewGridlines: 'Rácsvonalak megjelenítése',
   ribbonViewGridlinesTip:
     'Szaggatott rácsvonalak megjelenítése ott, ahol a táblázatnak nincs szegélye (csak a képernyőn)',
@@ -1032,8 +1055,8 @@ export const hu = {
   ribbonTcColorPalePink: 'Halványrózsaszín',
   ribbonTcColorLightYellow: 'Halványsárga',
   ribbonTcColorLightOrange: 'Halványnarancssárga',
-  ribbonAiPanel: 'AI-panel',
-  ribbonAiPanelTip: 'Az AI-panel megjelenítése vagy elrejtése',
+  ribbonAiPanel: 'Mind-panel',
+  ribbonAiPanelTip: 'A Mind-panel megjelenítése vagy elrejtése',
   ribbonDocDefault: 'Alapértelmezett…',
   ribbonRenameTitle: 'Átnevezés',
   ribbonStyleOrganizer: 'Szervező…',

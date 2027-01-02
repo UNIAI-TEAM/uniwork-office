@@ -1,20 +1,21 @@
 // @vitest-environment jsdom
 import { act, createElement as h, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AskUniDocBridge, AskUniDocFlags } from '@genoffice/ai-provider/askuni'
 import {
   AskUniModeBody,
-  AskUniModeToggle,
   askUniChatPaneProps,
   askUniFileName,
   askUniLiveText,
   useAskUniMode,
+  type AskUniMode,
 } from '../src/ask-uni'
 
-// Ask UNI as a mode of an editor AI panel (contract E1): a header toggle that exists only when the
-// editor bridge is there and the stream is on, a body that replaces the chat without unmounting it,
-// and the panel's one polite live region. The renderer never names a workspace or a document.
+// Ask UNI as a mode of an editor AI panel (contract E1): offered only when the editor bridge is there
+// and the stream is on, a body that replaces the chat without unmounting it, and the panel's one
+// polite live region. The renderer never names a workspace or a document. No editor panel mounts it
+// today, so a button of this file stands in for the switch.
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -48,6 +49,15 @@ interface PanelProps {
 /** whether the chat pane was still hidden when the panel moved focus into it (null = never called) */
 let paneHiddenAtFocus: boolean | null = null
 
+function Switch({ mode }: { mode: AskUniMode }) {
+  if (!mode.offered) return null
+  return h(
+    'button',
+    { 'data-ask-uni-toggle': '', 'aria-pressed': mode.active, onClick: mode.toggle },
+    'switch',
+  )
+}
+
 function Panel(props: PanelProps) {
   const lang = props.lang ?? 'en'
   const mode = useAskUniMode(lang, props.bindingKey)
@@ -62,11 +72,13 @@ function Panel(props: PanelProps) {
       })
     } else mode.leave()
   }, [props.preset])
-  if (props.open === false) return h('button', { className: 'ai-rail' }, 'rail')
+  if (props.open === false) {
+    return h('button', { className: 'ai-rail', 'data-holds': String(mode.holds) }, 'rail')
+  }
   return h(
     'aside',
     null,
-    h('div', { className: 'ai-panel-header-actions' }, h(AskUniModeToggle, { mode, lang })),
+    h('div', { className: 'ai-panel-header-actions' }, h(Switch, { mode })),
     h(
       'div',
       { className: 'ai-sr-status', 'aria-live': 'polite' },
@@ -119,7 +131,7 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
     delete (window as unknown as Win).uniworkAskUniDoc
   })
 
-  describe('the toggle', () => {
+  describe('whether the mode is offered', () => {
     it('is not there without the editor bridge (the web build)', async () => {
       await mount()
       expect(toggle()).toBeNull()
@@ -134,18 +146,10 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
       expect(toggle()).toBeNull()
     })
 
-    it('shows up when the bridge is there and the stream is on, labelled Ask UNI, not pressed', async () => {
+    it('is there when the bridge is there and the stream is on, not pressed', async () => {
       ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
       await mount()
-      expect(toggle()?.getAttribute('aria-label')).toBe('Ask UNI')
       expect(toggle()?.getAttribute('aria-pressed')).toBe('false')
-      expect(toggle()?.closest('.ai-panel-header-actions')).not.toBeNull()
-    })
-
-    it('uses the panel language for its label', async () => {
-      ;(window as unknown as Win).uniworkAskUniDoc = fakeBridge(DOC)
-      await mount({ lang: 'vi' })
-      expect(toggle()?.getAttribute('aria-label')).toBe('Hỏi UNI')
     })
 
     it('stays visible for a local file (the body then says to save first)', async () => {
@@ -288,6 +292,8 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         box.dispatchEvent(new Event('input', { bubbles: true }))
       })
       await mount({ open: false })
+      // the collapsed panel can say that words are waiting, so the tab is not put to sleep
+      expect(host.querySelector('.ai-rail')?.getAttribute('data-holds')).toBe('true')
       await mount({ open: true })
       expect(host.querySelector('.askuni-doc-empty')).toBeNull()
       expect(host.textContent).toContain('Dana owns it.')
@@ -295,6 +301,92 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         'and the follow-up',
       )
       expect(toggle()?.getAttribute('aria-pressed')).toBe('true')
+    })
+
+    it('proposed changes are decided on the web: it says so, with no button and no mode', async () => {
+      const { bridge, emit } = streamingBridge()
+      const proposal = {
+        id: 'p1',
+        messageId: 'a1',
+        tool: 'create_task',
+        level: 'l1',
+        status: 'pending',
+        updatedAt: '2026-10-22T00:00:00Z',
+        preview: { target: { kind: 'task', id: '', title: 'Follow up' }, fields: [] },
+      }
+      const answer = { id: 'a1', role: 'assistant', content: 'Here.', citations: [] }
+      bridge.askUniDocMessages = vi.fn(async () => ({
+        ok: true as const,
+        messages: [
+          { id: 'u1', role: 'user', content: 'Make a task', citations: [] },
+          { ...answer, proposals: [proposal] },
+        ],
+      })) as never
+      await mount()
+      await click(toggle())
+      await ask('Make a task')
+      await act(async () => {
+        emit({ type: 'run', requestId: 'r1', conversationId: 'c1', runId: 'x' })
+        emit({ type: 'done', requestId: 'r1', message: { ...answer, proposals: [proposal] } })
+      })
+      await act(async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      const where = host.querySelector('.askuni-p-elsewhere')
+      expect(where?.textContent).toContain('Open UniWork on the web')
+      expect(host.querySelector('[class*="askuni-p-"] button')).toBeNull()
+      expect(host.querySelector('.askuni-mode')).toBeNull()
+      const sent = (bridge.askUniDocStream.mock.calls[0] as unknown[])[0]
+      expect(sent).not.toHaveProperty('mode')
+    })
+
+    it('drops the conversation and the typed words when another account signs in', async () => {
+      const heard = new Set<(status: unknown) => void>()
+      const win = window as unknown as { uniworkCloudStatus?: unknown }
+      win.uniworkCloudStatus = {
+        get: async () => ({ accountId: 'first' }),
+        onChange: (handler: (status: unknown) => void) => {
+          heard.add(handler)
+          return () => heard.delete(handler)
+        },
+      }
+      onTestFinished(() => {
+        delete win.uniworkCloudStatus
+      })
+      const signedInAs = async (accountId: string | null) => {
+        await act(async () => {
+          heard.forEach((handler) => handler({ accountId }))
+          for (let i = 0; i < 5; i++) await Promise.resolve()
+        })
+      }
+      const { emit } = streamingBridge()
+      await mount()
+      await click(toggle())
+      await ask('Who owns billing?')
+      await act(async () => {
+        emit({ type: 'run', requestId: 'r1', conversationId: 'c1', runId: 'x' })
+        emit({
+          type: 'done',
+          requestId: 'r1',
+          message: { id: 'a1', role: 'assistant', content: 'Dana owns it.', citations: [] },
+        })
+      })
+      const box = () => host.querySelector('textarea[aria-label]') as HTMLTextAreaElement
+      await act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+        set?.call(box(), 'and the follow-up')
+        box().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+
+      await signedInAs(null)
+      await signedInAs('first')
+      expect(host.textContent).toContain('Dana owns it.')
+      expect(box().value).toBe('and the follow-up')
+
+      await signedInAs('second')
+      expect(host.textContent).not.toContain('Dana owns it.')
+      expect(host.textContent).not.toContain('Who owns billing?')
+      expect(box().value).toBe('')
     })
 
     it('Stop, reload, collapse, expand shows the turn once', async () => {
@@ -354,6 +446,8 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
           await new Promise((r) => setTimeout(r, 350))
         })
         await click(stopButton())
+        // the server ends the stopped run; until then the next question waits in the queue
+        await act(async () => emit({ type: 'done', requestId, message: {} } as never))
       }
       await ask('Who owns billing?')
       stopped('First partial')
@@ -520,7 +614,7 @@ describe('Ask UNI as a mode of an editor AI panel', () => {
         for (let i = 0; i < 5; i++) await Promise.resolve()
       })
       expect(host.querySelectorAll('[aria-live]')).toHaveLength(1)
-      expect(host.querySelector('.ai-sr-status')?.textContent).toBe('UNI is thinking…')
+      expect(host.querySelector('.ai-sr-status')?.textContent).toBe('Mind is thinking…')
     })
   })
 

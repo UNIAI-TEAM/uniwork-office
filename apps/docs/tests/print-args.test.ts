@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cupsPrintToPdfOptions,
   htmlExportPath,
   markdownExportPath,
   pdfExportPath,
@@ -70,6 +71,22 @@ describe('print arg validators', () => {
     expect(paper.height).not.toBe(Math.round((15_840 * 25_400) / 1440))
   })
 
+  it('states a landscape sheet unrotated with the landscape flag (#3406)', () => {
+    const landscape = printPaperOption({ widthTwips: 16_838, heightTwips: 11_906 })
+    expect(landscape).toEqual({
+      landscape: true,
+      pageSize: {
+        width: Math.round((11_906 * 25_400) / 1440),
+        height: Math.round((16_838 * 25_400) / 1440),
+      },
+    })
+    expect(landscape.pageSize!.width).toBe(210_009)
+    expect(landscape.pageSize!.height).toBe(297_004)
+    expect(printPaperOption({ widthTwips: 11_906, heightTwips: 16_838 })).not.toHaveProperty(
+      'landscape',
+    )
+  })
+
   it('states no paper for an absent or malformed one', () => {
     expect(printPaperOption(undefined)).toEqual({})
     expect(printPaperOption(null)).toEqual({})
@@ -123,5 +140,30 @@ describe('markdownExportPath', () => {
     expect(markdownExportPath('/tmp/report')).toBe('/tmp/report.md')
     expect(markdownExportPath('/tmp/report.v2')).toBe('/tmp/report.v2.md')
     expect(markdownExportPath('/tmp/report.pdf')).toBe('/tmp/report.pdf.md')
+  })
+})
+
+describe('macOS CUPS printToPDF options', () => {
+  it('states portrait paper plus landscape for a wide sheet', () => {
+    const opts = cupsPrintToPdfOptions({ widthTwips: 16_838, heightTwips: 11_906 })
+    expect(opts.landscape).toBe(true)
+    expect(opts.pageSize).toEqual({
+      width: 11_906 / 1440,
+      height: 16_838 / 1440,
+    })
+    expect(opts.printBackground).toBe(true)
+    expect(opts.margins).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })
+  })
+
+  it('does not set landscape for a portrait sheet and passes scale', () => {
+    const opts = cupsPrintToPdfOptions({ widthTwips: 11_906, heightTwips: 16_838 }, 1.5)
+    expect(opts.landscape).toBeUndefined()
+    expect(opts.pageSize).toEqual({ width: 11_906 / 1440, height: 16_838 / 1440 })
+    expect(opts.scale).toBe(1.5)
+  })
+
+  it('omits pageSize for absent or invalid paper', () => {
+    expect(cupsPrintToPdfOptions(undefined).pageSize).toBeUndefined()
+    expect(cupsPrintToPdfOptions({ widthTwips: -1, heightTwips: 16_838 }).pageSize).toBeUndefined()
   })
 })

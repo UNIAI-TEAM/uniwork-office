@@ -1,6 +1,8 @@
 import { rewriteSeqResultsXml } from '@genoffice/docx-engine'
+import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
 import type { SeqRenumber } from './story-fields'
 import { typedFieldCode } from './field-codes'
+import { inlineDrawingRun } from './inline-drawing-run'
 import { parseOtfAttr } from './run-typography'
 import { newPictureBytes, embeddedPictureToken } from './persistable-image'
 import {
@@ -24,6 +26,7 @@ import {
   patchMathTokens,
   patchTableCellTexts,
   type CellParaPatch,
+  type CellParagraphPropertiesPatch,
   type CellTextsPatch,
   patchDrawingExtent,
   patchTextboxSizes,
@@ -60,6 +63,7 @@ import {
   type SectionInfo,
   type TableCell,
   type TableModel,
+  type TableParagraph,
   type TextboxDisplay,
   type TextboxParaPatch,
   type TextboxParasPatchSet,
@@ -67,11 +71,20 @@ import {
   type EffectivePPr,
   type EffectiveRPr,
   applyRevisionResolutions,
+  effectiveCellBorders,
+  effectiveCellFill,
   type RevisionResolution,
+  rawPPrOf,
+  patchParagraphText,
+  dropPictureParagraphRevision,
+  unwrapBlockRevision,
+  countTrackedChangesXml,
+  isWhollyDeletedParagraph,
 } from '@genoffice/docx-engine'
 import { t } from '../i18n/locale'
 import { symbolFontCovers } from '../font-check'
 import { charScaleEm, textHasCjk, textHasComplexScript, wordKerns } from '../line-metrics'
+import { wordKernsFace } from '../text-layout/font-rules'
 import { inferredBidi } from './direction'
 import { splitCellBoxGroup } from './protected-render'
 import { inlineMathML } from './equation'
@@ -79,7 +92,7 @@ import { isStraightLineKind } from './shape-svg'
 import { borderDrawnPx, collapsedEdgePx } from './border-metrics'
 import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
-import { charScaleXAttr, parseGlowAttr, parseTextEffectAttr } from './text-effects'
+import { charScaleXAttr, charScaleXFits, parseGlowAttr, parseTextEffectAttr } from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { REDACT_BDR } from './redaction'
 import { holdsDeclaredWidth, resolveTableWidth } from './table-geometry'
@@ -130,6 +143,42 @@ export interface PmDocOptions {
   legacyTableIndent?: boolean
   /** rPrDefault size and Latin face: runs inheriting them carry neither */
   defaultRun?: RunDefaults
+  /** Optional anchor epoch stamped onto top-level anchored blocks for stale-undo detection. */
+  anchorEpoch?: number | null
+}
+
+let nextAnchorEpochSeq = 1
+const blocksAnchorEpoch = new WeakMap<Block[], number>()
+
+/** Allocate (or return) a monotonic anchor epoch for a parsed block array. */
+export function allocateAnchorEpoch(blocks: Block[]): number {
+  const existing = blocksAnchorEpoch.get(blocks)
+  if (existing !== undefined) return existing
+  const epoch = nextAnchorEpochSeq++
+  blocksAnchorEpoch.set(blocks, epoch)
+  return epoch
+}
+
+/** Tag a parsed block array with a specific anchor epoch (used when carrying an unchanged epoch across saves). */
+export function setAnchorEpoch(blocks: Block[], epoch: number): void {
+  blocksAnchorEpoch.set(blocks, epoch)
+}
+
+/** Current anchor epoch of a parsed block array, or null when unversioned. */
+export function anchorEpochOf(blocks: Block[]): number | null {
+  return blocksAnchorEpoch.get(blocks) ?? null
+}
+
+/** Return a copy of `doc` with `docxEpoch: epoch` stamped on every top-level anchored block. */
+export function stampAnchorEpoch(doc: PmNode, epoch: number): PmNode {
+  return {
+    ...doc,
+    content: (doc.content ?? []).map((node) =>
+      typeof node.attrs?.docxIndex === 'number'
+        ? { ...node, attrs: { ...node.attrs, docxEpoch: epoch } }
+        : node,
+    ),
+  }
 }
 
 export function pmDocOptions(parsed: {
@@ -145,20 +194,6 @@ export function pmDocOptions(parsed: {
       ...(eastAsiaLang ? { eastAsiaLang } : {}),
     },
   }
-}
-
-/** the element this editor writes into a run's rPr to carry the label */
-const REDACT_RPR_RE = /<go:redact\b/
-const REDACT_LABEL_RE = /<go:redact\b[^>]*\bw:label="([^"]*)"/
-
-function redactLabelIn(rawRPr: string): string {
-  const found = REDACT_LABEL_RE.exec(rawRPr)
-  const label = found?.[1] ?? 'private'
-  return label
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 }
 
 const REDACT_BDR_ELEMENT_RE = /<w:bdr\b[^>]*>[\s\S]*?<\/w:bdr>|<w:bdr\b[^>]*\/>/g
@@ -242,7 +277,8 @@ export function blocksToPmDoc(
       attrs: { docxIndex: null, styleId: null, aiChanged: false },
     })
   }
-  return { type: 'doc', content }
+  const doc: PmNode = { type: 'doc', content }
+  return options.anchorEpoch != null ? stampAnchorEpoch(doc, options.anchorEpoch) : doc
 }
 
 /** Display-only: the cell-paragraph properties the table style (whole table or a
@@ -516,6 +552,11 @@ function blockToPmNode(
           label: block.label ?? block.type,
           previewText: block.previewText ?? '',
           imageDataUrl: block.imageDataUrl ?? null,
+          vmlExtraPictures: block.vmlExtraPictures ?? null,
+          imageDrawingRun:
+            block.type === 'image' && !block.imageWrap && block.originalXml
+              ? inlineDrawingRun(block.originalXml)
+              : null,
           oleProgId: block.oleProgId ?? null,
           imageWidthPx: block.imageWidthPx ?? null,
           imageHeightPx: block.imageHeightPx ?? null,
@@ -616,8 +657,9 @@ export function collapsedCellBw(
   index: number,
 ): { l?: number; r?: number } | null {
   const cell = row[index]
-  const l = collapsedEdgePx(cell.borders?.left, row[index - 1]?.borders?.right)
-  const r = collapsedEdgePx(cell.borders?.right, row[index + 1]?.borders?.left)
+  const own = effectiveCellBorders(cell)
+  const l = collapsedEdgePx(own?.left, effectiveCellBorders(row[index - 1] ?? {})?.right)
+  const r = collapsedEdgePx(own?.right, effectiveCellBorders(row[index + 1] ?? {})?.left)
   if (l === undefined && r === undefined) return null
   return { ...(l !== undefined ? { l } : {}), ...(r !== undefined ? { r } : {}) }
 }
@@ -634,9 +676,10 @@ export function cellClipTwips(
   // the bottom margin sits below the declared height (rowHeightCss), the top one inside
   const padTop = cell.cellMarTwips?.top ?? model.cellMarTwips?.top ?? 0
   // collapsed borders straddle the row edges: half of each eats into the row height
-  const bTop = cell.borders?.top ?? (rowIndex === 0 ? model.borders?.top : model.borders?.insideH)
+  const lines = effectiveCellBorders(cell)
+  const bTop = lines?.top ?? (rowIndex === 0 ? model.borders?.top : model.borders?.insideH)
   const bBottom =
-    cell.borders?.bottom ??
+    lines?.bottom ??
     (rowIndex === model.rows.length - 1 ? model.borders?.bottom : model.borders?.insideH)
   const borderTwips = Math.round(((cellBorderPx(bTop) + cellBorderPx(bBottom)) / 2) * 15)
   return Math.max(0, h - padTop - borderTwips)
@@ -742,7 +785,8 @@ export function tableModelToPmNode(
     ? model.colWidthsTwips.map((width) => Math.max(1, Math.round(width / 15)))
     : model.colWidthsPct?.map((width) => Math.max(24, Math.round(width * 6.24)))
   const hasHeaderRow =
-    model.rows.length > 1 && model.rows[0].every((cell) => cell.bold || cell.fill !== undefined)
+    model.rows.length > 1 &&
+    model.rows[0].every((cell) => cell.bold || effectiveCellFill(cell) !== undefined)
   // w:tblpPr tables taller than any single page cannot float: Word flows/splits
   // them across pages, while the zero-flow-height float model collapses the
   // whole document to one page (137-row glossary, LO batch2 sample 0219).
@@ -805,6 +849,7 @@ export function tableModelToPmNode(
       tblFill: model.fill ?? null,
       cellMarEdited: false,
       borders: model.borders ?? null,
+      bordersFromStyle: model.bordersFromStyle ?? false,
       tblAlign: model.align ?? null,
       tblFloat,
       tblFloatSource,
@@ -822,6 +867,7 @@ export function tableModelToPmNode(
       tblAutoFit: model.autoFit ?? (model.autoLayout ? 'contents' : 'fixed'),
       tblAutoFitEdited: false,
       tblFixedLayout: model.fixedLayout ?? false,
+      tblDrawFixed: model.drawFixed ?? false,
       tblDxaWidth: model.dxaWidth ?? false,
       tblOverWide: resolved.overWide,
       // w:tblpPr supersedes w:tblInd: a float keeps only the legacy cell-margin hang
@@ -829,6 +875,8 @@ export function tableModelToPmNode(
         tblFloat && !(legacyIndent && marginHungFloat(model)) ? null : (model.indentTwips ?? null),
       tblStyleId: model.tblStyleId ?? null,
       tblLook: model.tableLook ?? null,
+      rowBandSize: model.rowBandSize ?? null,
+      colBandSize: model.colBandSize ?? null,
       tblLookEdited: false,
       bidiVisual: model.bidiVisual ?? false,
       tblCaption: model.caption ?? null,
@@ -900,6 +948,8 @@ export function tableModelToPmNode(
               hideMark: cell.hideMark ?? false,
               tcPrEdited: false,
               fill: cell.fill ?? null,
+              styleFill: cell.styleFill ?? null,
+              styleBorders: cell.styleBorders ?? null,
               color: cell.styleColor ?? null,
               bold: cell.styleBold ?? false,
               align: cell.align ?? null,
@@ -942,9 +992,16 @@ function cellContentNodes(cell: TableCell): PmNode[] {
     // back into the save model (the regenerated cell XML re-emits the anchors)
     const bookmarks = 'bookmarks' in paragraph ? paragraph.bookmarks : undefined
     const hiddenBookmarks = 'hiddenBookmarks' in paragraph ? paragraph.hiddenBookmarks : undefined
+    const commentStarts = 'commentStarts' in paragraph ? paragraph.commentStarts : undefined
+    const commentEnds = 'commentEnds' in paragraph ? paragraph.commentEnds : undefined
     const bookmarkAttrs = {
       ...(bookmarks?.length ? { bookmarks } : {}),
       ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+      ...(commentStarts?.length ? { commentStarts } : {}),
+      ...(commentEnds?.length ? { commentEnds } : {}),
+      ...('pPrChange' in paragraph && paragraph.pPrChange
+        ? { pPrChange: paragraph.pPrChange }
+        : {}),
     }
     return list
       ? {
@@ -1092,6 +1149,9 @@ export function tableFormattingSignature(table: PmNode): string {
           // a style-only edit must regenerate too: without this the
           // unchanged-formatting path would freeze the paragraph's old style
           paragraph.attrs?.styleId ?? null,
+          // a comment removed from an empty line must drop its markers too
+          nodeBookmarks(paragraph, 'commentStarts') ?? null,
+          nodeBookmarks(paragraph, 'commentEnds') ?? null,
           // list toggles must force regeneration (the text patch keeps old pPr)
           paragraph.type === 'docListItem'
             ? [paragraph.attrs?.kind, paragraph.attrs?.numId, paragraph.attrs?.ilvl]
@@ -1109,9 +1169,57 @@ function paragraphText(node: PmNode): string {
     .join('')
 }
 
-function unwrapBlockRevisionXml(xml: string): string {
-  const match = /^<w:(ins|del)\b[^>]*>([\s\S]*)<\/w:\1>$/.exec(xml)
-  return match ? match[2] : xml
+/** the block's bytes with its whole-block revision dropped: a w:ins / w:del
+ *  wrapper around the block unwraps; a picture paragraph whose runs and mark
+ *  carry the change (Word's form) loses the markers, its content kept */
+function unwrapBlockRevisionXml(xml: string, kind?: 'ins' | 'del'): string {
+  const unwrapped = unwrapBlockRevision(xml)
+  if (unwrapped !== null) return unwrapped
+  return kind ? dropPictureParagraphRevision(xml, kind) : xml
+}
+
+function cellParagraphsOf(table: TableModel): TableParagraph[] {
+  return table.rows.flatMap((row) =>
+    row.flatMap((cell) => [
+      ...(cell.richParas ?? []),
+      ...(cell.nestedTables ?? []).flatMap(cellParagraphsOf),
+    ]),
+  )
+}
+
+/** a comment range that opened and closed inside the table and lost one end with a deleted
+ *  row or line is closed where its other end stands; the model passed in is left as it is */
+function closeLoneCellRanges(model: TableModel, original: TableModel): TableModel {
+  const idsIn = (table: TableModel, end: 'commentStarts' | 'commentEnds') =>
+    new Set(cellParagraphsOf(table).flatMap((paragraph) => paragraph[end] ?? []))
+  const opened = idsIn(original, 'commentStarts')
+  const closed = idsIn(original, 'commentEnds')
+  const starts = idsIn(model, 'commentStarts')
+  const ends = idsIn(model, 'commentEnds')
+  const unclosed = [...starts].filter((id) => closed.has(id) && !ends.has(id))
+  const unopened = [...ends].filter((id) => opened.has(id) && !starts.has(id))
+  if (unclosed.length === 0 && unopened.length === 0) return model
+  const close = (paragraph: TableParagraph): TableParagraph => {
+    const toClose = unclosed.filter((id) => paragraph.commentStarts?.includes(id))
+    const toOpen = unopened.filter((id) => paragraph.commentEnds?.includes(id))
+    if (toClose.length === 0 && toOpen.length === 0) return paragraph
+    return {
+      ...paragraph,
+      commentStarts: [...(paragraph.commentStarts ?? []), ...toOpen],
+      commentEnds: [...(paragraph.commentEnds ?? []), ...toClose],
+    }
+  }
+  const map = (table: TableModel): TableModel => ({
+    ...table,
+    rows: table.rows.map((row) =>
+      row.map((cell) => ({
+        ...cell,
+        ...(cell.richParas ? { richParas: cell.richParas.map(close) } : {}),
+        ...(cell.nestedTables ? { nestedTables: cell.nestedTables.map(map) } : {}),
+      })),
+    ),
+  })
+  return map(model)
 }
 
 /** Convert native table cells back to the physical OOXML-style TableModel grid. */
@@ -1127,6 +1235,7 @@ export function pmTableToModel(table: PmNode): TableModel {
     // the hoisted merge record is written once, on the first merged-away cell
     first: boolean
   }
+  const rangeEnds = { commentStarts: new Set<string>(), commentEnds: new Set<string>() }
   let active = new Map<number, ActiveSpan>()
   const rows: TableModel['rows'] = []
   let maximumColumns = 0
@@ -1321,9 +1430,24 @@ export function pmTableToModel(table: PmNode): TableModel {
         cell: {
           ...style,
           paras: cellParas.map(paragraphText),
-          richParas: cellParas.map((paragraph) => {
+          richParas: cellParas.map((paragraph, index) => {
             const bookmarks = nodeBookmarks(paragraph, 'bookmarks')
             const hiddenBookmarks = nodeBookmarks(paragraph, 'hiddenBookmarks')
+            const resolution = cellParagraphResolution(paragraph)
+            // the halves of a split paragraph both carry its comment ranges: the first keeps
+            // them, but an end that closes a range from further up goes to the last half
+            const next = cellParas[index + 1]
+            const closesLater = (id: string) =>
+              !nodeBookmarks(paragraph, 'commentStarts')?.includes(id) &&
+              !!next &&
+              !!nodeBookmarks(next, 'commentEnds')?.includes(id)
+            const fresh = (end: 'commentStarts' | 'commentEnds') => {
+              const ids = nodeBookmarks(paragraph, end)?.filter(
+                (id) => !rangeEnds[end].has(id) && !(end === 'commentEnds' && closesLater(id)),
+              )
+              for (const id of ids ?? []) rangeEnds[end].add(id)
+              return ids?.length ? { [end]: ids } : {}
+            }
             return {
               ...nodeFormat(paragraph),
               // the cell paragraph's w:pStyle rides along (generate.ts writes it
@@ -1332,10 +1456,13 @@ export function pmTableToModel(table: PmNode): TableModel {
               ...(paragraph.attrs?.pPrChange
                 ? { pPrChange: String(paragraph.attrs.pPrChange) }
                 : {}),
+              ...(resolution ? { pPrResolution: resolution } : {}),
               // bookmark names opening inside the cell paragraph (REF/TOC anchors
               // would otherwise disappear when the cell rebuilds)
               ...(bookmarks?.length ? { bookmarks } : {}),
               ...(hiddenBookmarks?.length ? { hiddenBookmarks } : {}),
+              ...fresh('commentStarts'),
+              ...fresh('commentEnds'),
               ...(paragraph.type === 'docListItem' && paragraph.attrs?.numId
                 ? {
                     list: {
@@ -1496,6 +1623,12 @@ export function pmTableToModel(table: PmNode): TableModel {
       : {}),
     ...(tablePropsEdited('tblFloatEdited')
       ? { floatSide, ...(floatPosition ? { floatPos: floatPosition } : {}) }
+      : {}),
+    // lines the table has from its style are not its own: the save writes none, and an
+    // empty set removes any w:tblBorders it had before the style was applied
+    ...(table.attrs?.bordersFromStyle === true ||
+    (table.attrs?.borders && Object.keys(table.attrs.borders as object).length === 0)
+      ? { borders: {} }
       : {}),
     ...(tablePropsEdited('tblLookEdited') && table.attrs?.tblLook
       ? { tableLook: table.attrs.tblLook as NonNullable<TableModel['tableLook']> }
@@ -1696,6 +1829,26 @@ function styleXorValue(run: Run, key: 'bold' | 'italic'): boolean | null {
   return eff?.styleXor?.includes(key) ? eff[key] : null
 }
 
+/**
+ * The run's own kerning switch (null = inherit). A run in a face Word cannot
+ * kern stays unkerned under an inherited w:kern too; w14 typography counts
+ * only where the run sets it (style / document w14 reach the style CSS).
+ */
+function runKerns(run: Run): boolean | null {
+  const face = run.fontAscii ?? run.effective?.fonts.ascii
+  const bold = run.effective?.bold ?? run.bold ?? false
+  const italic = run.effective?.italic ?? run.italic ?? false
+  if (run.kernHalfPoints !== undefined)
+    return (
+      wordKernsFace(run.kernHalfPoints, run.sizeHalfPoints, face, run.otf, bold, italic) ?? null
+    )
+  if (!run.fontAscii && !run.otf) return null
+  const inherited = run.effective?.kernHalfPoints
+  const size = run.sizeHalfPoints ?? run.effective?.sizeHalfPoints
+  const on = wordKerns(inherited, size)
+  return on && !wordKernsFace(inherited, size, face, run.otf, bold, italic) ? false : null
+}
+
 function runMarks(run: Run, allowScaleX = true): PmMark[] {
   const marks: PmMark[] = []
   const cs = run.effective?.cs ? run.effective : undefined
@@ -1836,7 +1989,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
     const scaleX =
       allowScaleX &&
       run.charScalePct &&
-      !/\s/.test(run.text) &&
+      charScaleXFits(run.text) &&
       !run.underline &&
       !run.strike &&
       !run.link
@@ -1876,7 +2029,7 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
         charScaleEm: scaleEm && !scaleX ? scaleEm : null,
         charScaleX: scaleX,
         charScalePct: run.charScalePct ?? null,
-        kern: wordKerns(run.kernHalfPoints, run.sizeHalfPoints) ?? null,
+        kern: runKerns(run),
         kernHalfPoints: run.kernHalfPoints ?? null,
         highlight: run.highlight ?? null,
         shading: run.shading ?? null,
@@ -2088,7 +2241,21 @@ export function normalizeZoteroFieldParts(doc: PmNode): PmNode {
   return rebuild(doc)
 }
 
-export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): SavePlan {
+function validDocxIndex(
+  attrs: Record<string, unknown> | undefined,
+  expectedEpoch: number | null,
+): number | null {
+  const idx = attrs?.docxIndex
+  if (typeof idx !== 'number') return null
+  if (expectedEpoch !== null && (attrs?.docxEpoch ?? null) !== expectedEpoch) return null
+  return idx
+}
+
+export function pmDocToSavePlan(
+  inputDoc: PmNode,
+  originalBlocks: Block[],
+  expectedEpoch: number | null = anchorEpochOf(originalBlocks),
+): SavePlan {
   newPictures.clear()
   newPictureSeq = 0
   newPictureTokenOf = new WeakMap()
@@ -2119,8 +2286,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
   const hasZOrderEdit = (nodes: PmNode[] | undefined): boolean => {
     for (const n of nodes ?? []) {
       if (n.type === 'docProtected' && n.attrs?.blockType === 'image') {
-        const idx = n.attrs.docxIndex as number | null | undefined
-        const orig = idx !== null && idx !== undefined ? originalByIndex.get(idx) : undefined
+        const idx = validDocxIndex(n.attrs, expectedEpoch)
+        const orig = idx !== null ? originalByIndex.get(idx) : undefined
         if (orig) {
           const wrap = (n.attrs.imageWrap as ImageWrap | null) ?? null
           const z = n.attrs.imageZOrder != null ? Number(n.attrs.imageZOrder) : undefined
@@ -2172,8 +2339,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
   const mapAnchor = (idx: number) => saveBlockIndexByDocx.set(idx, saveBlocks.length)
 
   const recordSdtEmit = (node: PmNode, sb: SaveBlock, at: number) => {
-    const idx = node.attrs?.docxIndex as number | null | undefined
-    if (idx === null || idx === undefined) return
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    if (idx === null) return
     if (saveBlockIndexByDocx.get(idx) !== at) return
     const group = sdtGroupOf.get(idx)
     if (group === undefined) return
@@ -2200,6 +2367,103 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
     emits.push({ at, idx, open, close })
   }
 
+  // A comment on text now in several paragraphs (a split inside it, part of it moved or pasted)
+  // is anchored once, where it was: each paragraph would write the whole range and reference.
+  // A new one over neighbouring paragraphs is one range: it opens in the first, closes in the last.
+  const commentHolder = new Map<
+    string,
+    { node: PmNode; home: boolean; shared: boolean; end: PmNode | null }
+  >()
+  // ids whose marked text has unmarked text inside it: a range over paragraphs would take that in
+  const broken = new Set<string>()
+  const marked = new Set<string>()
+  const left = new Set<string>()
+  const commentIdsOn = (inline: PmNode) =>
+    (inline.marks ?? [])
+      .filter((mark) => mark.type === 'comment')
+      .flatMap((mark) => String(mark.attrs?.ids ?? '').split(' '))
+      .filter(Boolean)
+  const noteUnmarkedText = (node: PmNode) => {
+    if (node.type === 'text') {
+      const here = commentIdsOn(node)
+      for (const id of marked) if (!here.includes(id)) left.add(id)
+    }
+    node.content?.forEach(noteUnmarkedText)
+  }
+  ;(doc.content ?? []).forEach((node) => {
+    if (node.type === 'docTable' || node.type === 'docProtected') return noteUnmarkedText(node)
+    const ids = new Set<string>()
+    for (const child of node.content ?? []) {
+      for (const id of commentIdsOn(child)) {
+        ids.add(id)
+        marked.add(id)
+        if (left.has(id)) broken.add(id)
+      }
+      noteUnmarkedText(child)
+    }
+    if (ids.size === 0) return
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    const runs = idx !== null ? originalByIndex.get(idx)?.runs : undefined
+    for (const id of ids) {
+      const home = !!runs?.some((run) => run.commentIds?.includes(id))
+      const holder = commentHolder.get(id)
+      if (!holder) commentHolder.set(id, { node, home, shared: false, end: node })
+      else {
+        if (home && !holder.home) Object.assign(holder, { node, home, end: null })
+        else if (holder.home) holder.end = null
+        else if (holder.end) holder.end = node
+        holder.shared = true
+      }
+    }
+  })
+  // unmarked text in between makes the later text a copy, not the rest of the range
+  for (const id of broken) {
+    const holder = commentHolder.get(id)
+    if (holder) holder.end = null
+  }
+  /** text of the paragraph itself, not a break or the cached text of an atom */
+  const isTextRun = (run: Run) =>
+    !run.noteRef &&
+    !run.math &&
+    !run.ruby &&
+    [...run.text].some((ch) => !'\n\f\v\u001e'.includes(ch))
+  /** takes the ids this paragraph does not write whole; returns the ends it does write */
+  const dropCommentsHeldElsewhere = (node: PmNode, runs: Run[]) => {
+    const opens: string[] = []
+    const closes: string[] = []
+    // a broken new range is only its first marked piece: it ends before the unmarked text
+    const open = new Set<string>()
+    const ended = new Set<string>()
+    for (const run of runs) {
+      if (isTextRun(run)) for (const id of open) if (!run.commentIds?.includes(id)) ended.add(id)
+      for (const id of run.commentIds ?? []) open.add(id)
+      const kept = run.commentIds?.filter((id) => {
+        const holder = commentHolder.get(id)
+        if (!holder?.shared) return true
+        const first = holder.node === node
+        if (holder.home) return first
+        if (!holder.end) return first && !ended.has(id)
+        if (first) opens.push(id)
+        else if (holder.end === node) closes.push(id)
+        return first || holder.end === node
+      })
+      if (kept === undefined || kept.length === run.commentIds!.length) continue
+      if (kept.length > 0) run.commentIds = kept
+      else delete run.commentIds
+    }
+    return {
+      ...(opens.length ? { commentOpens: [...new Set(opens)] } : {}),
+      ...(closes.length ? { commentCloses: [...new Set(closes)] } : {}),
+    }
+  }
+
+  // the halves of a split paragraph share its anchor
+  const docxIndexUses = new Map<number, number>()
+  for (const node of doc.content ?? []) {
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    if (idx !== null) docxIndexUses.set(idx, (docxIndexUses.get(idx) ?? 0) + 1)
+  }
+
   for (const node of doc.content ?? []) {
     const revision = node.attrs?.blockRevision as {
       kind: 'ins' | 'del'
@@ -2212,19 +2476,20 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       saveBlocks.push(revision ? { ...block, revision } : block)
     }
     if (node.type === 'docTable') {
-      const idx = node.attrs?.docxIndex as number | null
-      const original =
-        idx !== null && idx !== undefined && !usedIndexes.has(idx)
-          ? originalByIndex.get(idx)
-          : undefined
-      const model = pmTableToModel(node)
+      const idx = validDocxIndex(node.attrs, expectedEpoch)
+      const original = idx !== null && !usedIndexes.has(idx) ? originalByIndex.get(idx) : undefined
+      const tableForModel =
+        idx === null && node.attrs?.docxIndex != null
+          ? { ...node, attrs: { ...node.attrs, docxIndex: null } }
+          : node
+      const model = pmTableToModel(tableForModel)
       if (original?.type === 'table') {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
         const structurallyUnchanged =
-          node.attrs?.originalStructure === tableStructureSignature(node)
+          node.attrs?.originalStructure === tableStructureSignature(tableForModel)
         const formattingUnchanged =
-          node.attrs?.originalFormatting === tableFormattingSignature(node)
+          node.attrs?.originalFormatting === tableFormattingSignature(tableForModel)
         if (
           original.blockRevision &&
           !revision &&
@@ -2249,7 +2514,11 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
           changedCount++
           pushBlock({
             kind: 'xml',
-            xml: generateTableModelXml(model, original.originalXml ?? undefined, tableBookmarkCtx),
+            xml: generateTableModelXml(
+              closeLoneCellRanges(model, original.table!),
+              original.originalXml ?? undefined,
+              tableBookmarkCtx,
+            ),
           })
         }
       } else {
@@ -2259,15 +2528,13 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       continue
     }
     if (node.type === 'docProtected') {
-      const idx = node.attrs?.docxIndex as number | null
-      if (idx !== null && idx !== undefined && originalByIndex.has(idx) && !usedIndexes.has(idx)) {
-        usedIndexes.add(idx)
-        mapAnchor(idx)
+      const idx = validDocxIndex(node.attrs, expectedEpoch)
+      if (idx !== null && originalByIndex.has(idx) && !usedIndexes.has(idx)) {
         const fromFileBlock = originalByIndex.get(idx)!
         // Apply the equation edit to the paragraph after accepting its tracked insertion.
         const editedBase =
           fromFileBlock.blockRevision && !revision && fromFileBlock.originalXml
-            ? unwrapBlockRevisionXml(fromFileBlock.originalXml)
+            ? unwrapBlockRevisionXml(fromFileBlock.originalXml, fromFileBlock.blockRevision.kind)
             : null
         let original =
           editedBase != null ? { ...fromFileBlock, originalXml: editedBase } : fromFileBlock
@@ -2298,9 +2565,29 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
           }
           const resolved = applyRevisionResolutions(original.originalXml, steps)
           if (resolved !== original.originalXml) {
+            // A deleted field paragraph can be one member of a content control.
+            // Let the surviving members carry the shell when its mark and runs are gone.
+            const shell = original.sdtShell
+            if (
+              shell &&
+              original.type === 'passthrough' &&
+              steps.every((step) => step.mode === 'accept') &&
+              countTrackedChangesXml(resolved) === 0
+            ) {
+              const body = original.originalXml.slice(
+                shell.openXml.length,
+                original.originalXml.length - shell.closeXml.length,
+              )
+              if (isWhollyDeletedParagraph(body)) {
+                changedCount++
+                continue
+              }
+            }
             resolvedBase = resolved
           }
         }
+        usedIndexes.add(idx)
+        mapAnchor(idx)
         const stepBase = resolvedBase ?? original.originalXml
         const sectMode = original.sectPrChange
           ? sectPrChangeMode(node.attrs?.sectPrChange as string | null | undefined)
@@ -2669,8 +2956,8 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
     }
 
     const generated = pmNodeToGeneratedBlock(node)
-    const idx = node.attrs?.docxIndex as number | null
-    const original = idx !== null && idx !== undefined ? originalByIndex.get(idx) : undefined
+    const idx = validDocxIndex(node.attrs, expectedEpoch)
+    const original = idx !== null ? originalByIndex.get(idx) : undefined
     if (
       original &&
       !usedIndexes.has(idx!) &&
@@ -2686,10 +2973,12 @@ export function pmDocToSavePlan(inputDoc: PmNode, originalBlocks: Block[]): Save
       // (anchor already consumed) gets no rawPPr, so revision records and
       // section props are never duplicated.
       const replacesOriginal = original !== undefined && !usedIndexes.has(idx!)
+      Object.assign(generated, dropCommentsHeldElsewhere(node, generated.runs))
       if (replacesOriginal) {
         usedIndexes.add(idx!)
         mapAnchor(idx!)
         applyRawPPr(generated, original!)
+        if (docxIndexUses.get(idx!) === 1) keepRawParagraph(node, generated, original!)
       } else if (original) {
         // A split twin inherits the source node's attrs, but pPrChange and
         // bookmark/comment anchors belong only to the anchored original.
@@ -3019,6 +3308,66 @@ function patchableCells(row: TableCell[] | undefined): TableCell[] {
   return (row ?? []).filter((cell) => !cell.gridGap)
 }
 
+function cellParagraphResolution(paragraph: PmNode): TableParagraph['pPrResolution'] {
+  const resolution = paragraph.attrs?.pPrResolution
+  if (
+    resolution &&
+    typeof resolution === 'object' &&
+    'source' in resolution &&
+    typeof resolution.source === 'string' &&
+    'mode' in resolution &&
+    (resolution.mode === 'accept' || resolution.mode === 'reject')
+  ) {
+    return { source: resolution.source, mode: resolution.mode }
+  }
+  return undefined
+}
+
+function cellParagraphPropertiesPatch(
+  cell: TableCell,
+  original: TableCell,
+): readonly CellParagraphPropertiesPatch[] | undefined {
+  const current = cell.richParas
+  const before = original.richParas
+  if (!before || !current?.some((p) => p.pPrResolution) || current.length !== before.length) return
+  // a record carries no identity of its own when w:id is absent, so two paragraphs can hold the
+  // same one: each takes the original with its text, else the one in its place, else any left
+  const identityOf = (paragraph: TableParagraph) =>
+    paragraph.pPrChange ?? paragraph.pPrResolution?.source
+  const textOf = (paragraph: TableParagraph) => paragraph.runs.map((run) => run.text).join('')
+  const sources: (number | undefined)[] = current.map(() => undefined)
+  const taken = new Set<number>()
+  const claim = (fits: (candidate: number, index: number) => boolean) =>
+    current.forEach((paragraph, index) => {
+      const identity = identityOf(paragraph)
+      if (identity === undefined || sources[index] !== undefined) return
+      const candidates = before.flatMap((original, candidate) =>
+        original.pPrChange === identity && !taken.has(candidate) && fits(candidate, index)
+          ? [candidate]
+          : [],
+      )
+      const source = candidates.includes(index) ? index : candidates[0]
+      if (source === undefined) return
+      sources[index] = source
+      taken.add(source)
+    })
+  const sameText = (candidate: number, index: number) =>
+    textOf(before[candidate]!) === textOf(current[index]!)
+  // one that has not moved goes first, so an edit that makes two texts alike cannot take its original
+  claim((candidate, index) => candidate === index && sameText(candidate, index))
+  claim(sameText)
+  claim(() => true)
+  const represented = new Set(sources)
+  const patches = current.map((paragraph, index): CellParagraphPropertiesPatch => {
+    const source = sources[index]
+    const mode = paragraph.pPrChange ? undefined : paragraph.pPrResolution?.mode
+    if (source !== index && cell.nestedTables?.length) return null
+    if (source === undefined) return represented.has(index) ? 'clear' : null
+    return source !== index || mode ? { source, mode } : null
+  })
+  return patches.some(Boolean) ? patches : undefined
+}
+
 /** per-cell text changes on an original table block; null when untouched */
 function tableTextsPatch(node: PmNode, original: Block): (string[] | null)[][] | null {
   if (original.type !== 'table' || node.attrs?.blockType !== 'table') return null
@@ -3051,6 +3400,7 @@ function tableTextsPatchFromModel(
       const originalCell = origRow[c]
       // the PM model never carries continuation-cell content: their original bytes stay
       if (!originalCell || cell.vMerge === 'continue') return null
+      const pPrPatches = cellParagraphPropertiesPatch(cell, originalCell)
       // nested tables: diff cell texts per table; changes go through the recursive surgical patch
       if (cell.nestedTables?.length && originalCell.nestedTables?.length) {
         const nested = cell.nestedTables.map((nt, i) => {
@@ -3059,9 +3409,9 @@ function tableTextsPatchFromModel(
           const grid = nestedTextsDiff(nt, origNt)
           return grid
         })
-        if (nested.some((g) => g !== null)) {
+        if (nested.some((g) => g !== null) || pPrPatches) {
           changed = true
-          return { nested }
+          return { nested, pPrPatches }
         }
         return null
       }
@@ -3072,22 +3422,28 @@ function tableTextsPatchFromModel(
         !!rich &&
         rich.length === origTexts.length &&
         rich.some((p, i) => cellParaMathChanged(p.runs, origRich?.[i]?.runs))
-      if (cell.paras.join('\n') === origTexts.join('\n') && !hasMathChange) return null
+      if (cell.paras.join('\n') === origTexts.join('\n') && !hasMathChange) {
+        if (!pPrPatches) return null
+        changed = true
+        return { pPrPatches }
+      }
       changed = true
       // rich paragraph patches keep per-run formatting, hyperlinks and images;
       // untouched paragraphs (per-index text and math match) keep their original bytes
       if (rich && rich.length === cell.paras.length) {
         if (rich.length === origTexts.length) {
-          return rich.map((p, i): CellParaPatch =>
+          const paras = rich.map((p, i): CellParaPatch =>
             p.runs.map((run) => run.text).join('') === origTexts[i] &&
             !cellParaMathChanged(p.runs, origRich?.[i]?.runs)
               ? null
               : { runs: p.runs },
           )
+          return pPrPatches ? { paras, pPrPatches } : paras
         }
-        return rich.map((p): CellParaPatch => ({ runs: p.runs }))
+        const paras = rich.map((p): CellParaPatch => ({ runs: p.runs }))
+        return pPrPatches ? { paras, pPrPatches } : paras
       }
-      return cell.paras
+      return pPrPatches ? { paras: cell.paras, pPrPatches } : cell.paras
     })
   })
   return changed ? texts : null
@@ -3130,9 +3486,16 @@ function nestedTextsDiff(
       const richTexts = parsedCellParaTexts(originalCell)
       if (text === originalCell.paras.join('\n') || text === richTexts.join('\n')) return null
       changed = true
-      if (cell.paras.length !== originalCell.paras.length) return cell.paras
+      // a writer that set the text alone leaves runs that no longer say it
+      const rich =
+        cell.richParas?.length === cell.paras.length &&
+        cell.richParas.every((p, i) => p.runs.map((run) => run.text).join('') === cell.paras[i])
+          ? cell.richParas
+          : null
+      const patch = (i: number): CellParaPatch => (rich ? { runs: rich[i]!.runs } : cell.paras[i]!)
+      if (cell.paras.length !== originalCell.paras.length) return cell.paras.map((_, i) => patch(i))
       return cell.paras.map((p, i) =>
-        p === originalCell.paras[i] || p === richTexts[i] ? null : p,
+        p === originalCell.paras[i] || p === richTexts[i] ? null : patch(i),
       )
     })
   })
@@ -3455,6 +3818,17 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
     (original.level ?? null) === (generated.level ?? null) &&
     (original.styleId ?? null) === (generated.styleId ?? null) &&
     JSON.stringify(original.list ?? null) === JSON.stringify(generated.list ?? null)
+  // the paragraph a picture was dragged out of (pictureIntoLine): an empty
+  // paragraph with the picture paragraph's own properties, as Word leaves it
+  if (
+    original.type === 'image' &&
+    generated.type === 'paragraph' &&
+    !(generated.runs ?? []).some((r) => r.text || r.image)
+  ) {
+    const pPr = original.originalXml ? rawPPrOf(original.originalXml) : undefined
+    if (pPr) generated.rawPPr = pPr
+    return
+  }
   if (original.rawPPr === undefined) {
     // a pPr-less paragraph laid out with the Normal style's character-unit
     // indents: an indent edit must also write their cancel attributes
@@ -3482,7 +3856,11 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
   // Strip pPrChange when the user accepted/rejected it (pPrChange: null in generated block)
   if (generated.pPrChange === null && original.pPrChangeInfo !== undefined) {
     rawPPr = stripPPrChange(rawPPr)
-  } else if (generated.pPrChange) {
+  } else if (
+    generated.pPrChange &&
+    // an untouched record keeps its bytes: rebuilding it would add the id it may lack
+    !(formatSame && generated.pPrChange === JSON.stringify(original.pPrChangeInfo))
+  ) {
     rawPPr = setPPrChange(rawPPr, generated.pPrChange)
   }
   if (generated.paraMarkDel === null && original.paraMarkDel)
@@ -3511,6 +3889,70 @@ function applyRawPPr(generated: GeneratedBlock, original: Block): void {
     if (hasColor(original.runs) && !hasColor(generated.runs)) rawPPr = stripParaMarkColor(rawPPr)
   }
   generated.rawPPr = rawPPr
+}
+
+/**
+ * When nothing but text changed since the paragraph was read, carry its source bytes with the
+ * text replaced in place, so the save does not rebuild the runs around it.
+ */
+function keepRawParagraph(node: PmNode, generated: GeneratedBlock, original: Block): void {
+  if (!original.originalXml || !original.runs) return
+  // the signature leaves out some properties the rebuild writes (auto spacing, text
+  // direction, mark formatting, ...), so compare everything nodeFormat reads
+  const asLoaded = nodeFormat({ ...node, attrs: formatAttrs(original.format, original.runs) })
+  if (JSON.stringify(nodeFormat(node)) !== JSON.stringify(asLoaded)) return
+  const before = mergeRuns(original.runs)
+  const after = mergeRuns(generated.runs)
+  if (before.length !== after.length) return
+  const textOnly = before.every((run, i) =>
+    // the signature below compares a picture, all but its comments
+    run.text === '' && run.image
+      ? run.commentIds?.join(' ') === after[i].commentIds?.join(' ')
+      : runStyleKey(run) === runStyleKey(after[i]),
+  )
+  if (!textOnly) return
+  // a checkbox control also holds its state in w14:checked, which only the rebuild writes
+  if (before.some((run, i) => run.sdtCheckboxXml && run.text !== after[i].text)) return
+  // runStyleKey leaves out properties the rebuild writes (border, direction, a
+  // tracked format change, ...): against the runs as the editor loads them,
+  // nothing but the text may differ
+  const loaded = inlineToRuns(runsToInline(original.runs))
+  if (loaded.length !== after.length) return
+  if (!loaded.every((run, i) => runPropsKey(run) === runPropsKey(after[i]))) return
+  const asRead = after.map((run, i) => ({ ...run, text: before[i].text }))
+  if (signatureOfGenerated({ ...generated, runs: asRead }) !== signatureOfBlock(original)) return
+  const shell = original.sdtShell
+  const xml = shell
+    ? original.originalXml.slice(
+        shell.openXml.length,
+        original.originalXml.length - shell.closeXml.length,
+      )
+    : original.originalXml
+  // the save writes the parsed pPr back, so it must be the one these bytes hold
+  if (rawPPrOf(xml) !== original.rawPPr) return
+  const raw = patchParagraphText(
+    xml,
+    before.map((run, i) =>
+      // the model's text for these marks is not text in the file
+      run.noteRef || run.sym
+        ? { before: '', after: '' }
+        : { before: run.text, after: after[i].text },
+    ),
+  )
+  if (!raw) return
+  generated.rawParagraph = raw
+  if (original.rawPPr === undefined) delete generated.rawPPr
+  else generated.rawPPr = original.rawPPr
+}
+
+/** every field of a run but its text, whatever order they were set in */
+function runPropsKey(run: Run): string {
+  const { text: _text, ...props } = run
+  return JSON.stringify(props, (_key, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  )
 }
 
 const PAGINATION_FLAG_KEYS = [

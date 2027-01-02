@@ -3,7 +3,7 @@
 // its field reads "—"; the table draws the column only once some loaded row
 // has the field. The other screens' columns live in cells.tsx.
 import { useI18n } from '../locale'
-import type { DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
+import { shelverLabelOf, type DocumentsHomeDoc } from '../uniwork-home/documents-home-model'
 import { Empty, Person, SpecialContent, Stack, type OwnSpecialColumn } from './cells'
 import type { SpecialColumnId } from './columns'
 import { EMPTY_CELL, activityKey, formatListDate, formatShareWith } from './format'
@@ -23,6 +23,7 @@ function ActivityCell({ doc, now }: { doc: DocumentsHomeDoc; now: Date }) {
         </>
       }
       sub={formatListDate(activity.at, now, dateLocale, t)}
+      mono
     />
   )
 }
@@ -33,7 +34,13 @@ function SharedCell({ doc, now }: { doc: DocumentsHomeDoc; now: Date }) {
   if (!doc.shared) return <Empty />
   return (
     <Stack
-      main={doc.shared.byName ? <Person name={doc.shared.byName} /> : EMPTY_CELL}
+      main={
+        doc.shared.byName ? (
+          <Person name={doc.shared.byName} userId={doc.shared.byId} />
+        ) : (
+          EMPTY_CELL
+        )
+      }
       sub={formatListDate(doc.shared.at, now, dateLocale, t)}
     />
   )
@@ -74,4 +81,49 @@ export function SpecialCell({
     case 'shared_with':
       return <SharedWithCell doc={doc} now={now} />
   }
+}
+
+/**
+ * The narrow row's stand-in for the screen column, as the web's line: the column's two values joined
+ * by " · ". Đã xóa lays out its own (DeletedLine). A row without the field has none.
+ */
+export function ScreenLine({
+  column,
+  doc,
+  now,
+}: {
+  column: Exclude<SpecialColumnId, 'deleted'>
+  doc: DocumentsHomeDoc
+  now: Date
+}) {
+  const { t, dateLocale } = useI18n()
+  const date = (at: string | undefined) => (at ? formatListDate(at, now, dateLocale, t) : undefined)
+  const parts = (): (string | undefined)[] => {
+    switch (column) {
+      case 'activity': {
+        const activity = doc.lastActivity
+        const key = activity ? activityKey(activity.kind) : null
+        return activity ? [key ? t(key) : undefined, date(activity.at)] : []
+      }
+      case 'starred':
+        return doc.favoritedAt ? [date(doc.favoritedAt), t('dlStarredByYou')] : []
+      case 'shared':
+        return doc.shared ? [doc.shared.byName || EMPTY_CELL, date(doc.shared.at)] : []
+      case 'shared_with':
+        return doc.shareSummary
+          ? [formatShareWith(doc.shareSummary, t), date(doc.shareSummary.latestAt)]
+          : []
+      case 'shelved':
+        return doc.shelvedAt ? [shelverLabelOf(doc, t) || undefined, date(doc.shelvedAt)] : []
+    }
+  }
+  const text = parts()
+    .filter((part) => part && part !== EMPTY_CELL)
+    .join(' · ')
+  if (!text) return null
+  return (
+    <span className="dh-doc-subpath dh-doc-screen" title={text}>
+      {text}
+    </span>
+  )
 }

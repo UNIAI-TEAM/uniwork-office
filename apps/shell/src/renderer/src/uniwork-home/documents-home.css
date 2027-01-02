@@ -196,9 +196,9 @@
   margin: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 24px;
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -401,77 +401,253 @@
   font-size: 12px;
 }
 
-.dh-quick-pill[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: not-allowed;
+/* the "?" beside the Thùng rác title and what it says */
+.dh-help {
+  position: relative;
+  display: inline-flex;
+  align-self: center;
 }
 
-.dh-quick-ext {
-  color: var(--text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
-}
-
-/* Quick create row */
-.dh-quick-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dh-quick-label {
-  margin-inline-end: 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.dh-quick-pill {
+.dh-help-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 12px 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
-.dh-quick-pill:hover {
-  border-color: var(--border-control);
+.dh-help-btn:hover,
+.dh-help-btn[aria-expanded='true'] {
   background: var(--hover);
+  color: var(--text);
 }
 
-.dh-quick-pill:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.dh-subview-banner {
+.dh-help-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: 40;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 8px 12px;
+  flex-direction: column;
+  gap: 6px;
+  width: 280px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 12.5px;
+  box-shadow: var(--shadow-menu);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
 }
 
-/* Filters + Sort + View mode */
+/* UNI-3045: the filter row, as the web's LibraryToolbar: the screen's segment and the type chips at
+   the start, the search box and Bộ lọc at the end. Both zones wrap; nothing scrolls sideways */
 .dh-filter-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+}
+
+.dh-filter-bar.divided {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--border);
+}
+
+.dh-filter-zone {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: min(20rem, 100%);
+}
+
+.dh-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dh-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dh-chip:not([data-type='all']) {
+  padding-inline-start: 8px;
+}
+
+.dh-chip > :is(img, svg) {
+  flex: none;
+}
+
+.dh-chip:hover {
+  background: var(--hover);
+}
+
+.dh-chip[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.dh-chip:focus-visible,
+.dh-filter-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dh-filter-end {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* at rest the search is a square with the magnifier; with focus or a query it opens into the box.
+   It stays one input, so a click or Tab lands in it and typing starts at once */
+.dh-filter-end .dh-search-box {
+  position: relative;
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  gap: 0;
+  border-color: transparent;
+  background: var(--surface-subtle);
+  transition: width 0.2s ease-out;
+}
+
+.dh-filter-end .dh-search-icon {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 7px;
+  pointer-events: none;
+}
+
+.dh-filter-end .dh-search-input {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: pointer;
+}
+
+.dh-filter-end .dh-search-input::placeholder {
+  color: transparent;
+}
+
+.dh-filter-end .dh-search-box:is(:focus-within, :has(input:not(:placeholder-shown))) {
+  width: 16rem;
+  border-color: var(--border);
+}
+
+.dh-filter-end .dh-search-box:focus-within {
+  border-color: var(--accent);
+}
+
+.dh-filter-end .dh-search-box:is(:focus-within, :has(input:not(:placeholder-shown))) input {
+  padding-inline: 30px 4px;
+  cursor: text;
+}
+
+.dh-filter-end .dh-search-input:focus::placeholder {
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dh-filter-end .dh-search-box {
+    transition: none;
+  }
+}
+
+.dh-filter-more {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dh-filter-more:hover,
+.dh-filter-more[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.dh-filter-more.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.dh-filter-badge {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -6px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-filter-pop {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(320px, 90vw);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.dh-filter-others {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .dh-filter-chip {
@@ -522,42 +698,26 @@
   color: var(--text);
 }
 
-/* N-04: Người sửa and Cập nhật are one pair: they wrap together, never one up and one down, and
-   share one width (two equal tracks sized by the wider of the two). A long member name
-   ellipsises inside its select; the pair never grows past the row */
-.dh-filter-selects {
-  display: inline-grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px;
+/* one control per line in Bộ lọc; a long member name ellipsises inside its select */
+.dh-filter-pop .dh-filter-chip {
+  align-self: flex-start;
   max-width: 100%;
-}
-
-.dh-filter-selects .dh-filter-chip {
   min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 12px;
 }
 
-.dh-filter-selects .dh-filter-select {
+.dh-filter-pop .dh-filter-select {
   flex: 1 1 auto;
   min-width: 0;
-  text-overflow: ellipsis;
-}
-
-/* a screen's own chip (the shelf's Lưu trữ bởi) sits in the bar's row at the pair's size; a long
-   member name ellipsises inside its select and never widens the chip past the row */
-.dh-filter-bar > .dh-filter-chip {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.dh-filter-bar > .dh-filter-chip .dh-filter-select {
-  flex: 1 1 auto;
-  min-width: 0;
+  height: 24px;
+  font-weight: 400;
   text-overflow: ellipsis;
 }
 
 .dh-filter-clear {
-  height: 34px;
+  align-self: flex-start;
+  height: 28px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -573,155 +733,6 @@
   background: var(--hover);
 }
 
-/* UNI-2113: the one Type control (doclist/TypeFilter) and one chip per picked type. The chip group
-   dissolves into the bar, so the control, the two selects and the chips are items of one wrapping
-   row: the controls never move when a chip appears (chips come last) and nothing scrolls sideways */
-.dh-filter-chips {
-  display: contents;
-}
-
-.dh-type-filter {
-  position: relative;
-}
-
-.dh-type-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.dh-type-trigger:hover {
-  background: var(--hover);
-}
-
-.dh-type-trigger[aria-expanded='true'] {
-  border-color: var(--accent);
-}
-
-.dh-type-trigger:focus-visible,
-.dh-type-item:focus-visible,
-.dh-type-chip-x:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.dh-type-value {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.dh-type-value > :is(img, svg),
-.dh-type-item > :is(img, svg),
-.dh-type-chip > :is(img, svg) {
-  flex: none;
-}
-
-.dh-type-chevron {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-/* the menu opens BELOW the trigger: the picks and the live count behind the bar stay readable */
-.dh-type-menu {
-  position: absolute;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-start: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow-menu);
-}
-
-.dh-type-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-align: start;
-  cursor: pointer;
-}
-
-.dh-type-item:hover,
-.dh-type-item:focus-visible {
-  background: var(--hover);
-}
-
-/* All types has no badge: a same-size spacer keeps the labels on one line */
-.dh-type-spacer {
-  flex: none;
-  width: 16px;
-  height: 16px;
-}
-
-.dh-type-item-label {
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
-
-.dh-type-check {
-  flex: none;
-  color: var(--accent);
-}
-
-.dh-type-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 4px 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-subtle);
-  color: var(--text);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.dh-type-chip-x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.dh-type-chip-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
 /* Sections */
 .dh-section {
   display: flex;
@@ -732,18 +743,19 @@
 .dh-section-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .dh-section-title {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .dh-section-count {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* Folder cards */
@@ -837,8 +849,41 @@
   stroke-linejoin: round;
 }
 
-.dh-folder-name {
+.dh-folder-text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dh-folder-meta {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-folder-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dh-folder-star {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+
+.dh-folder-star svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dh-folder-name {
   min-width: 0;
   overflow: hidden;
   color: var(--text);
@@ -850,10 +895,7 @@
 
 /* UNI-2066: "Trống" on a folder card the server says holds nothing this person can see */
 .dh-folder-empty {
-  flex: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* Documents table (UNI-2047): the shared columns Chọn · Tên · [screen column] · Truy cập ·
@@ -879,9 +921,14 @@
   padding: 0 12px;
 }
 
-/* doclist-canvas cell: 9px over and under, so a row is 9 + the 32px icon + 9 */
+/* the web's 45px row: 10px over and under the 24px icon, and the border */
 .dh-doc-row > [role='cell'] {
-  padding-block: 9px;
+  padding-block: 10px;
+}
+
+/* the 28px "…" button must not make the row taller than the icon does */
+.dh-doc-row > [role='cell'][data-col='actions'] {
+  padding-block: 6px;
 }
 
 /* the fixed tracks (Chọn, Truy cập, Cập nhật, Dung lượng, Thao tác) keep 8px at the sides: their
@@ -908,7 +955,7 @@
 }
 
 .dh-doc-head {
-  height: 38px;
+  height: 33px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text-secondary);
@@ -1178,31 +1225,18 @@
   height: 12px;
 }
 
+/* the narrow row's "Ai thấy" line: its mark sits in the text, so the line still ellipsises */
+.dh-doc-who .dh-vis-icon {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
 .dh-vis-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.dh-vis-restricted {
-  background: var(--tint-gray);
-  color: var(--tint-gray-fg);
-}
-
-.dh-vis-workspace {
-  background: var(--tint-blue);
-  color: var(--tint-blue-fg);
-}
-
-.dh-vis-shared {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-}
-
-.dh-level-sub {
-  color: var(--text-secondary);
-  font-size: 11.5px;
 }
 
 .dh-cell-person {
@@ -1257,12 +1291,57 @@
   white-space: nowrap;
 }
 
+/* "Sửa gần nhất": the face and name, then "· date", which never gives way */
 .dh-cell-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.dh-cell-time > .dh-person-name {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.dh-edit-when {
+  flex: none;
+}
+
+/* "Ai thấy": a plain icon and words, not a pill (the pill stays the Drive list's) */
+.dh-cell-access .dh-vis-badge {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.dh-cell-access .dh-vis-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* the table and folder cards line up with the heading above them, as on the web */
+.dh-docs-section.uwf-list {
+  /* the pane scrolls, and the drop line sits right under the list */
+  min-height: 0;
+  padding: 0;
+}
+
+/* a folder in a row is a plain outline, not the tinted tile of its card */
+.dh-cell-name .dh-folder-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
 }
 
 .dh-cell-empty {
@@ -1302,6 +1381,12 @@
   white-space: nowrap;
 }
 
+/* a time on its own line, in the web's monospaced face */
+.dh-special-sub.dh-special-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 .dh-days-soon {
   color: var(--danger-text);
 }
@@ -1310,7 +1395,23 @@
    ellipsis, the countdown (and its separator) never shrinks */
 .dh-deleted-sub {
   display: flex;
+  flex-direction: column;
   min-width: 0;
+}
+
+/* as the web's cell: the date, then a ring before the days left */
+.dh-deleted-sub .dh-deleted-sep {
+  display: none;
+}
+
+.dh-deleted-sub .dh-deleted-countdown::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  content: '';
 }
 
 .dh-deleted-date {
@@ -1417,11 +1518,11 @@
 /* UNI-2047 B7: the Sao of "Sao · ⋯" on a starred row (doclist/DocRow): a filled star in the star
    token, Bỏ gắn sao on click */
 .dh-star-btn {
-  color: var(--star);
+  color: var(--accent);
 }
 
 .dh-star-btn:hover {
-  color: var(--star);
+  color: var(--accent);
 }
 
 .dh-star-btn:focus-visible {
@@ -1429,14 +1530,284 @@
   outline-offset: 1px;
 }
 
-.dh-empty {
-  padding: 28px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 13px;
+/* the web's CollectionPageState: an icon tile, a title, a line, an action */
+.dh-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 64px 16px;
   text-align: center;
+}
+
+.dh-empty-tile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.dh-empty {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dh-empty-desc {
+  max-width: 420px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.dh-empty-state .dh-empty-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin-top: 8px;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  box-shadow: none;
+  font-size: 13px;
+}
+
+/* beside the open folder's name: faces, then the count */
+.dh-head-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dh-head-faces {
+  display: inline-flex;
+}
+
+.dh-drop-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.dh-drop-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  padding: 20px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.dh-drop-row button {
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dh-drop-row button:hover {
+  text-decoration: underline;
+}
+
+/* Danh sách / Lưới, the web's two-button switch in the header */
+.dh-layout {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.dh-layout ~ .dh-toolbar-actions {
+  margin-left: 0;
+}
+
+.dh-layout-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.dh-layout-btn[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.dh-layout-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Lưới: one card per document, as the web's documents-grid */
+.dh-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dh-grid-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.dh-grid-card:hover {
+  background: var(--hover);
+}
+
+.dh-grid-card[data-selected] {
+  border-color: var(--accent);
+}
+
+.dh-grid-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dh-grid-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dh-grid-preview {
+  height: 128px;
+}
+
+.dh-grid-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+
+.dh-grid-menu {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.dh-grid-menu .uw-row-menu.uwf-menu {
+  position: static;
+  width: auto;
+}
+
+.dh-grid-menu .uw-row-menu-btn {
+  position: static;
+  top: auto;
+  right: auto;
+  transform: none;
+}
+
+/* the box and the ⋯ show under the pointer, on keyboard focus, while open and when picked */
+@media (hover: hover) and (pointer: fine) {
+  .dh-grid-card:not(:hover, :focus-within, [data-selected], :has([aria-expanded='true']))
+    :is(.dh-grid-check, .dh-grid-menu > :not(.dh-star-btn)) {
+    opacity: 0;
+  }
+
+  /* a starred card keeps its star alone, without the box the others share */
+  .dh-grid-card:not(:hover, :focus-within, [data-selected], :has([aria-expanded='true']))
+    .dh-grid-menu {
+    background: transparent;
+  }
+}
+
+/* the web loads a list as 44px bars */
+.dh-main .uw-pick-skel-row {
+  min-height: 44px;
+}
+
+/* a row's ⋯ shows under the pointer, on keyboard focus and while open, as the web; Khôi phục,
+   Bỏ lưu trữ and a starred row's star stay */
+@media (hover: hover) and (pointer: fine) {
+  .dh-doc-table
+    .dh-doc-row:not(:hover, :focus-within, :has([aria-expanded='true']))
+    .dh-cell-actions
+    :is(.uw-row-menu, .dh-star-add, .dh-share-add) {
+    opacity: 0;
+  }
+}
+
+/* Chia sẻ: the web's segmented "Với tôi · n" / "Bởi tôi · n" */
+.dh-tabs {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.dh-tab {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dh-tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: var(--shadow-pill);
+}
+
+.dh-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .dh-load-more-row {
@@ -1457,8 +1828,7 @@
     inset: -14px;
   }
 
-  /* the Starred actions track (doclist/cells.tsx STAR_ACTIONS_TRACK) holds Sao 44 + gap 4 + "…" 44
-     and the cell's 8px on each side; other screens' tracks stay as columns.ts counts them */
+  /* Sao 44 + gap 4 + "…" 44 in a compact starred list (doclist/cells.tsx) */
   .dh-doc-head,
   .dh-doc-row {
     --dh-star-actions-track: 108px;
@@ -1469,15 +1839,12 @@
     padding-right: 60px;
   }
 
-  .dh-type-trigger {
+  .dh-chip {
     height: 44px;
   }
 
-  .dh-type-item {
-    min-height: 44px;
-  }
-
-  .dh-type-chip-x {
+  .dh-filter-more,
+  .dh-filter-end .dh-search-box {
     width: 44px;
     height: 44px;
   }
@@ -1653,6 +2020,9 @@
   flex: none;
   width: 14px;
   height: 14px;
+  /* the 13px label sits low in its line box: without this the icon stands above its text */
+  position: relative;
+  top: 1px;
 }
 
 .dl-bulk-clear {
@@ -1754,15 +2124,15 @@
 }
 
 .dh-act-dot[data-kind='opened'] {
-  background: var(--tint-blue-fg);
-}
-
-.dh-act-dot[data-kind='edited'] {
   background: var(--success);
 }
 
+.dh-act-dot[data-kind='edited'] {
+  background: var(--accent);
+}
+
 .dh-act-dot[data-kind='commented'] {
-  background: var(--tint-violet-fg);
+  background: var(--warning-text);
 }
 
 .dh-special-text {
@@ -1837,30 +2207,45 @@
 .dh-subtitle {
   max-width: 100%;
   margin: 0;
-  overflow: hidden;
   color: var(--text-secondary);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* the Drive subtitle is long in some locales (ru, de): it wraps instead of ellipsing at every width (D4B-fix1) */
-.dh-main:has(.dh-drive-view) .dh-subtitle {
-  white-space: normal;
-  text-overflow: clip;
-}
-
-/* order: 1 keeps the DOM order but lets the Type chips and Clear filters (order 0) follow the Type
-   control, while the select pair stays pinned to the far end of the row */
-.dh-filter-bar.has-lead .dh-filter-selects {
-  order: 1;
-  margin-inline-start: auto;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .dh-continue {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.dh-continue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dh-continue-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dh-continue-all:hover {
+  color: var(--text);
+}
+
+.dh-continue-all:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .dh-continue-title {
@@ -1883,7 +2268,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -1909,78 +2294,41 @@
 /* the preview is a decorative sheet in the file type's tint (chrome: it follows the theme) */
 .dh-continue-preview {
   --ct-bg: var(--tint-gray);
-  --ct-fg: var(--tint-gray-fg);
   display: flex;
+  align-items: center;
   justify-content: center;
-  height: 116px;
+  height: 112px;
   background: var(--ct-bg);
 }
 
 .dh-continue-preview[data-type='docx'],
-.dh-continue-preview[data-type='page'] {
+.dh-continue-preview[data-type='page'],
+.dh-continue-preview[data-type='md'] {
   --ct-bg: var(--tint-blue);
-  --ct-fg: var(--tint-blue-fg);
 }
 
 .dh-continue-preview[data-type='xlsx'] {
   --ct-bg: var(--tint-green);
-  --ct-fg: var(--tint-green-fg);
 }
 
 .dh-continue-preview[data-type='pptx'] {
-  --ct-bg: var(--tint-orange);
-  --ct-fg: var(--tint-orange-fg);
+  --ct-bg: var(--tint-yellow);
+}
+
+.dh-continue-preview[data-type='folder'] {
+  --ct-bg: var(--tint-yellow);
+}
+
+.dh-continue-preview[data-type='folder'] .dh-card-folder {
+  color: var(--tint-yellow-fg);
 }
 
 .dh-continue-preview[data-type='pdf'] {
   --ct-bg: var(--danger-bg);
-  --ct-fg: var(--danger-text);
-}
-
-.dh-continue-preview[data-type='md'] {
-  --ct-bg: var(--tint-violet);
-  --ct-fg: var(--tint-violet-fg);
 }
 
 .dh-continue-preview[data-type='html'] {
   --ct-bg: var(--tint-teal);
-  --ct-fg: var(--tint-teal-fg);
-}
-
-.dh-continue-sheet {
-  display: flex;
-  flex-direction: column;
-  align-self: flex-end;
-  gap: 6px;
-  width: 70%;
-  height: 74%;
-  padding: 12px 12px 0;
-  border: 1px solid var(--border);
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  background: var(--surface);
-}
-
-.dh-continue-line {
-  display: block;
-  width: 88%;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--border);
-}
-
-.dh-continue-line.accent {
-  width: 54%;
-  height: 7px;
-  background: var(--ct-fg);
-}
-
-.dh-continue-line.mid {
-  width: 80%;
-}
-
-.dh-continue-line.short {
-  width: 72%;
 }
 
 .dh-continue-meta {
@@ -2000,16 +2348,29 @@
 
 .dh-continue-name {
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dh-continue-when {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.dh-continue-when .dh-avatar {
+  width: 16px;
+  height: 16px;
+  font-size: 8px;
+}
+
+.dh-continue-by {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2770,4 +3131,266 @@ p.dh-drive-panel-muted {
     gap: 2px;
     font-size: 10.5px;
   }
+}
+
+/* UNI-3045: a face takes the colour of its person, as on the web (identityTint) */
+.dh-avatar[data-tint='violet'] {
+  background: var(--tint-violet);
+  color: var(--tint-violet-fg);
+}
+
+.dh-avatar[data-tint='blue'] {
+  background: var(--tint-blue);
+  color: var(--tint-blue-fg);
+}
+
+.dh-avatar[data-tint='pink'] {
+  background: var(--tint-pink);
+  color: var(--tint-pink-fg);
+}
+
+.dh-avatar[data-tint='orange'] {
+  background: var(--tint-orange);
+  color: var(--tint-orange-fg);
+}
+
+.dh-avatar[data-tint='green'] {
+  background: var(--tint-green);
+  color: var(--tint-green-fg);
+}
+
+.dh-avatar[data-tint='yellow'] {
+  background: var(--tint-yellow);
+  color: var(--tint-yellow-fg);
+}
+
+.dh-avatar[data-tint='teal'] {
+  background: var(--tint-teal);
+  color: var(--tint-teal-fg);
+}
+
+/* UNI-3045: the header's two actions, the web's small buttons (secondary and brand primary) */
+.dh-toolbar-actions .dh-toolbar-btn {
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dh-toolbar-actions .dh-toolbar-btn:hover:not(:disabled):not([aria-disabled='true']) {
+  box-shadow: none;
+  transform: none;
+}
+
+.dh-toolbar-actions .dh-toolbar-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dh-toolbar-actions .dh-btn-upload {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.dh-toolbar-actions .dh-btn-upload:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--hover);
+}
+
+.dh-toolbar-actions .dh-btn-create {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.dh-toolbar-actions .dh-btn-create:hover:not(:disabled):not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.dh-filter-others > .dh-filter-k {
+  font-size: 12px;
+}
+
+.dh-filter-end .dh-search-icon {
+  color: var(--text-secondary);
+}
+
+@media (pointer: coarse) {
+  .dh-toolbar-actions .dh-toolbar-btn {
+    height: 44px;
+  }
+}
+
+/* UNI-3045: a starred row or card keeps its filled star; the outline one comes with the ⋯ */
+.dh-star-add {
+  color: var(--text-secondary);
+}
+
+/* a touch row and a compact table leave Chia sẻ to the ⋯ menu */
+.dh-doc-table.is-compact .dh-share-add {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .dh-cell-actions .dh-share-add {
+    display: none;
+  }
+}
+
+.dh-grid-menu {
+  display: flex;
+  align-items: center;
+}
+
+/* the web draws a card's filled star last; it stays on its own, so it brings its own ground */
+.dh-grid-menu .dh-star-btn {
+  order: 1;
+}
+
+.dh-grid-menu .dh-star-btn:not(:hover) {
+  background: var(--surface);
+}
+
+.dh-nav-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* a long name must not squeeze the card's type icon */
+.dh-continue-meta > :not(.dh-continue-text) {
+  flex: none;
+}
+
+/* a folder among the cards: the outline glyph in the badge's box */
+.dh-card-folder {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--text);
+}
+
+.dh-card-folder[data-size='48'] {
+  width: 48px;
+  height: 48px;
+}
+
+.dh-card-folder .uwf-glyph {
+  width: 75%;
+  height: 75%;
+  color: inherit;
+}
+
+/* Chia sẻ › Với tôi (web shared-by-person.tsx): wide cards, one column of them per person */
+.dh-doc-grid[data-wide] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+
+.dh-sharers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 384px), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.dh-sharer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dh-sharer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dh-sharer-head .dh-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.dh-sharer-text {
+  min-width: 0;
+}
+
+.dh-sharer-name,
+.dh-sharer-when {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dh-sharer-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.dh-sharer-when {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.dh-shared-aside {
+  display: flex;
+  margin-left: auto;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dh-level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.dh-share-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--info);
+}
+
+.dh-share-new::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  content: '';
+}
+
+/* the marks of the web's table: the folder outline as large as a file badge, Khôi phục a soft
+   button with its icon */
+.dh-cell-name .dh-folder-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.dh-trash-restore.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 8px;
+  background: var(--hover);
 }

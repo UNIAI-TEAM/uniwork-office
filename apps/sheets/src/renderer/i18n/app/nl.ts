@@ -11,15 +11,15 @@ export const nl = {
   appQueriesConnections: 'Query’s en verbindingen',
   appQueriesConnectionsTitle: 'De query’s en gegevensverbindingen van de werkmap weergeven',
   // ── Withholding cells from the model ──
-  redactMenuLabel: 'Selectie verbergen voor de AI',
+  redactMenuLabel: 'Selectie verbergen voor Mind',
   redactDialogDesc:
     'De selectie blijft in het document en het bestand; het model ziet alleen de placeholder. Geef hem een naam.',
   redactDialogScope:
-    'Verbergen geldt alleen voor de AI in deze app. De CLI, MCP-tools en de export zonder venster lezen het bestand rechtstreeks en zien deze woorden nog steeds.',
+    'Verbergen geldt alleen voor Mind in deze app. De CLI, MCP-tools en de export zonder venster lezen het bestand rechtstreeks en zien deze woorden nog steeds.',
   redactDialogPlaceholder: 'Naam van placeholder, bv. telefoonnummer klant',
   redactCancel: 'Annuleren',
   redactInsert: 'Verbergen',
-  redactEnable: 'Rechtsklik op een selectie om die voor de AI te verbergen.',
+  redactEnable: 'Rechtsklik op een selectie om die voor Mind te verbergen.',
   redactNeedsSavedRow:
     'Deze rij staat nog niet in het bestand. Sla eerst op en verberg daarna de cel.',
   redactRecoveredFromNames:
@@ -52,7 +52,21 @@ export const nl = {
   appBreakInserted: 'pagina-einde ingevoegd bij de selectie',
   appBreakRemoved: 'pagina-einde verwijderd',
   appBreakNoneHere: 'Geen handmatig pagina-einde bij de selectie.',
-  appCrossHighlight: 'Actieve rij en kolom markeren',
+  appCrossHighlight: 'Focuscel',
+  appFocusCellTip: 'De rij en kolom van de actieve cel markeren',
+  appZoomTo100: 'Zoomen naar 100%',
+  appSplit: 'Splitsen',
+  appSplitTip: 'Het venster splitsen in deelvensters die afzonderlijk schuiven',
+  appPageLayoutView: 'Pagina-indeling',
+  appPageLayoutViewTitle:
+    'Het blad pagina voor pagina bekijken zoals het wordt afgedrukt, en kop- en voetteksten toevoegen',
+  appPageLayoutAddHeader: 'Klik om koptekst toe te voegen',
+  appPageLayoutAddFooter: 'Klik om voettekst toe te voegen',
+  appPageLayoutLoading: "Pagina's indelen…",
+  appPageLayoutUnavailable: "De pagina's van dit blad kunnen nu niet worden weergegeven.",
+  appRuler: 'Liniaal',
+  appRulerTip: "Linialen bij de pagina's weergeven (weergave Pagina-indeling)",
+  appSheetRightToLeft: 'Blad van rechts naar links',
   appCrossHighlightOn: 'Rij-/kolommarkering ingeschakeld.',
   appCrossHighlightOff: 'Rij-/kolommarkering uitgeschakeld.',
   appPageBreakPreviewTitle: 'Paginagrenzen op het raster weergeven',
@@ -328,16 +342,16 @@ export const nl = {
   appLargeFilterApplying: 'Filter wordt op het bestand toegepast…',
   appLargeFilterSelectValues:
     'Wis de selectie en vink de waarden aan die u wilt behouden. De zoekfunctie doorzoekt de hele kolom.',
-  appReadyInitial: 'Gereed voor een lokale, deterministische AI-opdracht.',
-  appAiThinking: 'AI denkt na…',
-  appAiDone: 'AI is klaar',
+  appReadyInitial: 'Gereed voor een lokale, deterministische Mind-opdracht.',
+  appAiThinking: 'Mind denkt na…',
+  appAiDone: 'Mind is klaar',
   appAiTurnLimit:
     '(Limiet voor toolaanroepen voor deze aanvraag bereikt; het bovenstaande antwoord is gebaseerd op wat tot nu toe is gelezen en kan onvolledig zijn.)',
   appAiTruncatedNote: '(Het antwoord is afgekapt door de lengtelimiet en is mogelijk onvolledig.)',
   appAiStopped: '(gestopt)',
-  appAiNoSummary: 'AI is klaar zonder samenvatting.',
+  appAiNoSummary: 'Mind is klaar zonder samenvatting.',
   appAiNoAction:
-    'De AI heeft niets uitgevoerd en geen antwoord gegeven. Probeer opnieuw of herformuleer.',
+    'Mind heeft niets uitgevoerd en geen antwoord gegeven. Probeer opnieuw of herformuleer.',
   appNewConversation: 'Nieuw gesprek gestart.',
   appPivotCellNoEdit:
     'Deze cel maakt deel uit van een draaitabel — bewerken wordt nog niet ondersteund.',
@@ -678,6 +692,8 @@ export const nl = {
     'Dit grafiektype ondersteunt die bewerking niet; opslaan afgebroken — maak de grafiekwijziging ongedaan.',
   appSaveErrMoveOverlap:
     'Een formule, opgemaakt bereik, vorm of tabel loopt over de verplaatste rijen; opslaan afgebroken — maak de verplaatsing ongedaan.',
+  appSaveErrPushedOff:
+    'De ingevoegde rijen of kolommen duwen gebruikte cellen voorbij het einde van het blad; opslaan afgebroken — maak het invoegen ongedaan.',
   appFromTextCsvTitle: 'Een CSV-/tekstbestand in de huidige selectie importeren',
   appCsvImported: '{rows} rijen × {columns} kolommen uit het bestand geïmporteerd naar {cell}.',
   appCsvEmpty: 'Het CSV-bestand bevat geen gegevens.',
@@ -690,7 +706,7 @@ export const nl = {
   appStructuralShiftBlocked:
     'Een grafiek of tabel op dit blad is verankerd aan de betrokken rijen/kolommen; ze kunnen niet verschuiven en de structuurwijziging is niet opgeslagen. Maak deze ongedaan ({undoKeys}) en sla opnieuw op.',
   appAiChangesNotSaved:
-    'AI-wijzigingen toegepast (niet opgeslagen). Ongedaan maken met {undoKeys}; opslaan met {saveKeys}.',
+    'Mind-wijzigingen toegepast (niet opgeslagen). Ongedaan maken met {undoKeys}; opslaan met {saveKeys}.',
   appChartUpdated: 'Grafiek bijgewerkt.',
   appChartNotEditable: 'Deze grafiek kan niet worden bewerkt.',
   appChartEditRecorded: 'Grafiekbewerking vastgelegd — sla op met {saveKeys}.',
@@ -717,6 +733,8 @@ export const nl = {
     'Open eerst een XLSX-bestand — gedefinieerde namen worden in het bestand opgeslagen.',
   appNameGone: 'Die naam bestaat niet meer.',
   appNameApplyFailed: 'De naam kon niet worden toegepast.',
+  appNameInvalid:
+    'Deze naam is niet toegestaan. De naam moet beginnen met een letter, een onderstrepingsteken of een backslash, geen spaties bevatten en niet op een cel lijken, zoals A1, R of C, en niet TRUE of FALSE zijn.',
   appNamesUpdated: 'Gedefinieerde namen bijgewerkt — sla op met {saveKeys}.',
   appLinkInternal: 'De koppeling wijst naar een locatie in de werkmap: {location}',
   appLinkSheetNotFound: 'Werkblad "{name}" is niet gevonden.',
@@ -776,7 +794,7 @@ export const nl = {
   appRibbonExpand: 'Het lint uitvouwen',
   appRibbonCompact: 'Compact lint (alleen pictogrammen)',
   appTabView: 'Beeld',
-  appTabAi: 'AI',
+  appTabAi: 'Mind',
   appTabChartDesign: 'Grafiekontwerp',
   appAutoSave: 'Automatisch opslaan',
   appAutoSaveTitle: 'Automatisch opslaan is alleen beschikbaar voor cloudbestanden',
@@ -793,8 +811,8 @@ export const nl = {
   appRevisionChip: 'Revisie {revision}',
   appOpenWorkbookTitle: 'Werkmap openen',
   appOpenXlsx: 'XLSX openen',
-  appHideAi: 'AI verbergen',
-  appShowAi: 'AI weergeven',
+  appHideAi: 'Mind verbergen',
+  appShowAi: 'Mind weergeven',
   appCategoryAxisTitle: 'Titel van categorieas',
   appValueAxisTitle: 'Titel van waardeas',
   appTitleText: 'Titeltekst',
@@ -863,10 +881,10 @@ export const nl = {
   appFormatPaneDetail: 'Assen, tussenruimte, uitlichten',
   appGroupChartActions: 'Grafiekacties',
   appRemoveFromSheet: 'Van werkblad verwijderen',
-  appGroupAiAssistant: 'AI-assistent',
+  appGroupAiAssistant: 'Mind',
   appAiOpenPanelDetail: 'Chatzijbalk',
   appGroupAiStarters: 'Snel starten',
-  appAiStarterDetail: 'Naar het AI-deelvenster sturen',
+  appAiStarterDetail: 'Naar het Mind-deelvenster sturen',
   appGroupTables: 'Tabellen',
   appFromSelection: 'Op basis van selectie',
   appEditPivotTable: 'Draaitabel bewerken',
@@ -1246,7 +1264,7 @@ export const nl = {
   appSheetsCellsFormulas: 'Werkbladen, cellen, formules',
   appTranslate: 'Vertalen',
   appGroupLanguage: 'Taal',
-  appTranslateTitle: 'Selectie vertalen met AI',
+  appTranslateTitle: 'Selectie vertalen met Mind',
   appTranslatePrompt:
     'Vertaal de tekst in het geselecteerde bereik naar {language} en schrijf de vertalingen terug in dezelfde cellen.',
   appNewCommentDetail: 'Toevoegen of bewerken',
@@ -1397,6 +1415,10 @@ export const nl = {
   appFindTitle: 'Zoeken en selecteren',
   appReplace: 'Vervangen',
   appGoTo: 'Ga naar',
+  appFindSelect: 'Zoeken en selecteren',
+  appModeReady: 'Gereed',
+  appModeEnter: 'Invoeren',
+  appModeEdit: 'Bewerken',
   appInsertCells: 'Cellen invoegen…',
   appDeleteCells: 'Cellen verwijderen…',
   appProtectedCellBlocked:

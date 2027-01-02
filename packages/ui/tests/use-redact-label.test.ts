@@ -52,10 +52,10 @@ function type(h: Harness, text: string): void {
   act(() => h.latest!.setValue(text))
 }
 
-function press(h: Harness, key: string): KeyboardEvent {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+function press(h: Harness, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
   act(() => {
-    h.latest!.onKeyDown(event as never)
+    h.latest!.onKeyDown(Object.assign(event, { nativeEvent: event }) as never)
   })
   return event
 }
@@ -111,6 +111,45 @@ describe('the label field of a withhold dialog', () => {
     press(h, 'Escape')
     expect(h.onCancel).toHaveBeenCalled()
     expect(h.onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('leaves the Enter that confirms an IME candidate to the IME', () => {
+    const h = render('client')
+    expect(press(h, 'Enter', { isComposing: true }).defaultPrevented).toBe(false)
+    expect(press(h, 'Enter', { keyCode: 229 }).defaultPrevented).toBe(false)
+    h.latest!.onCompositionStart()
+    press(h, 'Enter')
+    expect(h.onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("keeps an input method's Escape from the dialog, and answers its own once", () => {
+    const h = render('client')
+    const escape = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init })
+      const stop = vi.spyOn(event, 'stopPropagation')
+      act(() => {
+        h.latest!.onKeyDown(Object.assign(event, { nativeEvent: event }) as never)
+      })
+      return { event, stop }
+    }
+    const composing = escape({ isComposing: true })
+    expect(composing.stop).toHaveBeenCalled()
+    expect(composing.event.defaultPrevented).toBe(false)
+    expect(h.onCancel).not.toHaveBeenCalled()
+    const own = escape({})
+    expect(own.stop).toHaveBeenCalled()
+    expect(h.onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('submits on the next Enter, once the composition is over', async () => {
+    const h = render('client')
+    h.latest!.onCompositionStart()
+    h.latest!.onCompositionEnd()
+    press(h, 'Enter')
+    expect(h.onSubmit).not.toHaveBeenCalled()
+    await new Promise((done) => setTimeout(done, 0))
+    press(h, 'Enter')
+    expect(h.onSubmit).toHaveBeenCalledWith('client')
   })
 
   it('caps the input at the shared maximum', () => {

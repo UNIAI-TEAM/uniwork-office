@@ -102,7 +102,15 @@ interface GapWidgetSpec {
   /** a block gap drawn mid-paragraph (its page-leading paragraph was joined
    *  into the one before) */
   inlineDOM?: () => HTMLElement
+  stopEvent: (event: Event) => boolean
 }
+
+/**
+ * An open header or footer is an editor inside the gap. What it leaves to the browser, like
+ * Backspace, must not reach the body, which would act on its own selection.
+ */
+const inOpenStrip = (event: Event): boolean =>
+  !!(event.target as Element | null)?.closest?.('.page-hf-editor')
 
 /** deleted characters around a break beyond which it is left to the next pass */
 const KEEP_GAP_MAX_DELETED = 200
@@ -151,6 +159,7 @@ function keptGaps(
           key: `${spec.key}-joined`,
           gapKind: 'inline',
           toDOM: spec.inlineDOM,
+          stopEvent: inOpenStrip,
         }
         widget = Decoration.widget(p, joined.toDOM, joined)
       }
@@ -343,8 +352,12 @@ export function keepLayoutOnAnchorRebase(state: EditorState, tr: Transaction): v
     const b = after.child(i)
     if (a.eq(b)) continue
     if (
-      a.attrs.docxIndex === b.attrs.docxIndex ||
-      !a.hasMarkup(b.type, { ...b.attrs, docxIndex: a.attrs.docxIndex }, b.marks) ||
+      (a.attrs.docxIndex === b.attrs.docxIndex && a.attrs.docxEpoch === b.attrs.docxEpoch) ||
+      !a.hasMarkup(
+        b.type,
+        { ...b.attrs, docxIndex: a.attrs.docxIndex, docxEpoch: a.attrs.docxEpoch },
+        b.marks,
+      ) ||
       !a.content.eq(b.content)
     )
       return
@@ -751,6 +764,11 @@ export type PageGapSpec = {
   /** mixed-column page above: pull the gap (and everything below) up over the
    *  vacated stacked-column space (negative margin-top, neutralized while measuring) */
   pullUp?: number
+  /** mid-paragraph gap of a paragraph turned from the page's last column to
+   *  the next page's first (column-layout turn shape): the pull it takes on the
+   *  canvas instead of pullUp (px; the head's lift less), while pullUp stays
+   *  what the page readers convert screen positions with */
+  turnPull?: number
   /** slice boundary (gapless flow px) this gap opens: part of the widget key,
    *  so a reused widget never keeps a stale boundary */
   boundaryY?: number
@@ -778,7 +796,7 @@ function gapContentKey(gap: PageGapSpec): string {
   const m = gap.metrics
   // boundaryY in the key: a reused widget must not keep a stale boundary
   // (cols too: a table-structure edit must rebuild the spanning cell)
-  const mKey = `${m.marginTop},${m.marginBottom},${m.bodyMarginBottom ?? -1},${m.marginLeft},${m.marginRight},${Math.round(gap.pullUp ?? 0)},${Math.round(gap.boundaryY ?? -1)},${gap.cols ?? 0},${Math.round(m.pageLeft ?? -1)}`
+  const mKey = `${m.marginTop},${m.marginBottom},${m.bodyMarginBottom ?? -1},${m.marginLeft},${m.marginRight},${Math.round(gap.pullUp ?? 0)},${gap.turnPull === undefined ? '' : Math.round(gap.turnPull)},${Math.round(gap.boundaryY ?? -1)},${gap.cols ?? 0},${Math.round(m.pageLeft ?? -1)}`
   return `${mKey}${gap.notesKey ? `-${gap.notesKey}` : ''}${gap.hfKey ? `-${gap.hfKey}` : ''}`
 }
 
@@ -788,6 +806,10 @@ function buildGapEl(gap: PageGapSpec, as: GapKind): HTMLElement {
   // margins don't apply to table-rows and cuts are zero-height markers;
   // tables inside mixed-column regions are out of scope anyway (v1)
   if (gap.pullUp && as !== 'cut' && as !== 'table') el.style.marginTop = `-${gap.pullUp}px`
+  if (gap.turnPull !== undefined && as === 'inline') {
+    el.classList.add('page-gap-turn')
+    el.style.setProperty('--gap-turn-mt', `${Math.round(-gap.turnPull * 100) / 100 || 0}px`)
+  }
   // notes and header/footer strips live on the gap's paper box; a zero-height
   // cut marker has none and carries neither
   const paper = el.classList.contains('page-gap-paper') ? el : el.querySelector('.page-gap-paper')
@@ -897,6 +919,7 @@ export function setPageGaps(
       gapKind: kind,
       toDOM,
       inlineDOM: kind === 'block' ? () => buildGapEl(gap, 'inline') : undefined,
+      stopEvent: inOpenStrip,
     }
     decos.push(Decoration.widget(pos, toDOM, spec))
     // repeated header rows (w:tblHeader) directly after the table gap: one widget per

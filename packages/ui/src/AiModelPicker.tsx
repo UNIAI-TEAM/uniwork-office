@@ -156,9 +156,10 @@ function restoreChipFocusUnlessMoved(
 }
 
 /**
- * Composer footer chip naming UniWork AI (or the model it serves). AI runs on UniWork AI only, so
- * there is nothing to choose: the popover shows the organization's credits and, when UniWork AI
- * cannot answer, the cloud state with its one way out (sign in, or the account settings).
+ * The composer's model picker. AI runs on UniWork AI only: the chip reads "Auto" or the model
+ * picked from the organization's list, and the popover shows the served model, the organization's
+ * credits and, when it cannot answer, the cloud state with its one way out (sign in, or the account
+ * settings).
  */
 export function AiModelPicker({
   bridge,
@@ -296,11 +297,12 @@ export function AiModelPicker({
       if (rect) {
         const popWidth = 260 * zoom
         const flyoutWidth = 166 * zoom
-        const spaceLeft = rect.left
-        const spaceRight = window.innerWidth - rect.left - popWidth
-        setEffortOnRight(spaceLeft < flyoutWidth && spaceRight > spaceLeft)
+        // the chip stands beside Send, near the window's edge: the menu stays inside the window
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - popWidth - 8))
+        const spaceRight = window.innerWidth - left - popWidth
+        setEffortOnRight(left < flyoutWidth && spaceRight > left)
         setPopStyle({
-          left: rect.left / zoom,
+          left: left / zoom,
           bottom: (window.innerHeight - rect.top + 6) / zoom,
           maxHeight: Math.min(420, (window.innerHeight * 0.7) / zoom),
         })
@@ -399,16 +401,15 @@ export function AiModelPicker({
 
   const autoShort = uniworkModelShortName(settings.uniworkModel ?? '')
   const autoLabel = autoShort ? `${strings.auto} · ${autoShort}` : strings.auto
-  const chipText = !menu
-    ? settings.uniworkModel?.trim() || UNIWORK_LABEL
-    : selectedModel === ''
-      ? autoLabel
-      : uniworkModelShortName(selectedModel)
+  // as the web: the chip says "Auto" under Mind's mark, and only a picked model is named with its
+  // maker's mark. What Auto serves stays in the chip's name and in the popover
+  const picked = selectedModel === '' ? undefined : selectedModel
+  const chipText = picked ? uniworkModelShortName(picked) : strings.auto
+  const spoken = picked ? chipText : autoLabel
   const chipLabel =
     menu && selectedEffort
-      ? `${strings.title}: ${chipText}, ${effortText(strings, selectedEffort)}`
-      : `${strings.title}: ${chipText}`
-  const logoSlug = selectedModel === '' ? (settings.uniworkModel ?? '') : selectedModel
+      ? `${strings.title}: ${spoken}, ${effortText(strings, selectedEffort)}`
+      : `${strings.title}: ${spoken}`
 
   return (
     <div
@@ -433,11 +434,11 @@ export function AiModelPicker({
         data-tip={chipLabel}
         aria-label={chipLabel}
       >
-        {menu ? <ProviderLogo slug={logoSlug} /> : <ProviderLogo />}
+        <ProviderLogo slug={picked} />
         <span className="ai-model-chip-text">{chipText}</span>
         <svg className="ai-model-chip-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
           <path
-            d="M2 6.5 5 3.5l3 3"
+            d="M2 3.5 5 6.5l3-3"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.4"
@@ -459,7 +460,7 @@ export function AiModelPicker({
             <>
               <div className="ai-model-options" role="radiogroup" aria-label={strings.title}>
                 {[
-                  { slug: '', label: autoLabel, logo: settings.uniworkModel ?? '' },
+                  { slug: '', label: autoLabel, logo: undefined },
                   ...models.map((slug) => ({
                     slug,
                     label: uniworkModelShortName(slug),
@@ -525,7 +526,7 @@ export function AiModelPicker({
             <div className="ai-model-current">
               <ProviderLogo />
               <span className="ai-model-item-body">
-                <span className="ai-model-item-text">{chipText}</span>
+                <span className="ai-model-item-text">{autoLabel}</span>
                 {creditsVisibleText && (
                   // the "/" line is for the eye; the spoken sentence sits beside it
                   <span className="ai-model-item-sub" aria-hidden="true">
@@ -549,9 +550,6 @@ export function AiModelPicker({
     </div>
   )
 }
-
-/** the product name; the chip shows the served model instead once the host knows it */
-const UNIWORK_LABEL = 'UniWork AI'
 
 function effectiveZoom(el: HTMLElement | null): number {
   if (!el) return 1

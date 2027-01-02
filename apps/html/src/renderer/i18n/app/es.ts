@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const es = {
-  redactMenuLabel: 'Ocultar la selección a la IA',
+  redactMenuLabel: 'Ocultar la selección a Mind',
   redactDialogDesc:
     'Las palabras siguen en el documento y en el archivo; el modelo solo ve el marcador. Ponle un nombre para que sepa qué representa.',
   redactDialogScope:
-    'Ocultar solo se aplica a la IA de esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
+    'Ocultar solo se aplica a Mind en esta aplicación. La CLI, las herramientas MCP y la exportación headless leen el archivo directamente y siguen viendo estas palabras.',
   redactDialogPlaceholder: 'Nombre del marcador, p. ej.: teléfono del cliente',
   redactCancel: 'Cancelar',
   redactInsert: 'Ocultar',
@@ -65,7 +65,7 @@ export const es = {
   inspectHint:
     'Haz clic en un elemento de la vista previa para seleccionarlo; doble clic para editar el texto',
   nodeDynamic:
-    'Este elemento fue creado por el script de la página y no existe en el código; edítalo desde el código o con IA',
+    'Este elemento fue creado por el script de la página y no existe en el código; edítalo desde el código o con Mind',
   nodeDynamicShort: 'generado por script',
   nodeDirty:
     'El script de la página modificó este elemento; los cambios escritos en el código pueden ser sobrescritos',
@@ -178,6 +178,7 @@ export const es = {
   imageRemoveBg: 'Quitar fondo',
   imageResetSize: 'Restablecer tamaño',
   imageCutoutTolerance: 'Tolerancia',
+  imageCutoutAlmostAll: 'Se quitaría casi toda la imagen; reduzca la tolerancia.',
   imageCutoutHint:
     'El color de fondo se muestrea automáticamente en los bordes de la imagen; cuanto mayor sea la tolerancia, más colores similares se quitarán. En esta vista previa se ha quitado aproximadamente el {pct} % de los píxeles.',
   imageCropHint:
@@ -194,6 +195,8 @@ export const es = {
   presentInTab: 'En esta pestaña',
   presentFullscreen: 'Pantalla completa',
   presentNewTab: 'Nueva pestaña',
-  aiNotEnabled: 'La IA no está activada en tu espacio de trabajo',
+  aiNotEnabled: 'Mind no está activado en tu espacio de trabajo',
   viewOnly: 'Solo lectura',
+  base64Badge: '[datos Base64 · {size}]',
+  base64Tooltip: 'Datos Base64 (aprox. {size})',
 } satisfies Record<keyof typeof zh, string>

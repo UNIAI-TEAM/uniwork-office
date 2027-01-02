@@ -122,6 +122,7 @@ describe('the device row menus (UNI-2047 B1)', () => {
     renameFolder: noop,
     moveFolder: noop,
     revealFolder: noop,
+    starFolderFiles: noop,
     deleteFolder: noop,
   }
   const base: DeviceFileMenuInput = {
@@ -265,13 +266,21 @@ describe('the device row menus (UNI-2047 B1)', () => {
     expect(open).toHaveBeenCalledTimes(1)
   })
 
-  it('orders a folder: Open, Rename, Move, Reveal | Delete folder', () => {
+  it('orders a folder: Open, Rename, Move, Reveal, Star all | Delete folder', () => {
     const items = deviceFolderMenu({ editable: true }, handlers, t)
-    expect(items.map((i) => i.id)).toEqual(['open', 'rename', 'move', 'reveal', 'delete'])
+    expect(items.map((i) => i.id)).toEqual([
+      'open',
+      'rename',
+      'move',
+      'reveal',
+      'star-all',
+      'delete',
+    ])
     expect(items[items.length - 1]).toMatchObject({ danger: true })
     expect(deviceFolderMenu({ editable: false }, handlers, t).map((i) => i.id)).toEqual([
       'open',
       'reveal',
+      'star-all',
     ])
   })
 })

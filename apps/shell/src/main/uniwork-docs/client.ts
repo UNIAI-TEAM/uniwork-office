@@ -9,6 +9,8 @@ import type {
   UniworkListFilters,
   UniworkListSort,
   UniworkSourceListPage,
+  UniworkOtherPage,
+  UniworkOtherQuery,
   UniworkSourceListQuery,
   UniworkWorkspaceRef,
 } from '../../shared/home-api'
@@ -30,6 +32,7 @@ import {
   parseCommitLookup,
   parseDetail,
   parseDocumentFavorite,
+  parseStars,
   parseDocumentList,
   parseDocumentRef,
   parseArchiveImpact,
@@ -40,6 +43,7 @@ import {
   parseOrgMembers,
   parseProperties,
   parseSharedWithMe,
+  parseOtherWorkspaces,
   parseSourceList,
   parseUpload,
 } from './parse'
@@ -59,7 +63,11 @@ import type {
 } from './parse'
 import { parseUploadSession, parseUploadSessionComplete } from './parse'
 import { parseDocumentManageRef, parseDocumentShelveResult, type DocumentManageRef } from './parse'
-import type { UniworkDocFavoriteResult, UniworkDocShelveResult } from '../../shared/home-api'
+import type {
+  UniworkDocFavoriteResult,
+  UniworkDocShelveResult,
+  UniworkStar,
+} from '../../shared/home-api'
 import { normalizeTypePicks } from './type-picks'
 
 /**
@@ -142,7 +150,18 @@ export interface DownloadStreamFileOptions extends DownloadStreamOptions {
 export type UniworkCreateTarget =
   { parentId: string; destination?: never } | { parentId?: null; destination?: 'my_folder' }
 
+/**
+ * UNI-3045: whether the write is still for the person and organization that started it. Asked
+ * before every send, so after a read or a renewed sign-in too; false sends nothing.
+ */
+export type UniworkWriteCheck = () => boolean
+
 export interface UniworkDocsClient {
+  /**
+   * UNI-3062: `POST /documents/{id}/discard-blank` - the server moves a document nobody has done
+   * anything to into the trash, or answers that it keeps it. Never retried.
+   */
+  discardBlank(documentId: string, editLockIds: string[], go: () => boolean): Promise<boolean>
   /**
    * MYFOLDER-01 / SAVE-01: `POST /workspaces/{ws}/documents/my-folder` -
    * lazily creates and returns the caller's personal "My Folder"
@@ -202,6 +221,8 @@ export interface UniworkDocsClient {
     } & UniworkListFilters,
   ): Promise<DocumentListResult>
   /** UNI-2047 B6: Gắn sao (`POST /documents/{id}/favorite`, idempotent) */
+  /** UNI-3045: every star of the caller in one organization; the route has no paging */
+  listStars(orgId: string): Promise<UniworkStar[]>
   favorite(documentId: string): Promise<UniworkDocFavoriteResult>
   /** UNI-2047 B6: Bỏ gắn sao (`DELETE /documents/{id}/favorite`, idempotent) */
   unfavorite(documentId: string): Promise<void>
@@ -210,6 +231,8 @@ export interface UniworkDocsClient {
    * (`GET /workspaces/{ws}/documents/sources`, paged like the web's list)
    */
   listSources(input: UniworkSourceListQuery): Promise<UniworkSourceListPage>
+  /** UNI-3045: `GET /workspaces/{ws}/documents/from-other-workspaces` ("Từ workspace khác") */
+  listOtherWorkspaces(input: UniworkOtherQuery, signal?: AbortSignal): Promise<UniworkOtherPage>
   /** UNI-1961 / UNI-2525: stream one source file through its download proxy to disk */
   downloadSource(
     workspaceId: string,
@@ -263,6 +286,7 @@ export interface UniworkDocsClient {
     parentId: string | null
     title: string
     idempotencyKey: string
+    go: UniworkWriteCheck
   }): Promise<UniworkDocSummary>
   /** FD-11: one document's own fields, whatever its kind (rename/move read this) */
   documentRef(documentId: string): Promise<DocumentRef>
@@ -276,6 +300,7 @@ export interface UniworkDocsClient {
     documentId: string
     parentId: string | null
     idempotencyKey: string
+    go: UniworkWriteCheck
   }): Promise<{
     summary: UniworkDocSummary
     renamedTo: string | null
@@ -289,6 +314,7 @@ export interface UniworkDocsClient {
       format: UniworkDocNewFormat
       title: string
       idempotencyKey: string
+      go: UniworkWriteCheck
     } & UniworkCreateTarget,
   ): Promise<UniworkDocSummary>
   /** UNI-1953: create a UniNote (`kind: 'page'`) on the documents route, placed like a blank file */
@@ -297,6 +323,7 @@ export interface UniworkDocsClient {
       workspaceId: string
       title: string
       idempotencyKey: string
+      go: UniworkWriteCheck
     } & UniworkCreateTarget,
   ): Promise<UniworkDocSummary>
   /** create one file document from local bytes (S18 upload); `signal` aborts the POST */
@@ -308,6 +335,7 @@ export interface UniworkDocsClient {
       title: string
       idempotencyKey: string
       signal?: AbortSignal
+      go: UniworkWriteCheck
     } & UniworkCreateTarget,
   ): Promise<UniworkDocSummary>
   /**
@@ -321,7 +349,19 @@ export interface UniworkDocsClient {
     title: string
     /** the web's first-save share: the server writes the title and the home-workspace row in one transaction */
     visibility?: 'workspace'
+    go: UniworkWriteCheck
   }): Promise<{ summary: UniworkDocSummary; revision: string }>
+  /** UNI-3045: a copy of one source file in a folder (null parent: the workspace root) */
+  saveSource(
+    workspaceId: string,
+    sourceId: string,
+    input: {
+      parentId: string | null
+      idempotencyKey: string
+      /** asked before every send, the one after a renewed sign-in included */
+      go: UniworkWriteCheck
+    },
+  ): Promise<UniworkDocSummary>
   /**
    * G5-12: `POST /documents/{id}/copies` - a standalone copy that keeps the
    * source's ACL and provenance. `consent: "copy"` is the only accepted value
@@ -335,6 +375,7 @@ export interface UniworkDocsClient {
     title?: string
     parentId: string | null
     idempotencyKey: string
+    go: UniworkWriteCheck
   }): Promise<{ summary: UniworkDocSummary; revision: string }>
   /** archive a document (S18); there is no hard-delete route */
   archive(documentId: string, idempotencyKey: string): Promise<UniworkDocSummary>
@@ -461,6 +502,7 @@ export interface UniworkDocsClient {
     title?: string
     visibility?: string | null
     signal?: AbortSignal
+    go?: UniworkWriteCheck
   }): Promise<UploadSessionState>
   /**
    * BIGUP-A1: opens a multipart upload session for a NEW VERSION of an
@@ -493,6 +535,7 @@ export interface UniworkDocsClient {
     sessionId: string
     parts: Array<{ partNumber: number; etag: string }>
     signal?: AbortSignal
+    go?: UniworkWriteCheck
   }): Promise<UploadSessionComplete>
   /** BIGUP-A1: aborts the session and releases its reserved quota (204) */
   deleteUploadSession(sessionId: string): Promise<void>
@@ -531,6 +574,14 @@ export function uniworkId(value: string): string {
 }
 const id = uniworkId
 
+/** far past any cursor a list can build (a name sort carries one name), short of a URL's limits */
+const CURSOR_MAX = 8192
+/** a cursor is the server's opaque token: it goes back whole, or the request is refused */
+export function cursorParam(cursor: string): string {
+  if (cursor.length > CURSOR_MAX) throw new UniworkDocError('malformed_response')
+  return cursor
+}
+
 /** `{ version: { id, version } }` of one numbered version; the number must be the one asked for */
 function parseVersionId(raw: unknown, versionNo: number): string {
   const version = (raw as { version?: unknown } | null)?.version as
@@ -556,6 +607,7 @@ export function uniworkSourceId(value: string): string {
 
 /** UNI-1961: the sources list's filter values (D sources-schema.ts); anything else is not sent */
 const SOURCE_KINDS: ReadonlySet<string> = new Set(['chat', 'task', 'meeting', 'email'])
+const OTHER_SOURCE_KINDS: ReadonlySet<string> = new Set(['chat', 'meeting', 'task', 'share'])
 /** UNI-2047: the sort keys the doclist routes accept (S3 plus the per-list SV-0..SV-3 keys) */
 const LIST_SORTS: ReadonlySet<string> = new Set([
   'updated',
@@ -639,6 +691,8 @@ export interface UniworkCall<T> {
   /** UNI-2518: a `Range` request header (`bytes=0-8388607`) for one window of a download */
   range?: string
   read(response: Response, progress?: () => void): Promise<T>
+  /** UNI-3062: asked right before each request, after any renewal of the sign-in; false sends nothing */
+  beforeSend?: () => boolean
 }
 
 /** the hardened request every UniWork client in main goes through (see the header) */
@@ -691,6 +745,7 @@ export function createUniworkSend(
         }
         try {
           let response: Response
+          if (call.beforeSend && !call.beforeSend()) throw new UniworkDocError('conflict')
           try {
             response = await fetchImpl(url, {
               method: call.method,
@@ -760,17 +815,11 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
   const streamCeiling = options.streamCeilingMs ?? STREAM_CEILING_MS
   const send = createUniworkSend(options)
   const json = (response: Response): Promise<unknown> => response.json()
-  /**
-   * DESKTOP-HOME list filters. Returns whether the flat `/documents` route is
-   * REQUIRED: the server forwards `format` to `/documents/recent`
-   * (`internal/service/document_search.go:650,665-675`), but not `updated_by` or
-   * `updated_from`, so only those two force the wider workspace list.
-   */
   const applyTypePicks = (params: URLSearchParams, types: unknown): void => {
     for (const pick of normalizeTypePicks(types)) params.append('type', pick)
   }
-  const applyListFilters = (params: URLSearchParams, input: UniworkListFilters): boolean => {
-    let flatRequired = false
+  /** DESKTOP-HOME list filters; `/documents/recent` reads them too */
+  const applyListFilters = (params: URLSearchParams, input: UniworkListFilters): void => {
     // UNI-2113: one `type=` per Type pick (the server ORs them and ANDs them with the route's own
     // `kind`); a UniNote pick is `type=page`, so it needs no kind or format of its own
     applyTypePicks(params, input.types)
@@ -778,13 +827,11 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       typeof input.updatedBy === 'string' ? input.updatedBy.trim().slice(0, 128) : ''
     if (updatedBy) {
       params.set('updated_by', updatedBy)
-      flatRequired = true
     }
     const updatedFrom =
       typeof input.updatedFrom === 'string' ? input.updatedFrom.trim().slice(0, 64) : ''
     if (updatedFrom) {
       params.set('updated_from', updatedFrom)
-      flatRequired = true
     }
     // UNI-2047: sort/order/activity ride only when set and inside the server's
     // vocabulary, so an unset call stays byte-identical to today's request
@@ -795,7 +842,6 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
     if (input.activity === 'opened' || input.activity === 'edited') {
       params.set('activity', input.activity)
     }
-    return flatRequired
   }
   /**
    * The flat `/documents` route sorts by updated | name | size | editor only (any other key is a
@@ -1037,7 +1083,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
 
     async listSharedWithMe(input) {
       const params = new URLSearchParams()
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
       applyListFilters(params, input)
@@ -1057,7 +1103,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('shared_by_me', 'true')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyListFilters(params, input)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1075,7 +1121,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('archived', '1')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyListFilters(params, input)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1090,12 +1136,10 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
 
     async listFavorites(input) {
       const params = new URLSearchParams()
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      // files and pages, no folders; the server ANDs the kind with the Type picks, so a `page`
-      // pick and the formats all work beside it
-      params.set('kind', 'document')
+      // no kind: a folder is starred like any other row (web listFavoriteDocuments)
       applyTypePicks(params, input.types)
       // the route's own `starred` key and the four column keys; any other key is a 400 there, and
       // so is an order without a sort
@@ -1113,9 +1157,21 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       })
       const page = parseDocumentList(raw, input.workspaceId)
       return {
-        documents: page.documents.filter((doc) => doc.kind === 'file' || doc.kind === 'page'),
+        documents: page.documents.filter(
+          (doc) => doc.kind === 'file' || doc.kind === 'page' || doc.kind === 'folder',
+        ),
         nextCursor: page.nextCursor,
       }
+    },
+
+    async listStars(orgId) {
+      const raw = await send({
+        method: 'GET',
+        route: `/orgs/${id(orgId)}/documents/favorites`,
+        timeoutMs: metadataTimeout,
+        read: json,
+      })
+      return parseStars(raw)
     },
 
     async favorite(documentId) {
@@ -1147,7 +1203,11 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       applyTypePicks(params, input.types)
       const q = typeof input.q === 'string' ? input.q.trim().slice(0, 200) : ''
       if (q) params.set('q', q)
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
+      if (input.sort && ['updated', 'name', 'size', 'editor'].includes(input.sort)) {
+        params.set('sort', input.sort)
+        params.set('order', input.order === 'asc' ? 'asc' : 'desc')
+      }
       // the server's page is 50 by default and 100 at most (document_sources.go)
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
@@ -1159,6 +1219,44 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       return parseSourceList(raw)
+    },
+
+    async listOtherWorkspaces(input, signal) {
+      const params = new URLSearchParams()
+      if (typeof input.source === 'string' && OTHER_SOURCE_KINDS.has(input.source)) {
+        params.set('source', input.source)
+      }
+      applyTypePicks(params, input.types)
+      const q = typeof input.q === 'string' ? input.q.trim().slice(0, 200) : ''
+      if (q) params.set('q', q)
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
+      params.set('limit', String(limit))
+      try {
+        const raw = await send({
+          method: 'GET',
+          route: `/workspaces/${id(input.workspaceId)}/documents/from-other-workspaces`,
+          query: params,
+          timeoutMs: metadataTimeout,
+          read: json,
+          ...(signal ? { signal } : {}),
+        })
+        return parseOtherWorkspaces(raw, input.workspaceId)
+      } catch (error) {
+        // this route is read by its HTTP status, whatever the body says
+        const status = error instanceof UniworkDocError ? error.status : undefined
+        // a server without the route: nothing came from elsewhere, not a fault (web)
+        if (status === 404 || status === 501) {
+          return { items: [], nextCursor: null, searchable: false, gone: true }
+        }
+        if (status === 403 || status === 410) {
+          const code = (error as UniworkDocError).code
+          // the two refusals of the whole account keep their own words
+          if (code === 'member_deactivated' || code === 'organization_suspended') throw error
+          throw new UniworkDocError('forbidden', { status })
+        }
+        throw error
+      }
     },
 
     async downloadSource(
@@ -1219,7 +1317,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('parent_id', input.parentId === null ? '' : id(input.parentId))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyListFilters(params, input)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1245,7 +1343,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       if (input.shelved === true) params.set('shelved', 'true')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       applyTypePicks(params, input.types)
       const ws = id(input.workspaceId)
       const raw = await send({
@@ -1272,6 +1370,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1293,6 +1392,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
             idempotencyKey: input.idempotencyKey,
             timeoutMs: metadataTimeout,
             read: json,
+            beforeSend: input.go,
           })
           const summary = parseDocumentSummary(raw)
           // the server renamed it on a name collision ("Name (2)"): that is the
@@ -1332,6 +1432,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1350,6 +1451,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1377,6 +1479,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         ...(input.signal ? { signal: input.signal } : {}),
         timeoutMs: transferTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return parseDocumentSummary(raw)
     },
@@ -1393,8 +1496,24 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         },
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return { summary: parseDocumentSummary(raw), revision: documentRevisionOf(raw) }
+    },
+
+    async saveSource(workspaceId, sourceId, input) {
+      const raw = await send({
+        method: 'POST',
+        route: `/workspaces/${id(workspaceId)}/documents/sources/${uniworkSourceId(sourceId)}/save`,
+        json: parentOf(input.parentId) ? { parent_id: parentOf(input.parentId) } : {},
+        idempotencyKey: input.idempotencyKey,
+        timeoutMs: metadataTimeout,
+        read: json,
+        beforeSend: input.go,
+      })
+      // as the web: a 201 that names no revision is no document
+      documentRevisionOf(raw)
+      return parseDocumentSummary(raw)
     },
 
     async copyDocument(input) {
@@ -1409,6 +1528,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         idempotencyKey: input.idempotencyKey,
         timeoutMs: metadataTimeout,
         read: json,
+        beforeSend: input.go,
       })
       return { summary: parseDocumentSummary(raw), revision: documentRevisionOf(raw) }
     },
@@ -1422,6 +1542,18 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       return parseDocumentSummary(raw)
+    },
+
+    async discardBlank(documentId, editLockIds, go) {
+      const raw = await send({
+        method: 'POST',
+        route: `/documents/${id(documentId)}/discard-blank`,
+        json: { edit_lock_ids: editLockIds },
+        beforeSend: go,
+        timeoutMs: metadataTimeout,
+        read: json,
+      })
+      return (raw as { discarded?: unknown } | null)?.discarded === true
     },
 
     async getArchiveImpact(documentId) {
@@ -1460,7 +1592,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       params.set('shelved', 'true')
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       // the shelf never sends parent_id or archived (shelved+archived is 400)
       applyListFilters(params, {
         types: input.types,
@@ -1548,7 +1680,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       // a big tenant needs as few reads as possible
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 100)))
       params.set('limit', String(limit))
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const raw = await send({
         method: 'GET',
         route: `/orgs/${input.orgSlug}/members`,
@@ -1563,19 +1695,20 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       const params = new URLSearchParams()
       const q = input.query?.trim().slice(0, 200) ?? ''
       if (q) params.set('q', q)
-      if (input.cursor) params.set('cursor', input.cursor.slice(0, 512))
+      if (input.cursor) params.set('cursor', cursorParam(input.cursor))
       const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)))
       params.set('limit', String(limit))
       // UNI-1953: the Documents home also lists pages (`document` = files and
       // pages, no folders); every other caller stays files only
       params.set('kind', input.includePages ? 'document' : 'file')
-      // DH1-BE-1: `/documents/recent` forwards `format` (server
-      // document_search.go:650,665-675), so a format-only Recent keeps the
-      // caller's recent scope. `q` and the non-forwardable updater/date filters
-      // still need the flat workspace list.
-      const flatRequired = applyListFilters(params, input)
-      const flat = q !== '' || flatRequired
+      // only a search leaves the caller's Recent for the flat workspace list: the recent route
+      // reads the type, person and date filters itself (web useRecentDocuments)
+      applyListFilters(params, input)
+      const flat = q !== ''
       if (flat) dropRecentOnlyParams(params)
+      // UNI-3045: the home's Recent also lists what the person opened in other workspaces of the
+      // organization and may still open. No picker asks: such a row cannot be sent from here.
+      else if (input.includePages === true) params.set('elsewhere', 'true')
       const ws = id(input.workspaceId)
       const raw = await send({
         method: 'GET',
@@ -1585,13 +1718,15 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         read: json,
       })
       const page = parseDocumentList(raw, input.workspaceId)
-      // FD-11: the reader now carries folders and pages as well (the children
-      // route needs them); this library list is files only, plus pages when the
-      // Documents home asks (`/documents/recent` ignores `kind`, so a folder is
-      // dropped here too)
+      // FD-11: the reader now carries folders and pages as well (the children route needs them);
+      // this library list is files only, plus pages when the Documents home asks, and on its Recent
+      // the folders too, as the web lists them (`/documents/recent` ignores `kind`)
+      const home = input.includePages === true
       return {
         documents: page.documents.filter(
-          (doc) => doc.kind === 'file' || (input.includePages === true && doc.kind === 'page'),
+          (doc) =>
+            doc.kind === 'file' ||
+            (home && (doc.kind === 'page' || (!flat && doc.kind === 'folder'))),
         ),
         nextCursor: page.nextCursor,
       }
@@ -1790,6 +1925,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
         route: `/workspaces/${id(input.workspaceId)}/documents/upload-sessions`,
         json: sessionOpenBody(input),
         idempotencyKey: input.idempotencyKey,
+        beforeSend: input.go,
         ...(input.signal ? { signal: input.signal } : {}),
         timeoutMs: metadataTimeout,
         read: json,
@@ -1825,6 +1961,7 @@ export function createUniworkDocsClient(options: UniworkDocsClientOptions): Uniw
       const raw = await send({
         method: 'POST',
         route: `/upload-sessions/${id(input.sessionId)}/complete`,
+        beforeSend: input.go,
         json: {
           parts: input.parts.map((part) => ({
             part_number: part.partNumber,

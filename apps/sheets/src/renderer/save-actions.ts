@@ -34,6 +34,7 @@ import {
   handleExportCsv,
   serializeActiveSheetCsv,
 } from './csv-export'
+import { lastEditsCalculated } from './formula-settle'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import type { ExternalLinkOps } from '../shared/desktop-api'
@@ -482,6 +483,12 @@ export async function handleSave(
     return { ok: false, error: t('appWebViewOnly') }
   }
   const state = ctx.lazyWorkbookRef.current
+  if (mode !== 'recovery') {
+    // Ctrl+S right after an entry: without this, the file gets the results from
+    // before it, and the window reads them back from the file.
+    await lastEditsCalculated(ctx.univerRef.current)
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+  }
   // Captured at save start (the Ctrl+S moment): the post-save session swap
   // reinstalls the workbook and would otherwise bounce the view to A1.
   const viewAtSave = (() => {
@@ -564,7 +571,16 @@ export async function handleSave(
       ...(update.relayout === undefined ? {} : { relayout: update.relayout }),
     }),
   )
-  const definedNamesState = collectDefinedNamesState(ctx.univerRef.current, state)
+  // Sheet ops rebuild workbook.xml's tab list, so the save needs the final
+  // on-screen order.
+  const sheetOrder =
+    sheetOps.length === 0
+      ? []
+      : (ctx.univerRef.current?.univerAPI
+          .getActiveWorkbook()
+          ?.getSheets()
+          .map((sheet) => sheet.getSheetId()) ?? [])
+  const definedNamesState = collectDefinedNamesState(ctx.univerRef.current, state, sheetOrder)
   const workbookProtectionState =
     state.editJournal.workbookProtection.desired === null
       ? null
@@ -724,6 +740,7 @@ export async function handleSave(
     // message (and are asked again next time instead of being remembered).
     if (!confirmedCsvSaves.has(csvPath)) {
       const choice = await window.desktopApi.confirmCsvSave()
+      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       if (choice === 'cancel') {
         ctx.setMessage(t('appSaveCanceled'))
         return { ok: false }
@@ -759,15 +776,6 @@ export async function handleSave(
     }
     csvContent = serialized
   }
-  // Sheet ops rebuild workbook.xml's tab list, so the save needs the final
-  // on-screen order.
-  const sheetOrder =
-    sheetOps.length === 0
-      ? []
-      : (ctx.univerRef.current?.univerAPI
-          .getActiveWorkbook()
-          ?.getSheets()
-          .map((sheet) => sheet.getSheetId()) ?? [])
   if (sheetOps.length > 0 && sheetOrder.length === 0) {
     if (mode !== 'recovery') {
       ctx.setMessage(t('appSheetOrderReadFailed'))
@@ -845,7 +853,9 @@ export async function handleSave(
     ctx.setMessage(t('appSavingEdits', { count: total }))
     const result = await window.desktopApi.saveWorkbookEdits({
       sessionId: state.file.sessionId,
-      mode,
+      // a plain save with nothing left in the journal would be refused; the
+      // UniWork first save flushes the backing file in place and stays a save
+      mode: firstSaveAs && !inPlaceFlush ? 'save-as' : mode,
       ...(restoreWriteBack ? { restoreWriteBack: true } : {}),
       ...(quiet ? { quiet: true } : {}),
       // MCP saves (explicitTarget) carry no origin: they never count as a user Save
@@ -890,7 +900,10 @@ export async function handleSave(
       slicerState: hasShifts ? null : slicerState,
       externalLinkOps,
     })
-    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+    if (ctx.lazyWorkbookRef.current !== state) {
+      if (!result.canceled) closeSaved(result.file)
+      return { ok: false }
+    }
     if (result.canceled) {
       if (result.csvSaveAsPath !== undefined) {
         // The user picked CSV in the Save As dialog: no xlsx was written —
@@ -979,7 +992,10 @@ export async function handleSave(
         // link ops rode with the first phase; a second phase carries none
         externalLinkOps: null,
       })
-      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+      if (ctx.lazyWorkbookRef.current !== state) {
+        closeSaved(second.canceled ? result.file : second.file)
+        return { ok: false }
+      }
       if (second.canceled) {
         ctx.stashViewRestore(viewAtSave)
         if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, result.file))) {
@@ -997,7 +1013,12 @@ export async function handleSave(
       if (!quiet) showToast(saved)
       return { ok: true, ...(second.file.path !== undefined ? { path: second.file.path } : {}) }
     } catch (error: unknown) {
-      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+      if (ctx.lazyWorkbookRef.current !== state) {
+        // a reopen that threw may have put this very session in place already
+        if (ctx.lazyWorkbookRef.current?.file.sessionId !== result.file.sessionId)
+          closeSaved(result.file)
+        return { ok: false }
+      }
       ctx.stashViewRestore(viewAtSave)
       if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, result.file))) {
         return { ok: false }
@@ -1019,6 +1040,12 @@ export async function handleSave(
     if (!quiet) showToast(failed, 'error')
     return { ok: false, error: message || failed }
   }
+}
+
+/// Another workbook was opened during the save: nobody else knows the session
+/// that main opened over the saved file.
+export function closeSaved(file: WorkbookFile): void {
+  void window.desktopApi.closeWorkbook(file.sessionId).catch(() => undefined)
 }
 
 /// Cells edited while the save IPC was in flight were not in the request;
@@ -1074,6 +1101,7 @@ const SAVE_ERROR_PATTERNS = [
   ['The password of a UniWork document cannot be changed', 'appPasswordChangeUniwork'],
   ['its password cannot be changed', 'appPasswordChangeReadOnly'],
   ['Save the restored workbook first', 'appPasswordChangeRestored'],
+  ['off the end of the sheet', 'appSaveErrPushedOff'],
 ] as const
 
 export function localizeSaveError(message: string): string | null {

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
-import { IconEnter, IconSend, IconStop } from './icons'
+import { MindBox, MindSend } from './mind-box/MindBox'
 import { useAiPanelPrefs } from './ai-panel-prefs-store'
 import { useImeEnterGuard } from './ime-enter'
 import { useAiModelNeedAction, useAiModelNeedHint } from './ai-model-need'
@@ -14,7 +14,7 @@ import {
 } from './ai-uniwork-composer'
 import { aiUniworkText } from './strings-ai-uniwork'
 
-// Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
+// Keep in sync with the CSS `max-height` on `.mind-box .mind-box-field`
 const MAX_TEXTAREA_HEIGHT = 168
 
 export interface AiComposerProps {
@@ -31,15 +31,21 @@ export interface AiComposerProps {
   readonly header?: React.ReactNode
   /** queued-messages strip, rendered above the header while replies run */
   readonly queueStrip?: React.ReactNode
-  /** extra controls at the left of the footer (attach button, toggles, …) */
-  readonly footerStart?: React.ReactNode
-  /** compact variant: no hint text, icon-only enter/stop button (Genspark composer style) */
+  /** the "+" at the left of the row: attach files, skills */
+  readonly plus?: React.ReactNode
+  /** beside "+": what only this editor has (Track changes, the session's usage) */
+  readonly tools?: React.ReactNode
+  /** right of the row, before Send: the model picker */
+  readonly picker?: React.ReactNode
+  /** compact variant: no hint text, and Send and Stop are their glyph alone */
   readonly iconOnly?: boolean | undefined
-  /** custom art for the icon-only send button (e.g. brand-supplied PNGs); falls back to IconEnter */
-  readonly sendIconEnabled?: React.ReactNode
-  readonly sendIconDisabled?: React.ReactNode
-  /** custom art for the icon-only stop button while busy; falls back to IconStop */
-  readonly stopIcon?: React.ReactNode
+  /** the Send and Stop buttons' own screen tips; one replaces the button's title */
+  readonly screenTip?: string | undefined
+  readonly stopTip?: string | undefined
+  /** further attributes of the field */
+  readonly inputProps?: React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
+    readonly [data: `data-${string}`]: string | undefined
+  }
   /** pass a ref to focus the textarea from outside */
   readonly textareaRef?: React.RefObject<HTMLTextAreaElement | null> | undefined
   readonly onChange: (next: string) => void
@@ -64,10 +70,9 @@ export interface AiComposerProps {
 }
 
 /**
- * The AI panel input box shared by docs and sheets: auto-growing textarea
- * (Enter sends, Shift+Enter newline, Esc stops) plus a footer with optional
- * app-specific controls, a shortcut hint, and the send/stop button.
- * Renders the `.ai-input-box` class family; each app themes it in its own CSS.
+ * The composer of an editor's AI panel: auto-growing textarea (Enter sends,
+ * Shift+Enter newline, Esc stops) in the shared Mind box, whose row holds "+",
+ * the editor's own tools, the model picker and Send or Stop.
  * While busy, Enter queues the draft instead (see useChatRunQueue).
  */
 export function AiComposer({
@@ -82,11 +87,13 @@ export function AiComposer({
   ariaLabel,
   header,
   queueStrip,
-  footerStart,
+  plus,
+  tools,
+  picker,
   iconOnly = false,
-  sendIconEnabled,
-  sendIconDisabled,
-  stopIcon,
+  screenTip,
+  stopTip,
+  inputProps,
   textareaRef,
   onChange,
   onSend,
@@ -124,9 +131,13 @@ export function AiComposer({
   const { acked, acknowledge: acknowledgeDisclosure } = useUniworkDisclosureAck(
     disclosureCfg?.ackKey,
   )
+  // not all known yet: Send waits, with nothing to confirm
+  const waiting = Boolean(disclosureCfg?.waiting)
   const unacked = Boolean(
-    disclosureCfg && (disclosureCfg.needsAck ?? (disclosureCfg.ackKey ? !acked : false)),
+    disclosureCfg &&
+    (waiting || (disclosureCfg.needsAck ?? (disclosureCfg.ackKey ? !acked : false))),
   )
+  const asksAck = unacked && !waiting
   const renderInlineDisclosure = Boolean(disclosureCfg && (disclosureCfg.renderInline ?? true))
   const sentenceId = disclosureCfg?.sentenceId ?? autoSentenceId
 
@@ -135,6 +146,7 @@ export function AiComposer({
   const noteBlocksSend = Boolean(uniwork?.note) && uniwork?.noteGatesSend !== false
   const canSend =
     value.trim().length > 0 && !busy && needModelHint === null && !unacked && !noteBlocksSend
+  const heldInTabOrder = noteBlocksSend && Boolean(uniwork?.noteKeepsSendFocusable)
 
   // the panel's queue honours the same disclosure gate as Send: a held message must not reach
   // UniWork AI before the user has acknowledged the disclosure
@@ -194,11 +206,12 @@ export function AiComposer({
   }, [acknowledgeDisclosure, disclosureOnAck])
 
   const handleBlockedByAck = useCallback(() => {
+    if (waiting) return
     announce(aiUniworkText(resolvedLang, 'aiUniworkSendNeedsAck'))
     const regionNode = disclosureCfg?.regionRef?.current ?? internalDisclosureRegionRef.current
     regionNode?.focus()
     disclosureCfg?.onRequestFocus?.()
-  }, [announce, resolvedLang, disclosureCfg])
+  }, [announce, resolvedLang, disclosureCfg, waiting])
 
   // a panel's presets, retry and continue refuse through this same handler; it is registered once
   // and reads the latest closure, so a re-render never re-registers it
@@ -218,13 +231,71 @@ export function AiComposer({
     ? aiUniworkText(resolvedLang, uniwork?.stopLabelKey ?? 'aiRunStop')
     : stopLabel
 
+  // the icon-only row has no room for the hint line: it is a strip on top of the box, as the
+  // web draws its notes, and opens the account settings
+  const needStrip = iconOnly && needModelHint !== null && !busy && (
+    <div className="mind-note ai-input-need" role="status">
+      {needModelAction ? (
+        <button type="button" className="ai-input-need-link" onClick={needModelAction}>
+          {needModelHint}
+        </button>
+      ) : (
+        needModelHint
+      )}
+    </div>
+  )
+
+  const send = busy ? (
+    <MindSend
+      stop
+      className={iconOnly ? 'ai-send-btn ai-stop-btn' : 'ai-send-btn ai-stop-btn has-label'}
+      onClick={handleStop}
+      title={stopTip ? undefined : effectiveStopLabel}
+      aria-label={effectiveStopLabel}
+      data-tip={stopTip}
+    >
+      {!iconOnly && effectiveStopLabel}
+    </MindSend>
+  ) : (
+    <MindSend
+      className={iconOnly ? 'ai-send-btn' : 'ai-send-btn has-label'}
+      onClick={asksAck ? handleBlockedByAck : heldInTabOrder ? undefined : onSend}
+      disabled={!asksAck && !heldInTabOrder && !canSend}
+      aria-disabled={asksAck || heldInTabOrder ? 'true' : undefined}
+      aria-describedby={asksAck ? `${autoNeedsAckId} ${sentenceId}` : undefined}
+      title={screenTip ? undefined : (needModelHint ?? effectiveSendLabel)}
+      aria-label={effectiveSendLabel}
+      data-tip={screenTip}
+    >
+      {!iconOnly && effectiveSendLabel}
+    </MindSend>
+  )
+
   const inputBox = (
-    <div ref={boxRef} className="ai-input-box" data-esc-local={busy ? '' : undefined}>
-      {queueStrip}
-      {header}
+    <MindBox
+      ref={boxRef}
+      className="ai-input-box"
+      data-esc-local={busy ? '' : undefined}
+      above={header}
+      rowClassName="ai-input-footer"
+      plus={plus}
+      tools={
+        <>
+          {tools}
+          {!iconOnly && (
+            <span className="ai-input-hint" title={busy ? undefined : hintIdleTitle}>
+              {busy ? hintBusy : (needModelHint ?? hintIdle)}
+            </span>
+          )}
+        </>
+      }
+      end={picker}
+      send={send}
+    >
       <textarea
+        {...inputProps}
         ref={ref}
-        className="ai-input"
+        className="ai-input mind-box-field"
         value={value}
         placeholder={busy && onQueue && queuePlaceholder ? queuePlaceholder : placeholder}
         aria-label={ariaLabel}
@@ -262,61 +333,17 @@ export function AiComposer({
           if (text && onPasteText?.(text)) e.preventDefault()
         }}
       />
-      {iconOnly && needModelHint !== null && !busy && (
-        // the icon-only footer has no room for the hint line: it sits above it, and opens the account settings
-        <div className="ai-input-need" role="status">
-          {needModelAction ? (
-            <button type="button" className="ai-input-need-link" onClick={needModelAction}>
-              {needModelHint}
-            </button>
-          ) : (
-            needModelHint
-          )}
-        </div>
-      )}
-      <div className="ai-input-footer">
-        {footerStart}
-        {!iconOnly && (
-          <span className="ai-input-hint" title={busy ? undefined : hintIdleTitle}>
-            {busy ? hintBusy : (needModelHint ?? hintIdle)}
-          </span>
-        )}
-        {busy ? (
-          <button
-            className="ai-send-btn ai-stop-btn"
-            onClick={handleStop}
-            title={effectiveStopLabel}
-            aria-label={effectiveStopLabel}
-          >
-            {iconOnly ? (stopIcon ?? <IconStop size={16} />) : <IconStop size={16} />}
-            {!iconOnly && effectiveStopLabel}
-          </button>
-        ) : (
-          <button
-            className="ai-send-btn"
-            onClick={unacked ? handleBlockedByAck : onSend}
-            disabled={!unacked && !canSend}
-            aria-disabled={unacked ? 'true' : undefined}
-            aria-describedby={unacked ? `${autoNeedsAckId} ${sentenceId}` : undefined}
-            title={needModelHint ?? effectiveSendLabel}
-            aria-label={effectiveSendLabel}
-          >
-            {iconOnly ? (
-              ((canSend ? sendIconEnabled : (sendIconDisabled ?? sendIconEnabled)) ?? (
-                <IconEnter size={16} />
-              ))
-            ) : (
-              <IconSend size={16} />
-            )}
-            {!iconOnly && effectiveSendLabel}
-          </button>
-        )}
-      </div>
-    </div>
+    </MindBox>
   )
 
   if (!hasUniworkFeatures) {
-    return inputBox
+    return (
+      <>
+        {needStrip}
+        {queueStrip}
+        {inputBox}
+      </>
+    )
   }
 
   return (
@@ -326,21 +353,12 @@ export function AiComposer({
           {liveText}
         </div>
       )}
-      {unacked && (
+      {asksAck && (
         <span id={autoNeedsAckId} className="ai-uniwork-sr-only">
           {aiUniworkText(resolvedLang, 'aiUniworkSendNeedsAck')}
         </span>
       )}
-      {uniwork && (
-        <UniworkComposerNote
-          note={uniwork.note}
-          lang={resolvedLang}
-          onAction={uniwork.onNoteAction}
-          onSignIn={uniwork.onSignIn}
-          onAnnounce={announce}
-        />
-      )}
-      {renderInlineDisclosure && unacked && disclosureCfg && (
+      {renderInlineDisclosure && asksAck && disclosureCfg && (
         <UniworkDisclosure
           ackKey={disclosureCfg.ackKey}
           needsAck={disclosureCfg.needsAck}
@@ -354,8 +372,19 @@ export function AiComposer({
           onAnnounce={announce}
         />
       )}
+      {uniwork && (
+        <UniworkComposerNote
+          note={uniwork.note}
+          lang={resolvedLang}
+          onAction={uniwork.onNoteAction}
+          onSignIn={uniwork.onSignIn}
+          onAnnounce={announce}
+        />
+      )}
+      {needStrip}
+      {queueStrip}
       {inputBox}
-      {renderInlineDisclosure && !unacked && disclosureCfg && (
+      {renderInlineDisclosure && !asksAck && disclosureCfg && (
         <UniworkDisclosureShort
           orgName={disclosureCfg.orgName}
           variant={disclosureCfg.variant}

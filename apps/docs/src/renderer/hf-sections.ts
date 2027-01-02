@@ -28,6 +28,7 @@ import type {
   Run,
   SectionInfo,
 } from '@genoffice/docx-engine'
+import { hfDetached } from './editor/hf-text'
 import { hfFromPart, type HfVariantKey, type HfVariantsState, type HfView } from './doc-state'
 
 export type HfKind = 'header' | 'footer'
@@ -236,6 +237,18 @@ export function resolveHf(
     if (own) return { ...own, owner: j }
   }
   return { value: null, owner: start }
+}
+
+/** the headers and footers the document has now: an edit stands for the part it replaces */
+export function hfShownValues(state: HfSectionState): HeaderFooter[] {
+  const out = new Set<HeaderFooter>()
+  for (let si = 0; si < Math.max(1, state.sections.length); si++)
+    for (const kind of ['header', 'footer'] as const)
+      for (const view of ['default', 'first', 'even'] as const) {
+        const { value } = resolveHf(state, si, kind, view)
+        if (value) out.add(value)
+      }
+  return [...out]
 }
 
 /** Word's Link to Previous state; null when there is no previous section */
@@ -518,9 +531,13 @@ export function withHfLink(
     const { [key]: _dropped, ...edits } = state.edits
     return { edits, links: { ...state.links, [key]: true } }
   }
-  const copy = resolveHf(state, si, kind, variant).value ?? { text: '' }
+  const shown = resolveHf(state, si, kind, variant)
+  const own = refOf(sec, kind, variant)
+  const samePart = own !== undefined && own === refOf(state.sections[shown.owner]!, kind, variant)
+  // the copy is saved to another part than the one its paragraphs were read from
+  const copy = samePart ? shown.value : shown.value && hfDetached(shown.value)
   const { [key]: _unlinked, ...links } = state.links
-  return { edits: { ...state.edits, [key]: copy }, links }
+  return { edits: { ...state.edits, [key]: copy ?? { text: '' } }, links }
 }
 
 export interface HfSaveOptions {

@@ -37,6 +37,7 @@
     "./recovery-epochs": "./src/recovery-epochs.ts",
     "./print-cups": "./src/print-cups.ts",
     "./printer-options": "./src/printer-options.ts",
+    "./paper-sizes": "./src/paper-sizes.ts",
     "./print-job": "./src/print-job.ts",
     "./print-window": "./src/print-window.ts",
     "./remote-image": "./src/remote-image.ts",
@@ -61,6 +62,6 @@
   "dependencies": {
     "officecrypto-tool": "^0.0.19",
     "parse5": "^8.0.1",
-    "undici": "^6.29.0"
+    "undici": "^6.29.2"
   }
 }

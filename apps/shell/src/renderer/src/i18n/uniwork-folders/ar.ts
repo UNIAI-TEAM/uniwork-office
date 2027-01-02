@@ -42,6 +42,7 @@ export const ar = {
     'يحتوي المجلد على عدد كبير جدًا من العناصر، لذا لا يمكن نقله إلى سلة المهملات دفعة واحدة. احذف محتوياته على أجزاء أولًا.',
   ufTrashImpactError: 'تعذّر حساب محتويات المجلد. أعد المحاولة قبل الحذف.',
   ufFolderGone: 'لم يعد هذا المجلد هنا.',
+  ufFolderShelved: 'هذا المجلد مؤرشف وللقراءة فقط.',
   ufFolderNoAccess: 'لم تعد لديك صلاحية الوصول إلى هذا المجلد.',
   ufNoPermission: 'ليس لديك إذن لتغيير هذا المجلد.',
   ufEmptyFolder: 'هذا المجلد فارغ',
@@ -73,4 +74,9 @@ export const ar = {
   ufCreateWorkspaceNote:
     'سيظهر اسم المجلد لجميع أعضاء مساحة العمل. تظل المستندات داخله مرئية لك وحدك إلى أن تشاركها.',
   ufCardEmpty: 'فارغ',
+  ufCardFoldersOne: 'مجلد واحد ({n})',
+  ufCardFoldersOther: '{n} مجلدات',
+  ufHeadItemsOne: 'عنصر واحد ({n})',
+  ufHeadItemsOther: '{n} عناصر',
+  ufHeadEditors: 'عدّله مؤخرًا: {names}',
 } satisfies Record<keyof typeof zh, string>

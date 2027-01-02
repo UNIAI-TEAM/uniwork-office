@@ -256,7 +256,7 @@ export interface SaveCoordinatorDeps {
   /** EL-1(b) B8: holder summary for a synthesised park 423 */
   editLockHolder?(path: string): UniworkDocEditLock | null
   /** EL-1(b): 423 on commit while held — session becomes 'lost' */
-  onCommitEditLocked?(path: string, error: UniworkDocError): void
+  onCommitEditLocked?(path: string, error: UniworkDocError, sentLockId?: string): void
 }
 
 /**
@@ -1456,6 +1456,7 @@ export class SaveCoordinator {
           // POST is provably not-committed and keeps today's `offline`/`queued`
           // mapping. A coded refusal is a real answer, and an
           // `idempotency_in_flight` keeps today's bounded retry then `offline`.
+          if (error instanceof UniworkDocError && editLockId) this.sentLocks.set(error, editLockId)
           if (
             error instanceof UniworkDocError &&
             (error.code === 'network' || error.code === 'timeout') &&
@@ -1479,6 +1480,9 @@ export class SaveCoordinator {
       }
     }
   }
+
+  /** the lock a refused commit was sent under, for the refusal that comes of it */
+  private readonly sentLocks = new WeakMap<UniworkDocError, string>()
 
   private async persistUploadSession(
     intents: IntentStore,
@@ -1566,7 +1570,9 @@ export class SaveCoordinator {
         // the recovery snapshot is kept on disk until the user explicitly saves
         // again or closes the document.
         // EL-1(b): a 423 while we held also flips the session to 'lost'.
-        this.deps.onCommitEditLocked?.(doc.path, error)
+        // a save sent without a lock says nothing of one taken since
+        if (this.sentLocks.has(error))
+          this.deps.onCommitEditLocked?.(doc.path, error, this.sentLocks.get(error))
         this.pendingNext.delete(doc.path)
         await this.settleRecord(intents, doc, intent, {
           type: 'commitFailed',

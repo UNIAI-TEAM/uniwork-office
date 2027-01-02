@@ -2,7 +2,11 @@
 import { act, createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskUniStreamEvent, AskUniStreamStart } from '@genoffice/ai-provider/askuni'
+import {
+  asAskUniProposal,
+  type AskUniStreamEvent,
+  type AskUniStreamStart,
+} from '@genoffice/ai-provider/askuni'
 import {
   useAskUniStream,
   type AskUniAdapter,
@@ -65,6 +69,99 @@ describe('Ask UNI stream hook (adapter)', () => {
     host.remove()
   })
 
+  describe('a stopped turn the server never took up', () => {
+    const pendingStart = () => {
+      let resolve!: (r: AskUniStreamStart) => void
+      let reject!: (e: Error) => void
+      fake.stream.mockImplementationOnce(
+        () =>
+          new Promise<AskUniStreamStart>((ok, no) => {
+            resolve = ok
+            reject = no
+          }),
+      )
+      return {
+        answer: (r: AskUniStreamStart) => act(async () => resolve(r)),
+        fail: () => act(async () => reject(new Error('ipc'))),
+      }
+    }
+    const stop = () => act(async () => api.stop())
+
+    it.each([
+      ['a refused start', 'quota'],
+      ['a start that fails', 'error'],
+    ] as const)('is a failed turn: %s', async (kind, code) => {
+      await mount()
+      const start = pendingStart()
+      await ask()
+      await stop()
+      if (kind === 'a refused start') await start.answer({ ok: false, error: 'quota' })
+      else await start.fail()
+      expect(api.state).toMatchObject({ status: 'error', errorCode: code, started: false })
+      expect(api.settling).toBe(false)
+    })
+
+    it('is a failed turn when the server refuses the stream itself', async () => {
+      await mount()
+      await ask()
+      await stop()
+      await emit({ type: 'error', requestId: 'r1', code: 'quota' })
+      expect(api.state).toMatchObject({ status: 'error', errorCode: 'quota', started: false })
+    })
+
+    it('stays stopped when the server ends it as cancelled', async () => {
+      await mount()
+      await ask()
+      await stop()
+      await emit({ type: 'error', requestId: 'r1', code: 'cancelled' })
+      expect(api.state.status).toBe('stopped')
+    })
+  })
+
+  it('shows a Stop that never left this computer as stopped, and remembers it', async () => {
+    await mount()
+    await ask()
+    await act(async () => api.stop())
+    await emit({ type: 'error', requestId: 'r1', code: 'cancelled', unconfirmed: true })
+    expect(api.state).toMatchObject({ status: 'stopped', stopUnconfirmed: true })
+    expect(api.state.errorCode).toBeNull()
+    expect(api.settling).toBe(false)
+  })
+
+  describe('the mode', () => {
+    it('asks again in the mode in force now, not the one of the first press', async () => {
+      await mount({ workspaceId: 'ws-1', mode: 'auto' })
+      await ask()
+      await mount({ workspaceId: 'ws-1', mode: 'ask' })
+      await act(async () => {
+        api.retry()
+        await Promise.resolve()
+      })
+      expect(fake.stream.mock.calls.map((c) => (c[0] as { mode?: string }).mode)).toEqual([
+        'auto',
+        'ask',
+      ])
+    })
+
+    it('keeps the rows the finished message ended with', async () => {
+      await mount()
+      await ask()
+      const applied = asAskUniProposal({
+        id: 'p1',
+        messageId: 'm1',
+        tool: 'create_task',
+        status: 'applied',
+        updatedAt: '2027-01-01T03:00:00Z',
+      })!
+      await emit({
+        type: 'done',
+        requestId: 'r1',
+        message: message({ proposals: [applied] }),
+      })
+      expect(api.state.proposals).toEqual([applied])
+    })
+  })
+
   describe('starting a turn', () => {
     it('starts idle', async () => {
       await mount()
@@ -73,7 +170,9 @@ describe('Ask UNI stream hook (adapter)', () => {
         question: '',
         conversationId: null,
         draft: '',
-        counts: {},
+        steps: [],
+        thinking: '',
+        proposals: [],
         citations: [],
         message: null,
         errorCode: null,
@@ -172,7 +271,7 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(onConversation).toHaveBeenCalledExactlyOnceWith('conv-9')
     })
 
-    it('appends deltas to the draft and a step clears it and sums the counts', async () => {
+    it('appends deltas to the draft and a step clears it and is kept in order', async () => {
       await mount()
       await ask()
       await emit(ev.delta('Let me '))
@@ -180,9 +279,9 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(api.state.draft).toBe('Let me look')
       await emit(ev.step({ task: 3, document: 1 }))
       expect(api.state.draft).toBe('')
-      expect(api.state.counts).toEqual({ task: 3, document: 1 })
+      expect(api.state.steps.map((s) => s.counts)).toEqual([{ task: 3, document: 1 }])
       await emit(ev.step({ task: 2 }))
-      expect(api.state.counts).toEqual({ task: 5, document: 1 })
+      expect(api.state.steps.map((s) => s.counts)).toEqual([{ task: 3, document: 1 }, { task: 2 }])
       await emit(ev.delta('Final'))
       expect(api.state.draft).toBe('Final')
     })
@@ -261,6 +360,18 @@ describe('Ask UNI stream hook (adapter)', () => {
   })
 
   describe('cancelling', () => {
+    it('still learns the conversation of a new chat stopped before the server named it', async () => {
+      const onConversation = vi.fn()
+      await mount({ workspaceId: 'ws-1', onConversation })
+      await ask()
+      await act(async () => api.stop())
+      await emit(ev.run('r1', 'conv-9'))
+      expect(api.state.conversationId).toBe('conv-9')
+      expect(onConversation).toHaveBeenCalledExactlyOnceWith('conv-9')
+      expect(api.state.status).toBe('stopped')
+      expect(api.settling).toBe(true)
+    })
+
     it('a new ask cancels the old request and drops its late events', async () => {
       await mount()
       await ask('first')
@@ -316,7 +427,7 @@ describe('Ask UNI stream hook (adapter)', () => {
       await emit(ev.run())
       await emit(ev.delta('partial answer'))
       await act(async () => api.stop())
-      expect(fake.cancel).toHaveBeenCalledWith('r1')
+      expect(fake.cancel).toHaveBeenCalledWith('r1', true)
       expect(api.state.status).toBe('stopped')
       expect(api.state.draft).toBe('partial answer')
       expect(onSettled).toHaveBeenCalledWith({ status: 'stopped', conversationId: 'conv-1' })
@@ -359,7 +470,58 @@ describe('Ask UNI stream hook (adapter)', () => {
       await act(async () => {
         resolveStart({ ok: true, requestId: 'slow' })
       })
-      expect(fake.cancel).toHaveBeenCalledWith('slow')
+      expect(fake.cancel).toHaveBeenCalledWith('slow', true)
+    })
+
+    it('a stopped start that answers after the next question selects nothing', async () => {
+      let resolveStart: (s: AskUniStreamStart) => void = () => undefined
+      fake.stream.mockImplementationOnce(
+        () =>
+          new Promise<AskUniStreamStart>((res) => {
+            resolveStart = res
+          }),
+      )
+      const onConversation = vi.fn()
+      await mount({ workspaceId: 'ws-1', onConversation })
+      await ask('A')
+      await act(async () => api.stop())
+      await act(async () => api.reset())
+      await act(async () => resolveStart({ ok: true, requestId: 'slow' }))
+      // the person's Stop still reaches the server, but A's late frames are nobody's
+      expect(fake.cancel).toHaveBeenCalledWith('slow', true)
+      await emit(ev.run('slow', 'conv-A'))
+      expect(onConversation).not.toHaveBeenCalled()
+      expect(api.state.conversationId).toBeNull()
+    })
+
+    it('says a stop nothing confirmed within 15 s, so nothing follows it by itself', async () => {
+      vi.useFakeTimers()
+      await mount()
+      await ask()
+      await emit(ev.run())
+      await act(async () => api.stop())
+      await act(async () => {
+        vi.advanceTimersByTime(15_000)
+      })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBe(true)
+    })
+
+    it('says a stop the host could not confirm, and nothing of one the server ended', async () => {
+      await mount()
+      await ask()
+      await emit(ev.run())
+      await act(async () => api.stop())
+      await emit({ type: 'error', requestId: 'r1', code: 'cancelled', unconfirmed: true })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBe(true)
+
+      await ask('next')
+      expect(api.state.stopUnconfirmed).toBeUndefined()
+      await act(async () => api.stop())
+      await emit({ type: 'error', requestId: 'r2', code: 'cancelled' })
+      expect(api.settling).toBe(false)
+      expect(api.state.stopUnconfirmed).toBeUndefined()
     })
 
     it('Stop outside a running turn does nothing', async () => {
@@ -410,6 +572,17 @@ describe('Ask UNI stream hook (adapter)', () => {
       expect(fake.cancel).toHaveBeenCalledWith('r1')
       expect(api.state.status).toBe('idle')
       expect(api.state.question).toBe('')
+    })
+  })
+
+  describe('a turn cut off before it said what it did', () => {
+    it('reads the named conversation again, though no row was announced', async () => {
+      await mount()
+      await ask()
+      await emit(ev.run('r1', 'conv-9'))
+      const before = api.state.reloadTick
+      await emit({ type: 'error', requestId: 'r1', code: 'stream_ended' })
+      expect(api.state.reloadTick).toBeGreaterThan(before)
     })
   })
 })

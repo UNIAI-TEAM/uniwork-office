@@ -17,7 +17,7 @@ export interface AiModelPickerStrings {
 export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   zh: {
     title: '模型',
-    needModel: 'UniWork AI 未对此格式或组织开启',
+    needModel: 'Mind 未对此格式或组织开启',
     auto: '自动',
     effort: '力度',
     effortLow: '低',
@@ -26,7 +26,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   en: {
     title: 'Model',
-    needModel: 'UniWork AI isn’t on for this format or organization',
+    needModel: 'Mind isn’t on for this format or organization',
     auto: 'Auto',
     effort: 'Effort',
     effortLow: 'Low',
@@ -35,7 +35,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   ja: {
     title: 'モデル',
-    needModel: 'この形式または組織では UniWork AI が有効になっていません',
+    needModel: 'この形式または組織では Mind が有効になっていません',
     auto: '自動',
     effort: '強度',
     effortLow: '低',
@@ -44,7 +44,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   ko: {
     title: '모델',
-    needModel: '이 형식 또는 조직에서는 UniWork AI가 켜져 있지 않습니다',
+    needModel: '이 형식 또는 조직에서는 Mind가 켜져 있지 않습니다',
     auto: '자동',
     effort: '강도',
     effortLow: '낮음',
@@ -53,7 +53,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   fr: {
     title: 'Modèle',
-    needModel: 'UniWork AI n’est pas activé pour ce format ou cette organisation',
+    needModel: 'Mind n’est pas activé pour ce format ou cette organisation',
     auto: 'Auto',
     effort: 'Effort',
     effortLow: 'Faible',
@@ -62,7 +62,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   de: {
     title: 'Modell',
-    needModel: 'UniWork AI ist für dieses Format oder diese Organisation nicht aktiviert',
+    needModel: 'Mind ist für dieses Format oder diese Organisation nicht aktiviert',
     auto: 'Auto',
     effort: 'Aufwand',
     effortLow: 'Niedrig',
@@ -71,7 +71,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   es: {
     title: 'Modelo',
-    needModel: 'UniWork AI no está activado para este formato u organización',
+    needModel: 'Mind no está activado para este formato u organización',
     auto: 'Auto',
     effort: 'Esfuerzo',
     effortLow: 'Bajo',
@@ -80,7 +80,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   th: {
     title: 'โมเดล',
-    needModel: 'UniWork AI ยังไม่ได้เปิดสำหรับรูปแบบหรือองค์กรนี้',
+    needModel: 'Mind ยังไม่ได้เปิดสำหรับรูปแบบหรือองค์กรนี้',
     auto: 'อัตโนมัติ',
     effort: 'ระดับความพยายาม',
     effortLow: 'ต่ำ',
@@ -89,7 +89,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   id: {
     title: 'Model',
-    needModel: 'UniWork AI belum aktif untuk format atau organisasi ini',
+    needModel: 'Mind belum aktif untuk format atau organisasi ini',
     auto: 'Otomatis',
     effort: 'Upaya',
     effortLow: 'Rendah',
@@ -98,7 +98,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   ru: {
     title: 'Модель',
-    needModel: 'UniWork AI не включён для этого формата или организации',
+    needModel: 'Mind не включён для этого формата или организации',
     auto: 'Авто',
     effort: 'Усилие',
     effortLow: 'Низкий',
@@ -107,7 +107,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   ar: {
     title: 'النموذج',
-    needModel: 'UniWork AI غير مفعّل لهذا التنسيق أو هذه المؤسسة',
+    needModel: 'Mind غير مفعّل لهذا التنسيق أو هذه المؤسسة',
     auto: 'تلقائي',
     effort: 'الجهد',
     effortLow: 'منخفض',
@@ -116,7 +116,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   pt: {
     title: 'Modelo',
-    needModel: 'O UniWork AI não está ativado para este formato ou organização',
+    needModel: 'O Mind não está ativado para este formato ou organização',
     auto: 'Auto',
     effort: 'Esforço',
     effortLow: 'Baixo',
@@ -125,7 +125,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   it: {
     title: 'Modello',
-    needModel: 'UniWork AI non è attivo per questo formato o questa organizzazione',
+    needModel: 'Mind non è attivo per questo formato o questa organizzazione',
     auto: 'Auto',
     effort: 'Sforzo',
     effortLow: 'Basso',
@@ -134,7 +134,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   pl: {
     title: 'Model',
-    needModel: 'UniWork AI nie jest włączone dla tego formatu ani organizacji',
+    needModel: 'Mind nie jest włączone dla tego formatu ani organizacji',
     auto: 'Auto',
     effort: 'Wysiłek',
     effortLow: 'Niski',
@@ -143,7 +143,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   cs: {
     title: 'Model',
-    needModel: 'UniWork AI není pro tento formát ani organizaci zapnuto',
+    needModel: 'Mind není pro tento formát ani organizaci zapnuto',
     auto: 'Auto',
     effort: 'Úsilí',
     effortLow: 'Nízká',
@@ -152,7 +152,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   nl: {
     title: 'Model',
-    needModel: 'UniWork AI staat niet aan voor dit formaat of deze organisatie',
+    needModel: 'Mind staat niet aan voor dit formaat of deze organisatie',
     auto: 'Auto',
     effort: 'Inspanning',
     effortLow: 'Laag',
@@ -161,7 +161,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   ms: {
     title: 'Model',
-    needModel: 'UniWork AI belum diaktifkan untuk format atau organisasi ini',
+    needModel: 'Mind belum diaktifkan untuk format atau organisasi ini',
     auto: 'Auto',
     effort: 'Usaha',
     effortLow: 'Rendah',
@@ -170,7 +170,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   he: {
     title: 'מודל',
-    needModel: 'UniWork AI אינו מופעל עבור הפורמט או הארגון הזה',
+    needModel: 'Mind אינו מופעל עבור הפורמט או הארגון הזה',
     auto: 'אוטומטי',
     effort: 'מאמץ',
     effortLow: 'נמוך',
@@ -179,7 +179,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   hi: {
     title: 'मॉडल',
-    needModel: 'इस फ़ॉर्मेट या संगठन के लिए UniWork AI चालू नहीं है',
+    needModel: 'इस फ़ॉर्मेट या संगठन के लिए Mind चालू नहीं है',
     auto: 'स्वतः',
     effort: 'प्रयास',
     effortLow: 'कम',
@@ -188,7 +188,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   'zh-TW': {
     title: '模型',
-    needModel: 'UniWork AI 未對此格式或組織開啟',
+    needModel: 'Mind 未對此格式或組織開啟',
     auto: '自動',
     effort: '力度',
     effortLow: '低',
@@ -197,7 +197,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   hu: {
     title: 'Modell',
-    needModel: 'A UniWork AI nem érhető el ehhez a formátumhoz vagy szervezethez',
+    needModel: 'A Mind nem érhető el ehhez a formátumhoz vagy szervezethez',
     auto: 'Automatikus',
     effort: 'Ráfordítás',
     effortLow: 'Legalacsonyabb',
@@ -206,7 +206,7 @@ export const AI_MODEL_PICKER_STRINGS: Record<Lang, AiModelPickerStrings> = {
   },
   vi: {
     title: 'Mô hình',
-    needModel: 'UniWork AI chưa bật cho định dạng hoặc tổ chức này',
+    needModel: 'Mind chưa bật cho định dạng hoặc tổ chức này',
     auto: 'Tự động',
     effort: 'Mức nỗ lực',
     effortLow: 'Thấp',

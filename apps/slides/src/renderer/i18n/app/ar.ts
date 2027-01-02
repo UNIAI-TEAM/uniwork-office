@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const ar = {
-  redactMenuLabel: 'إخفاء التحديد عن الذكاء الاصطناعي',
+  appImageZoomIn: 'تكبير',
+  appImageZoomOut: 'تصغير',
+  appImageActualSize: 'الحجم الفعلي',
+  appImageFitWindow: 'ملاءمة النافذة',
+  appImageCloseEsc: 'إغلاق (Esc)',
+  redactMenuLabel: 'إخفاء التحديد عن Mind',
   redactDialogDesc:
     'يبقى ما تختاره في المستند وفي الملف؛ يرى النموذج العلامة أدناه. سمِّها ليعرف ما تمثّله.',
   redactDialogScope:
-    'الإخفاء يشمل الذكاء الاصطناعي في هذا التطبيق فقط. أما CLI وأدوات MCP والتصدير بدون واجهة فيقرأون الملف مباشرة، وما زالوا يرون هذه الكلمات.',
+    'الإخفاء يشمل Mind في هذا التطبيق فقط. أما CLI وأدوات MCP والتصدير بدون واجهة فيقرأون الملف مباشرة، وما زالوا يرون هذه الكلمات.',
   redactDialogPlaceholder: 'اسم العنصر، مثال: هاتف العميل',
   redactCancel: 'إلغاء',
   redactInsert: 'إخفاء',
@@ -207,6 +212,7 @@ export const ar = {
   appCtxResetSlide: 'إعادة تعيين الشريحة',
   appCtxSizePosition: 'الحجم والموضع…',
   appCtxSetDefaultShape: 'تعيين كشكل افتراضي',
+  appCtxViewPicture: 'عرض الصورة',
   appCtxChangeShape: 'تغيير الشكل…',
   appCtxEditPoints: 'تحرير النقاط',
   appCtxGroup: 'تجميع',
@@ -250,8 +256,8 @@ export const ar = {
   appNotesPlaceholder: 'انقر لإضافة ملاحظات المحاضر (يتم حفظها في ملف pptx)',
   appNotesShow: 'إظهار الملاحظات',
   appNotesHide: 'إخفاء الملاحظات',
-  appAiRailExpand: 'توسيع مساعد الذكاء الاصطناعي',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'توسيع Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'الشريحة {current} من {total}',
   appStatusBarReady: 'جاهز',
   appMediaCloseTitle: 'إغلاق (Esc)',

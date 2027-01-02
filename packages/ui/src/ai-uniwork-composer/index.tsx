@@ -15,9 +15,30 @@ export {
   useUniworkDisclosureAck,
   type UniworkAckKey,
 } from './ack-store'
-export { createUniworkSendGate, useUniworkSendGate, type UniworkSendGate } from './send-gate'
+export {
+  createUniworkSendGate,
+  useUniworkSendGate,
+  type UniworkPermit,
+  type UniworkSendGate,
+} from './send-gate'
+export {
+  UNIWORK_NOTICE_WAIT_MS,
+  uniworkNotice,
+  useUniworkBinding,
+  useUniworkNotice,
+  type UniworkBindingApi,
+  type UniworkNotice,
+  type UniworkNoticeFacts,
+  type UniworkNoticeStatus,
+  type UniworkDocumentOrg,
+  type UniworkSubject,
+} from './notice'
 
 export type UniworkDisclosureVariant = 'document' | 'local'
+
+/** `null`: a document of another organization whose name is not known; no name is borrowed */
+const cardOrgName = (orgName: string | null | undefined, lang: Lang): string =>
+  orgName === null ? aiUniworkText(lang, 'aiUniworkItsOrg') : orgName?.trim() || 'UniWork'
 
 /** Resolves the localized body text for a `ComposerNote` */
 export function resolveComposerNoteText(note: ComposerNote, lang: Lang = 'vi'): string {
@@ -106,12 +127,12 @@ export function UniworkComposerNote({
 }
 
 export interface UniworkDisclosureProps {
-  /** Ack key `{ account, org, document | 'local' }`; when provided, reads/updates the ack store */
+  /** Ack key `{ account, org }`; when provided, reads/updates the ack store */
   readonly ackKey?: UniworkAckKey | null | undefined
   /** Explicit override for whether acknowledgment is still required */
   readonly needsAck?: boolean | undefined
   /** Organization display name for the `{org}` slot */
-  readonly orgName?: string | undefined
+  readonly orgName?: string | null | undefined
   /** `'document'` (default) or `'local'` (`aiUniworkLocalFile` + G05BE-6 restart notice) */
   readonly variant?: UniworkDisclosureVariant | undefined
   /** UI language (default `'vi'`) */
@@ -153,7 +174,7 @@ export function UniworkDisclosure({
   const shouldShow = needsAck ?? (ackKey ? !acked : true)
   const [localLiveText, setLocalLiveText] = useState('')
 
-  const org = orgName?.trim() || 'UniWork'
+  const org = cardOrgName(orgName, lang)
   const primaryText =
     variant === 'local'
       ? aiUniworkText(lang, 'aiUniworkLocalFile', { org })
@@ -233,11 +254,20 @@ export function UniworkDisclosure({
 
 export interface UniworkDisclosureShortProps {
   /** Organization display name for the `{org}` slot */
-  readonly orgName?: string | undefined
+  readonly orgName?: string | null | undefined
   /** `'document'` (default) or `'local'` (includes G05BE-6 local-file conversation restart notice) */
   readonly variant?: UniworkDisclosureVariant | undefined
   /** UI language (default `'vi'`) */
   readonly lang?: Lang | undefined
+}
+
+/** the short line has no full stop of its own: one goes before a second sentence */
+const SENTENCE_STOP: Partial<Record<Lang, string>> = {
+  ja: '。',
+  zh: '。',
+  'zh-TW': '。',
+  hi: '। ',
+  th: ' ',
 }
 
 /**
@@ -248,24 +278,31 @@ export function UniworkDisclosureShort({
   variant = 'document',
   lang = 'vi',
 }: UniworkDisclosureShortProps): React.JSX.Element {
-  const org = orgName?.trim() || 'UniWork'
+  const org = cardOrgName(orgName, lang)
   const shortText = aiUniworkText(lang, 'aiUniworkDisclosureShort', { org })
   const restartText = variant === 'local' ? aiUniworkText(lang, 'aiUniworkLocalFileRestart') : ''
+  // an organization name can end the line with its own
+  const stop = shortText.endsWith('.') ? ' ' : (SENTENCE_STOP[lang] ?? '. ')
   return (
     <div className="ai-uniwork-disclosure-short">
       {shortText}
-      {restartText ? ` ${restartText}` : ''}
+      {restartText ? `${stop}${restartText}` : ''}
     </div>
   )
 }
 
 export interface AiComposerUniworkDisclosureConfig {
-  /** Ack key `{ account, org, document | 'local' }`; when provided, `AiComposer` tracks `isAcked`/`ack` */
+  /** Ack key `{ account, org }`; when provided, `AiComposer` tracks `isAcked`/`ack` */
   readonly ackKey?: UniworkAckKey | null | undefined
   /** Explicit unacked state override (when `ackKey` is not used or controlled externally) */
   readonly needsAck?: boolean | undefined
+  /**
+   * The account, the organization or the binding is not known yet: the sentence is in view, there
+   * is nothing to confirm and Send waits
+   */
+  readonly waiting?: boolean | undefined
   /** Organization display name for `{org}` */
-  readonly orgName?: string | undefined
+  readonly orgName?: string | null | undefined
   /** `'document'` (default) or `'local'` (`aiUniworkLocalFile` + G05BE-6 restart notice) */
   readonly variant?: UniworkDisclosureVariant | undefined
   /** DOM id of an externally rendered `<UniworkDisclosure>` sentence element */
@@ -295,6 +332,11 @@ export interface AiComposerUniworkProps {
    * fixed planner). Default true
    */
   readonly noteGatesSend?: boolean | undefined
+  /**
+   * true: while the note holds Send, it is `aria-disabled` and stays in the tab order, as Slides
+   * has it. Default false: it is disabled
+   */
+  readonly noteKeepsSendFocusable?: boolean | undefined
   /** Invoked when the user clicks the composer note's action button */
   readonly onNoteAction?: ((action: ComposerNoteAction, note: ComposerNote) => void) | undefined
   /** Invoked when the user clicks "Đăng nhập" on a `signed-out` composer note */

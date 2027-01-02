@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const pl = {
   ...ribbonCommonPl,
-  ribbonAiCreditNote: 'Używa AI i zużywa kredyty',
+  ribbonAiCreditNote: 'Używa Mind i zużywa kredyty',
   ribbonAiRewriteConfirm:
-    'Ta akcja wywołuje AI: zużywa kredyty i może przepisać całą treść. Kontynuować? (Nie zapytamy ponownie.)',
+    'Ta akcja wywołuje Mind: zużywa kredyty i może przepisać całą treść. Kontynuować? (Nie zapytamy ponownie.)',
   ribbonTabHome: 'Narzędzia główne',
   ribbonTabDraw: 'Rysowanie',
   ribbonTabTransitions: 'Przejścia',
@@ -173,7 +173,7 @@ export const pl = {
   ribbonFlipH: 'Odbij w poziomie',
   ribbonFlipV: 'Odbij w pionie',
   ribbonDistributeHint: '{title} (zaznacz co najmniej 3 elementy)',
-  ribbonAiAssistantTip: 'Pokaż lub ukryj panel Asystenta AI',
+  ribbonAiAssistantTip: 'Pokaż lub ukryj panel Asystenta Mind',
   ribbonGroupTable: 'Tabela',
   ribbonInsertTableTip: 'Wstaw tabelę (styl domyślny; wybierz wiersze i kolumny)',
   ribbonTablePickerHint: 'Wybierz wiersze i kolumny',
@@ -366,11 +366,11 @@ export const pl = {
   ribbonGroupProofing: 'Sprawdzanie',
   ribbonSpellCheck: 'Pisownia',
   ribbonSpellCheckTip:
-    'AI sprawdza każdy slajd pod kątem literówek, gramatyki i interpunkcji i poprawia je bezpośrednio',
+    'Mind sprawdza każdy slajd pod kątem literówek, gramatyki i interpunkcji i poprawia je bezpośrednio',
   ribbonSpellCheckPrompt:
     'Sprawdź tę prezentację slajd po slajdzie pod kątem literówek, gramatyki i interpunkcji: popraw problemy bezpośrednio za pomocą narzędzi, zachowując układ i znaczenie; na końcu krótko zgłoś zmiany dla każdego slajdu, pomijając slajdy bez problemów.',
   ribbonTranslate: 'Przetłumacz',
-  ribbonTranslateTip: 'AI tłumaczy tekst bieżącego slajdu na wybrany język (zastępuje oryginał)',
+  ribbonTranslateTip: 'Mind tłumaczy tekst bieżącego slajdu na wybrany język (zastępuje oryginał)',
   ribbonTranslatePrompt:
     'Przetłumacz cały tekst bieżącego slajdu na {lang}: zastąp oryginał za pomocą narzędzi, zachowując układ, rozmiary czcionek i kolory.',
   ribbonLangEnglish: 'Angielski',

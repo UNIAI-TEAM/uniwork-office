@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const ms = {
-  redactMenuLabel: 'Sembunyikan pilihan daripada AI',
+  appImageZoomIn: 'Zum masuk',
+  appImageZoomOut: 'Zum keluar',
+  appImageActualSize: 'Saiz Sebenar',
+  appImageFitWindow: 'Muat ke Tetingkap',
+  appImageCloseEsc: 'Tutup (Esc)',
+  redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
   redactDialogDesc:
     'Kandungan yang dipilih kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:
-    'Penyembunyian ini hanya untuk AI dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
+    'Penyembunyian ini hanya untuk Mind dalam aplikasi ini. CLI, alat MCP dan eksport tanpa antara muka membaca fail secara terus, jadi perkataan ini masih kelihatan kepada mereka.',
   redactDialogPlaceholder: 'Nama placeholder, cth. telefon pelanggan',
   redactCancel: 'Batal',
   redactInsert: 'Sembunyikan',
@@ -217,6 +222,7 @@ export const ms = {
   appCtxResetSlide: 'Tetapkan Semula Slaid',
   appCtxSizePosition: 'Saiz dan Kedudukan…',
   appCtxSetDefaultShape: 'Tetapkan sebagai Bentuk Lalai',
+  appCtxViewPicture: 'Lihat Gambar',
   appCtxChangeShape: 'Tukar Bentuk…',
   appCtxEditPoints: 'Edit Titik',
   appCtxGroup: 'Kumpulkan',
@@ -260,8 +266,8 @@ export const ms = {
   appNotesPlaceholder: 'Klik untuk menambah nota penceramah (disimpan dalam fail .pptx)',
   appNotesShow: 'Tunjukkan nota',
   appNotesHide: 'Sembunyikan nota',
-  appAiRailExpand: 'Kembangkan pembantu AI',
-  appAiRailText: 'AI',
+  appAiRailExpand: 'Kembangkan Mind',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Slaid {current} daripada {total}',
   appStatusBarReady: 'Sedia',
   appMediaCloseTitle: 'Tutup (Esc)',

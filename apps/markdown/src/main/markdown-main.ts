@@ -3,6 +3,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkReadOnlySave,
@@ -10,8 +11,8 @@ import {
   uniworkSaveDecision,
   uniworkSamePath,
 } from './uniwork-policy'
-import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -42,6 +43,8 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
+  isHiddenExport,
+  setHiddenExport,
 } from '@genoffice/electron-utils'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -73,7 +76,14 @@ import {
   writeImageIntoOwnedAssets,
 } from './asset-lifecycle'
 import { createMarkdownConversionSession, writeMarkdownConversion } from './conversion-lifecycle'
-import { normalizeMarkdownTheme, type MarkdownTheme } from '../shared/markdown-theme'
+import {
+  isUserMarkdownTheme,
+  normalizeMarkdownTheme,
+  type MarkdownTheme,
+} from '../shared/markdown-theme'
+import { normalizeSourceWrap } from '../shared/source-wrap'
+import { USER_THEMES_DIR_NAME, listUserThemes, readUserTheme, userThemeExists } from './user-themes'
+import { normalizeMarkdownPageSize, type MarkdownPageSize } from '../shared/markdown-page'
 import { MARKDOWN_CHANNELS, MAX_PASTED_IMAGE_BYTES } from '../shared/ipc'
 import type {
   ImageHostConfig,
@@ -796,7 +806,11 @@ function registerMarkdownIpc(): void {
 
   ipcMain.handle(MARKDOWN_CHANNELS.uniworkState, (e): UniworkViewState => {
     const path = savePathByWc.get(e.sender.id)
-    return { bound: uniworkIsBound(path), readOnly: uniworkIsReadOnly(path) }
+    return {
+      bound: uniworkIsBound(path),
+      readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
+    }
   })
 
   ipcMain.handle(MARKDOWN_CHANNELS.uniworkReadOnlySave, (e, filePath?: unknown) => {
@@ -1113,6 +1127,36 @@ function registerMarkdownIpc(): void {
   // ---- image host (genoffice#388): bring-your-own storage for pasted images,
   // with the local assets/ copy kept as the renderer's fallback ----
   const imageHostConfigPath = (): string => join(app.getPath('userData'), 'markdown-settings.json')
+  const userThemesDir = (): string => join(app.getPath('userData'), USER_THEMES_DIR_NAME)
+  // A saved theme file shows at once: every Markdown view re-reads the list and
+  // the picked theme's CSS. One watcher for the app; armed once the folder exists.
+  let userThemesWatcher: FSWatcher | null = null
+  // the views that listed themes: a packaged and a development address look nothing alike
+  const themeViews = new Set<WebContents>()
+  let userThemesTimer: ReturnType<typeof setTimeout> | null = null
+  const watchUserThemes = (): void => {
+    if (userThemesWatcher || !existsSync(userThemesDir())) return
+    try {
+      userThemesWatcher = watch(userThemesDir(), () => {
+        // editors save in bursts (temp file, rename): announce once it settles
+        if (userThemesTimer) clearTimeout(userThemesTimer)
+        userThemesTimer = setTimeout(() => {
+          userThemesTimer = null
+          for (const wc of themeViews) {
+            if (wc.isDestroyed()) themeViews.delete(wc)
+            else wc.send(MARKDOWN_CHANNELS.userThemesChanged)
+          }
+        }, 150)
+      })
+      userThemesWatcher.on('error', () => {
+        userThemesWatcher?.close()
+        userThemesWatcher = null
+      })
+      app.once('before-quit', () => userThemesWatcher?.close())
+    } catch {
+      userThemesWatcher = null
+    }
+  }
 
   const readImageHostConfig = async (): Promise<ImageHostConfig | null> => {
     try {
@@ -1146,15 +1190,63 @@ function registerMarkdownIpc(): void {
     },
   )
 
+  // ---- source view: fold long lines instead of scrolling sideways (#3098) ----
+  ipcMain.handle(MARKDOWN_CHANNELS.getSourceWrap, async (): Promise<boolean> => {
+    try {
+      const raw = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
+      return normalizeSourceWrap(raw?.sourceWrap)
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle(MARKDOWN_CHANNELS.setSourceWrap, async (_e, wrap: unknown): Promise<boolean> => {
+    const normalized = normalizeSourceWrap(wrap)
+    let file: Record<string, unknown>
+    try {
+      file = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
+    } catch {
+      file = {}
+    }
+    file.sourceWrap = normalized
+    await atomicWriteFile(imageHostConfigPath(), Buffer.from(JSON.stringify(file, null, 2)))
+    return normalized
+  })
+
   // ---- document paper theme (rendered via data-markdown-theme) ----
   ipcMain.handle(MARKDOWN_CHANNELS.getMarkdownTheme, async (): Promise<MarkdownTheme> => {
     try {
       const raw = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
-      return normalizeMarkdownTheme(raw?.markdownTheme)
+      const theme = normalizeMarkdownTheme(raw?.markdownTheme)
+      // a picked user theme whose file was removed falls back to the default paper
+      if (isUserMarkdownTheme(theme) && !(await userThemeExists(userThemesDir(), theme)))
+        return 'default'
+      return theme
     } catch {
       return 'default'
     }
   })
+
+  // ---- user themes: CSS files in <userData>/markdown-themes (genoffice#3170) ----
+  ipcMain.handle(MARKDOWN_CHANNELS.listUserThemes, (event) => {
+    const view = event.sender
+    if (!themeViews.has(view)) {
+      themeViews.add(view)
+      // a closed tab is let go at once, not at the next theme change
+      view.once('destroyed', () => themeViews.delete(view))
+    }
+    return listUserThemes(userThemesDir())
+  })
+  ipcMain.handle(MARKDOWN_CHANNELS.readUserTheme, (_e, id: unknown) =>
+    readUserTheme(userThemesDir(), id),
+  )
+  ipcMain.handle(MARKDOWN_CHANNELS.openUserThemesFolder, async () => {
+    const dir = userThemesDir()
+    await mkdir(dir, { recursive: true })
+    watchUserThemes()
+    return (await shell.openPath(dir)) === ''
+  })
+  watchUserThemes()
 
   ipcMain.handle(
     MARKDOWN_CHANNELS.setMarkdownTheme,
@@ -1167,6 +1259,32 @@ function registerMarkdownIpc(): void {
         file = {}
       }
       file.markdownTheme = normalized
+      await atomicWriteFile(imageHostConfigPath(), Buffer.from(JSON.stringify(file, null, 2)))
+      return normalized
+    },
+  )
+
+  // ---- page geometry (view width + PDF export sheet, #2950) ----
+  ipcMain.handle(MARKDOWN_CHANNELS.getMarkdownPageSize, async (): Promise<MarkdownPageSize> => {
+    try {
+      const raw = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
+      return normalizeMarkdownPageSize(raw?.markdownPageSize)
+    } catch {
+      return 'auto'
+    }
+  })
+
+  ipcMain.handle(
+    MARKDOWN_CHANNELS.setMarkdownPageSize,
+    async (_e, size: unknown): Promise<MarkdownPageSize> => {
+      const normalized = normalizeMarkdownPageSize(size)
+      let file: Record<string, unknown>
+      try {
+        file = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
+      } catch {
+        file = {}
+      }
+      file.markdownPageSize = normalized
       await atomicWriteFile(imageHostConfigPath(), Buffer.from(JSON.stringify(file, null, 2)))
       return normalized
     },
@@ -1293,7 +1411,9 @@ function registerMarkdownIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       // Headless export has no dialog to authorize a path; the CLI already chose one.
       const picked =
-        isHeadlessMode() && typeof request.outPath === 'string' && request.outPath
+        (isHeadlessMode() || isHiddenExport(e.sender.id)) &&
+        typeof request.outPath === 'string' &&
+        request.outPath
           ? { canceled: false, filePath: request.outPath }
           : await showSaveDialogWithMemory(
               dialog,
@@ -1306,9 +1426,9 @@ function registerMarkdownIpc(): void {
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
       try {
-        const pdf = await printMarkdownPdf(request.html)
+        const pdf = await printMarkdownPdf(request.html, request.pageSize)
         await writeFile(picked.filePath, pdf)
-        openExportedPdf(picked.filePath)
+        if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1474,6 +1594,7 @@ export async function exportMarkdownPdfHeadless(
   const wcId = win.webContents.id
   grantAndTrack(win.webContents, input)
   headlessExportTargets.set(wcId, outPath)
+  setHiddenExport(wcId, true)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const report = await new Promise<HeadlessMarkdownReport>((resolve) => {
@@ -1492,6 +1613,7 @@ export async function exportMarkdownPdfHeadless(
     if (timer) clearTimeout(timer)
     headlessExportWaiters.delete(wcId)
     headlessExportTargets.delete(wcId)
+    setHiddenExport(wcId, false)
     if (!win.isDestroyed()) win.destroy()
   }
 }

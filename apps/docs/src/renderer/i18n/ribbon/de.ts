@@ -4,9 +4,9 @@ import { orderedShapeLabels } from '../shape-label-order'
 
 export const de = {
   ...ribbonCommonDe,
-  ribbonAiCreditNote: 'Ruft KI auf und verbraucht Guthaben',
+  ribbonAiCreditNote: 'Ruft Mind auf und verbraucht Guthaben',
   ribbonAiRewriteConfirm:
-    'Diese Aktion ruft die KI auf: Sie verbraucht Guthaben und kann den gesamten Inhalt umschreiben. Fortfahren? (Sie werden nicht erneut gefragt.)',
+    'Diese Aktion ruft Mind auf: Sie verbraucht Guthaben und kann den gesamten Inhalt umschreiben. Fortfahren? (Sie werden nicht erneut gefragt.)',
   ribbonTabHome: 'Start',
   ribbonTabDraw: 'Zeichnen',
   ribbonTabLayout: 'Layout',
@@ -50,6 +50,7 @@ export const de = {
   ribbonImageLoadFail: 'Bild konnte nicht geladen werden',
   ribbonImageProcessFail: 'Bildverarbeitung fehlgeschlagen',
   ribbonCutoutTolerance: 'Toleranz',
+  ribbonCutoutAlmostAll: 'Fast das gesamte Bild würde entfernt; verringern Sie die Toleranz.',
   ribbonCutoutHint:
     'Die Hintergrundfarbe wird automatisch an den Bildrändern ermittelt; je höher die Toleranz, desto mehr ähnliche Farben werden entfernt. In dieser Vorschau wurden etwa {pct} % der Pixel entfernt.',
   ribbonOk: 'OK',
@@ -63,7 +64,7 @@ export const de = {
   ribbonOpen: 'Öffnen…',
   ribbonSave: 'Speichern',
   ribbonSaveAs: 'Speichern unter…',
-  ribbonNameWithAi: 'Mit KI benennen…',
+  ribbonNameWithAi: 'Mit Mind benennen…',
   ribbonConvert: 'Konvertieren',
   ribbonConvertTip: 'In PDF, HTML, Markdown oder Bilder konvertieren',
   ribbonConvertPdf: 'In PDF konvertieren…',
@@ -189,7 +190,7 @@ export const de = {
   ribbonReplaceTip: 'Text suchen und ersetzen',
   ribbonSelectAll: 'Alles markieren',
   ribbonSelectAllTip: 'Das gesamte Dokument markieren',
-  ribbonAiAssistantTip: 'KI-Assistenten öffnen',
+  ribbonAiAssistantTip: 'Mind öffnen',
   ribbonRemoveTableStyleTip: 'Tabellenformatvorlage entfernen',
   ribbonNoStyle: 'Keine Formatvorlage',
   ribbonApplyTableStyleTip: 'Tabellenformatvorlage {name} anwenden',
@@ -606,7 +607,7 @@ export const de = {
   ribbonSourceSiteName: 'Name der Website',
   ribbonSourcePublisher: 'Verlag',
   ribbonEditorBtn: 'Editor',
-  ribbonEditorTip: 'KI prüft Rechtschreibung, Grammatik und Zeichensetzung',
+  ribbonEditorTip: 'Mind prüft Rechtschreibung, Grammatik und Zeichensetzung',
   ribbonEditorPrompt:
     'Korrigiere das gesamte Dokument: Behebe Tippfehler, Zeichensetzungs- und Grammatikfehler, ohne Sinn und Absatzstruktur zu verändern.',
   ribbonGroupProofing: 'Dokumentprüfung',
@@ -614,7 +615,7 @@ export const de = {
   ribbonSpellcheckTip:
     'Rechtschreibung während der Eingabe prüfen — unterstreicht mögliche Fehler rot',
   ribbonTranslate: 'Übersetzen',
-  ribbonTranslateTip: 'KI übersetzt das Dokument',
+  ribbonTranslateTip: 'Mind übersetzt das Dokument',
   ribbonTranslatePrompt:
     'Übersetze das gesamte Dokument in {lang} und behalte Absatzstruktur und Überschriftenebenen bei.',
   ribbonTranslateSelectionPrompt:
@@ -660,14 +661,14 @@ export const de = {
   ribbonPrevCommentTip: 'Zum vorherigen Kommentar wechseln',
   ribbonNextComment: 'Nächster',
   ribbonNextCommentTip: 'Zum nächsten Kommentar wechseln',
-  ribbonAiComments: 'KI-Kommentare',
-  ribbonAiRevisions: 'KI-Änderungsübersicht',
+  ribbonAiComments: 'Mind-Kommentare',
+  ribbonAiRevisions: 'Mind-Änderungsübersicht',
   ribbonAiRevisionsTip:
-    'Die KI liest die {count} offenen Änderungen, fasst sie abschnittsweise zusammen und markiert Risiken',
+    'Mind liest die {count} offenen Änderungen, fasst sie abschnittsweise zusammen und markiert Risiken',
   ribbonAiRevisionsPrompt:
     'Fasse alle offenen nachverfolgten Änderungen des Dokuments zusammen: zuerst Gesamtstatistik (Anzahl Einfügungen/Löschungen, Autoren, Zeitraum), dann die Änderungen Abschnitt für Abschnitt (mit Blockindizes), zum Schluss eine Liste möglicher Risiken (gelöschte Pflichten oder Einschränkungen, geänderte Zahlen/Daten/Beträge). Nur zusammenfassen — das Dokument nicht ändern und keine Änderung annehmen oder ablehnen.',
   ribbonAiCommentsTip:
-    'Die KI arbeitet die {count} offenen Kommentare ab: ändern, antworten, erledigen',
+    'Mind arbeitet die {count} offenen Kommentare ab: ändern, antworten, erledigen',
   ribbonAiCommentsPrompt:
     'Bearbeite alle offenen Kommentare im Dokument: Wende je Kommentar die gewünschte Änderung an, antworte mit einer kurzen Beschreibung der Änderung und markiere ihn dann als erledigt; bei Fragen oder unklaren Kommentaren nur antworten, nichts ändern.',
   ribbonShowCommentsTip: 'Kommentare anzeigen ({count})',
@@ -852,6 +853,28 @@ export const de = {
   ribbonTextDirectionRotate90: 'Gesamten Text um 90° drehen',
   ribbonTextDirectionRotate270: 'Gesamten Text um 270° drehen',
   ribbonBorderStyle: 'Rahmenart',
+  ribbonBorderLineStyle: 'Linienart',
+  ribbonThemeBorders: 'Designrahmen',
+  ribbonBorderPainter: 'Rahmen übertragen',
+  ribbonBorderPainterTip:
+    'Zeichnet den Stift auf die angeklickten oder überzogenen Zellränder. Esc beendet.',
+  ribbonPenSingle: 'Einfache Linie',
+  ribbonPenDotted: 'Gepunktet',
+  ribbonPenDashed: 'Gestrichelt',
+  ribbonPenDotDash: 'Strich-Punkt',
+  ribbonPenDotDotDash: 'Strich-Punkt-Punkt',
+  ribbonPenDouble: 'Doppellinie',
+  ribbonPenTriple: 'Dreifachlinie',
+  ribbonPenThick: 'Dicke Linie',
+  ribbonPenSwatch: '{style}, {weight} pt, Farbe {color}',
+  ribbonTableStylesCustom: 'Benutzerdefiniert',
+  ribbonTableStylesPlain: 'Einfache Tabellen',
+  ribbonTableStylesGrid: 'Gitternetztabellen',
+  ribbonTableStylesList: 'Listentabellen',
+  ribbonTableStyleClear: 'Löschen',
+  ribbonTableStylesMore: 'Weitere Tabellenformatvorlagen',
+  ribbonTableStylesPrev: 'Vorherige Formatvorlagen',
+  ribbonTableStylesNext: 'Nächste Formatvorlagen',
   ribbonViewGridlines: 'Gitternetzlinien anzeigen',
   ribbonViewGridlinesTip:
     'Gestrichelte Gitternetzlinien anzeigen, wo die Tabelle keine Rahmen hat (nur Bildschirm)',
@@ -1010,8 +1033,8 @@ export const de = {
   ribbonTcColorPalePink: 'Blassrosa',
   ribbonTcColorLightYellow: 'Hellgelb',
   ribbonTcColorLightOrange: 'Hellorange',
-  ribbonAiPanel: 'KI-Bereich',
-  ribbonAiPanelTip: 'KI-Bereich ein-/ausblenden',
+  ribbonAiPanel: 'Mind-Bereich',
+  ribbonAiPanelTip: 'Mind-Bereich ein-/ausblenden',
   ribbonDocDefault: 'Standard…',
   ribbonRenameTitle: 'Umbenennen',
   ribbonStyleOrganizer: 'Organisieren…',

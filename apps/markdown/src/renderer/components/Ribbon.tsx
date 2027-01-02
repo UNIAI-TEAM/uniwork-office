@@ -8,6 +8,7 @@ import {
   RibbonExpandButton,
   useDismissablePopover,
   useRibbonCollapse,
+  MindRibbonButton,
   UniAiMark,
 } from '@genoffice/ui'
 import { findShortcut } from '@genoffice/shortcuts'
@@ -21,7 +22,13 @@ import {
   type MarkdownCommand,
 } from '../shortcuts'
 import { OPEN_LINK_EVENT } from '../editor/tableKeymap'
-import { MARKDOWN_THEME_IDS, type MarkdownTheme } from '../../shared/markdown-theme'
+import {
+  MARKDOWN_THEME_IDS,
+  type BuiltinMarkdownTheme,
+  type MarkdownTheme,
+  type UserMarkdownThemeInfo,
+} from '../../shared/markdown-theme'
+import type { MarkdownPageSize } from '../../shared/markdown-page'
 import type { StringKey } from '../i18n/locale'
 import { uiOp, type BlockType, type ListKind, type StylableMark } from '../editor/ops'
 import {
@@ -95,6 +102,11 @@ interface Props {
   showAi?: boolean
   mdTheme: MarkdownTheme
   onMarkdownTheme: (theme: MarkdownTheme) => void
+  /** themes from CSS files in the themes folder (genoffice#3170) */
+  userThemes?: UserMarkdownThemeInfo[]
+  onOpenThemesFolder?: () => void
+  mdPageSize: MarkdownPageSize
+  onMarkdownPageSize: (size: MarkdownPageSize) => void
   aiOpen: boolean
   onToggleAi: () => void
   onAiPreset: (instruction: string) => void
@@ -200,7 +212,7 @@ function AiFeatureIcon({ kind }: { kind: 'summarize' | 'polish' | 'tidy' | 'mind
   )
 }
 
-const MARKDOWN_THEME_LABELS: Record<Exclude<MarkdownTheme, 'default'>, string> = {
+const MARKDOWN_THEME_LABELS: Record<Exclude<BuiltinMarkdownTheme, 'default'>, string> = {
   'notion-light': 'Notion Light',
   'notion-dark': 'Notion Dark',
   'drake-dark': 'Drake Dark',
@@ -216,10 +228,14 @@ function ThemePicker({
   mdTheme,
   disabled,
   onPick,
+  userThemes = [],
+  onOpenFolder,
 }: {
   mdTheme: MarkdownTheme
   disabled?: boolean
   onPick: (theme: MarkdownTheme) => void
+  userThemes?: UserMarkdownThemeInfo[]
+  onOpenFolder?: () => void
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -251,7 +267,10 @@ function ThemePicker({
       {open && (
         <div className="md-theme-menu" role="menu" aria-label={t('mdThemeTitle')}>
           {(
-            ['default', ...MARKDOWN_THEME_IDS.filter((id) => id !== 'default')] as MarkdownTheme[]
+            [
+              'default',
+              ...MARKDOWN_THEME_IDS.filter((id) => id !== 'default'),
+            ] as BuiltinMarkdownTheme[]
           ).map((id) => (
             <button
               key={id}
@@ -266,6 +285,101 @@ function ThemePicker({
             >
               {id === 'default' ? t('mdThemeDefault') : MARKDOWN_THEME_LABELS[id]}
               {mdTheme === id && <span className="md-theme-check">✓</span>}
+            </button>
+          ))}
+          {userThemes.length > 0 && (
+            <div className="md-theme-section" role="presentation">
+              {t('mdThemeUserSection')}
+            </div>
+          )}
+          {userThemes.map((theme) => (
+            <button
+              key={theme.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={mdTheme === theme.id}
+              className={`md-theme-item${mdTheme === theme.id ? ' on' : ''}`}
+              onClick={() => {
+                setOpen(false)
+                if (theme.id !== mdTheme) onPick(theme.id)
+              }}
+            >
+              {theme.name}
+              {mdTheme === theme.id && <span className="md-theme-check">✓</span>}
+            </button>
+          ))}
+          {onOpenFolder && (
+            <>
+              <div className="md-theme-sep" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="md-theme-action"
+                onClick={() => {
+                  setOpen(false)
+                  onOpenFolder()
+                }}
+              >
+                {t('mdThemeOpenFolder')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Page geometry (#2950): the reading width follows the picked sheet and the
+    PDF export prints on it. 'auto' keeps the stock reading width. */
+function PageSizePicker({
+  mdPageSize,
+  disabled,
+  onPick,
+}: {
+  mdPageSize: MarkdownPageSize
+  disabled?: boolean
+  onPick: (size: MarkdownPageSize) => void
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  useDismissablePopover(open, () => setOpen(false), {
+    inside: () => [wrapRef.current],
+  })
+  const items: Array<{ id: MarkdownPageSize; label: string }> = [
+    { id: 'auto', label: t('imageFitWindow') },
+    { id: 'a4', label: `A4 · ${t('mdPageSizePortrait')}` },
+    { id: 'a4-landscape', label: `A4 · ${t('mdPageSizeLandscape')}` },
+    { id: 'letter', label: `Letter · ${t('mdPageSizePortrait')}` },
+    { id: 'letter-landscape', label: `Letter · ${t('mdPageSizeLandscape')}` },
+  ]
+  return (
+    <div className="md-theme-wrap" ref={wrapRef}>
+      <IconBtn
+        title={t('mdPageSizeTitle')}
+        active={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <IconProperties size={18} />
+      </IconBtn>
+      {open && (
+        <div className="md-theme-menu" role="menu" aria-label={t('mdPageSizeTitle')}>
+          {items.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={mdPageSize === id}
+              className={`md-theme-item${mdPageSize === id ? ' on' : ''}`}
+              onClick={() => {
+                setOpen(false)
+                if (id !== mdPageSize) onPick(id)
+              }}
+            >
+              {label}
+              {mdPageSize === id && <span className="md-theme-check">✓</span>}
             </button>
           ))}
         </div>
@@ -342,6 +456,10 @@ export function Ribbon({
   showAi = true,
   mdTheme,
   onMarkdownTheme,
+  userThemes,
+  onOpenThemesFolder,
+  mdPageSize,
+  onMarkdownPageSize,
   aiOpen,
   onToggleAi,
   onAiPreset,
@@ -579,36 +697,34 @@ export function Ribbon({
           <>
             <div className="ribbon-group">
               <div className="ribbon-group-items">
-                <button
-                  type="button"
+                <MindRibbonButton
+                  name="Mind"
+                  tip={t('aiOpenAssistant')}
                   className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
-                  data-tip={t('aiOpenAssistant')}
                   disabled={notReady}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={onToggleAi}
+                  onPress={onToggleAi}
                 >
                   <span className="rb-big-icon">
                     <UniAiMark size={26} />
                   </span>
-                  <span>AI</span>
-                </button>
+                </MindRibbonButton>
                 {aiPresets.map(({ kind, btn, prompt }) => (
-                  <button
+                  <MindRibbonButton
                     key={kind}
-                    type="button"
+                    name={t(btn)}
+                    notice={readOnly && !readOnlyAi(kind) ? t('aiViewOnlyNotice') : undefined}
                     className="rb-big ai-entry"
-                    data-tip={readOnly && !readOnlyAi(kind) ? t('aiViewOnlyNotice') : t(btn)}
                     disabled={(readOnlyAi(kind) ? offUnlessReadOnly : off) || state?.empty}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => onAiPreset(prompt())}
+                    onPress={() => onAiPreset(prompt())}
                   >
                     <span className="rb-big-icon">
                       <span className="ai-feature-icon" aria-hidden="true">
                         <AiFeatureIcon kind={kind} />
                       </span>
                     </span>
-                    <span>{t(btn)}</span>
-                  </button>
+                  </MindRibbonButton>
                 ))}
               </div>
             </div>
@@ -840,11 +956,20 @@ export function Ribbon({
             )}
             {/* the paper theme persists through the desktop's config file (cap 'mdTheme': no web store) */}
             {cap('mdTheme') && (
-              <ThemePicker
-                mdTheme={mdTheme}
-                disabled={disabled || sourceMode || sourceViewOpen}
-                onPick={onMarkdownTheme}
-              />
+              <>
+                <ThemePicker
+                  mdTheme={mdTheme}
+                  disabled={disabled || sourceMode || sourceViewOpen}
+                  onPick={onMarkdownTheme}
+                  userThemes={userThemes}
+                  onOpenFolder={onOpenThemesFolder}
+                />
+                <PageSizePicker
+                  mdPageSize={mdPageSize}
+                  disabled={disabled || sourceMode || sourceViewOpen}
+                  onPick={onMarkdownPageSize}
+                />
+              </>
             )}
             {/* the vault views read the desktop's notes folder (cap 'wikiVault': off on the web) */}
             {cap('wikiVault') && !sourceMode && (

@@ -59,25 +59,22 @@ import {
   addTokenUsage,
   uniworkErrorForEntry,
   useChatRunQueue,
-  useUniworkDisclosureAck,
+  clearSentText,
+  useSendLeftBehind,
+  useUniworkNotice,
+  type PendingSend,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
+  UniworkDisclosureShort,
   useUniworkSendGate,
+  storedScopeQuote,
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
 import { cap, platform } from '../capabilities'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
-import {
-  AskUniModeBody,
-  AskUniModeToggle,
-  askUniChatPaneProps,
-  askUniFileName,
-  askUniLiveText,
-  useAskUniMode,
-} from '@genoffice/ui'
 import { Markdown } from '@genoffice/ui'
-import sendEnterOn from '../assets/send-enter-on.png'
-import sendEnterOff from '../assets/send-enter-off.png'
-import sendStop from '../assets/send-stop.png'
 import { createPdfSkill } from './pdf-skill'
 import { createElectronTransport } from './transport'
 import { useClarify } from './use-clarify'
@@ -85,6 +82,7 @@ import { PDF_NAV_SCHEME, parsePdfNavHref } from './pdf-nav'
 import type { FileOpConfirm, PdfAiDeps, PdfAppDeps } from './tools'
 import { RunUndoAction } from './RunUndoAction'
 import { workedStepsLabel } from './worked-steps-label'
+import { pagesLabel, selectionKey, selectionPages } from './selection-scope'
 
 function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
   return (window as Window & { uniworkCloudStatus?: UniworkCloudStatusBridge }).uniworkCloudStatus
@@ -94,6 +92,10 @@ function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
 const ASIAN_RE =
   /[ᄀ-ᇿ⺀-⿟、-\u303f぀-ヿ㄀-ㄯ㄰-㆏㇀-ㇿ㐀-䶿一-鿿가-힯豈-﫿！-｠￠-￦]|[\uD840-\uD87F][\uDC00-\uDFFF]/g
 const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
+
+/** the selection holds something to send: words, or a dragged region */
+const holdsScope = (sel: ReturnType<PdfAppDeps['selection']>): boolean =>
+  !!sel && (sel.text.trim().length > 0 || !!sel.region)
 
 function countWords(text: string): number {
   return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
@@ -167,13 +169,17 @@ export function AiPanel({
   filePath,
   onCollapse,
   preset,
+  handed,
   onRunDone,
   onSaveOffer,
   onClearSelection,
   open = true,
   onExpand,
   readOnly = false,
+  restoreHistory = true,
 }: {
+  /** false after an account change: the saved transcript of the file is the first account's */
+  restoreHistory?: boolean
   api: PdfAppDeps
   /** Absolute path of the open PDF (chat history is keyed to it) */
   filePath?: string
@@ -190,6 +196,16 @@ export function AiPanel({
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
   } | null
+  /** App's line of handed-over questions; this panel only says when each is run */
+  handed?: {
+    current: HandedQuestions<{
+      text: string
+      nonce: number
+      autoRun?: boolean
+      displayText?: string
+      uniworkOnly?: boolean
+    }>
+  }
   /**
    * Fired when a run that mutated the document finishes. Resolves to the file name to offer saving
    * under when the document is a blank the user has not named (the panel then asks, nothing is
@@ -208,8 +224,6 @@ export function AiPanel({
   readOnly?: boolean
 }): ReactElement | null {
   const { lang, t } = useI18n()
-  // the "Ask UNI" panel mode: only offered when the preload bridge exists and the flag is on
-  const askUni = useAskUniMode(lang, filePath)
   // a picked UniWork AI that is not offered (or any provider still missing a model) keeps every
   // send entry closed - presets, retry, continue and queue runs included - the hint says why
   const needModelHint = useAiModelNeedHint()
@@ -230,19 +244,27 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
   const busy = runBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueue = useChatRunQueue<void>({
+  const msgQueue = useChatRunQueue<{ scope: AiScopeQuoteData | null }>({
     busy,
-    submit: (text) => {
+    gate: uniworkGate,
+    submit: (text, meta) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy) return false
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
-      return send(text, null)
+      if (scopeLost(meta.scope)) {
+        // held, not retried: the next text selected for another reason is not what it was about
+        msgQueue.hold()
+        showScopeGone()
+        return false
+      }
+      return send(text, meta.scope)
     },
   })
   const [phase, setPhase] = useState<Phase>('thinking')
@@ -279,6 +301,7 @@ export function AiPanel({
             text: string
             tools?: Array<{ name: string; summary: string; isError?: boolean; output?: string }>
             scope?: AiScopeQuoteData
+            askedFor?: { account: string; org: string }
           }): Promise<void>
           loadChat(args: { projectId: string; chatId: string; limit?: number }): Promise<
             Array<{
@@ -286,6 +309,7 @@ export function AiPanel({
               text: string
               tools?: Array<{ name: string; summary: string; isError?: boolean; output?: string }>
               scope?: AiScopeQuoteData
+              askedFor?: { account: string; org: string }
             }>
           >
           rebindChat(args: {
@@ -321,7 +345,8 @@ export function AiPanel({
               })),
             }
           : {}),
-        ...(scope ? { scope } : {}),
+        ...(scope ? { scope: storedScopeQuote(scope) } : {}),
+        ...uniworkGate.conversation.sign(role),
       })
       .catch(() => {
         /* silent */
@@ -349,7 +374,9 @@ export function AiPanel({
       .resolveChat({ filePath: filePath || null, tempChatId })
       .then((ids) => {
         chatIdsRef.current = ids
-        return store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+        return restoreHistory
+          ? store.loadChat({ projectId: ids.projectId, chatId: ids.chatId, limit: 200 })
+          : []
       })
       .then((msgs) => {
         if (msgs.length === 0) return
@@ -370,7 +397,9 @@ export function AiPanel({
           ...prev,
         ])
         // follow-ups after reopening continue the previous conversation
-        loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        loopRef.current?.restore(
+          uniworkGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* history load failures are silent */
@@ -403,7 +432,7 @@ export function AiPanel({
     rootRef: asideRef,
     open,
     onClose: onCollapse,
-    label: 'UniAI',
+    label: 'Mind',
   })
 
   // The .ai-dock wrapper owns the animated width (docs-style 180ms slide);
@@ -420,6 +449,16 @@ export function AiPanel({
   const langRef = useRef(lang)
   langRef.current = lang
   const apiRef = useRef(api)
+  /** "Selection only" (#3161): off by default; a send with a selection then carries only that selection */
+  const [selectionOnly, setSelectionOnly] = useState(false)
+  const selectionOnlyRef = useRef(selectionOnly)
+  selectionOnlyRef.current = selectionOnly
+  /** the run about to start is limited to the selection; read by the skill as its context is built */
+  const scopedRunRef = useRef(false)
+  /** a "Selection only" message was not sent: its selection is gone */
+  const [scopeGone, setScopeGone] = useState(false)
+  /** the run about to start carries the region's picture */
+  const pictureSentRef = useRef(false)
   apiRef.current = api
   const onRunDoneRef = useRef(onRunDone)
   onRunDoneRef.current = onRunDone
@@ -508,6 +547,9 @@ export function AiPanel({
       capability: (key) => cap(key),
       ocrText: (idx) => apiRef.current.ocrText(idx),
       selection: () => apiRef.current.selection(),
+      selectionOnly: () => scopedRunRef.current,
+      regionPictureSent: () => pictureSentRef.current,
+      regionImage: () => apiRef.current.regionImage?.() ?? null,
       pendingSummary: () => apiRef.current.pendingSummary(),
       outline: () => apiRef.current.outline(),
       searchIndex: () => apiRef.current.searchIndex(),
@@ -732,6 +774,44 @@ export function AiPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
+  /** "Selection only" was on, and what is selected now is not what the message was about */
+  const scopeLost = (scope: AiScopeQuoteData | null | undefined): boolean => {
+    if (!scope?.only) return false
+    const sel = apiRef.current.selection()
+    return !sel || !holdsScope(sel) || selectionKey(sel) !== scope.keep
+  }
+  const showScopeGone = (): void => {
+    setScopeGone(true)
+    window.setTimeout(() => setScopeGone(false), 5000)
+  }
+
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const sendRef = useRef<PendingSend | null>(null)
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number): void => {
+    loopRef.current?.reset()
+    clarify.clearReceipts()
+    setChat((prev) => prev.slice(prev.length - keep))
+  }
+  /** a question stays on screen with its reply; the first one for another organization does so alone */
+  const beginConversation = (): void =>
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      leaveConversation(2)
+    })
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (instruction: string, scope: AiScopeQuoteData | undefined): void => {
+    beginConversation()
+    persistMessage('user', instruction, undefined, scope)
+  }
+  /** A turn starts, here and nowhere else: right before loop.run, after the last comparison. */
+  const startTurn = (instruction: string, scope: AiScopeQuoteData | undefined): void => {
+    sendRef.current = null
+    joinConversation(instruction, scope)
+    runQuestionRef.current = instruction
+  }
+
   /**
    * retryScope: null = a retry that had no scope; undefined = capture the live selection.
    * displayText: the bubble's words when they differ from the sent text
@@ -741,20 +821,28 @@ export function AiPanel({
     retryScope?: AiScopeQuoteData | null,
     displayText?: string,
     prepared?: PreparedSkillMessage,
+    /** true only for a send from the box: nothing else may clear its text */
+    fromBox = false,
   ): boolean => {
     if (skillAttachments.isPreparing()) return false
     const instruction = text.trim()
     const loop = loopRef.current
-    if (needModelHint !== null || !instruction || !loop || loop.busy) return false
+    if (needModelHint !== null || !instruction || !loop || loop.busy || sendRef.current)
+      return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = prepared?.permit ?? uniworkGate.permit()
+    const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
+    // a retried "Selection only" message whose selection is gone must not go out with the whole
+    // document instead
+    if (scopeLost(scope)) {
+      showScopeGone()
+      return false
+    }
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
-    runQuestionRef.current = instruction
     offerEpochRef.current++
     setSaveOffer(null)
-    const scope = retryScope !== undefined ? (retryScope ?? undefined) : selectionScopeQuote()
-    persistMessage('user', instruction, undefined, scope)
     segTextRef.current = ''
     runTextsRef.current = []
     runToolsRef.current = []
@@ -771,41 +859,72 @@ export function AiPanel({
       },
       { role: 'assistant', text: '', streaming: true },
     ])
-    setPrompt('')
+    if (fromBox) setPrompt(clearSentText(instruction))
     setBusy(true)
     setPhase('thinking')
     runMutatedRef.current = false
-    void (async () => {
-      try {
-        const s = await window.pdfApi?.getAiSettings?.()
-        if (s) settingsRef.current = s
-        if (prepared && !prepared.isCurrent()) return
-        await loop.run(prepared?.instruction ?? instruction)
-      } catch (err) {
-        if (prepared && !prepared.isCurrent()) return
-        prepared?.restore()
-        setPrompt((current) => current || instruction)
+    /** every way it ends without a run, New chat and the panel's end apart: stopped, or `failure` */
+    const end = (failure?: string): void => {
+      sendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given !== 'same') {
+        // for another organization or file than the conversation on screen: nothing of it stays
+        setChat((prev) => prev.slice(0, -2))
+        if (given === 'stranger') return
+      } else {
+        // the question stays on screen, with the reason it did not run
+        joinConversation(instruction, scope)
         patchLast({
           streaming: false,
-          text: err instanceof Error ? err.message : String(err),
-          isError: true,
+          ...(failure !== undefined ? { text: failure, isError: true } : {}),
         })
-        setBusy(false)
+      }
+      prepared?.restore()
+      setPrompt((draft) => belowDraft(draft, instruction))
+    }
+    const sending: PendingSend = { end, permit, keep: () => joinConversation(instruction, scope) }
+    sendRef.current = sending
+    // stopped, a new chat, or the panel went (another account): asked after every await
+    const gone = (): boolean => !mountedRef.current || sendRef.current !== sending
+    void (async () => {
+      try {
+        // a region still being read: its words or its picture must be there before the run
+        await apiRef.current.selectionReady?.()
+        if (gone()) return
+        const s = await window.pdfApi?.getAiSettings?.()
+        if (s) settingsRef.current = s
+        if (gone()) return
+        // read in the same tick the skill builds its context, from the same selection
+        const sel = apiRef.current.selection()
+        if (scopeLost(scope)) {
+          end(t('aiScopeOnlyGone'))
+          return
+        }
+        // the organization or the file changed since Send: no run
+        if (permit() !== 'same') {
+          end()
+          return
+        }
+        scopedRunRef.current = scope?.only === true
+        // a region with no text goes as a picture
+        const picture = sel?.region ? (apiRef.current.regionImage?.() ?? null) : null
+        pictureSentRef.current = picture !== null
+        startTurn(instruction, scope)
+        await loop.run(
+          prepared?.instruction ?? instruction,
+          picture !== null ? [{ base64: picture, mime: 'image/png' }] : undefined,
+          scope?.only ? { isolated: true } : undefined,
+        )
+      } catch (err) {
+        if (!gone()) end(err instanceof Error ? err.message : String(err))
       }
     })()
     return true
   }
 
   const stop = (): void => {
-    if (
-      !loopRef.current?.busy &&
-      !skillAttachments.isPreparing() &&
-      runSkillsRef.current?.isCurrent()
-    ) {
-      runSkillsRef.current.restore()
-      setPrompt((current) => current || runQuestionRef.current)
-      patchLast({ streaming: false })
-    }
+    sendRef.current?.end()
     skillAttachments.cancel()
     if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
@@ -815,37 +934,41 @@ export function AiPanel({
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
+    // the draft a send is still preparing is on its way already
+    if (skillAttachments.isPreparing()) return
     const text = prompt.trim()
     if (!text) return
-    msgQueue.enqueue(text, undefined)
+    // "Selection only" belongs to the message, whatever the pill says when its turn comes
+    msgQueue.enqueue(text, { scope: selectionOnly ? (selectionScopeQuote() ?? null) : null })
     setPrompt('')
   }
 
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.pdfApi, filePath, open)
+  useSendLeftBehind(sendRef, uniworkGate, notice)
+  const cloudSnapshot = notice.status
+
   // One-click AI actions from the ribbon / Ask popover; while a run is active the
   // preset lands in the composer instead of being dropped silently (markdown parity)
-  // one question per preset, also when StrictMode runs the effect twice
-  const presetNonceRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!preset || presetNonceRef.current === preset.nonce) return
-    presetNonceRef.current = preset.nonce
-    // the run lands in the chat: leave Ask UNI so it is the one on screen
-    askUni.leave()
-    // a preset that does not run waits in the composer, word for word, and takes focus there unless a
-    // refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (text: string, refused: boolean) => {
-      setPrompt(text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
-      if (preset.autoRun === false) toComposer(preset.text, false)
-      else if (!send(preset.text, undefined, preset.displayText)) toComposer(preset.text, true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per nonce
-  }, [preset?.nonce])
+  const dropHandedQuestions = useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held), and takes focus there unless a refusal moved it to the UniWork AI disclosure
+      // (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setPrompt((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer; `busy` covers a run still reading before its loop starts
+      if (preset.autoRun === false) toComposer(false)
+      else if (!mayRun || (held && busy) || !send(preset.text, undefined, preset.displayText))
+        toComposer(true)
+    },
+  })
 
   // Re-derive the display width on window resize (max is 60% of the window);
   // growing the window back restores the preferred width
@@ -879,27 +1002,7 @@ export function AiPanel({
     }
   }, [open])
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [open])
-
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -907,12 +1010,9 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** what is on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -984,18 +1084,28 @@ export function AiPanel({
 
   // scope chip data, read per render (App re-renders on every selection change)
   const scopeSel = open ? api.selection() : null
-  const hasScopeSelection = !!scopeSel && scopeSel.text.trim().length > 0
+  const hasScopeSelection = holdsScope(scopeSel)
+
+  /** the chip's words: a text selection's page and size, or the region's page */
+  const scopeLabel = (sel: NonNullable<ReturnType<PdfAppDeps['selection']>>): string => {
+    const page = pagesLabel(selectionPages(sel))
+    if (sel.region)
+      return t('aiRegionChip', { page }) + (sel.region.picture ? t('aiRegionPicture') : '')
+    return t('aiScopeSelection', { page, words: countWords(sel.text) })
+  }
 
   const selectionScopeQuote = (): AiScopeQuoteData | undefined => {
     const sel = api.selection()
     const text = sel?.text.replace(/\s+/g, ' ').trim() ?? ''
-    if (!sel || !text) return undefined
+    if (!sel || (!text && !sel.region)) return undefined
+    const only = selectionOnlyRef.current
     return {
-      label: t('aiScopeSelection', {
-        page: sel.lastPage > sel.page ? `${sel.page}-${sel.lastPage}` : sel.page,
-        words: countWords(text),
-      }),
-      text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text,
+      label:
+        only && !sel.region ? t('aiScopeOnlyQuote', { words: countWords(text) }) : scopeLabel(sel),
+      ...(only ? { only, keep: selectionKey(sel) } : {}),
+      ...(text
+        ? { text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text }
+        : {}),
     }
   }
 
@@ -1013,9 +1123,40 @@ export function AiPanel({
     },
   }
 
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clarify.dismiss()
+      loopRef.current?.cancel()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
+
+  const newChat = () => {
+    dropHandedQuestions()
+    sendRef.current = null
+    stop()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
+    clarify.dismiss()
+    msgQueue.clear()
+    setBusy(false)
+    offerEpochRef.current++
+    setSaveOffer(null)
+    skillAttachments.clear()
+  }
+
   // Collapsed: rail is owned by App; keep this instance mounted for chat state
   // but skip building the heavy panel tree on every App re-render.
-  if (!open) return null
+  // a collapsed panel has no box in the page: it says that it holds something unsent (never what),
+  // so the shell does not put the tab to sleep over it
+  if (!open) {
+    const held =
+      prompt.trim() !== '' || msgQueue.queued.length > 0 || skillAttachments.selected.length > 0
+    return held ? <span data-ai-held="" hidden /> : null
+  }
 
   const liveText = panelLiveAnnouncement
   return (
@@ -1030,34 +1171,22 @@ export function AiPanel({
         onPointerDown={startResize}
         role="separator"
         aria-orientation="vertical"
-        aria-label="UniAI"
+        aria-label="Mind"
       />
       <header className="ai-panel-header">
         <span className="ai-panel-title">
           <UniAiMark size={22} />
-          UniAI
+          Mind
         </span>
         <div className="ai-panel-header-actions">
           <AiPanelSideButton
             lang={lang}
             onMove={(side) => window.pdfApi?.setAiPanelPrefs?.({ side })}
           />
-          <AskUniModeToggle mode={askUni} lang={lang} />
-          {chat.length > 0 && !askUni.active && (
+          {chat.length > 0 && (
             <button
               className="ai-header-btn"
-              onClick={() => {
-                stop()
-                loopRef.current?.reset()
-                clarify.dismiss()
-                clarify.clearReceipts()
-                msgQueue.clear()
-                setBusy(false)
-                offerEpochRef.current++
-                setSaveOffer(null)
-                skillAttachments.clear()
-                setChat([])
-              }}
+              onClick={newChat}
               data-tip={t('aiNewChat')}
               aria-label={t('aiNewChat')}
             >
@@ -1076,298 +1205,296 @@ export function AiPanel({
       </header>
 
       <div className="ai-sr-status" aria-live="polite" aria-atomic="true">
-        {askUniLiveText(askUni, liveText)}
+        {liveText}
       </div>
-      <AskUniModeBody mode={askUni} documentName={askUniFileName(filePath)} />
-      <div {...askUniChatPaneProps(askUni)}>
-        <div
-          className="ai-chat"
-          ref={chatRef}
-          aria-busy={busy ? 'true' : undefined}
-          onScroll={onChatScroll}
-        >
-          {chat.length === 0 && (
-            <div className="ai-chat-empty">
-              <div className="ai-chat-empty-title">{t('aiEmptyTitle')}</div>
-              <div className="ai-chat-empty-body">{t('aiEmptyBody')}</div>
-              <div className="ai-quick-actions">
-                <button
-                  className="ai-quick-btn"
-                  onClick={() =>
-                    send(t(hasScopeSelection ? 'aiQuickSummarySelPrompt' : 'aiQuickSummaryPrompt'))
-                  }
-                >
-                  {t('aiQuickSummary')}
-                </button>
-                <button
-                  className="ai-quick-btn"
-                  onClick={() =>
-                    send(
-                      t(hasScopeSelection ? 'aiQuickKeyPointsSelPrompt' : 'aiQuickKeyPointsPrompt'),
-                    )
-                  }
-                >
-                  {t('aiQuickKeyPoints')}
-                </button>
-              </div>
+      <div
+        className="ai-chat"
+        ref={chatRef}
+        aria-busy={busy ? 'true' : undefined}
+        onScroll={onChatScroll}
+      >
+        {chat.length === 0 && (
+          <div className="ai-chat-empty">
+            <div className="ai-chat-empty-title">{t('aiEmptyTitle')}</div>
+            <div className="ai-chat-empty-body">{t('aiEmptyBody')}</div>
+            <div className="ai-quick-actions">
+              <button
+                className="ai-quick-btn"
+                onClick={() =>
+                  send(t(hasScopeSelection ? 'aiQuickSummarySelPrompt' : 'aiQuickSummaryPrompt'))
+                }
+              >
+                {t('aiQuickSummary')}
+              </button>
+              <button
+                className="ai-quick-btn"
+                onClick={() =>
+                  send(
+                    t(hasScopeSelection ? 'aiQuickKeyPointsSelPrompt' : 'aiQuickKeyPointsPrompt'),
+                  )
+                }
+              >
+                {t('aiQuickKeyPoints')}
+              </button>
             </div>
-          )}
-          {chat.map((entry, i) => {
-            if (entry.role === 'user') {
-              // a UniWork error turn carries its own labelled S9 action (Retry only where the table allows
-              // it), so the "not sent" bubble adds no Retry of its own; failures of other providers keep it
-              const next = chat[i + 1]
-              const uniworkErrorFollows =
-                next?.role === 'assistant' && Boolean(next.isError) && next.errorKey !== undefined
-              return (
-                <div key={i} className="ai-msg ai-msg-user">
-                  <AiSkillChips lang={lang} names={entry.skills ?? []} />
-                  {entry.scope && <AiScopeQuote scope={entry.scope} />}
-                  <span dir="auto">{entry.text}</span>
-                  {clarify.receipts
-                    .filter((r) => r.afterIdx === i)
-                    .map((r, k) => (
-                      <div key={`ca${k}`} className="ai-clarify-answered">
-                        {r.qa.map((pair, m) => (
-                          <div key={m} className="ai-clarify-answered-row">
-                            <div className="ai-clarify-answered-q">{pair.q}</div>
-                            <div className="ai-clarify-answered-a">{pair.a}</div>
-                          </div>
-                        ))}
-                      </div>
-                    ))}
-                  {entry.undelivered && (
-                    <div className="ai-msg-undelivered">
-                      {t('aiUndelivered')}
-                      {!busy && !uniworkErrorFollows && (
-                        <button
-                          className="ai-retry-btn"
-                          onClick={() =>
-                            send(entry.instruction ?? entry.text, entry.scope ?? null, entry.text)
-                          }
-                        >
-                          {t('aiRetry')}
-                        </button>
-                      )}
+          </div>
+        )}
+        {chat.map((entry, i) => {
+          if (entry.role === 'user') {
+            // a UniWork error turn carries its own labelled S9 action (Retry only where the table allows
+            // it), so the "not sent" bubble adds no Retry of its own; failures of other providers keep it
+            const next = chat[i + 1]
+            const uniworkErrorFollows =
+              next?.role === 'assistant' && Boolean(next.isError) && next.errorKey !== undefined
+            return (
+              <div key={i} className="ai-msg ai-msg-user">
+                <AiSkillChips lang={lang} names={entry.skills ?? []} />
+                {entry.scope && <AiScopeQuote scope={entry.scope} />}
+                <span dir="auto">{entry.text}</span>
+                {clarify.receipts
+                  .filter((r) => r.afterIdx === i)
+                  .map((r, k) => (
+                    <div key={`ca${k}`} className="ai-clarify-answered">
+                      {r.qa.map((pair, m) => (
+                        <div key={m} className="ai-clarify-answered-row">
+                          <div className="ai-clarify-answered-q">{pair.q}</div>
+                          <div className="ai-clarify-answered-a">{pair.a}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                {entry.undelivered && (
+                  <div className="ai-msg-undelivered">
+                    {t('aiUndelivered')}
+                    {canRetry && !uniworkErrorFollows && (
+                      <button
+                        className="ai-retry-btn"
+                        onClick={() =>
+                          send(entry.instruction ?? entry.text, entry.scope ?? null, entry.text)
+                        }
+                      >
+                        {t('aiRetry')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          }
+          const hasTools = (entry.tools?.length ?? 0) > 0
+          // a streaming bubble stays mounted while empty: its live region must exist before a
+          // notice arrives, or a screen reader may not announce the note
+          if (
+            !entry.text &&
+            !hasTools &&
+            !entry.notes?.length &&
+            !entry.waitLine &&
+            !entry.streaming &&
+            !entry.stopped &&
+            !entry.mutated
+          )
+            return null
+          const chipView = getEntryResultChipView(
+            chat,
+            i,
+            busy,
+            (key, vars) => aiUniworkText(lang, key, vars),
+            {
+              mutated: Boolean(entry.mutated),
+              stopped: Boolean(entry.stopped),
+              hasStreamedText: entry.streamedText ?? Boolean(entry.text?.trim()),
+              clarifyAsked: clarify.receipts.length > 0,
+              droppedToolCalls: droppedCallsOfNotes(entry.notes),
+              toolExecutions: entry.tools,
+              isError: Boolean(entry.isError),
+              error: entry.isError ? uniworkErrorForEntry(entry.errorKey, entry.text) : null,
+            },
+          )
+          const chip = chipView?.chip ?? null
+          const chipLabel = chipView?.labelText ?? null
+          const stoppedText = chipView?.stoppedText ?? null
+          // a stop before the first token leaves only the stop filler as body: the stopped line replaces it
+          const bodyText =
+            stoppedText && entry.stopped && entry.streamedText === false ? '' : entry.text
+          // the chip is the first word of the answer paragraph, in the same node as the text
+          const chipLead =
+            chip && chipLabel ? (
+              <>
+                <span className="ai-result-chip" data-chip={chip.chip} data-tone={chip.tone}>
+                  {chipLabel}
+                </span>
+                {bodyText ? <span className="ai-result-chip-sep">: </span> : null}
+              </>
+            ) : undefined
+          // Retry resends the question this reply answered, like the "not sent" retry above
+          const asked = chat
+            .slice(0, i)
+            .reverse()
+            .find((e) => e.role === 'user')
+          const isLast = i === chat.length - 1
+          return (
+            <div
+              key={i}
+              className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}`}
+            >
+              <div className="ai-msg-live">
+                {entry.notes?.map((note, k) => (
+                  <div key={`un${k}`} className="ai-msg-notice">
+                    {note.text}
+                  </div>
+                ))}
+                {entry.waitLine && <div className="ai-msg-notice">{entry.waitLine}</div>}
+              </div>
+              {hasTools && <ToolChipList tools={entry.tools!} />}
+              {entry.usage && (
+                <div className="ai-message-usage">
+                  <AiUsageChip usage={entry.usage} lang={lang} />
+                </div>
+              )}
+              {(bodyText || chip) && (
+                <div className="ai-msg-answer" dir="auto">
+                  {(bodyText || chipLead) && (
+                    <Markdown text={bodyText ?? ''} nav={pdfNav} lead={chipLead} />
+                  )}
+                  {chip?.chip === 'edited' && (
+                    <div className="ai-result-actions">
+                      <button
+                        type="button"
+                        className="ai-result-view-changes"
+                        onClick={() => apiRef.current.gotoPage(apiRef.current.currentPage())}
+                      >
+                        {aiUniworkText(lang, 'aiResultViewChanges')}
+                      </button>
+                      <span className="ai-result-edited-hint">
+                        {singleShortcutHint(aiUniworkText(lang, 'aiResultEditedHint'))}
+                      </span>
                     </div>
                   )}
                 </div>
-              )
-            }
-            const hasTools = (entry.tools?.length ?? 0) > 0
-            // a streaming bubble stays mounted while empty: its live region must exist before a
-            // notice arrives, or a screen reader may not announce the note
-            if (
-              !entry.text &&
-              !hasTools &&
-              !entry.notes?.length &&
-              !entry.waitLine &&
-              !entry.streaming &&
-              !entry.stopped &&
-              !entry.mutated
-            )
-              return null
-            const chipView = getEntryResultChipView(
-              chat,
-              i,
-              busy,
-              (key, vars) => aiUniworkText(lang, key, vars),
-              {
-                mutated: Boolean(entry.mutated),
-                stopped: Boolean(entry.stopped),
-                hasStreamedText: entry.streamedText ?? Boolean(entry.text?.trim()),
-                clarifyAsked: clarify.receipts.length > 0,
-                droppedToolCalls: droppedCallsOfNotes(entry.notes),
-                toolExecutions: entry.tools,
-                isError: Boolean(entry.isError),
-                error: entry.isError ? uniworkErrorForEntry(entry.errorKey, entry.text) : null,
-              },
-            )
-            const chip = chipView?.chip ?? null
-            const chipLabel = chipView?.labelText ?? null
-            const stoppedText = chipView?.stoppedText ?? null
-            // a stop before the first token leaves only the stop filler as body: the stopped line replaces it
-            const bodyText =
-              stoppedText && entry.stopped && entry.streamedText === false ? '' : entry.text
-            // the chip is the first word of the answer paragraph, in the same node as the text
-            const chipLead =
-              chip && chipLabel ? (
-                <>
-                  <span className="ai-result-chip" data-chip={chip.chip} data-tone={chip.tone}>
-                    {chipLabel}
-                  </span>
-                  {bodyText ? <span className="ai-result-chip-sep">: </span> : null}
-                </>
-              ) : undefined
-            // Retry resends the question this reply answered, like the "not sent" retry above
-            const asked = chat
-              .slice(0, i)
-              .reverse()
-              .find((e) => e.role === 'user')
-            const isLast = i === chat.length - 1
-            return (
-              <div
-                key={i}
-                className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}`}
-              >
-                <div className="ai-msg-live">
-                  {entry.notes?.map((note, k) => (
-                    <div key={`un${k}`} className="ai-msg-notice">
-                      {note.text}
-                    </div>
-                  ))}
-                  {entry.waitLine && <div className="ai-msg-notice">{entry.waitLine}</div>}
-                </div>
-                {hasTools && <ToolChipList tools={entry.tools!} />}
-                {entry.usage && (
-                  <div className="ai-message-usage">
-                    <AiUsageChip usage={entry.usage} lang={lang} />
-                  </div>
-                )}
-                {(bodyText || chip) && (
-                  <div className="ai-msg-answer" dir="auto">
-                    {(bodyText || chipLead) && (
-                      <Markdown text={bodyText ?? ''} nav={pdfNav} lead={chipLead} />
-                    )}
-                    {chip?.chip === 'edited' && (
-                      <div className="ai-result-actions">
-                        <button
-                          type="button"
-                          className="ai-result-view-changes"
-                          onClick={() => apiRef.current.gotoPage(apiRef.current.currentPage())}
-                        >
-                          {aiUniworkText(lang, 'aiResultViewChanges')}
-                        </button>
-                        <span className="ai-result-edited-hint">
-                          {singleShortcutHint(aiUniworkText(lang, 'aiResultEditedHint'))}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {entry.runId && !entry.isError && (
-                  <RunUndoAction
-                    runId={entry.runId}
-                    state={apiRef.current.runUndoState?.(entry.runId) ?? 'none'}
-                    busy={busy}
-                    onUndo={() => apiRef.current.undoRun?.(entry.runId!)}
-                  />
-                )}
-                <AiErrorAction
-                  chip={chip}
-                  lang={lang}
-                  waiting={Boolean(entry.waitLine)}
-                  onRetry={
-                    isLast && !busy && asked
-                      ? () => send(asked.instruction ?? asked.text, asked.scope ?? null, asked.text)
-                      : undefined
-                  }
-                  onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
-                  onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
-                />
-                {stoppedText && (
-                  <div className="ai-run-stopped" dir="auto">
-                    {stoppedText}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-          {saveOffer && !busy && (
-            <AiSaveDraftCard
-              lang={lang}
-              name={saveOffer.name}
-              onSave={() => {
-                const { name } = saveOffer
-                setSaveOffer(null)
-                onSaveOfferRef.current?.(name)
-              }}
-              onLater={() => setSaveOffer(null)}
-            />
-          )}
-          {fileOpConfirm && (
-            <div className="ai-confirm-card" role="group" aria-label={t('aiFileOpConfirmTitle')}>
-              <div className="ai-confirm-title">{t('aiFileOpConfirmTitle')}</div>
-              <div className="ai-confirm-summary">{fileOpConfirm.summary}</div>
-              {fileOpConfirm.detail && (
-                <div className="ai-confirm-detail">{fileOpConfirm.detail}</div>
               )}
-              <div className="ai-confirm-warning">{t('aiFileOpConfirmWarning')}</div>
-              <div className="ai-confirm-actions">
-                <button
-                  type="button"
-                  className="pdf-modal-btn"
-                  onClick={() => confirmRef.current?.settle(false)}
-                >
-                  {t('cancel')}
-                </button>
-                <button
-                  type="button"
-                  className="pdf-modal-btn primary"
-                  onClick={() => confirmRef.current?.settle(true)}
-                >
-                  {t('aiFileOpConfirm')}
-                </button>
-              </div>
+              {entry.runId && !entry.isError && (
+                <RunUndoAction
+                  runId={entry.runId}
+                  state={apiRef.current.runUndoState?.(entry.runId) ?? 'none'}
+                  busy={busy}
+                  onUndo={() => apiRef.current.undoRun?.(entry.runId!)}
+                />
+              )}
+              <AiErrorAction
+                chip={chip}
+                lang={lang}
+                waiting={Boolean(entry.waitLine)}
+                onRetry={
+                  isLast && canRetry && asked
+                    ? () => send(asked.instruction ?? asked.text, asked.scope ?? null, asked.text)
+                    : undefined
+                }
+                onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
+                onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
+              />
+              {stoppedText && (
+                <div className="ai-run-stopped" dir="auto">
+                  {stoppedText}
+                </div>
+              )}
             </div>
-          )}
-          {/* In-progress state: a standalone three-dot row at the end of the stream, kept until done */}
-          {busy && <AiTypingIndicator label={typingLabel} />}
-        </div>
-
-        {clarify.active && (
-          <div className="ai-composer">
-            <ClarifyCard
-              t={t}
-              questions={clarify.active}
-              onSubmit={(answers, qa) =>
-                clarify.submit(answers, qa, chat.map((c) => c.role).lastIndexOf('user'))
-              }
-              onSkip={clarify.skip}
-            />
+          )
+        })}
+        {saveOffer && !busy && (
+          <AiSaveDraftCard
+            lang={lang}
+            name={saveOffer.name}
+            onSave={() => {
+              const { name } = saveOffer
+              setSaveOffer(null)
+              onSaveOfferRef.current?.(name)
+            }}
+            onLater={() => setSaveOffer(null)}
+          />
+        )}
+        {fileOpConfirm && (
+          <div className="ai-confirm-card" role="group" aria-label={t('aiFileOpConfirmTitle')}>
+            <div className="ai-confirm-title">{t('aiFileOpConfirmTitle')}</div>
+            <div className="ai-confirm-summary">{fileOpConfirm.summary}</div>
+            {fileOpConfirm.detail && (
+              <div className="ai-confirm-detail">{fileOpConfirm.detail}</div>
+            )}
+            <div className="ai-confirm-warning">{t('aiFileOpConfirmWarning')}</div>
+            <div className="ai-confirm-actions">
+              <button
+                type="button"
+                className="pdf-modal-btn"
+                onClick={() => confirmRef.current?.settle(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="pdf-modal-btn primary"
+                onClick={() => confirmRef.current?.settle(true)}
+              >
+                {t('aiFileOpConfirm')}
+              </button>
+            </div>
           </div>
         )}
-        <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
-          <SkillAttachmentDraft state={skillAttachments} lang={lang} />
-          <AiComposer
-            textareaRef={inputRef}
-            queueStrip={
-              <AiQueueStrip
-                items={msgQueue.queued}
-                labels={AI_QUEUE_LABELS[lang]}
-                onUpdate={msgQueue.update}
-                onRemove={msgQueue.remove}
-                onClear={msgQueue.clear}
-                paused={msgQueue.paused}
-                onTogglePause={msgQueue.togglePaused}
-                onMove={msgQueue.move}
-              />
+        {/* In-progress state: a standalone three-dot row at the end of the stream, kept until done */}
+        {busy && <AiTypingIndicator label={typingLabel} />}
+      </div>
+
+      {clarify.active && (
+        <div className="ai-composer">
+          <ClarifyCard
+            t={t}
+            questions={clarify.active}
+            onSubmit={(answers, qa) =>
+              clarify.submit(answers, qa, chat.map((c) => c.role).lastIndexOf('user'))
             }
-            onQueue={enqueueDraft}
-            queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
-            value={prompt}
-            busy={busy}
-            lang={lang}
-            viewOnly={readOnly ? true : undefined}
-            uniwork={{
-              lang,
-              note: composerNoteState,
-              onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
-              onAnnounce: setComposerAnnouncement,
-              onSendBlockedChange: uniworkGate.onSendBlockedChange,
-              registerBlockedHandler: uniworkGate.registerBlockedHandler,
-              disclosure: {
-                orgName: cloudSnapshot?.orgName ?? undefined,
-                ackKey: {
-                  account: cloudSnapshot?.accountId ?? '',
-                  org: cloudSnapshot?.orgId ?? '',
-                  document: filePath ?? 'local',
-                },
-                variant: filePath ? 'document' : 'local',
-              },
-            }}
-            header={
-              hasScopeSelection && (
+            onSkip={clarify.skip}
+          />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
+        </div>
+      )}
+      <div className="ai-composer" style={clarify.active ? { display: 'none' } : undefined}>
+        <SkillAttachmentDraft state={skillAttachments} lang={lang} />
+        <AiComposer
+          textareaRef={inputRef}
+          queueStrip={
+            <AiQueueStrip
+              items={msgQueue.queued}
+              labels={AI_QUEUE_LABELS[lang]}
+              onUpdate={msgQueue.update}
+              onRemove={msgQueue.remove}
+              onClear={msgQueue.clear}
+              held={msgQueue.held}
+              onTogglePause={msgQueue.togglePaused}
+              onMove={msgQueue.move}
+              onEditing={msgQueue.setEditing}
+            />
+          }
+          onQueue={enqueueDraft}
+          queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
+          value={prompt}
+          busy={busy}
+          lang={lang}
+          viewOnly={readOnly ? true : undefined}
+          uniwork={{
+            lang,
+            note: composerNoteState,
+            onSignIn: () => void readUniworkCloudStatus()?.signIn?.(),
+            onAnnounce: setComposerAnnouncement,
+            onSendBlockedChange: uniworkGate.onSendBlockedChange,
+            registerBlockedHandler: uniworkGate.registerBlockedHandler,
+            disclosure: notice.disclosure,
+          }}
+          header={
+            <>
+              {scopeGone && (
+                <div className="ai-attach-notice" role="status">
+                  {t('aiScopeOnlyGone')}
+                </div>
+              )}
+              {hasScopeSelection && (
                 <div className="ai-scope-row">
                   <span className="ai-scope-hint">
                     <button
@@ -1376,13 +1503,7 @@ export function AiPanel({
                       aria-expanded={scopePreviewOpen}
                       data-tip={t('aiScopeSelectionTip')}
                     >
-                      {t('aiScopeSelection', {
-                        page:
-                          scopeSel!.lastPage > scopeSel!.page
-                            ? `${scopeSel!.page}-${scopeSel!.lastPage}`
-                            : scopeSel!.page,
-                        words: countWords(scopeSel!.text),
-                      })}
+                      {scopeLabel(scopeSel!)}
                     </button>
                     <button
                       className="ai-scope-clear"
@@ -1404,7 +1525,17 @@ export function AiPanel({
                       </svg>
                     </button>
                   </span>
-                  {scopePreviewOpen && (
+                  <button
+                    type="button"
+                    className={`ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
+                    onClick={() => setSelectionOnly((v) => !v)}
+                    aria-pressed={selectionOnly}
+                    data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
+                  >
+                    <span className="ai-scope-only-dot" aria-hidden />
+                    <span>{t('aiScopeOnly')}</span>
+                  </button>
+                  {scopePreviewOpen && scopeSel!.text.trim() && (
                     <div className="ai-scope-preview">
                       {scopeSel!.text.length > 400
                         ? `${scopeSel!.text.slice(0, 400)}…`
@@ -1412,33 +1543,34 @@ export function AiPanel({
                     </div>
                   )}
                 </div>
-              )
-            }
-            placeholder={t('aiComposerPlaceholder')}
-            hintIdle={t('aiHintIdle')}
-            hintBusy={t('aiHintBusy')}
-            sendLabel={t('aiSend')}
-            stopLabel={t('aiStop')}
-            iconOnly
-            footerStart={
-              <>
-                <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
-                {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-                <SkillAttachmentMenu state={skillAttachments} lang={lang} />
-              </>
-            }
-            sendIconEnabled={<img src={sendEnterOn} alt="" aria-hidden />}
-            sendIconDisabled={<img src={sendEnterOff} alt="" aria-hidden />}
-            stopIcon={<img src={sendStop} alt="" aria-hidden />}
-            onChange={setPrompt}
-            onSend={() =>
-              skillAttachments.send(prompt.trim(), (prepared) =>
-                send(prompt, undefined, undefined, prepared),
-              )
-            }
-            onStop={stop}
-          />
-        </div>
+              )}
+            </>
+          }
+          placeholder={t('aiComposerPlaceholder')}
+          hintIdle={t('aiHintIdle')}
+          hintBusy={t('aiHintBusy')}
+          sendLabel={t('aiSend')}
+          stopLabel={t('aiStop')}
+          iconOnly
+          plus={
+            <>
+              <SkillAttachmentMenu state={skillAttachments} lang={lang} />
+            </>
+          }
+          tools={<>{sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}</>}
+          picker={
+            <>
+              <AiModelPicker bridge={MODEL_BRIDGE} lang={lang} />
+            </>
+          }
+          onChange={setPrompt}
+          onSend={() =>
+            skillAttachments.send(prompt.trim(), (prepared) =>
+              send(prompt, undefined, undefined, prepared, true),
+            )
+          }
+          onStop={stop}
+        />
       </div>
     </aside>
   )

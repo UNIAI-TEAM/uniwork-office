@@ -2,12 +2,18 @@
 // Send off; a ribbon preset, retry, continue or queue run goes through the same panel runWith() and
 // must not start a turn (no bubble, no loop run) while the model-need hint is on. UniWork AI is the
 // one provider (UNI-2309), so its disclosure gates every send entry too.
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { aiUniworkText, clearUniworkAcks, setAiModelNeedHint } from '@genoffice/ui'
+import {
+  ack,
+  aiUniworkText,
+  clearUniworkAcks,
+  setAiModelNeedHint,
+  useAccountCut,
+} from '@genoffice/ui'
 import { ackUniworkDisclosureInFile } from '../../../packages/ui/tests/helpers/uniwork-ack'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { defaultAiSettings } from '@genoffice/ai-provider'
@@ -54,6 +60,17 @@ vi.mock('@genoffice/agent-core', async (orig) => {
 })
 
 import { AiPanel } from '../src/renderer/ai/AiPanel'
+
+/** the panel as its App owns it: another account gives it a new key, and the first one's preset goes */
+function Owned(props: Record<string, unknown>) {
+  const cut = useAccountCut()
+  return createElement(AiPanel, {
+    ...props,
+    key: cut,
+    restoreHistory: cut === 0,
+    ...(cut > 0 ? { preset: null } : {}),
+  } as never)
+}
 import {
   addQueueAnchor,
   queueAnchorRange,
@@ -109,7 +126,7 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
    */
   async function mountThenPreset(opts: { offered: boolean; acked: boolean; queue?: boolean }) {
     setUniworkAiAvailable(opts.offered)
-    if (opts.acked) ackUniworkDisclosureInFile('local')
+    if (opts.acked) ackUniworkDisclosureInFile()
     editor = new Editor({
       element: document.createElement('div'),
       extensions: editorExtensions,
@@ -133,6 +150,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     if (opts.queue) addQueueAnchor(editor, 'q1', 1, 6)
     const settings = defaultAiSettings()
     const expand = vi.fn()
+    const onQueueClear = vi.fn()
+    const onQueueConsume = vi.fn((ids: string[]) => removeQueueAnchors(editor!, ids))
     // the model chip (and so the need hint) reads the saved settings through the preload bridge
     const stubs: Record<string, unknown> = { capabilities: { platform: 'desktop' } }
     ;(window as any).desktop = new Proxy(stubs, {
@@ -152,14 +171,15 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     const render = (opts2: { nonce?: number; open?: boolean; filePath?: string }) =>
       act(() =>
         root!.render(
-          createElement(AiPanel, {
+          createElement(Owned, {
             editor: editor!,
             blocks: [],
             settings,
             open: opts2.open ?? true,
             onExpand: expand,
             editQueue,
-            onQueueConsume: (ids: string[]) => removeQueueAnchors(editor!, ids),
+            onQueueClear,
+            onQueueConsume,
             ...(opts2.filePath ? { filePath: opts2.filePath } : {}),
             ...(opts2.nonce === undefined
               ? {}
@@ -175,11 +195,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     await flush()
     return {
       expand,
-      /** another document opens in the same panel: its disclosure is not acknowledged yet */
-      openDocument: async (filePath: string) => {
-        render({ nonce: 1, filePath })
-        await flush()
-      },
+      onQueueClear,
+      onQueueConsume,
       /** a fresh ribbon preset (a new nonce) */
       firePreset: async (nonce: number, open = true) => {
         render({ nonce, open })
@@ -204,10 +221,49 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     expect(queueAnchorRange(editor!.state, 'q1')).toBeNull()
   })
 
+  it('a queue whose passages are all gone posts nothing, keeps its entries and says why', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true, queue: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const send = container!.querySelector<HTMLButtonElement>('.ai-queue-foot .ai-queue-send')!
+    expect(send.disabled).toBe(false)
+    // the passage goes before the panel is drawn again
+    act(() => {
+      editor!.view.dispatch(editor!.state.tr.delete(1, 6))
+      send.click()
+    })
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(container!.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    expect(panel.onQueueClear).not.toHaveBeenCalled()
+    expect(panel.onQueueConsume).not.toHaveBeenCalled()
+    // "The target text was deleted", in the language this panel starts with
+    expect(container!.querySelector('.ai-attach-notice')?.textContent).toBe('原文已被删除')
+  })
+
   it('not offered: a preset starts no turn and leaves no bubble', async () => {
     await mountThenPreset({ offered: false, acked: true })
     expect(harness.runs).toEqual([])
     expect(container!.querySelector('.ai-msg-user')).toBeNull()
+  })
+
+  it('holds a preset that arrives before the account is read, and runs it then', async () => {
+    const reads: ((status: unknown) => void)[] = []
+    ;(window as any).uniworkCloudStatus = {
+      get: () => new Promise((resolve) => reads.push(resolve)),
+      onChange: () => () => {},
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    // a person who has confirmed before
+    ack({ account: 'first', org: 'org-1' })
+    await mountThenPreset({ offered: true, acked: false })
+    expect(harness.runs).toEqual([])
+    const status = { state: 'ready', signedIn: true, accountId: 'first', orgId: 'org-1' }
+    await act(async () => reads.forEach((read) => read(status)))
+    await flush()
+    expect(harness.runs).toEqual(['rewrite it'])
   })
 
   it('offered and acknowledged: the same preset runs (the guard is the hint, nothing else)', async () => {
@@ -233,16 +289,16 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
   })
 
   it('a queued item stays queued while the disclosure is unacknowledged, and sends after the ack (RF4-1)', async () => {
-    const panel = await mountThenPreset({ offered: true, acked: true })
+    await mountThenPreset({ offered: true, acked: true })
     expect(harness.runs).toEqual(['rewrite it'])
     enqueueInComposer(container!, 'queued follow-up')
 
-    // the hint holds the item while the run settles, then a document the user has not
-    // acknowledged opens in the panel
+    // the hint holds the item while the run settles, then the confirmation stops holding
+    // (as on another organization)
     act(() => setAiModelNeedHint('UniWork AI is not on here'))
     act(() => harness.finishRun?.())
     await flush()
-    await panel.openDocument('/docs/b.docx')
+    act(() => clearUniworkAcks())
     act(() => setAiModelNeedHint(null))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
@@ -308,5 +364,298 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     expect(spoken).toContain(aiUniworkText('zh', 'aiUniworkSendNeedsAck'))
     expect(panel.expand).toHaveBeenCalledTimes(1)
     expect(harness.runs).toEqual([])
+  })
+
+  it('a queued message or a preset going out leaves what the box holds', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    enqueueInComposer(container!, 'queued follow-up')
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: '/tmp/notes.txt', name: 'notes.txt', ext: '.txt', sizeBytes: 4 }],
+      rejected: [],
+    }))
+    // "add file" sits behind the plus menu where skills are on
+    const click = async (selector: string) =>
+      act(async () => {
+        container!.querySelector<HTMLButtonElement>(selector)?.click()
+      })
+    await click('button.ai-plus-btn')
+    await click('.ai-plus-pop .ai-plus-item')
+    await click('button.ai-attach-btn')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+    const box = container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box, 'still typing')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    act(() => harness.finishRun?.())
+    await flush()
+    await flush()
+    expect(harness.runs).toHaveLength(2)
+    expect(box.value).toBe('still typing')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+
+    act(() => harness.finishRun?.())
+    await flush()
+    await panel.firePreset(2)
+    expect(harness.runs).toHaveLength(3)
+    expect(box.value).toBe('still typing')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+  })
+
+  it('drops the box and the chat when another account signs in, not on a sign-out alone', async () => {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    const signedInAs = async (accountId: string | null) => {
+      act(() =>
+        heard.forEach((handler) =>
+          handler({
+            state: accountId ? 'ready' : 'signed-out',
+            signedIn: accountId !== null,
+            accountId,
+            orgId: 'org-1',
+            orgName: 'Acme',
+          }),
+        ),
+      )
+      await flush()
+    }
+    ack({ account: 'first', org: 'org-1' })
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    act(() => harness.finishRun?.())
+    await flush()
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: '/tmp/notes.txt', name: 'notes.txt', ext: '.txt', sizeBytes: 4 }],
+      rejected: [],
+    }))
+    const click = async (selector: string) =>
+      act(async () => {
+        container!.querySelector<HTMLButtonElement>(selector)?.click()
+      })
+    await click('button.ai-plus-btn')
+    await click('.ai-plus-pop .ai-plus-item')
+    await click('button.ai-attach-btn')
+    expect(container!.querySelector('.ai-attachments')).not.toBeNull()
+    const box = () => container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box(), 'words of the first account')
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    await signedInAs(null)
+    await signedInAs('first')
+    expect(box().value).toBe('words of the first account')
+    expect(container!.querySelector('.ai-msg-user')).not.toBeNull()
+    expect(container!.querySelector('.ai-attachments') !== null).toBe(true)
+
+    await signedInAs(null)
+    await signedInAs('second')
+    expect(box().value).toBe('')
+    expect(container!.querySelector('.ai-msg-user')).toBeNull()
+    expect(container!.querySelector('.ai-attachments') !== null).toBe(false)
+  })
+  /** the shell's account pushes */
+  function accounts() {
+    const heard = new Set<(status: unknown) => void>()
+    ;(window as any).uniworkCloudStatus = {
+      get: async () => null,
+      onChange: (handler: (status: unknown) => void) => {
+        heard.add(handler)
+        return () => heard.delete(handler)
+      },
+    }
+    onTestFinished(() => {
+      delete (window as any).uniworkCloudStatus
+    })
+    return async (accountId: string) => {
+      act(() => heard.forEach((handler) => handler({ signedIn: true, accountId, orgId: 'o' })))
+      await flush()
+    }
+  }
+
+  const typeIn = (words: string) => {
+    const box = container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(box, words)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const enter = async () => {
+    act(() => {
+      container!
+        .querySelector('textarea.ai-input')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await flush()
+  }
+  const press = async (selector: string) => {
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>(selector)?.click()
+    })
+    await flush()
+  }
+  /** another account has its own disclosure: accept it as a person would */
+  const acknowledge = async () => {
+    typeIn('a first question')
+    await enter()
+    if (container!.querySelector('[role="region"] button')) {
+      await press('[role="region"] button')
+    }
+    act(() => harness.finishRun?.())
+    await flush()
+    harness.runs.length = 0
+  }
+  /** a promise the test answers when it chooses */
+  function held<T>() {
+    let answer!: (value: T) => void
+    const promise = new Promise<T>((resolve) => (answer = resolve))
+    return {
+      promise,
+      answer: async (value: T) => {
+        await act(async () => answer(value))
+        await flush()
+      },
+    }
+  }
+
+  it("the first account's history, answering late, stays out of the second one's panel", async () => {
+    const history = held<unknown[]>()
+    const loadChat = vi.fn(() => history.promise)
+    const store: Record<string, unknown> = {
+      resolveChat: vi.fn(async () => ({ projectId: 'p', chatId: 'c' })),
+      loadChat,
+    }
+    ;(window as any).projectApi = new Proxy(store, {
+      get: (target, prop: string) => (target[prop] ??= vi.fn(async () => undefined)),
+    })
+    onTestFinished(() => {
+      delete (window as any).projectApi
+    })
+    const signedInAs = accounts()
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    await signedInAs('second')
+    await history.answer([{ role: 'user', text: 'a question of the first account' }])
+    expect(container!.textContent).not.toContain('a question of the first account')
+    expect(loadChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('a send of the first account still waiting to start runs nothing after the cut', async () => {
+    const signedInAs = accounts()
+    await mountThenPreset({ offered: true, acked: true })
+    await signedInAs('first')
+    act(() => harness.finishRun?.())
+    await flush()
+    await acknowledge()
+    const image = held<unknown>()
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: '/tmp/a.png', name: 'a.png', ext: 'png', sizeBytes: 4 }],
+      rejected: [],
+    }))
+    ;(window as any).desktop.readAttachmentImage = vi.fn(() => image.promise)
+    await press('button.ai-plus-btn')
+    await press('.ai-plus-pop .ai-plus-item')
+    await press('button.ai-attach-btn')
+    typeIn('start of the first account')
+    await enter()
+    expect((window as any).desktop.readAttachmentImage).toHaveBeenCalled()
+    await signedInAs('second')
+    await image.answer({ ok: false })
+    expect(harness.runs).toEqual([])
+  })
+
+  it('a file added while a send prepares its skills stays in the draft, not in the message', async () => {
+    await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const body = held<string>()
+    ;(window as any).desktop.skillsList = vi.fn(async () => [
+      { name: 'tables', description: 'Rows', relevant: true },
+    ])
+    ;(window as any).desktop.skillText = vi.fn(() => body.promise)
+    const file = (name: string) => ({
+      accepted: [{ path: '/f/' + name, name, ext: 'txt', size: 1 }],
+      rejected: [],
+    })
+    ;(window as any).desktop.pickAttachments = vi.fn(async () => file('old.txt'))
+    // the file that comes later is pasted: the + menu waits while the skills are prepared
+    ;(window as any).desktop.getPathForFile = vi.fn(() => '/f/later.txt')
+    ;(window as any).desktop.addAttachmentPaths = vi.fn(async () => file('later.txt'))
+    const plus = async (which: 'file' | 'skills') => {
+      await press('.ai-plus-btn')
+      await act(async () => {
+        ;[...container!.querySelectorAll<HTMLButtonElement>('.ai-plus-item')]
+          .find((item) => !!item.querySelector('.ai-plus-chevron') === (which === 'skills'))
+          ?.click()
+      })
+      await flush()
+    }
+    typeIn('Draft')
+    await plus('file')
+    expect(container!.querySelector('.ai-attachments')?.textContent).toContain('old.txt')
+    await plus('skills')
+    await press('.ai-plus-skill')
+    await enter()
+    await act(async () => {
+      const paste = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { files: [new File(['x'], 'later.txt')], getData: () => '' },
+      })
+      container!.querySelector('textarea.ai-input')!.dispatchEvent(paste)
+    })
+    await flush()
+    await body.answer('Add a header row.')
+    await flush()
+
+    expect(harness.runs).toHaveLength(2)
+    const sent = [...container!.querySelectorAll('.ai-msg-attachments')].at(-1)
+    expect(sent?.textContent).toContain('old.txt')
+    expect(sent?.textContent).not.toContain('later.txt')
+    const draft = container!.querySelector('.ai-attachments')
+    expect(draft?.textContent).toContain('later.txt')
+    expect(draft?.textContent).not.toContain('old.txt')
+  })
+
+  it('words typed while a send prepares its skills stay in the box', async () => {
+    await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const body = held<string>()
+    ;(window as any).desktop.skillsList = vi.fn(async () => [
+      { name: 'tables', description: 'Rows', relevant: true },
+    ])
+    ;(window as any).desktop.skillText = vi.fn(() => body.promise)
+    typeIn('Draft')
+    await press('.ai-plus-btn')
+    // where files can be attached, the skills sit behind their own row
+    await act(async () => {
+      ;[...container!.querySelectorAll<HTMLButtonElement>('.ai-plus-item')]
+        .find((item) => item.querySelector('.ai-plus-chevron'))
+        ?.click()
+    })
+    await flush()
+    await press('.ai-plus-skill')
+    await enter()
+    typeIn('Draft and one more thing')
+    await body.answer('Add a header row.')
+    await flush()
+    expect(harness.runs).toHaveLength(2)
+    expect(harness.runs[1]).not.toContain('one more thing')
+    expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
+      'Draft and one more thing',
+    )
   })
 })

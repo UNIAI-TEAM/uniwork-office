@@ -2,22 +2,23 @@ import type { zh } from './zh'
 
 export const de = {
   // S7 provider row, picker footer and composer notes
-  aiUniworkProvider: 'UniWork AI',
+  aiUniworkProvider: 'Mind',
   aiUniworkCreditsAria: 'Verbleibende Credits: {remaining} von {limit}',
-  aiUniworkFooterSignIn: 'Melden Sie sich bei UniWork an, um UniWork AI zu nutzen',
+  aiUniworkFooterSignIn: 'Melden Sie sich bei UniWork an, um Mind zu nutzen',
   aiUniworkSignedOut: 'Sie sind von UniWork abgemeldet. Melden Sie sich erneut an.',
-  aiUniworkOff: 'UniWork AI ist für dieses Dokument deaktiviert.',
+  aiUniworkOff: 'Mind ist für dieses Dokument deaktiviert.',
   aiUniworkViewOnly:
-    'Nur Ansicht: Die KI kann antworten, aber das Dokument weder bearbeiten noch speichern.',
+    'Nur Ansicht: Mind kann antworten, aber das Dokument weder bearbeiten noch speichern.',
 
   // S8 disclosure
   aiUniworkDisclosure:
-    'UniWork AI liest, was in diesem Dokument geöffnet ist, auch ungespeicherte Änderungen, und sendet es zur Beantwortung an UniWork und den Modellanbieter. Jeder Lauf verbraucht KI-Credits von {org}. Die KI speichert nie für Sie: prüfen Sie und drücken Sie dann Speichern.',
-  aiUniworkDisclosureLabel: 'Was UniWork AI erhält',
+    'Mind liest, was in diesem Dokument geöffnet ist, auch ungespeicherte Änderungen, und sendet es zur Beantwortung an UniWork und den Modellanbieter. Jeder Lauf verbraucht KI-Credits von {org}. Mind speichert nie für Sie: prüfen Sie und drücken Sie dann Speichern.',
+  aiUniworkItsOrg: 'der Organisation des Dokuments',
+  aiUniworkDisclosureLabel: 'Was Mind erhält',
   aiUniworkDisclosureShort:
     'Sendet geöffnete Inhalte (auch ungespeicherte) an UniWork · Credits von {org}',
   aiUniworkLocalFile:
-    'Diese Datei liegt auf Ihrem Computer, nicht in UniWork. Mit UniWork AI wird der Inhalt der geöffneten Datei an UniWork gesendet und verbraucht KI-Credits von {org}. Die Datei wird nicht als UniWork-Dokument hochgeladen.',
+    'Diese Datei liegt auf Ihrem Computer, nicht in UniWork. Mit Mind wird der Inhalt der geöffneten Datei an UniWork gesendet und verbraucht KI-Credits von {org}. Die Datei wird nicht als UniWork-Dokument hochgeladen.',
   aiUniworkAck: 'Verstanden',
   aiUniworkLearnMore: 'Mehr erfahren',
   aiUniworkDetails: 'Details',
@@ -41,44 +42,43 @@ export const de = {
   aiRunAskAgain: 'Erneut fragen',
   aiRunOpenInApp: 'In der App öffnen',
   aiConversationRestarted:
-    'Die vorherige Unterhaltung ist abgelaufen, daher hat UniWork AI eine neue begonnen und erinnert sich nicht mehr an frühere Beiträge. Senden Sie Ihre Frage erneut, um fortzufahren.',
+    'Die vorherige Unterhaltung ist abgelaufen, daher hat Mind eine neue begonnen und erinnert sich nicht mehr an frühere Beiträge. Senden Sie Ihre Frage erneut, um fortzufahren.',
   aiConversationBoundary:
     'Neue Unterhaltung mit {provider}: Die Beiträge oben werden nicht mitgesendet.',
 
   // S10 run errors (the panel shows one at a time; the document and Save keep working)
   aiErrRunLimit:
-    'Dieser Lauf hat das Schrittlimit von UniWork AI erreicht. Bisherige Ergebnisse bleiben erhalten; teilen Sie die Anfrage auf und fragen Sie erneut.',
+    'Dieser Lauf hat das Schrittlimit von Mind erreicht. Bisherige Ergebnisse bleiben erhalten; teilen Sie die Anfrage auf und fragen Sie erneut.',
   aiErrCredits:
     'Ihre Organisation hat für diesen Zeitraum keine KI-Credits mehr. Dieser Lauf wurde gestoppt.',
-  aiErrEntitlement: 'Der Tarif Ihrer Organisation umfasst UniWork AI nicht mehr.',
+  aiErrEntitlement: 'Der Tarif Ihrer Organisation umfasst Mind nicht mehr.',
   aiErrRateLimited: 'Sie senden zu schnell. Versuchen Sie es in {seconds} s erneut.',
   aiErrRateLimitedNoWait: 'Sie senden zu schnell. Versuchen Sie es in ein paar Minuten erneut.',
   aiErrUnavailable:
-    'UniWork AI antwortet gerade nicht. Ihr Dokument und Speichern funktionieren weiterhin.',
+    'Mind antwortet gerade nicht. Ihr Dokument und Speichern funktionieren weiterhin.',
   aiErrGeneric:
-    'UniWork AI ist auf ein unerwartetes Problem gestoßen, daher wurde dieser Durchlauf beendet. Ihr Dokument und Speichern funktionieren weiterhin.',
+    'Mind ist auf ein unerwartetes Problem gestoßen, daher wurde dieser Durchlauf beendet. Ihr Dokument und Speichern funktionieren weiterhin.',
   aiErrDisconnected:
     'Die Verbindung wurde unterbrochen, daher wurde dieser Lauf gestoppt. Bereits angewendete Änderungen bleiben im Dokument und lassen sich rückgängig machen.',
   aiErrOffline:
-    'Sie sind offline. UniWork AI läuft nicht offline, und Anfragen werden nicht in die Warteschlange gestellt.',
+    'Sie sind offline. Mind läuft nicht offline, und Anfragen werden nicht in die Warteschlange gestellt.',
   aiErrSession:
     'Ihre UniWork-Sitzung ist abgelaufen, daher wurde dieser Lauf gestoppt. Melden Sie sich erneut an, um fortzufahren.',
   aiErrRevoked:
-    'Sie haben keinen Zugriff mehr auf dieses Dokument, daher wurde der KI-Lauf gestoppt.',
+    'Sie haben keinen Zugriff mehr auf dieses Dokument, daher wurde der Mind-Lauf gestoppt.',
   aiErrDowngraded:
-    'Ihr Zugriff wurde gerade auf „Nur Ansicht“ geändert, daher bearbeitet die KI nicht mehr. Antworten gehen weiter.',
+    'Ihr Zugriff wurde gerade auf „Nur Ansicht“ geändert, daher bearbeitet Mind nicht mehr. Antworten gehen weiter.',
   aiErrCapabilityOff:
-    'UniWork AI wurde für dieses Dokument gerade deaktiviert, daher wurde der Lauf nach dem aktuellen Schritt gestoppt.',
-  aiErrUnsupported: 'UniWork AI kann dies in {module} noch nicht.',
+    'Mind wurde für dieses Dokument gerade deaktiviert, daher wurde der Lauf nach dem aktuellen Schritt gestoppt.',
+  aiErrUnsupported: 'Mind kann dies in {module} noch nicht.',
   aiErrViewOnlyEdit:
-    'Sie haben nur Lesezugriff auf dieses Dokument, daher kann die KI es nicht bearbeiten.',
+    'Sie haben nur Lesezugriff auf dieses Dokument, daher kann Mind es nicht bearbeiten.',
   // UniWork AI question limits (the façade takes text up to 8,000 characters)
   aiErrQuestionTooLong:
-    'Ihre Anfrage ist für UniWork AI zu lang. Kürzen Sie sie auf unter 8.000 Zeichen und senden Sie sie erneut.',
+    'Ihre Anfrage ist für Mind zu lang. Kürzen Sie sie auf unter 8.000 Zeichen und senden Sie sie erneut.',
   aiErrQuestionRejected:
-    'UniWork AI konnte diese Anfrage nicht annehmen. Ändern Sie sie und senden Sie sie erneut.',
-  aiUniworkImagesNotSent:
-    'Bilder werden nicht an UniWork AI gesendet; nur Ihr Text wurde gesendet.',
+    'Mind konnte diese Anfrage nicht annehmen. Ändern Sie sie und senden Sie sie erneut.',
+  aiUniworkImagesNotSent: 'Bilder werden nicht an Mind gesendet; nur Ihr Text wurde gesendet.',
   // Cloud state, credits and account actions (shared with picker footer and composer note)
   cloudStateNotEntitled: 'Nicht in Ihrem Tarif',
   cloudStateExhausted: 'KI-Guthaben aufgebraucht',
@@ -87,7 +87,7 @@ export const de = {
   cloudCreditsLeft: '{remaining} / {limit} übrig',
   cloudCreditsUnlimited: 'Unbegrenzt',
   cloudInactiveBody:
-    'Das UniWork-Abonnement Ihrer Organisation ist nicht aktiv, daher ist die Cloud-KI pausiert. Bitten Sie einen Administrator um die Verlängerung.',
+    'Das UniWork-Abonnement Ihrer Organisation ist nicht aktiv, daher ist Mind in der Cloud pausiert. Bitten Sie einen Administrator um die Verlängerung.',
   acctSignIn: 'Anmelden',
   acctSignInAgain: 'Erneut anmelden',
   // S8/S10 local-file conversation restart notice (G05BE-6)
@@ -98,10 +98,10 @@ export const de = {
     'Geschriebene Zellen: {written} ({range}) · Überschriebene vorhandene Zellen: {overwritten}',
   aiResultCellsMetaNoOverwrite: 'Geschriebene Zellen: {written} ({range})',
   aiErrWorkbookTooLarge:
-    'Diese Arbeitsmappe ist für die KI im Web zu groß. Öffnen Sie sie in der UniWork Office-App.',
+    'Diese Arbeitsmappe ist für Mind im Web zu groß. Öffnen Sie sie in der UniWork Office-App.',
   // S7 composer notice keys (not_entitled, credits_exhausted)
   not_entitled:
-    'Der Tarif Ihrer Organisation umfasst UniWork AI nicht. Wenden Sie sich wegen des Tarifs an einen Organisationsadministrator.',
+    'Der Tarif Ihrer Organisation umfasst Mind nicht. Wenden Sie sich wegen des Tarifs an einen Organisationsadministrator.',
   credits_exhausted:
     'Ihre Organisation hat ihr gesamtes KI-Guthaben für diesen Zeitraum verbraucht. Bitten Sie einen Organisationsadministrator, Guthaben nachzuladen.',
 } satisfies Record<keyof typeof zh, string>

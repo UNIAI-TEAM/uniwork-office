@@ -69,6 +69,7 @@ import { elementSpid, pruneTimingForSpids } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
 import { ensureCreationId, resolveElementRefs } from './identity'
 import { listMasterParts, parseMasterPart } from './master-edit'
+import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import type {
   Paragraph,
   TextRun,
@@ -87,7 +88,12 @@ import type {
 } from './types'
 import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
 import {
+  CHART_REL_TYPE,
   buildChartSpaceXml,
+  cloneChartPart,
+  cloneSlideChartParts,
+  isChartRelType,
+  retargetRelationshipTarget,
   writeChartWorkbook,
   type NewChartKind,
   type NewChartOptions,
@@ -789,11 +795,14 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
 export async function savePptxToFile(opened: OpenedPptx, filePath: string): Promise<void> {
   const { createWriteStream } = await import('node:fs')
   const { pipeline } = await import('node:stream/promises')
+  // streamFiles: false still writes entry by entry, but puts CRC and sizes in each local
+  // header. A bit 3 data descriptor is refused by PowerPoint 2007/2010, and behind a
+  // stored entry by LibreOffice.
   const source = buildZip(opened).generateNodeStream({
     type: 'nodebuffer',
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
-    streamFiles: true,
+    streamFiles: false,
   })
   try {
     await pipeline(source, createWriteStream(filePath))
@@ -871,6 +880,7 @@ function slideIsDirty(s: Slide): boolean {
 function buildZip(opened: OpenedPptx): JSZip {
   const { deck, archive } = opened
   stripStaleEmbeddedFonts(deck, archive)
+  pruneDanglingContentTypeOverrides(archive)
   const patched = new Map<string, string>()
   for (const s of deck.slides) {
     if (slideIsDirty(s)) patched.set(s.path, patchSlideXml(s))
@@ -1994,6 +2004,9 @@ export function duplicateSlide(
     archive.entries.set(relsPathFor(newPath), Buffer.from(cleaned, 'utf8'))
   }
 
+  // charts and their embedded workbooks are edited in place: the copy gets parts of its own
+  cloneSlideChartParts(archive, newPath)
+
   const slide = registerNewSlide(opened, sourceIndex, newPath)
   if (!slide) return null
   if (opts?.clearText) {
@@ -2799,18 +2812,30 @@ function gridColSpans(xml: string): Array<{ start: number; end: number; open: st
 
 /** Locate the nth <tag>…</tag> span in the xml (a:tr/a:tc never self-nest, so a sequential scan suffices). */
 function nthTagSpan(xml: string, tag: string, n: number): { start: number; end: number } | null {
-  const openRe = new RegExp(`<${tag}(?:\\s[^>]*)?>`, 'g')
+  const openRe = new RegExp(`<${tag}(?:\\s[^>]*?)?(/?)>`, 'g')
   let m: RegExpExecArray | null
   let i = 0
   while ((m = openRe.exec(xml)) !== null) {
-    const close = xml.indexOf(`</${tag}>`, openRe.lastIndex)
-    if (close < 0) return null
-    const end = close + `</${tag}>`.length
+    // a self-closing element is a whole span of its own
+    let end = openRe.lastIndex
+    if (!m[1]) {
+      const close = xml.indexOf(`</${tag}>`, openRe.lastIndex)
+      if (close < 0) return null
+      end = close + `</${tag}>`.length
+    }
     if (i === n) return { start: m.index, end }
     i++
     openRe.lastIndex = end
   }
   return null
+}
+
+/** a:txBody is optional in a cell: a bare one gets an empty body for text to be written into. */
+function withCellTextBody(tcXml: string): string {
+  if (/<a:txBody[\s/>]/.test(tcXml)) return tcXml
+  return tcXml
+    .replace(/^(<a:tc\b[^>]*?)\s*\/>$/, '$1></a:tc>')
+    .replace(/^<a:tc\b[^>]*>/, '$&<a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody>')
 }
 
 /**
@@ -2837,7 +2862,7 @@ export function editTableCellText(
   const trXml = xml.slice(tr.start, tr.end)
   const tc = nthTagSpan(trXml, 'a:tc', col)
   if (!tc) return false
-  const tcXml = trXml.slice(tc.start, tc.end)
+  const tcXml = withCellTextBody(trXml.slice(tc.start, tc.end))
 
   const txOpen = /<a:txBody(\s[^>]*)?>/.exec(tcXml)
   const txEnd = tcXml.lastIndexOf('</a:txBody>')
@@ -2955,20 +2980,15 @@ export function editChartElement(
 
   // Find the chart part path (looked up from the slide rels)
   const { archive } = opened
-  const relsPath = relsPathFor(slide.path)
-  const rels = archive.readText(relsPath)
-  if (!rels) return false
 
-  // Find the r:id in originalXml
-  const rIdInFrame = /r:id=["']([^"']+)["']/.exec(el.anchor.originalXml)
-  if (!rIdInFrame) return false
-  const rId = rIdInFrame[1]!
+  // The chart tag's own r:id: a click link on the frame comes before it
+  const rId = new RegExp(chartRefPattern('[^"\'<>]+')).exec(el.anchor.originalXml)?.[3]
+  if (!rId) return false
 
   // Find the chart part path in the rels
-  const relRe = new RegExp(`Id=["']${escapeRegex(rId)}["'][^>]*Target=["']([^"']+)["']`)
-  const relMatch = relRe.exec(rels)
-  if (!relMatch) return false
-  const chartPath = resolveTarget(slide.path, relMatch[1]!)
+  const rel = archive.readRels(slide.path).get(rId)
+  if (!rel || rel.targetMode === 'External' || !isChartRelType(rel.type)) return false
+  const sourcePath = resolveTarget(slide.path, rel.target)
 
   // Read existing chart data (used to fill unspecified fields)
   const existing = chartEl.chart
@@ -3070,10 +3090,57 @@ export function editChartElement(
     ...(colorScheme ? { colorScheme } : {}),
     ...(holeSizePct != null ? { holeSizePct } : {}),
   }
+  const chartPath = ownedChartPart(opened, slide, el, rId, sourcePath)
   const workbookRId = writeChartWorkbook(opened, chartPath, opts)
   archive.entries.set(chartPath, Buffer.from(buildChartSpaceXml(opts, workbookRId), 'utf8'))
   slide.structureDirty = true
   return true
+}
+
+/** A chart reference: the tag up to the id, its quote, the id. */
+const chartRefPattern = (rid: string): string =>
+  `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])(${rid})\\2`
+
+/**
+ * Copy-on-write for decks whose chart part is still referenced by another slide or frame:
+ * clones the chart part (with its embedded workbook/style parts) before it is rewritten.
+ */
+function ownedChartPart(
+  opened: OpenedPptx,
+  slide: Slide,
+  el: SlideElement,
+  rId: string,
+  chartPath: string,
+): string {
+  const { archive } = opened
+  const sharedElsewhere = opened.deck.slides.some((s) =>
+    [...archive.readRels(s.path).values()].some(
+      (rel) =>
+        !(s.path === slide.path && rel.id === rId) &&
+        rel.targetMode !== 'External' &&
+        resolveTarget(s.path, rel.target) === chartPath,
+    ),
+  )
+  const chartRef = chartRefPattern(escapeRegex(rId))
+  const sameSlideRefs = slide.elements.reduce(
+    (n, e) => n + (e.anchor.originalXml.match(new RegExp(chartRef, 'g'))?.length ?? 0),
+    0,
+  )
+  if (!sharedElsewhere && sameSlideRefs <= 1) return chartPath
+
+  const cloned = cloneChartPart(archive, chartPath)
+  if (!cloned) return chartPath
+  if (sameSlideRefs <= 1) {
+    return retargetRelationshipTarget(archive, slide.path, rId, cloned) ? cloned : chartPath
+  }
+  // another frame on this slide keeps the old id: this one gets a relationship of its own
+  const relType = archive.readRels(slide.path).get(rId)?.type ?? CHART_REL_TYPE
+  const newRid = addPartRelationship(archive, slide.path, relType, relTargetFromSlide(cloned))
+  el.anchor.originalXml = el.anchor.originalXml.replace(
+    new RegExp(chartRef),
+    (_, prefix: string, q: string) => `${prefix}${q}${newRid}${q}`,
+  )
+  return cloned
 }
 
 /**
@@ -3852,7 +3919,8 @@ export function mergeTableCells(
   let trXml = xml.slice(tr.start, tr.end)
   const anchorSpan = nthTagSpan(trXml, 'a:tc', op.col)
   if (!anchorSpan) return null
-  let anchorXml = trXml.slice(anchorSpan.start, anchorSpan.end)
+  const anchorWas = trXml.slice(anchorSpan.start, anchorSpan.end)
+  let anchorXml = withCellTextBody(anchorWas)
   const anchorOpen = /<a:tc(\s[^>]*)?>/.exec(anchorXml)![0]
   if (/\b[hv]Merge="/.test(anchorOpen)) return null
   const g = tcAttr(anchorOpen, 'gridSpan') || 1
@@ -3864,14 +3932,18 @@ export function mergeTableCells(
   const toCovered = (tcXml: string, mark: 'hMerge' | 'vMerge') =>
     setTcAttrXml(clearTcText(tcXml), mark, 1)
   const appendToAnchor = (parasXml: string) => {
-    if (parasXml) anchorXml = anchorXml.replace(/<\/a:txBody>/, `${parasXml}</a:txBody>`)
+    if (!parasXml) return
+    // a body added just now holds only its placeholder, which would become a blank first line
+    if (anchorXml !== anchorWas) anchorXml = anchorXml.replace('<a:p/></a:txBody>', '</a:txBody>')
+    // a callback: the text may hold $ patterns a replacement string would expand
+    anchorXml = anchorXml.replace(/<\/a:txBody>/, () => `${parasXml}</a:txBody>`)
   }
 
   if (op.kind === 'merge-right') {
     if (v !== 1) return null
     const target = nthTagSpan(trXml, 'a:tc', op.col + g)
     if (!target) return null
-    const targetXml = trXml.slice(target.start, target.end)
+    const targetXml = withCellTextBody(trXml.slice(target.start, target.end))
     if (!isPlainTc(targetXml)) return null
     appendToAnchor(tcParagraphsXml(targetXml))
     anchorXml = setTcAttrXml(anchorXml, 'gridSpan', g + 1)
@@ -3889,7 +3961,7 @@ export function mergeTableCells(
     let tr2Xml = xml.slice(tr2.start, tr2.end)
     const target = nthTagSpan(tr2Xml, 'a:tc', op.col)
     if (!target) return null
-    const targetXml = tr2Xml.slice(target.start, target.end)
+    const targetXml = withCellTextBody(tr2Xml.slice(target.start, target.end))
     if (!isPlainTc(targetXml)) return null
     appendToAnchor(tcParagraphsXml(targetXml))
     anchorXml = setTcAttrXml(anchorXml, 'rowSpan', v + 1)
@@ -4139,8 +4211,10 @@ export interface ElementClipboardItem {
 }
 
 // Quote-agnostic like the other relationship scanners: a slide written by a
-// producer that prefers single quotes still names its rIds.
-const RID_ATTR_RE = /\br:(?:embed|link|id)\s*=\s*(["'])(rId\d+)\1/g
+// producer that prefers single quotes still names its rIds. Copy collects with
+// this and paste renumbers with it, so both see the same attributes. An id may
+// be any name ("chartMain"), not only the rId<n> Office writes.
+const RID_ATTR_RE = /\b(r:(?:embed|link|id)\s*=\s*)(["'])([^"'<>]+)\2/g
 
 /** Copy: grab the element's current XML and the relationships it references (part paths that pictures/charts etc. point at). */
 export function copyElementData(
@@ -4155,7 +4229,7 @@ export function copyElementData(
   const contentTypes: Record<string, string> = {}
   const seen = new Set<string>()
   for (const m of xml.matchAll(RID_ATTR_RE)) {
-    const rid = m[2]!
+    const rid = m[3]!
     if (seen.has(rid)) continue
     seen.add(rid)
     const rel = slideRels.get(rid)
@@ -4219,15 +4293,30 @@ export function pasteElements(
     Object.assign(bundledParts, item.parts ?? {})
     Object.assign(bundledCT, item.contentTypes ?? {})
   }
+  const existing = new Set(archive.entries.keys())
   const pathMap = Object.keys(bundledParts).length
     ? importClipboardParts(archive, bundledParts, bundledCT)
     : null
+  // A pasted chart (and its embedded workbook/style parts) never shares a part with
+  // an existing chart or another pasted item: editChartElement rewrites it in place.
+  const claimedCharts = new Set<string>()
+  const ownChartPart = (type: string, landed: string): string => {
+    if (!isChartRelType(type)) return landed
+    const target =
+      existing.has(landed) || claimedCharts.has(landed)
+        ? (cloneChartPart(archive, landed) ?? landed)
+        : landed
+    claimedCharts.add(target)
+    return target
+  }
 
   let nextId = nextCNvPrId(slide)
   const xmls = items.map((item) => {
     let xml = item.xml
+    const renamed = new Map<string, string>()
     for (const rel of item.rels) {
-      const landed = rel.external ? rel.target : (pathMap?.get(rel.target) ?? rel.target)
+      const imported = rel.external ? rel.target : (pathMap?.get(rel.target) ?? rel.target)
+      const landed = rel.external ? imported : ownChartPart(rel.type, imported)
       const key = `${rel.type} ${landed}`
       let rid = byKey.get(key)
       if (!rid) {
@@ -4247,9 +4336,13 @@ export function pasteElements(
         relsDirty = true
         byKey.set(key, rid)
       }
-      if (rid !== rel.rid) {
-        xml = xml.replace(new RegExp(`\\br:(embed|link|id)="${rel.rid}"`, 'g'), `r:$1="${rid}"`)
-      }
+      if (rid !== rel.rid) renamed.set(rel.rid, rid)
+    }
+    // every id at once: one pass cannot turn a renamed id into another rel's old id
+    if (renamed.size) {
+      xml = xml.replace(RID_ATTR_RE, (all, attr: string, q: string, old: string) =>
+        renamed.has(old) ? `${attr}${q}${renamed.get(old)}${q}` : all,
+      )
     }
     xml = xml.replace(
       /(<p:cNvPr\s[^>]*\bid=["'])\d+(["'])/g,

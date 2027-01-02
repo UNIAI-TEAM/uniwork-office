@@ -78,7 +78,7 @@ export const ko = {
   appVerticalTextNotice:
     '세로쓰기 텍스트가 포함된 문서입니다(현재 가로쓰기로 표시되며 저장에는 영향이 없습니다)',
   appNewDocCreated:
-    '빈 문서를 만들었습니다. 왼쪽 AI 패널에서 생성할 내용을 바로 입력할 수 있습니다',
+    '빈 문서를 만들었습니다. 왼쪽 Mind 패널에서 생성할 내용을 바로 입력할 수 있습니다',
   appNewFailed: '새로 만들기 실패: {error}',
   appSaveFailed: '저장 실패: {error}',
   appAutoSavedAt: '자동 저장됨 ({time})',
@@ -136,6 +136,7 @@ export const ko = {
   appPrintPrinter: '프린터',
   appPrintDefaultPrinter: '기본 프린터',
   appPrintSystemDialog: '시스템 인쇄 대화 상자…',
+  appPrintPreferences: '인쇄 기본 설정…',
   appPrintCopies: '매수',
   appPrintCollate: '한 부씩 인쇄',
   appPrintDuplex: '양면 인쇄',
@@ -282,8 +283,8 @@ export const ko = {
   appRemoveSplit: '분할 제거',
   appExitReadMode: '읽기 모드 끝내기 (Esc)',
   appExitReadModeName: '읽기 모드 끝내기',
-  appExpandAiPanel: 'AI 편집 패널 펼치기',
-  appAiRail: 'AI',
+  appExpandAiPanel: 'Mind 편집 패널 펼치기',
+  appAiRail: 'Mind',
   // Status bar / word count
   appPageOf: '{current}/{total} 페이지',
   appWordCountTitle: '단어 개수',
@@ -395,18 +396,18 @@ export const ko = {
     '"{text}"의 더 나은 동의어나 유사 표현을 3-5개 나열하고 차이를 간단히 설명해 주세요. 문서는 수정하지 마세요.',
   appTranslateSelectionPrompt:
     '현재 선택된 텍스트를 {lang}(으)로 번역하여 원문을 번역문으로 바꿔 주세요. 서식은 유지해 주세요: "{text}"',
-  appAiBadgeTip: 'AI를 사용합니다',
+  appAiBadgeTip: 'Mind를 사용합니다',
   appTranslate: '번역',
   appTranslateTo: '{lang}(으)로 번역',
-  redactMenuLabel: '선택한 부분을 AI에서 숨기기',
+  redactMenuLabel: '선택한 부분을 Mind에서 숨기기',
   redactDialogDesc:
-    '문서는 그대로 두고 AI에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 AI가 무엇을 뜻하는지 알 수 있습니다.',
+    '문서는 그대로 두고 Mind에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 Mind가 무엇을 뜻하는지 알 수 있습니다.',
   redactDialogScope:
-    '이 앱의 AI에만 적용됩니다. CLI, MCP 도구, 창 없는 내보내기는 파일을 직접 읽으므로 이 단어들은 여전히 보입니다.',
+    '이 앱의 Mind에만 적용됩니다. CLI, MCP 도구, 창 없는 내보내기는 파일을 직접 읽으므로 이 단어들은 여전히 보입니다.',
   redactDialogPlaceholder: '자리표시자 이름, 예: 고객 전화',
   redactCancel: '취소',
   redactInsert: '숨기기',
-  redactShowLabel: '선택 영역을 AI에 다시 표시',
+  redactShowLabel: '선택 영역을 Mind에 다시 표시',
   appLangEnglish: '영어',
   appLangSimplifiedChinese: '중국어 간체',
   appLangJapanese: '일본어',

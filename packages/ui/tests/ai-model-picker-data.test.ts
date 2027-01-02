@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 // The chip shows the data its host hands over: the model UniWork AI serves (`uniworkModel`), read
-// again when the settings change, and "UniWork AI" while the host knows none (UNI-2309: UniWork AI
+// again when the settings change, and "Auto" while the host knows none (UNI-2309: UniWork AI
 // is the one provider, so there is no list to show).
 // (A .ts file: this package's vitest include only matches tests/**/*.test.ts.)
 import { readFileSync } from 'node:fs'
@@ -70,36 +70,60 @@ async function mount(first: AiSettings) {
 }
 
 const chipText = () => host.querySelector('.ai-model-chip-text')!.textContent
+const chip = () => host.querySelector('.ai-model-chip')!
+const chipMark = () => chip().querySelector('.gs-provider-logo')!
+const auto = AI_MODEL_PICKER_STRINGS.en.auto
 
 describe('the chip reads the host data', () => {
-  it('shows the served model when the host knows it, in the chip and the popover', async () => {
+  it('reads "Auto" and names the served model in the chip’s name and the popover', async () => {
     const m = await mount(uniwork('claude-opus-5'))
-    expect(chipText()).toBe('claude-opus-5')
+    expect(chipText()).toBe(auto)
+    expect(chip().getAttribute('aria-label')).toBe(
+      `${AI_MODEL_PICKER_STRINGS.en.title}: ${auto} · claude-opus-5`,
+    )
     await m.open()
     expect(host.querySelector('.ai-model-current .ai-model-item-text')!.textContent).toBe(
-      'claude-opus-5',
+      `${auto} · claude-opus-5`,
     )
   })
 
-  it.each([undefined, ''])(
-    'reads "UniWork AI" when the model is %j (older server)',
-    async (model) => {
-      await mount(uniwork(model))
-      expect(chipText()).toBe('UniWork AI')
-    },
-  )
+  it('draws Mind’s mark for Auto, whoever serves it, as the web does', async () => {
+    const m = await mount(uniwork('openai/gpt-6.1-sol'))
+    expect(chipText()).toBe(auto)
+    expect(chipMark().getAttribute('data-family')).toBeNull()
+    await m.open()
+    const current = host.querySelector('.ai-model-current')!
+    expect(current.querySelector('.ai-model-item-text')!.textContent).toBe(`${auto} · gpt-6.1-sol`)
+    expect(current.querySelector('.gs-provider-logo')!.getAttribute('data-family')).toBeNull()
+  })
+
+  it('names a picked routed model as the web does, under its maker’s mark (UNI-3062)', async () => {
+    const m = await mount({ ...uniwork(''), uniworkModels: ['openai/gpt-6.1-sol'] })
+    await m.open()
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-uniwork-model="openai/gpt-6.1-sol"]')!.click()
+    })
+    expect(chipText()).toBe('gpt-6.1-sol')
+    expect(chipMark().getAttribute('data-family')).toBe('openai')
+  })
+
+  it.each([undefined, ''])('reads "Auto" when the model is %j (older server)', async (model) => {
+    await mount(uniwork(model))
+    expect(chipText()).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
+  })
 
   it('follows a model that arrives with a later read', async () => {
     const m = await mount(uniwork(''))
-    expect(chipText()).toBe('UniWork AI')
+    expect(chipText()).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
     m.setNext(uniwork('claude-opus-5'))
     await m.emitChanged()
-    expect(chipText()).toBe('claude-opus-5')
+    expect(chipText()).toBe(auto)
+    expect(chip().getAttribute('aria-label')).toContain('claude-opus-5')
   })
 
-  it('a legacy settings file naming another provider still shows UniWork AI', async () => {
+  it('a legacy settings file naming another provider still reads Auto', async () => {
     await mount({ ...defaultAiSettings(), provider: 'anthropic' })
-    expect(chipText()).toBe('UniWork AI')
+    expect(chipText()).toBe(AI_MODEL_PICKER_STRINGS.en.auto)
   })
 
   it('uses only classes the picker stylesheet already defines', async () => {
@@ -120,12 +144,12 @@ describe('the chip reads the host data', () => {
 })
 
 describe('strings', () => {
-  it('vi and en say UniWork AI is not on, never to pick a model or add a key', () => {
+  it('vi and en say Mind is not on, never to pick a model or add a key', () => {
     expect(AI_MODEL_PICKER_STRINGS.vi.needModel).toBe(
-      'UniWork AI chưa bật cho định dạng hoặc tổ chức này',
+      'Mind chưa bật cho định dạng hoặc tổ chức này',
     )
     expect(AI_MODEL_PICKER_STRINGS.en.needModel).toBe(
-      'UniWork AI isn’t on for this format or organization',
+      'Mind isn’t on for this format or organization',
     )
   })
 
@@ -141,7 +165,7 @@ describe('strings', () => {
         'title',
       ])
       expect(s.title.trim(), lang).not.toBe('')
-      expect(s.needModel, lang).toContain('UniWork AI')
+      expect(s.needModel, lang).toContain('Mind')
     }
   })
 
@@ -250,7 +274,7 @@ describe('the chip offers the priced models', () => {
       { set: (v) => seen.push(v) }
     const m = await mount(listed())
     expect(seen[0]).toEqual({ model: '', effort: 'low' })
-    expect(chipText()).toBe('Auto · gpt-6.2-sol')
+    expect(chipText()).toBe('Auto')
     expect(host.querySelector('.ai-model-chip')!.getAttribute('aria-label')).toBe(
       'Model: Auto · gpt-6.2-sol, Low',
     )
@@ -262,13 +286,12 @@ describe('the chip offers the priced models', () => {
       family: el.querySelector('[data-family]')?.getAttribute('data-family'),
     }))
     expect(models).toEqual([
-      { slug: '', text: 'Auto · gpt-6.2-sol', checked: 'true', family: 'openai' },
+      { slug: '', text: 'Auto · gpt-6.2-sol', checked: 'true', family: undefined },
       { slug: SOL, text: 'gpt-6.2-sol', checked: 'false', family: 'openai' },
       { slug: CLAUDE, text: 'claude-opus-5', checked: 'false', family: 'claude' },
     ])
-    expect(host.querySelector('.ai-model-chip [data-family]')?.getAttribute('data-family')).toBe(
-      'openai',
-    )
+    // Auto is Mind's: its mark, whoever serves it
+    expect(host.querySelector('.ai-model-chip [data-family]')).toBeNull()
     const efforts = [...host.querySelectorAll('[data-uniwork-effort]')].map((el) => ({
       effort: el.getAttribute('data-uniwork-effort'),
       text: el.textContent,
@@ -321,7 +344,7 @@ describe('the chip offers the priced models', () => {
       uniworkEfforts: ['medium'],
     })
     await m.emitChanged()
-    expect(chipText()).toBe('Auto · gpt-6.2-sol')
+    expect(chipText()).toBe('Auto')
     expect(seen.at(-1)).toEqual({ model: '', effort: 'medium' })
   })
 
@@ -333,11 +356,12 @@ describe('the chip offers the priced models', () => {
     await m.open()
     m.setNext({ ...defaultAiSettings(), uniworkModel: 'claude-opus-5' })
     await m.emitChanged()
-    expect(chipText()).toBe('claude-opus-5')
+    expect(chipText()).toBe('Auto')
+    expect(chip().getAttribute('aria-label')).toContain('claude-opus-5')
     expect(host.querySelector('[data-uniwork-model]')).toBeNull()
     expect(host.querySelector('[data-uniwork-effort]')).toBeNull()
     expect(host.querySelector('.ai-model-current .ai-model-item-text')!.textContent).toBe(
-      'claude-opus-5',
+      'Auto · claude-opus-5',
     )
     expect(seen.at(-1)).toBeNull()
   })
@@ -476,6 +500,6 @@ describe('the chip offers the priced models', () => {
       )
     })
     await act(async () => {})
-    expect(chipText()).toBe('Tự động · gpt-6.2-sol')
+    expect(chipText()).toBe('Tự động')
   })
 })

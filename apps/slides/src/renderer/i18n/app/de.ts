@@ -1,11 +1,16 @@
 import type { zh } from './zh'
 
 export const de = {
-  redactMenuLabel: 'Auswahl vor der KI verbergen',
+  appImageZoomIn: 'Vergrößern',
+  appImageZoomOut: 'Verkleinern',
+  appImageActualSize: 'Originalgröße',
+  appImageFitWindow: 'An Fenster anpassen',
+  appImageCloseEsc: 'Schließen (Esc)',
+  redactMenuLabel: 'Auswahl vor Mind verbergen',
   redactDialogDesc:
     'Das Ausgewählte bleibt im Dokument und in der Datei; das Modell sieht nur den Platzhalter. Geben Sie ihm einen Namen.',
   redactDialogScope:
-    'Das Verbergen gilt nur für die KI dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
+    'Das Verbergen gilt nur für Mind dieser App. CLI, MCP-Tools und der Headless-Export lesen die Datei direkt und sehen diese Wörter weiterhin.',
   redactDialogPlaceholder: 'Name des Platzhalters, z. B. Telefonnummer des Kunden',
   redactCancel: 'Abbrechen',
   redactInsert: 'Verbergen',
@@ -222,6 +227,7 @@ export const de = {
   appCtxResetSlide: 'Folie zurücksetzen',
   appCtxSizePosition: 'Größe und Position…',
   appCtxSetDefaultShape: 'Als Standardform festlegen',
+  appCtxViewPicture: 'Bild anzeigen',
   appCtxChangeShape: 'Form ändern…',
   appCtxEditPoints: 'Punkte bearbeiten',
   appCtxGroup: 'Gruppieren',
@@ -267,8 +273,8 @@ export const de = {
     'Klicken, um Sprechernotizen hinzuzufügen (werden in der .pptx-Datei gespeichert)',
   appNotesShow: 'Notizen anzeigen',
   appNotesHide: 'Notizen ausblenden',
-  appAiRailExpand: 'KI-Assistenten erweitern',
-  appAiRailText: 'KI',
+  appAiRailExpand: 'Mind erweitern',
+  appAiRailText: 'Mind',
   appStatusBarSlide: 'Folie {current} von {total}',
   appStatusBarReady: 'Bereit',
   appMediaCloseTitle: 'Schließen (Esc)',

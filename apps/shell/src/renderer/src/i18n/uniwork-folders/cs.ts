@@ -44,6 +44,7 @@ export const cs = {
     'Složka obsahuje příliš mnoho položek, než aby šla přesunout do koše najednou. Nejdřív smažte její obsah po částech.',
   ufTrashImpactError: 'Obsah složky se nepodařilo spočítat. Před smazáním to zkuste znovu.',
   ufFolderGone: 'Tato složka tu už není.',
+  ufFolderShelved: 'Tato složka je archivovaná a jen pro čtení.',
   ufFolderNoAccess: 'K této složce již nemáte přístup.',
   ufNoPermission: 'Nemáte oprávnění tuto složku měnit.',
   ufEmptyFolder: 'Tato složka je prázdná',
@@ -75,4 +76,9 @@ export const cs = {
   ufCreateWorkspaceNote:
     'Název složky uvidí všichni v pracovním prostoru. Dokumenty uvnitř zůstanou viditelné jen pro vás, dokud je nesdílíte.',
   ufCardEmpty: 'Prázdná',
+  ufCardFoldersOne: '{n} složka',
+  ufCardFoldersOther: 'Složky: {n}',
+  ufHeadItemsOne: '{n} položka',
+  ufHeadItemsOther: 'Položky: {n}',
+  ufHeadEditors: 'Nedávno upravili: {names}',
 } satisfies Record<keyof typeof zh, string>

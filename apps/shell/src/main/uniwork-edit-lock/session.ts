@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isUniworkDocError, UniworkDocError } from '../uniwork-docs/errors'
+import { blankDocuments } from '../uniwork-docs/blank-documents'
 import type { EditLockHeartbeat, EditLockTenure, UniworkEditLockClient } from './client'
 
 /**
@@ -30,6 +31,8 @@ export interface EditLockSessionView {
   since: string | null
   lostReason?: EditLockLostReason
   byName?: string | null
+  /** after a lost lock: a read found nobody holding the page */
+  lockFree?: boolean
 }
 
 /** the session's HTTP surface (the edit-lock client, or a test fake) */
@@ -55,6 +58,16 @@ export interface EditLockSessionOptions {
   isSignedIn?(): boolean
   onChange?(view: EditLockSessionView): void
 }
+
+/** the right to the page is gone with these, not only the lock: only a new acquire checks it again */
+const RIGHT_GONE: ReadonlySet<EditLockLostReason> = new Set([
+  'access_lost',
+  'session_revoked',
+  'member_deactivated',
+  'organization_suspended',
+  'document_deleted',
+  'document_archived',
+])
 
 const DEFAULT_HEARTBEAT_MS = 30_000
 const DEFAULT_TTL_MS = 120_000
@@ -107,6 +120,8 @@ export class EditLockSession {
   private pendingBeat = false
   private disposed = false
   private op = 0
+  /** reads of who has a lost page, to know the newest */
+  private reads = 0
   private releaseWarned = false
   private acquiring = false
   /** in-flight acquire; ensureHeldBeforeCommit awaits this instead of returning mid-flight */
@@ -238,14 +253,55 @@ export class EditLockSession {
       case 'unreachable':
         if (this.online() && this.signedIn()) await this.acquire(false)
         return
+      case 'lost':
+        if (this.online() && this.signedIn()) await this.look()
+        return
       default:
         return
     }
   }
 
+  /** a lost lock does not say who has the page now: this reads it, and asks for nothing */
+  async look(): Promise<void> {
+    if (this.disposed || this.state.phase !== 'lost') return
+    // who has it says nothing about a right that is gone, and would end in offering the page
+    if (RIGHT_GONE.has(this.state.lostReason!)) return
+    const op = this.op
+    // wake and focus read side by side: only the newest read counts, also when it fails
+    const read = ++this.reads
+    try {
+      const { lock } = await this.transport.getState(this.documentId)
+      if (op !== this.op || read !== this.reads || this.disposed || this.state.phase !== 'lost')
+        return
+      if (lock) this.follow(lock)
+      else this.setState({ lockFree: true })
+    } catch {
+      // who has it is unread: what an earlier read found no longer stands. The next wake asks again
+      if (
+        op === this.op &&
+        read === this.reads &&
+        this.state.phase === 'lost' &&
+        this.state.lockFree
+      )
+        this.setState({ lockFree: false })
+    }
+  }
+
+  private follow(lock: { heldByMe: boolean; holderName: string | null; since: string | null }) {
+    this.setState({
+      phase: lock.heldByMe ? 'self_elsewhere' : 'other',
+      holderName: lock.holderName,
+      since: lock.since,
+    })
+    this.armPoll()
+  }
+
   async release(): Promise<void> {
     if (this.disposed) return
     this.op += 1
+    // a request still out is void: the next one asks again
+    this.acquiring = false
+    this.acquireInFlight = null
     this.clearTimers()
     const lock = this.state.phase === 'held' ? this.tenure : null
     // never on 'lost'
@@ -269,8 +325,11 @@ export class EditLockSession {
     }
   }
 
-  markLostFromCommit(error: UniworkDocError): void {
+  /** `sentLockId`: the lock the refused write was sent under */
+  markLostFromCommit(error: UniworkDocError, sentLockId?: string): void {
     if (this.disposed || this.state.phase !== 'held') return
+    // an answer about an older lock says nothing of the one held now
+    if (sentLockId && this.tenure?.lockId !== sentLockId) return
     this.op += 1
     this.lose(error.lostReason ?? 'unknown', error.byName ?? error.editLock?.holderName ?? null)
   }
@@ -293,10 +352,15 @@ export class EditLockSession {
         { documentId: this.documentId, editorId: this.editorId },
         moveFromSelf,
       )
+      // a blank document is discarded only when every lock given for it is named
+      blankDocuments.lockGranted(this.documentId, lock.lockId)
       if (op !== this.op || this.disposed) {
-        await this.transport
-          .release({ documentId: this.documentId, lockId: lock.lockId })
-          .catch(() => undefined)
+        // the server answers one editor with one tenure: a newer request may be on this very lock
+        if (this.disposed || (!this.acquiring && this.lockId() !== lock.lockId)) {
+          await this.transport
+            .release({ documentId: this.documentId, lockId: lock.lockId })
+            .catch(() => undefined)
+        }
         return false
       }
       this.grant(lock, sentAt)
@@ -461,6 +525,12 @@ export class EditLockSession {
       if (!state.lock) {
         this.clearTimers()
         this.setState({ phase: 'free', holderName: null, since: null })
+      } else if (
+        state.lock.heldByMe ||
+        state.lock.holderName !== this.state.holderName ||
+        state.lock.since !== this.state.since
+      ) {
+        this.follow(state.lock)
       }
     } catch {
       // stay in 'other'; the next tick or wake retries
@@ -490,6 +560,7 @@ export class EditLockSession {
     if (next.phase !== 'lost') {
       delete next.lostReason
       delete next.byName
+      delete next.lockFree
     }
     this.state = next
     this.onChange?.(next)

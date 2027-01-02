@@ -4,25 +4,23 @@ export const UNIWORK_ACK_STORAGE_KEY = 'uniwork.office.ai.disclosure.ack.v1'
 
 /**
  * Identity key for the S8 AI disclosure acknowledgment (EXPERIENCE › AI disclosure S8, OQ-UX10).
- * Stored per account + organization + document (`'local'` for local unbound files).
- * Changing document or organization requires re-acknowledgment. An empty account (the cloud
- * snapshot has not delivered it yet) has no scope to store under: the ack is required every
- * time and never stored, so it cannot count for a later account on the same document. An empty
- * org with an account is a personal account and keeps the `local-org` scope.
+ * Stored per account + organization, whatever the file or the place: a person confirms once.
+ * Changing account or organization requires re-acknowledgment. An empty account or organization
+ * (signed out, or not read yet) has no scope to store under: the ack is held in memory and never
+ * stored, so it cannot count for a later one.
  */
 export interface UniworkAckKey {
   readonly account: string
   readonly org: string
-  readonly document: string | 'local'
 }
 
 export function serializeUniworkAckKey(key: UniworkAckKey | null | undefined): string | null {
   if (!key) return null
   const account = key.account?.trim()
   if (!account) return null
-  const org = key.org?.trim() || 'local-org'
-  const document = key.document?.trim() || 'local'
-  return `${account}|${org}|${document}`
+  const org = key.org?.trim()
+  if (!org) return null
+  return `${account}|${org}`
 }
 
 const memoryAcks = new Set<string>()
@@ -88,15 +86,21 @@ function ensureHydrated(): void {
   for (const item of readStorageAcks()) memoryAcks.add(item)
 }
 
-/** Whether the user has acknowledged the S8 disclosure for this account + org + document */
+/**
+ * Whether the user has acknowledged the S8 disclosure for this account + org. An entry stored
+ * under the older per-file key (`account|org|document`) counts: the same person, the same
+ * organization.
+ */
 export function isAcked(key: UniworkAckKey | null | undefined): boolean {
   const serialized = serializeUniworkAckKey(key)
   if (!serialized) return false
   ensureHydrated()
-  return memoryAcks.has(serialized)
+  if (memoryAcks.has(serialized)) return true
+  const perFile = `${serialized}|`
+  return [...memoryAcks].some((entry) => entry.startsWith(perFile))
 }
 
-/** Records the user's S8 disclosure acknowledgment for this account + org + document */
+/** Records the user's S8 disclosure acknowledgment for this account + org */
 export function ack(key: UniworkAckKey | null | undefined): void {
   const serialized = serializeUniworkAckKey(key)
   if (!serialized) return
@@ -134,7 +138,7 @@ export function subscribeUniworkAck(listener: () => void): () => void {
 /** Stable identity of a key before it is trimmed and serialized; used for the in-memory ack */
 function rawAckIdentity(key: UniworkAckKey | null | undefined): string | null {
   if (!key) return null
-  return JSON.stringify([key.account ?? '', key.org ?? '', key.document ?? ''])
+  return JSON.stringify([key.account ?? '', key.org ?? ''])
 }
 
 function isUnscopedAcked(key: UniworkAckKey | null | undefined): boolean {

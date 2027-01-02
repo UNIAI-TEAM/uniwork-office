@@ -29,6 +29,8 @@ export const pt = {
     '“{title}” (ID {id}) foi criado, mas não pôde ser vinculado a esta aba. O documento foi movido para a lixeira e pode ser restaurado.',
   usErrOrphaned:
     '“{title}” (ID {id}) foi criado no UniWork, mas não pôde ser vinculado a esta aba nem movido para a lixeira. Exclua ou use esse documento no UniWork.',
+  usErrMadeEarlier:
+    'Um salvamento anterior já criou este documento no UniWork. Abra-o no UniWork ou salve com outro nome para criar um novo.',
   usErrAlreadyBound: 'Esta aba já está vinculada a um documento do UniWork. Salve como de costume.',
   usErrNotFound:
     'O arquivo a salvar ou a pasta escolhida não foi encontrado. Escolha onde salvar de novo e tente outra vez.',

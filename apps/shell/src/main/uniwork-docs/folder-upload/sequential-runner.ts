@@ -41,7 +41,11 @@ interface Run {
 export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUploadRunnerPort {
   const runs = new Map<string, Run>()
 
-  function report(run: Run, phase: FolderUploadRunProgress['phase']): void {
+  function report(
+    run: Run,
+    phase: FolderUploadRunProgress['phase'],
+    error?: FolderUploadRunProgress['error'],
+  ): void {
     const failures: BatchUploadFailure[] = run.failures.map(({ file, code, retryable }) => ({
       path: file.path,
       code,
@@ -55,11 +59,13 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
       sentBytes: run.sentBytes,
       totalBytes: run.plan.totals.bytes,
       ...(failures.length > 0 ? { failures } : {}),
+      ...(error ? { error } : {}),
     })
   }
 
   async function uploadAll(run: Run, files: readonly PlannedFile[]): Promise<void> {
     run.running = true
+    let stopped = false
     report(run, 'uploading')
     for (const [position, file] of files.entries()) {
       if (run.canceled) break
@@ -71,6 +77,8 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
           folderId: run.opts.parentId,
           path: run.opts.filePath(file.index),
           uploadId,
+          accountId: run.opts.accountId,
+          organizationId: run.opts.organizationId,
         })
         .catch((): UniworkDocActionResult<unknown> => ({ ok: false, error: 'server_error' }))
       run.currentUploadId = null
@@ -84,13 +92,19 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
           code,
           retryable: outcome.retryable === true || RETRYABLE_CODES.has(code),
         })
+        // UNI-3045: no longer the one who started the run: the rest of it is not sent
+        if (code === 'not_signed_in') {
+          stopped = true
+          break
+        }
       }
       if (!run.canceled && position < files.length - 1) report(run, 'uploading')
     }
     run.running = false
     // nothing to retry or dismiss afterwards: let the run go
-    if (run.canceled || run.failures.length === 0) runs.delete(run.opts.runId)
-    report(run, run.canceled ? 'canceled' : 'done')
+    if (run.canceled || stopped || run.failures.length === 0) runs.delete(run.opts.runId)
+    if (stopped && !run.canceled) report(run, 'failed', { code: 'not_signed_in' })
+    else report(run, run.canceled ? 'canceled' : 'done')
   }
 
   return {

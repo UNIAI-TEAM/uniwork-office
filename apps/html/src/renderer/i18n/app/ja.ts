@@ -1,11 +1,11 @@
 import type { zh } from './zh'
 
 export const ja = {
-  redactMenuLabel: '選択範囲をAIから隠す',
+  redactMenuLabel: '選択範囲をMindから隠す',
   redactDialogDesc:
-    '文章はドキュメントとファイルに残り、AI には下のマーカーしか見えません。名前をつけると、何を表すかAIが理解できます。',
+    '文章はドキュメントとファイルに残り、Mind には下のマーカーしか見えません。名前をつけると、何を表すかMindが理解できます。',
   redactDialogScope:
-    'これはこのアプリの AI に限られます。CLI、MCP ツール、GUI なしのエクスポートはファイルを直接読み込むため、これらの文字はまだ見えています。',
+    'これはこのアプリの Mind に限られます。CLI、MCP ツール、GUI なしのエクスポートはファイルを直接読み込むため、これらの文字はまだ見えています。',
   redactDialogPlaceholder: 'プレースホルダー名（例：顧客電話）',
   redactCancel: 'キャンセル',
   redactInsert: '隠す',
@@ -64,7 +64,7 @@ export const ja = {
   previewNeedsSave: 'ファイルを保存すると、相対パスの画像とスタイルがプレビューに表示されます',
   inspectHint: 'プレビューの要素をクリックして選択、ダブルクリックでテキスト編集',
   nodeDynamic:
-    'この要素はページのスクリプトが生成したものでソースに存在しません。ソースまたは AI で編集してください',
+    'この要素はページのスクリプトが生成したものでソースに存在しません。ソースまたは Mind で編集してください',
   nodeDynamicShort: 'スクリプト生成',
   nodeDirty:
     'ページのスクリプトがこの要素を変更しました。ソースへの編集はスクリプトに上書きされる可能性があります',
@@ -177,6 +177,7 @@ export const ja = {
   imageRemoveBg: '背景の削除',
   imageResetSize: 'サイズのリセット',
   imageCutoutTolerance: '許容値',
+  imageCutoutAlmostAll: '画像のほぼ全体が削除されます。許容値を下げてください。',
   imageCutoutHint:
     '画像の縁から背景色を自動サンプリング。許容値が大きいほど、近い色が多く削除されます。現在のプレビューでは約 {pct}% のピクセルを削除済み。',
   imageCropHint:
@@ -193,6 +194,8 @@ export const ja = {
   presentInTab: 'このタブで',
   presentFullscreen: '全画面',
   presentNewTab: '新しいタブ',
-  aiNotEnabled: 'AI はこのワークスペースでオンになっていません',
+  aiNotEnabled: 'Mind はこのワークスペースでオンになっていません',
   viewOnly: '表示のみ',
+  base64Badge: '[Base64 データ · {size}]',
+  base64Tooltip: 'Base64 データ（約 {size}）',
 } satisfies Record<keyof typeof zh, string>

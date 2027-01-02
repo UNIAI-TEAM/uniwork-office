@@ -108,6 +108,12 @@ describe('table names and columns', () => {
     ])
   })
 
+  it('does not split an emoji on the 255-unit header boundary', () => {
+    // U+1F4CA (📊) is a common header glyph and a UTF-16 surrogate pair.
+    const raw = `${'A'.repeat(254)}\u{1F4CA}Revenue`
+    expect(uniqueColumnNames([raw])).toEqual(['A'.repeat(254)])
+  })
+
   it('picks SUM for numeric columns and COUNTA otherwise', () => {
     expect(totalsFunctionFor([1, 2, null])).toBe(109)
     expect(totalsFunctionFor(['a', 2])).toBe(103)

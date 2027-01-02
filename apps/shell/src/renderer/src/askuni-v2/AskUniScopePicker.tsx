@@ -123,7 +123,7 @@ export function AskUniScopePicker({
       <button
         ref={anchorRef}
         type="button"
-        className="askuni2-icon-btn"
+        className="askuni2-icon-btn mind-icon-btn"
         aria-label={t('askUniV2ScopeAdd')}
         aria-haspopup="dialog"
         aria-expanded={open}

@@ -324,7 +324,7 @@ test.describe('html editor', () => {
       await expect.poll(instructionText).toMatch(/Minimal/)
       await editorPage
         .locator('.ribbon')
-        .getByRole('button', { name: /^AI Summarize$/ })
+        .getByRole('button', { name: /^Summarize with Mind$/ })
         .click()
       await expect.poll(instructionText).toMatch(/Summarize/)
     } finally {
@@ -466,7 +466,7 @@ test.describe('html editor', () => {
       // "Add to queue" parks the instruction in the AI panel
       await frame.locator('h1#title').click()
       await expect(editorPage.locator('.hx-panel-tag')).toHaveText('<h1>')
-      await float.getByRole('button', { name: /Ask AI/ }).click()
+      await float.getByRole('button', { name: /Ask Mind/ }).click()
       const askPop = editorPage.locator('.ai-ask-pop')
       await expect(askPop).toBeVisible()
       await expect(askPop.locator('.ai-ask-pop-sub')).toContainText('<h1>')
@@ -529,13 +529,17 @@ test.describe('html editor', () => {
       await expect(frame.locator('p.note')).toHaveText('Beta')
       await expect(undoBtn).toBeDisabled()
 
-      // Delete inside the frame removes the element; the frame reloads without it
-      await frame.locator('p.note').click()
+      // Delete inside the frame removes the element; the frame reloads without it.
       // the frame's Delete is a command for the host's selection: a key that lands before the host
-      // took the click's selection (its toolbar shows) is dropped, so wait for the host to hold it
-      await expect(
-        editorPage.locator('.hx-float').getByRole('button', { name: /Delete element/ }),
-      ).toBeEnabled()
+      // took the click's selection (its toolbar shows) is dropped, so wait for the host to hold it.
+      // Right after the frame has loaded, a click on it can still go to the page around it, so
+      // click until the element is selected.
+      await expect(async () => {
+        await frame.locator('p.note').click()
+        await expect(
+          editorPage.locator('.hx-float').getByRole('button', { name: /Delete element/ }),
+        ).toBeEnabled({ timeout: 2_000 })
+      }).toPass({ timeout: 15_000 })
       await frame.locator('body').press('Delete')
       await expect(frame.locator('p.note')).toHaveCount(0)
       await expect(undoBtn).toBeEnabled()

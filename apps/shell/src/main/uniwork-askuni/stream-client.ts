@@ -1,5 +1,6 @@
 import {
   ASKUNI_MAX_RETRY_AFTER_SEC,
+  ASKUNI_MAX_THOUGHT,
   ASKUNI_V2_NOTICES,
   type AskUniCitation,
   type AskUniMessage,
@@ -11,7 +12,8 @@ import {
 } from '../../shared/askuni-api'
 import { createUniworkSend, type UniworkDocsClientOptions } from '../uniwork-docs/client'
 import { UniworkDocError } from '../uniwork-docs/errors'
-import { ASKUNI_MAX_CITATIONS, askUniCodeOfError, parseCitation } from './client'
+import { ASKUNI_MAX_CITATIONS, ASKUNI_MODE, askUniCodeOfError, parseCitation } from './client'
+import { proposalsOf, stepsOf } from './proposal-parse'
 
 /**
  * Ask UNI v2 in the shell main process: `POST /workspaces/{ws}/ai/ask/stream`
@@ -35,12 +37,20 @@ export interface AskUniStreamClient {
   /** emits the non-terminal events through onEvent and resolves with the terminal one */
   stream(
     req: AskUniStreamRequest,
-    opts: { signal: AbortSignal; onEvent(ev: AskUniStreamPayload): void },
+    opts: {
+      signal: AbortSignal
+      onEvent(ev: AskUniStreamPayload): void
+      /** the terminal is the server's own verdict, not the connection giving out */
+      onServerEnd?(): void
+    },
   ): Promise<AskUniStreamTerminal>
+  /** asks the server to end a run it is answering; false when it did not take the request */
+  stop(workspaceId: string, runId: string): Promise<boolean>
 }
 
 /** no byte for this long (the server pings every 15 s) -> provider_timeout */
 export const ASKUNI_STREAM_IDLE_MS = 45_000
+const STOP_TIMEOUT_MS = 15_000
 /** the whole exchange, however lively: a run never legitimately takes this long */
 const STREAM_CEILING_MS = 10 * 60_000
 const ID = /^[A-Za-z0-9_-]{1,128}$/
@@ -60,6 +70,7 @@ const SERVER_CODES: Record<string, AskUniV2ErrorCode> = {
   ai_refused: 'refused',
   ai_tool_not_allowed: 'tool_not_allowed',
   ai_quota_exceeded: 'quota',
+  quota_exceeded: 'quota',
   ai_rate_limited: 'rate_limited',
   ai_disabled: 'disabled',
   ai_context_forbidden: 'forbidden',
@@ -95,6 +106,15 @@ function failure(error: unknown): AskUniStreamTerminal {
     }
   }
   return { type: 'error', code }
+}
+
+/**
+ * No run started: the server answered in its own envelope, or nothing was sent
+ * for want of a session. A gateway's answer or a lost connection says neither.
+ */
+function refusedByServer(error: unknown): boolean {
+  if (!(error instanceof UniworkDocError)) return false
+  return !!error.serverCode || error.code === 'not_signed_in' || error.code === 'session_expired'
 }
 
 /**
@@ -156,10 +176,14 @@ const citationsOf = (raw: unknown): AskUniCitation[] =>
 export function parseMessage(raw: unknown): AskUniMessage | null {
   if (!isObj(raw)) return null
   if (typeof raw.id !== 'string' || !ID.test(raw.id) || typeof raw.content !== 'string') return null
+  const proposals = proposalsOf(raw.proposals)
+  const steps = stepsOf(raw.steps)
   return {
     id: raw.id,
     role: raw.role === 'user' ? 'user' : 'assistant',
     content: raw.content.slice(0, MAX_CONTENT),
+    ...(proposals.length > 0 ? { proposals } : {}),
+    ...(steps.length > 0 ? { steps } : {}),
     citations: citationsOf(raw.citations),
     ...(typeof raw.notice === 'string' && ASKUNI_V2_NOTICES.has(raw.notice)
       ? { notice: raw.notice as AskUniV2Notice }
@@ -208,14 +232,28 @@ function parseFrame(
           if (isCount(value) && key.length <= MAX_COUNT_KEY) counts[key] = Math.floor(value)
         }
       }
+      const [step] = stepsOf([raw])
       return {
         type: 'step',
         round: Math.floor(raw.round),
         phase: raw.phase,
         tool: typeof raw.tool === 'string' ? raw.tool.slice(0, MAX_TOOL) : '',
         counts,
+        ...(step?.label ? { label: step.label } : {}),
+        ...(step?.note ? { note: step.note } : {}),
+        ...(step?.pages.length ? { pages: step.pages } : {}),
+        ...(step?.ref ? { ref: step.ref } : {}),
+        ...(step?.range ? { range: step.range } : {}),
       }
     }
+    case 'proposal':
+      return Array.isArray(raw.proposals)
+        ? { type: 'proposal', proposals: proposalsOf(raw.proposals) }
+        : null
+    case 'reasoning':
+      return typeof raw.text === 'string' && raw.text
+        ? { type: 'reasoning', text: raw.text.slice(0, ASKUNI_MAX_THOUGHT) }
+        : null
     case 'delta': {
       if (typeof raw.text !== 'string' || budget.left <= 0) return null
       const text = raw.text.slice(0, budget.left)
@@ -250,6 +288,8 @@ function bodyOf(req: AskUniStreamRequest): Record<string, unknown> {
     conversation_id: req.conversationId ?? '',
     question: req.question,
     locale: req.locale,
+    // only the surface with the proposal card names another mode (Home)
+    mode: req.mode ?? ASKUNI_MODE,
     ...(req.focus ? { focus: { kind: req.focus.kind, id: req.focus.id } } : {}),
     ...(req.mentions?.length
       ? { mentions: req.mentions.map((m) => ({ kind: m.kind, id: m.id })) }
@@ -268,7 +308,21 @@ export function createAskUniStreamClient(
   const idleMs = options.idleMs ?? ASKUNI_STREAM_IDLE_MS
 
   return {
-    async stream(req, { signal, onEvent }) {
+    async stop(workspaceId, runId) {
+      try {
+        await send<void>({
+          method: 'POST',
+          route: `/workspaces/${encodeURIComponent(workspaceId)}/ai/runs/${encodeURIComponent(runId)}/stop`,
+          timeoutMs: STOP_TIMEOUT_MS,
+          read: async (response) => void (await response.body?.cancel()),
+        })
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    async stream(req, { signal, onEvent, onServerEnd }) {
       if (signal.aborted) return CANCELLED
       try {
         return await send<AskUniStreamTerminal>({
@@ -282,10 +336,13 @@ export function createAskUniStreamClient(
           signal,
           timeoutMs: idleMs,
           idle: { ceilingMs: STREAM_CEILING_MS },
-          read: (response, progress) => readEvents(response, signal, onEvent, progress, idleMs),
+          read: (response, progress) =>
+            readEvents(response, signal, { onEvent, onServerEnd }, progress, idleMs),
         })
       } catch (error) {
-        return signal.aborted ? CANCELLED : failure(error)
+        if (signal.aborted) return CANCELLED
+        if (refusedByServer(error)) onServerEnd?.()
+        return failure(error)
       }
     },
   }
@@ -294,7 +351,10 @@ export function createAskUniStreamClient(
 async function readEvents(
   response: Response,
   signal: AbortSignal,
-  onEvent: (ev: AskUniStreamPayload) => void,
+  {
+    onEvent,
+    onServerEnd,
+  }: { onEvent(ev: AskUniStreamPayload): void; onServerEnd?: (() => void) | undefined },
   progress: (() => void) | undefined,
   idleMs: number,
 ): Promise<AskUniStreamTerminal> {
@@ -341,6 +401,7 @@ async function readEvents(
       if (terminal) break
     }
     parser.end()
+    if (terminal) onServerEnd?.()
     return terminal ?? { type: 'error', code: 'stream_ended' }
   } finally {
     clearTimeout(timer)

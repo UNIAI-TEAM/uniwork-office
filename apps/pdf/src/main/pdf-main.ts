@@ -3,6 +3,7 @@ import {
   setUniworkUserSaveHook,
   uniworkCommentAuthor,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkMayRewriteInPlace,
@@ -21,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { open, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { BrowserWindow, WebContentsView, app, dialog, ipcMain, shell } from 'electron'
 import type { WebContents } from 'electron'
@@ -50,7 +51,11 @@ import {
   printPdfViaCups,
   printToPdfOptionsFor,
 } from '@genoffice/electron-utils/print-cups'
-import { DRIVER_OPTION_NAMES, queryPrinterOptions } from '@genoffice/electron-utils/printer-options'
+import {
+  DRIVER_OPTION_NAMES,
+  queryPrinterOptions,
+  queueHasDuplex,
+} from '@genoffice/electron-utils/printer-options'
 
 /** 1-based file page positions for the lp `-P` page-list: integers within a
  * real document's reach, undefined = the whole document. Anything else is
@@ -64,6 +69,13 @@ function validPrintPages(pages: unknown): number[] | undefined {
 }
 import { hasPendingSaveEdits } from './save-pending'
 import { CertificateEncryptionError, WrongPasswordError, decryptDocument } from './pdf-crypt'
+import { imposePrintPdf } from './print-imposition'
+import {
+  defaultPrinterName,
+  queryPaperSizes,
+  standardPapers,
+} from '@genoffice/electron-utils/paper-sizes'
+import { sanitizePrintLayout } from '../shared/print-layout'
 import { buildExportImagePaths, hasValidExportPageNumbers } from './export-images'
 import type {
   ExportImagesRequest,
@@ -121,6 +133,7 @@ import {
   mergePagesBytes,
   mergePdfBytes,
   readStaticFormFills,
+  applyAndVerifySaveRequest,
   replacePagesBytes,
   setPageSizeBytes,
   splitPagesBytes,
@@ -1339,6 +1352,201 @@ function registerPdfIpc(): void {
     const pages = validPrintPages(req.pages)
     return printFileViaCups(req.path, opts, pages)
   })
+
+  // Page layouts (the dialog's Page Sizing & Handling): the sheets are laid out
+  // here from the flushed, granted file, still vector (print-imposition.ts)
+  const imposedFor = async (
+    sender: Electron.WebContents,
+    request: unknown,
+  ): Promise<Uint8Array> => {
+    const req = (typeof request === 'object' && request !== null ? request : {}) as Record<
+      string,
+      unknown
+    >
+    if (typeof req.path !== 'string' || !allowedByWc.get(sender.id)?.has(req.path)) {
+      throw new Error('pdf: path not granted to this view')
+    }
+    // printing, the preview and Save as PDF all copy the pages out: the same lock as print
+    if (uniworkIsLocked(req.path)) throw new Error('pdf: the document is locked')
+    const pages = validPrintPages(req.pages)
+    if (req.pages !== undefined && pages === undefined) {
+      throw new Error('pdf: malformed page selection')
+    }
+    let bytes: Uint8Array = new Uint8Array(await readFile(req.path))
+    // a print saves the pending edits first, so its preview applies them to a copy
+    if (req.preview === true && req.pending) {
+      let pending = req.pending as SavePdfRequest
+      // a password not saved yet would only lock this view out of its own preview
+      if (pending.protectionDirty && pending.encryption) {
+        const { encryption, ...rest } = pending
+        pending = {
+          ...rest,
+          decryption: rest.decryption ?? { userPassword: encryption.userPassword },
+        }
+      }
+      bytes = (await applyAndVerifySaveRequest(bytes, pending)).bytes
+      if (req.asSaved === true) return bytes
+    }
+    return imposePrintPdf(bytes, pages, sanitizePrintLayout(req.layout))
+  }
+
+  // Page Setup's papers: the queue's own on the Mac (its PPD, as macOS shows
+  // them), the standard papers elsewhere and for "Any printer"
+  // ('*' = "Any printer"; '' = the system's default printer)
+  ipcMain.handle(PDF_CHANNELS.paperSizes, async (_e, queue: unknown) => {
+    const standard = standardPapers(app.getLocale())
+    if (process.platform !== 'darwin' || typeof queue !== 'string' || queue === '*') return standard
+    const name = queue || (await defaultPrinterName())
+    if (!name) return standard
+    const found = await queryPaperSizes(name)
+    return { ...found, defaultName: found.defaultName ?? standard.defaultName }
+  })
+
+  ipcMain.handle(PDF_CHANNELS.printerDuplex, async (_e, queue: unknown) => {
+    if (process.platform !== 'darwin' || typeof queue !== 'string') return null
+    const name = queue || (await defaultPrinterName())
+    return name ? ((await queueHasDuplex(name)) ?? null) : null
+  })
+
+  ipcMain.handle(PDF_CHANNELS.printImposed, async (e, request: unknown) => {
+    try {
+      const bytes = await imposedFor(e.sender, request)
+      return await printPdfViaCups(bytes, printJobOptions(request))
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  /** What printing keeps for a view: its directory and the preview it shows */
+  interface PrintView {
+    dir?: Promise<string>
+    /** the preview asked for last; an older one is dropped wherever it stands */
+    latest: number
+    /** a preview is being made */
+    busy: boolean
+    /** lets the one preview that waits for it go on, or ends it */
+    waiting?: (go: boolean) => void
+    shown?: string
+    gone: boolean
+  }
+  const printViews = new Map<number, PrintView>()
+  let previewSeq = 0
+  /** Lets the waiting preview go on or ends it; false when none waits */
+  const answerWaiting = (view: PrintView, go: boolean): boolean => {
+    const answer = view.waiting
+    view.waiting = undefined
+    answer?.(go)
+    return answer !== undefined
+  }
+  const printViewOf = (wc: Electron.WebContents): PrintView => {
+    const known = printViews.get(wc.id)
+    if (known) return known
+    const view: PrintView = { latest: 0, busy: false, gone: wc.isDestroyed() }
+    if (view.gone) return view
+    printViews.set(wc.id, view)
+    // before anything is laid out: the view may close while that runs
+    wc.once('destroyed', () => {
+      view.gone = true
+      answerWaiting(view, false)
+      printViews.delete(wc.id)
+      void view.dir?.then((d) => rm(d, { recursive: true, force: true })).catch(() => undefined)
+    })
+    return view
+  }
+  /** Writes a laid-out file the view may read; null when `wanted` turned false meanwhile */
+  const writePrintFile = async (
+    id: number,
+    view: PrintView,
+    name: string,
+    bytes: Uint8Array,
+    wanted: () => boolean,
+  ): Promise<string | null> => {
+    if (!wanted()) return null
+    // a directory of its own: a guessable name in the shared temp could be planted
+    if (!view.dir) {
+      const made = mkdtemp(join(app.getPath('temp'), 'genoffice-print-'))
+      view.dir = made
+      made.catch(() => (view.dir = undefined))
+    }
+    const dir = await view.dir
+    if (!wanted()) return null
+    const target = join(dir, name)
+    await writeFile(target, bytes)
+    const granted = allowedByWc.get(id)
+    if (!wanted() || !granted) {
+      // closing removes the directory, but this write may have come after that
+      await rm(view.gone ? dir : target, { recursive: true, force: true }).catch(() => undefined)
+      return null
+    }
+    granted.add(target)
+    return target
+  }
+  const dropPreview = (id: number, view: PrintView) => {
+    if (!view.shown) return
+    allowedByWc.get(id)?.delete(view.shown)
+    void rm(view.shown, { force: true }).catch(() => undefined)
+    view.shown = undefined
+  }
+  ipcMain.handle(PDF_CHANNELS.imposePrint, async (e, request: unknown) => {
+    const req = (request ?? {}) as { preview?: unknown; cancel?: unknown }
+    const id = e.sender.id
+    const view = printViewOf(e.sender)
+    try {
+      if (req.preview !== true) {
+        const bytes = await imposedFor(e.sender, request)
+        const path = await writePrintFile(id, view, 'print.pdf', bytes, () => !view.gone)
+        return path ? { ok: true, path } : { ok: false, error: 'pdf: the view was closed' }
+      }
+      // one file per preview, so that none replaces what prints or what is being read
+      const seq = ++previewSeq
+      view.latest = seq
+      const wanted = () => !view.gone && view.latest === seq
+      const dropped = { ok: false, error: 'pdf: this preview is no longer wanted' }
+      // the one that waited is replaced: answer it now, its request holds whole images
+      answerWaiting(view, false)
+      if (req.cancel === true) {
+        dropPreview(id, view)
+        return dropped
+      }
+      // each holds a whole copy of the file: one at a time
+      if (view.busy) {
+        const go = await new Promise<boolean>((resolve) => (view.waiting = resolve))
+        if (!go) return dropped
+      }
+      view.busy = true
+      try {
+        if (!wanted()) return dropped
+        const bytes = await imposedFor(e.sender, request)
+        const path = await writePrintFile(id, view, `preview-${seq}.pdf`, bytes, wanted)
+        if (!path) return dropped
+        dropPreview(id, view)
+        view.shown = path
+        return { ok: true, path }
+      } finally {
+        // handed over while still busy, so that no other request slips in between
+        if (!answerWaiting(view, true)) view.busy = false
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle(PDF_CHANNELS.saveImposedPdf, async (e, request: unknown) => {
+    try {
+      const bytes = await imposedFor(e.sender, request)
+      const name = (request as { suggestedName?: unknown }).suggestedName
+      const targetPath = uniqueGeneratedPdfPath(
+        configuredDefaultSaveDir(app),
+        typeof name === 'string' && name ? name : 'print-layout.pdf',
+      )
+      await writeFile(targetPath, bytes)
+      openGeneratedPdf(targetPath)
+      return { ok: true, savedPath: targetPath }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
   ipcMain.handle(PDF_CHANNELS.readFile, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('pdf: path not granted to this view')
@@ -1573,7 +1781,11 @@ function registerPdfIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       return { bound: false, readOnly: false }
     }
-    return { bound: uniworkIsBound(path), readOnly: uniworkIsReadOnly(path) }
+    return {
+      bound: uniworkIsBound(path),
+      readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
+    }
   })
 
   ipcMain.handle(PDF_CHANNELS.uniworkReadOnlySave, (e, path: unknown) => {
@@ -1729,6 +1941,11 @@ function registerPdfIpc(): void {
   ipcMain.handle(PDF_CHANNELS.listEditFonts, async (): Promise<string[]> => {
     const { listEditFonts } = await import('./text-edit')
     return listEditFonts()
+  })
+
+  ipcMain.handle(PDF_CHANNELS.listFontFamilies, async (): Promise<string[]> => {
+    const { listFontFamilies } = await import('./text-edit')
+    return listFontFamilies()
   })
 
   ipcMain.handle(

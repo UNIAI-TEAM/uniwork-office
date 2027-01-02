@@ -70,7 +70,7 @@ export const hi = {
   collabDiscardBody: 'आपने जो लिखा है वह खो जाएगा।',
   collabDiscard: 'छोड़ें',
   collabKeepWriting: 'लिखना जारी रखें',
-  collabAiDraftLabel: 'UniWork AI द्वारा सुझाया गया ड्राफ़्ट। इसे देखें, फिर भेजें।',
+  collabAiDraftLabel: 'Mind द्वारा सुझाया गया ड्राफ़्ट। इसे देखें, फिर भेजें।',
   collabInFileSection: 'फ़ाइल में टिप्पणियाँ',
   collabInFileHint:
     'फ़ाइल में सहेजी गई और केवल पढ़ने के लिए: यहाँ संपादित नहीं किया जा सकता और न ही जवाब दिया जा सकता।',

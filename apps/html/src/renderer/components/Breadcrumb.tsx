@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ReactElement } from 'react'
 import { ancestorsOf, type ParseMap } from '../document/parse-map'
 import { useI18n } from '../i18n/locale'
@@ -6,7 +7,7 @@ export type NodeState = 'static' | 'dynamic' | 'dirty'
 
 interface Props {
   text: string
-  map: ParseMap
+  map: ParseMap | null
   sid: number | null
   state: NodeState
   onSelect: (sid: number) => void
@@ -29,7 +30,7 @@ export function label(text: string | undefined, tag: string): string {
 }
 
 /** Ancestor chain of the selected element; clicking a crumb selects that ancestor */
-export function Breadcrumb({
+export const Breadcrumb = memo(function Breadcrumb({
   text,
   map,
   sid,
@@ -39,7 +40,7 @@ export function Breadcrumb({
 }: Props): ReactElement | null {
   const { t } = useI18n()
   const empty = <div className="crumbs crumbs-empty">{showHint ? t('inspectHint') : null}</div>
-  if (sid === null) return empty
+  if (sid === null || !map) return empty
   const current = map.bySid.get(sid)
   if (!current) return empty
   const chain = [
@@ -76,4 +77,4 @@ export function Breadcrumb({
       )}
     </nav>
   )
-}
+})

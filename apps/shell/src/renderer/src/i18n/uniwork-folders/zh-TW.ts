@@ -39,6 +39,7 @@ export const zhTW = {
   ufTrashTooLarge: '資料夾中的項目過多，無法一次移入垃圾桶。請先分批刪除其中的內容。',
   ufTrashImpactError: '無法統計資料夾中的內容。請重試後再刪除。',
   ufFolderGone: '此資料夾已不在這裡。',
+  ufFolderShelved: '此資料夾已封存，僅供讀取。',
   ufFolderNoAccess: '你已無權存取此資料夾。',
   ufNoPermission: '你沒有權限變更此資料夾。',
   ufEmptyFolder: '此資料夾是空的',
@@ -70,4 +71,9 @@ export const zhTW = {
   ufCreateWorkspaceNote:
     '資料夾名稱會顯示給工作區中的所有人。裡面的文件在你分享之前仍只有你看得到。',
   ufCardEmpty: '空',
+  ufCardFoldersOne: '{n} 個資料夾',
+  ufCardFoldersOther: '{n} 個資料夾',
+  ufHeadItemsOne: '{n} 個項目',
+  ufHeadItemsOther: '{n} 個項目',
+  ufHeadEditors: '最近編輯者：{names}',
 } satisfies Record<keyof typeof zh, string>
