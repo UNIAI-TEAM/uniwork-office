@@ -127,13 +127,19 @@ function pastedPictureKeys(node: PmNode): { w: string; h: string; src: string } 
 /**
  * Pictures arriving from another program, sized and fitted to the column like
  * an inserted one (`maxWidth` 0: the page is not laid out, nothing to fit to).
- * Tables keep theirs: a cell is narrower than the column.
+ * In a table only a picture without a size takes one: a sized one keeps it, a
+ * cell being narrower than the column.
  */
-export function fitPastedPictures(fragment: Fragment, maxWidth: number): Fragment {
+export function fitPastedPictures(
+  fragment: Fragment,
+  maxWidth: number,
+  inTable = false,
+): Fragment {
   const out: PmNode[] = []
   fragment.forEach((node) => {
     const a = node.attrs
-    const keys = pastedPictureKeys(node)
+    let keys = pastedPictureKeys(node)
+    if (keys && inTable && Number(a[keys.w]) > 0 && Number(a[keys.h]) > 0) keys = null
     const size = keys
       ? pastedSize(Number(a[keys.w]) || 0, Number(a[keys.h]) || 0, String(a[keys.src] ?? ''))
       : null
@@ -145,10 +151,11 @@ export function fitPastedPictures(fragment: Fragment, maxWidth: number): Fragmen
           ? node
           : node.type.create({ ...a, [keys.w]: width, [keys.h]: height }, node.content, node.marks),
       )
-    } else if (node.type.spec.tableRole === 'table' || node.childCount === 0) {
+    } else if (node.childCount === 0) {
       out.push(node)
     } else {
-      out.push(node.copy(fitPastedPictures(node.content, maxWidth)))
+      const table = inTable || node.type.spec.tableRole === 'table'
+      out.push(node.copy(fitPastedPictures(node.content, maxWidth, table)))
     }
   })
   return Fragment.from(out)
