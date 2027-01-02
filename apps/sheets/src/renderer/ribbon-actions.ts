@@ -96,6 +96,7 @@ import {
   type ReorderGateVerdict,
 } from './reorder-gate'
 import { runStreamedErrorCheck } from './error-checking'
+import { sheetWhenAnswered } from './sheet-now'
 import { sortExpansion, type SortBounds, type SortExpansion } from './sort-expansion'
 import {
   hyperlinkEditAt,
@@ -357,19 +358,20 @@ function selectSortExpansion(
   return worksheet.getRange({ ...range.getRange(), startColumn, endColumn }).activate()
 }
 
-/**
- * `range` of the sheet on screen, when an answer comes: a save meanwhile puts the
- * same workbook, on the same sheet, into a new grid.
- */
+/** `range` of the sheet a question was asked about, selected again if the grid is a new one. */
 function onGridNow(
   ctx: RibbonCommandContext,
   asked: { worksheet: UniverWorksheet; range: ActiveRange },
 ): () => { worksheet: UniverWorksheet; range: ActiveRange } {
   const state = ctx.lazyWorkbookRef.current
+  const sheetNow = sheetWhenAnswered(() => ctx.univerRef.current, asked.worksheet)
+  // the engine writes the sheet into a range, and the sheet may have another id by then
+  const { sheetId: _sheet, unitId: _unit, ...bounds } = asked.range.getRange()
   return () => {
-    const worksheet = ctx.univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
-    if (ctx.lazyWorkbookRef.current === state || !worksheet) return asked
-    return { worksheet, range: worksheet.getRange(asked.range.getRange()) }
+    if (ctx.lazyWorkbookRef.current === state) return asked
+    const worksheet = sheetNow()
+    if (!worksheet) throw new Error(t('appOtherWorkbookNow'))
+    return { worksheet, range: worksheet.getRange(bounds).activate() }
   }
 }
 
@@ -397,12 +399,12 @@ export function prepareCustomSort(
   }
   const now = onGridNow(ctx, { worksheet, range })
   ctx.askSortExpansion((expand) => {
-    if (!expand) {
-      open(null)
-      return
-    }
     try {
       const { worksheet, range } = now()
+      if (!expand) {
+        open(null)
+        return
+      }
       selectSortExpansion(worksheet, range, expansion)
       open(range.getColumn())
     } catch (error: unknown) {

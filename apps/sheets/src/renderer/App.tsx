@@ -667,6 +667,7 @@ import {
 } from './save-actions'
 import {
   captureWorkbookView,
+  viewOfWrittenSheets,
   installScrollStates,
   reannounceSelections,
   scrollsBeforeRendered,
@@ -7066,7 +7067,13 @@ export function App({
         : workbookViewFromFile(selected)
     viewRestoreRef.current = null
     try {
-      loadWorkbookSkeleton(univerRef.current, selected, carriedView)
+      loadWorkbookSkeleton(
+        univerRef.current,
+        selected,
+        carriedView && previousSheetNames
+          ? viewOfWrittenSheets(carriedView, previousSheetNames, selected.sheets)
+          : carriedView,
+      )
     } finally {
       installingFileSkeleton.current = false
     }
