@@ -6060,7 +6060,11 @@ export default function App() {
       if (nameCandidate && cap('autoRename')) {
         try {
           const renamed = await window.pdfApi.autoRename(filePath, nameCandidate)
-          if (renamed.renamed && renamed.path) setFilePath(renamed.path)
+          if (renamed.renamed && renamed.path) {
+            setFilePath(renamed.path)
+            // the open document goes on reading its file, and the old path is no longer granted
+            if (docSourceRef.current) docSourceRef.current.origin.path = renamed.path
+          }
         } catch {
           /* naming is best-effort; the save itself already succeeded */
         }
