@@ -76,7 +76,8 @@ type Args = Parameters<CommandDef['run']>[0]
 /** Findings never fail the command: the exit code is 0 and the agent decides what to fix. */
 async function check(file: string | undefined, ctx: CommandContext): Promise<CommandResult> {
   const path = resolveInput(file, ctx)
-  const { issues } = await checkWorkbook(readInput(path))
+  const { issues, hidden } = await checkWorkbook(readInput(path))
+  if (hidden) warnHidden(ctx)
   return checkResult(
     path,
     issues,

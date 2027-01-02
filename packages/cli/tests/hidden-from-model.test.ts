@@ -188,6 +188,82 @@ describe.skipIf(!xlsxSidecarPath())('a workbook with hidden cells', () => {
   })
 })
 
+describe('a check of a workbook with hidden cells', () => {
+  const mark = (row: number, column: number) => ({
+    startRow: row,
+    endRow: row,
+    startColumn: column,
+    endColumn: column,
+    label: 'client',
+    previousFill: null,
+  })
+  const NUMBER = '987654321012'
+  const row = (r: number, cells: string) => `<row r="${r}">${cells}</row>`
+  const sheet =
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<cols><col min="1" max="9" width="4" customWidth="1"/></cols><sheetData>' +
+    row(1, '<c r="A1" t="inlineStr"><is><t>TODO: open</t></is></c>') +
+    row(2, `<c r="B2" t="inlineStr"><is><t>TODO: ${SECRET}</t></is></c>`) +
+    row(3, `<c r="B3" t="e"><f>1/0&amp;"${SECRET}"</f><v>#DIV/0!</v></c>`) +
+    row(4, `<c r="B4"><f>'${SECRET}'!A1</f><v>1</v></c>`) +
+    row(5, `<c r="C5" s="1"><v>${NUMBER}</v></c>`) +
+    row(6, `<c r='D6' s='2' t="inlineStr"><is><t>TBD ${SECRET}</t></is></c>`) +
+    '</sheetData><conditionalFormatting sqref="A9 B2:B4"><cfRule type="expression">' +
+    `<formula>'${SECRET}'!A1=1</formula></cfRule></conditionalFormatting></worksheet>`
+  const styles =
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts><font><sz val="11"/></font></fonts><fills><fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE8E1F5"/></patternFill></fill></fills>' +
+    '<cellXfs><xf numFmtId="0" fillId="0"/><xf numFmtId="1" fillId="0"/><xf numFmtId="0" fillId="1"/></cellXfs></styleSheet>'
+  async function workbook(marks: string | null, names = ''): Promise<string> {
+    const path = await book(tempDir(), [['x']])
+    await rewrite(path, 'xl/worksheets/sheet1.xml', () => sheet)
+    await rewrite(path, 'xl/styles.xml', () => styles)
+    if (marks) await rewrite(path, 'xl/gxRedactions.json', () => marks)
+    await rewrite(path, 'xl/workbook.xml', (xml) =>
+      xml
+        .replace(/<definedNames>[^]*?<\/definedNames>/, '')
+        .replace('</sheets>', `</sheets>${names}`),
+    )
+    return path
+  }
+  const nameOf = async (path: string) =>
+    /<sheet\b[^>]*name="([^"]*)"/.exec(
+      await (await JSZip.loadAsync(readFileSync(path))).file('xl/workbook.xml')!.async('string'),
+    )![1]!
+
+  it('quotes no value, formula or number of them', async () => {
+    const name = await nameOf(await workbook(null))
+    const marks = [mark(1, 1), mark(2, 1), mark(3, 1), mark(4, 2)]
+    const path = await workbook(JSON.stringify({ version: 1, sheets: [{ name, marks }] }))
+    const result = await run(['sheet', 'check', path, '--json'])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).not.toContain(SECRET)
+    expect(result.stdout).not.toContain(NUMBER)
+    expect(codes(result)).toEqual(['hidden_withheld'])
+    const { issues } = result.json().detail as { issues: { code: string; context?: string }[] }
+    expect(issues.find((issue) => issue.code === 'placeholder_left')!.context).toBe(
+      'A1 "TODO: open"',
+    )
+    expect(issues.map((issue) => issue.code)).toEqual(
+      expect.arrayContaining(['formula_error', 'missing_sheet_ref', 'number_overflow']),
+    )
+  })
+
+  it('quotes no cell when it is not known which are hidden', async () => {
+    const path = await workbook(
+      null,
+      '<definedNames><definedName name="_gxRedactionPlacesUnknown" hidden="1">1</definedName></definedNames>',
+    )
+    const result = await run(['sheet', 'check', path, '--json'])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).not.toContain(SECRET)
+    expect(result.stdout).not.toContain(NUMBER)
+    expect(result.stdout).not.toContain('TODO: open')
+    expect(codes(result)).toEqual(['hidden_withheld'])
+  })
+})
+
 describe('a document with hidden words', () => {
   const hidden = (text: string) =>
     `<w:r><w:rPr><w:b/><go:redact xmlns:go="https://genspark.ai/genoffice/redaction/2026" w:label="client"/></w:rPr><w:t>${text}</w:t></w:r>`

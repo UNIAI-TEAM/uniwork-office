@@ -155,6 +155,69 @@ export async function mayHideCells(bytes: Uint8Array): Promise<boolean> {
   }
 }
 
+/**
+ * The cells of a workbook that no finding on it may quote, by sheet name and
+ * the XML of that sheet; null when it hides none. Every cell when it is not
+ * known which ones are hidden.
+ */
+export async function hiddenCellTest(
+  bytes: Uint8Array,
+): Promise<((sheetName: string, sheetXml: string) => (ref: string) => boolean) | null> {
+  if (!(await mayHideCells(bytes))) return null
+  const zip = await JSZip.loadAsync(bytes)
+  const part = await mainPartPath(zip, 'xl/workbook.xml')
+  const workbookXml = (await zipText(zip, part)) ?? ''
+  const names = parseSheetElements(workbookXml).map((sheet) => sheet.name)
+  const hiddenIn = await readHiddenCells(zip, workbookXml, await stylesPathOf(zip, part), names)
+  if (!hiddenIn) return () => () => true
+  return (sheetName, sheetXml) => {
+    const col: Xml[] = []
+    const cells: { ref: string; style?: string; rowStyle?: string }[] = []
+    let rowStyle: string | undefined
+    for (const [, name, tag] of sheetXml.matchAll(CELL_TAG_RE)) {
+      if (name === 'col')
+        col.push({
+          '@_style': tagAttribute(tag!, 'style'),
+          '@_min': tagAttribute(tag!, 'min'),
+          '@_max': tagAttribute(tag!, 'max'),
+        })
+      else if (name === 'row') rowStyle = tagAttribute(tag!, 's')
+      else if (name === 'c')
+        cells.push({
+          ref: tagAttribute(tag!, 'r') ?? '',
+          style: tagAttribute(tag!, 's'),
+          rowStyle,
+        })
+    }
+    const hidden = hiddenIn(sheetName, { cols: { col } })
+    const shown = new Set(
+      cells
+        .filter(({ ref, style, rowStyle }) => {
+          const { row, column } = cellAt(ref)
+          return hidden.marker(row, column, style, rowStyle) === null
+        })
+        .map(({ ref }) => ref),
+    )
+    return (ref) => !shown.has(ref)
+  }
+}
+
+/** Row and column of an A1 reference, from 0; -1 for what it does not say. */
+function cellAt(ref: string): { row: number; column: number } {
+  const [, letters, digits] = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(ref) ?? []
+  const column = [...(letters ?? '').toUpperCase()].reduce(
+    (sum, c) => sum * 26 + c.charCodeAt(0) - 64,
+    0,
+  )
+  return { row: Number(digits ?? 0) - 1, column: column - 1 }
+}
+
+/** The value of an attribute in the part of a start tag after its name. */
+function tagAttribute(tag: string, name: string): string | undefined {
+  const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)
+  return (found?.[1] ?? found?.[2])?.trim()
+}
+
 async function stylesPathOf(zip: JSZip, workbookPart: string): Promise<string> {
   const styles = ((await readRelationships(zip, workbookPart)) ?? []).find((rel) =>
     rel['@_Type']?.endsWith('/styles'),
