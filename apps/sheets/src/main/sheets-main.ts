@@ -4354,6 +4354,7 @@ export function registerProjectIpc(): void {
         }>
         attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
         scope?: { label: string; text?: string }
+        askedFor?: { account: string; org: string }
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -4373,6 +4374,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.askedFor) msg.askedFor = args.askedFor
 
       getSheetsProjectStore().appendChatMessage(args.projectId, args.chatId, msg)
     },
