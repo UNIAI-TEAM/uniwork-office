@@ -1656,6 +1656,7 @@ export const hu = {
   appObjectNotOpened: 'Ez az objektum itt nem nyitható meg',
   appCtxFloatCellPicture: 'Átalakítás lebegő képpé',
   appCellPictureFloatFailed: 'Nem sikerült a cellában lévő képet lebegő képpé alakítani.',
+  appCutCellPicture: 'Képet tartalmazó cella nem vágható ki. Előbb alakítsa a képet lebegő képpé.',
   appSpellChange: 'Módosítás',
   appSpellSuggestions: 'Javaslatok',
   appSpellChangeTo: 'Módosítás erre',

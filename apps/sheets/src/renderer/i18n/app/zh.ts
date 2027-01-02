@@ -1525,6 +1525,7 @@ export const zh = {
   appObjectNotOpened: '此对象无法在这里打开',
   appCtxFloatCellPicture: '转换为浮动图片',
   appCellPictureFloatFailed: '无法将此单元格图片转换为浮动图片。',
+  appCutCellPicture: '无法剪切含图片的单元格。请先将图片转换为浮动图片。',
   appSpellChange: '更改',
   appSpellSuggestions: '建议',
   appSpellChangeTo: '更改为',

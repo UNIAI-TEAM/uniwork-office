@@ -1604,6 +1604,8 @@ export const hi = {
   appObjectNotOpened: 'यह ऑब्जेक्ट यहाँ नहीं खोला जा सकता',
   appCtxFloatCellPicture: 'फ़्लोटिंग छवि में बदलें',
   appCellPictureFloatFailed: 'इस कक्ष की छवि को फ़्लोटिंग छवि में बदला नहीं जा सका।',
+  appCutCellPicture:
+    'तस्वीर वाले कक्ष को काटा नहीं जा सकता। पहले तस्वीर को फ़्लोटिंग छवि में बदलें।',
   appSpellChange: 'बदलें',
   appSpellSuggestions: 'सुझाव',
   appSpellChangeTo: 'इसमें बदलें',

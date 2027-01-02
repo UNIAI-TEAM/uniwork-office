@@ -1608,6 +1608,8 @@ export const id = {
   appObjectNotOpened: 'Objek ini tidak dapat dibuka di sini',
   appCtxFloatCellPicture: 'Ubah menjadi gambar mengambang',
   appCellPictureFloatFailed: 'Tidak dapat mengubah gambar sel ini menjadi gambar mengambang.',
+  appCutCellPicture:
+    'Sel berisi gambar tidak dapat dipotong. Ubah dahulu gambarnya menjadi gambar mengambang.',
   appSpellChange: 'Ubah',
   appSpellSuggestions: 'Saran',
   appSpellChangeTo: 'Ubah menjadi',

@@ -1499,6 +1499,7 @@ export const zhTW = {
   appObjectNotOpened: '此物件無法在這裡開啟',
   appCtxFloatCellPicture: '轉換為浮動圖片',
   appCellPictureFloatFailed: '無法將此儲存格圖片轉換為浮動圖片。',
+  appCutCellPicture: '無法剪下含圖片的儲存格。請先將圖片轉換為浮動圖片。',
   appSpellChange: '變更',
   appSpellSuggestions: '建議',
   appSpellChangeTo: '變更為',

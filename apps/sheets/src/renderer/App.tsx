@@ -3510,6 +3510,10 @@ export function App({
         setPendingEdits(journalSize(state.editJournal))
         refreshCellImages()
       },
+      refuse: (message) => {
+        setMessage(message)
+        showToast(message, 'error')
+      },
     })
     // Excel-compatible TSV plain text (TRUE/FALSE, quoted newlines).
     const tsvClipboardDisposable = installTsvClipboardFix(runtime)

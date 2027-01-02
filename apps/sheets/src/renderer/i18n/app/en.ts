@@ -1584,6 +1584,8 @@ export const en = {
   appObjectNotOpened: 'This object cannot be opened here',
   appCtxFloatCellPicture: 'Convert to Floating Image',
   appCellPictureFloatFailed: "Couldn't convert this cell picture to a floating picture.",
+  appCutCellPicture:
+    "A cell with a picture can't be cut. Convert the picture to a floating image first.",
   appSpellChange: 'Change',
   appSpellSuggestions: 'Suggestions',
   appSpellChangeTo: 'Change to',

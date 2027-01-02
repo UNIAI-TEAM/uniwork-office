@@ -1652,6 +1652,8 @@ export const nl = {
   appCtxFloatCellPicture: 'Converteren naar zwevende afbeelding',
   appCellPictureFloatFailed:
     'Deze celafbeelding kon niet naar een zwevende afbeelding worden geconverteerd.',
+  appCutCellPicture:
+    'Een cel met een afbeelding kan niet worden geknipt. Zet de afbeelding eerst om in een zwevende afbeelding.',
   appSpellChange: 'Wijzigen',
   appSpellSuggestions: 'Suggesties',
   appSpellChangeTo: 'Wijzigen in',

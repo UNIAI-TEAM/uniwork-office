@@ -1558,6 +1558,7 @@ export const th = {
   appObjectNotOpened: 'ไม่สามารถเปิดวัตถุนี้ที่นี่ได้',
   appCtxFloatCellPicture: 'แปลงเป็นรูปภาพลอย',
   appCellPictureFloatFailed: 'ไม่สามารถแปลงรูปภาพในเซลล์นี้เป็นรูปภาพลอยได้',
+  appCutCellPicture: 'ไม่สามารถตัดเซลล์ที่มีรูปภาพได้ โปรดแปลงรูปภาพเป็นรูปภาพลอยก่อน',
   appSpellChange: 'เปลี่ยน',
   appSpellSuggestions: 'คำแนะนำ',
   appSpellChangeTo: 'เปลี่ยนเป็น',

@@ -1653,6 +1653,8 @@ export const pt = {
   appCtxFloatCellPicture: 'Converter em imagem flutuante',
   appCellPictureFloatFailed:
     'Não foi possível converter esta imagem da célula em imagem flutuante.',
+  appCutCellPicture:
+    'Não é possível recortar uma célula com uma imagem. Converta primeiro a imagem em imagem flutuante.',
   appSpellChange: 'Alterar',
   appSpellSuggestions: 'Sugestões',
   appSpellChangeTo: 'Alterar para',
