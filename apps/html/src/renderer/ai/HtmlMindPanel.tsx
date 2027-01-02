@@ -34,6 +34,7 @@ import type { Brief } from '../document/brief'
 import { useI18n } from '../i18n/locale'
 import type { MindMark } from '../preview/mind-mark'
 import { MODEL_BRIDGE, type AiPreset, type HtmlAiDeps } from './AiPanel'
+import { pastedBase64Image } from './base64-paste'
 import {
   buildQueueInstruction,
   buildSelectionInstruction,
@@ -518,6 +519,17 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
     if (paths.length < files.length) say(t('aiMindNoPictures'))
   }
   const takesFiles = cap('attachments')
+  /** a picture pasted as base64 text is a picture, not words: it stays out of the box */
+  const holdBack = (e: React.ClipboardEvent): void => {
+    const box = e.target
+    if (!(box instanceof HTMLTextAreaElement) || !box.closest('.mind-box-field')) return
+    if (e.clipboardData.files.length > 0) return
+    if (!pastedBase64Image(e.clipboardData.getData('text/plain'))) return
+    e.preventDefault()
+    // the box puts pasted text in itself: it must not see this one
+    e.stopPropagation()
+    say(t(takesFiles ? 'aiMindNoPictures' : 'aiMindNoFiles'))
+  }
 
   // while nobody can say whom a question is for, or the chat is not here, the edits stay marked
   const holdsEdits = session.phase !== 'ready' || uniworkNotice.disclosure.waiting
@@ -571,6 +583,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
         style={{ width: '100%' }}
         dir={lang === 'ar' || lang === 'he' ? 'rtl' : undefined}
         className={`copilot html-mind${resizing ? ' ai-panel-resizing' : ''}`}
+        onPasteCapture={holdBack}
       >
         <div
           className="ai-panel-resizer"

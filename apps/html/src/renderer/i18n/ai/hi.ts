@@ -81,6 +81,7 @@ export const hi = {
   aiToolWritePagePartial: 'पेज का कुछ हिस्सा बना',
   aiWritingPage: 'पेज लिखा जा रहा है · {lines} पंक्तियाँ',
   aiMindNoPictures: 'Mind अभी प्रश्न के साथ जोड़ी गई तस्वीरें नहीं पढ़ सकता।',
+  aiMindNoFiles: 'यह बॉक्स फ़ाइलें नहीं लेता।',
   aiPartialTitle: 'पेज का केवल एक हिस्सा बना',
   aiPartialBody: 'जनरेशन रुकने से पहले {lines} पंक्तियाँ मिलीं। इस हिस्से को रखें या छोड़ दें?',
   aiPartialAdopt: 'रखें',

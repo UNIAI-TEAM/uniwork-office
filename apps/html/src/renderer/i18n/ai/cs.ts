@@ -81,6 +81,7 @@ export const cs = {
   aiToolWritePagePartial: 'Stránka vygenerována částečně',
   aiWritingPage: 'Píšu stránku · {lines} řádků',
   aiMindNoPictures: 'Mind zatím neumí číst obrázky přiložené k otázce.',
+  aiMindNoFiles: 'Toto pole nepřijímá soubory.',
   aiPartialTitle: 'Vygenerovala se jen část stránky',
   aiPartialBody:
     'Dorazilo {lines} řádků, než se generování přerušilo. Ponechat tuto část, nebo zahodit?',

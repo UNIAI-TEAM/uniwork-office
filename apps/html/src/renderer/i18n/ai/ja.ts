@@ -81,6 +81,7 @@ export const ja = {
   aiToolWritePagePartial: 'ページの一部を生成しました',
   aiWritingPage: 'ページを生成中 · {lines} 行',
   aiMindNoPictures: 'Mind は質問に添付された画像をまだ読み取れません。',
+  aiMindNoFiles: 'この入力欄はファイルを受け付けません。',
   aiPartialTitle: 'ページの一部しか生成されませんでした',
   aiPartialBody:
     '{lines} 行を受信した時点で生成が中断されました。この部分を採用しますか、破棄しますか？',

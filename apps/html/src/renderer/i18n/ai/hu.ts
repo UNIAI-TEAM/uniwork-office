@@ -81,6 +81,7 @@ export const hu = {
   aiToolWritePagePartial: 'Az oldal egy része elkészült',
   aiWritingPage: 'Az oldal írása · {lines} sor',
   aiMindNoPictures: 'A Mind még nem tudja olvasni a kérdéshez csatolt képeket.',
+  aiMindNoFiles: 'Ez a mező nem fogad fájlokat.',
   aiPartialTitle: 'Csak az oldal egy része készült el',
   aiPartialBody:
     '{lines} sor érkezett, mielőtt a generálás leállt. Megtartod ezt a részt, vagy elveted?',

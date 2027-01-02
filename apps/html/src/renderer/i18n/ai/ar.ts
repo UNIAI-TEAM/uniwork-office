@@ -80,6 +80,7 @@ export const ar = {
   aiToolWritePagePartial: 'تم إنشاء جزء من الصفحة',
   aiWritingPage: 'جارٍ كتابة الصفحة · {lines} سطر',
   aiMindNoPictures: 'لا يستطيع Mind بعدُ قراءة الصور المرفقة بالسؤال.',
+  aiMindNoFiles: 'لا يقبل هذا المربّع الملفات.',
   aiPartialTitle: 'لم يتم إنشاء سوى جزء من الصفحة',
   aiPartialBody: 'وصل {lines} سطرًا قبل توقف الإنشاء. هل تريد الاحتفاظ بهذا الجزء أو تجاهله؟',
   aiPartialAdopt: 'احتفاظ',
