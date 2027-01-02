@@ -5824,6 +5824,19 @@ export default function App() {
   /** whether the file or its folder refused the last write */
   const saveRefusedRef = useRef(false)
 
+  /** Another program has put another file where the one on screen was read from: pending edits
+      belong to the old one and are never written into it. The web frame holds its own bytes. */
+  const sourceReplaced = async (): Promise<boolean> => {
+    const source = docSourceRef.current
+    if (!source || platform() === 'web') return false
+    try {
+      const now = await window.pdfApi.readFileChunk(source.origin.path, 0, 0)
+      return now.fileSize !== source.fileSize || now.mtimeMs !== source.mtimeMs
+    } catch {
+      return false // gone or unreadable: the write itself says why
+    }
+  }
+
   /** `user` = explicit Save (button, ⌘S, menu, close prompt); `auto` = autosave tick/blur;
       `internal` = flush before a page tool. Main fires the UniWork user-save hook only for `user`. */
   const save = (
@@ -5946,6 +5959,12 @@ export default function App() {
     setWritingRemovals(snapshot.attachmentRemovals)
     const run = (async (): Promise<boolean> => {
       setSaveState('saving')
+      if (await sourceReplaced()) {
+        lastWrittenRef.current = null
+        lastBakedRef.current = false
+        opFailed(t('saveSourceChanged'))
+        return false
+      }
       const result = await window.pdfApi.save({
         path: filePath,
         ...editsPayload(
@@ -6153,6 +6172,11 @@ export default function App() {
             ...(lateNoteEdits.length > 0 ? { noteEdits: lateNoteEdits } : {}),
           }
         : editsPayload(draftEdits, noteFlush)
+    // a redaction applied again to its own copy writes in place
+    if (targetPath === filePath && (await sourceReplaced())) {
+      opFailed(t('saveSourceChanged'))
+      return false
+    }
     setSaveState('saving')
     // the redaction copy is a save like any other: on a protected document the
     // main process has to decrypt the source and re-protect the cleaned output
