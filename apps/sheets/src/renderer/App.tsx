@@ -8152,6 +8152,7 @@ export function App({
         onProtectSheet={protectActiveSheet}
         onUnprotectSheet={unprotectActiveSheet}
         sheetTabActions={sheetTabActions}
+        workbookTurn={workbookTurnRef.current}
         onGetWorkbookProtection={workbookProtectionEcho}
         passwordProtected={workbookFile?.passwordProtected === true}
         spellcheckOn={spellcheckOn}
