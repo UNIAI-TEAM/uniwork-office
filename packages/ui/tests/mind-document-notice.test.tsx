@@ -199,6 +199,27 @@ describe('the Mind notice', () => {
     expect(server.starts.map((s) => s.question)).toEqual(['câu một', 'câu hai'])
   })
 
+  it('keeps every preset that comes while it is not known whom it would be for', async () => {
+    const status = cloud(false)
+    const { host, server } = fakeHost()
+    server.segments[0] = [answer('Xong.', gate().promise)]
+    panel = await mountPanel({ host, editor: editor(), useNotice })
+    await panel.settle()
+    await act(async () => {
+      panel.session().request('một')
+      panel.session().request('hai')
+      panel.session().request('ba')
+    })
+    ack({ account: 'a1', org: 'o1' })
+    await status.answer()
+    await panel.settle()
+
+    // the first is asked; the second goes into the box, and the third waits beside it
+    expect(server.starts.map((s) => s.question)).toEqual(['một'])
+    expect(panel.box()!.value).toBe('hai')
+    expect(panel.session().queue.queued.map((m) => m.text)).toEqual(['ba'])
+  })
+
   it('keeps a preset waiting while it is not known whom it would be for', async () => {
     const status = cloud(false)
     const { host, server } = fakeHost()

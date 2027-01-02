@@ -7,6 +7,7 @@ import { useEffect, useRef, type MutableRefObject } from 'react'
 import type { MindEditorPort } from '@genoffice/agent-core'
 import {
   AiPanelSideButton,
+  belowDraft,
   MindPanel,
   UniAiMark,
   useMindSession,
@@ -111,9 +112,12 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
   }, [askRef, request])
 
   const { draft, onDraftTaken } = props
+  const typed = useRef(session.value)
+  typed.current = session.value
   useEffect(() => {
     if (!draft) return
-    compose(draft)
+    // what stands in the box is the person's, or an earlier handoff's: the words go below it
+    compose(belowDraft(typed.current, draft))
     onDraftTaken()
   }, [draft, compose, onDraftTaken])
 

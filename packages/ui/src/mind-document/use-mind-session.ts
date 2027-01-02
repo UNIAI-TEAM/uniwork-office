@@ -214,8 +214,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [missingSkills, setMissingSkills] = useState<readonly string[]>([])
   const [refusal, setRefusal] = useState<MindSession['refusal']>(null)
   const [focusTick, setFocusTick] = useState(0)
-  /** a preset that came before the panel could ask */
-  const preset = useRef<{ text: string; box: MindAttached['box'] } | null>(null)
+  /** the presets that came before the panel could ask, oldest first */
+  const presets = useRef<Array<{ text: string; box: MindAttached['box'] }>>([])
+  /** counts those taken, so that the next one goes after the panel as it is with the last */
+  const [taken, setTaken] = useState(0)
   /** the last typed question, to give back if the server will not have it */
   const recover = useRef<{ key: string; question: string; attached: MindAttached } | null>(null)
   const skillApi = useRef(options.skills)
@@ -585,6 +587,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   const newChat = useCallback(() => {
     const at = turnAway()
+    // what still waited was asked of the chat being left
+    presets.current = []
     swapRef.current(mindRef.current.conversationId, undefined)
     holdQueue.current()
     mind.stream.reset()
@@ -620,6 +624,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   const pick = useCallback(
     async (conversation: MindConversation) => {
+      presets.current = []
       holdQueue.current()
       mind.stream.stop()
       if (!(await switchTo(conversation.id))) return
@@ -856,7 +861,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     const box = carried !== undefined ? carried : (boxRef.current?.preset?.() ?? null)
     // whom a question would be for is not known yet: it waits, as for a panel that opens
     if (phase === 'loading' || notice.disclosure.waiting) {
-      preset.current = { text, box }
+      presets.current.push({ text, box })
       return 'waiting'
     }
     const busy =
@@ -917,11 +922,12 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const requestPreset = useCallback((text: string) => requestRef.current(text), [])
 
   useEffect(() => {
-    const waiting = preset.current
-    if (!waiting || phase !== 'ready' || switching || notice.disclosure.waiting) return
-    preset.current = null
-    requestRef.current(waiting.text, waiting.box)
-  }, [phase, switching, notice.disclosure.waiting])
+    if (phase !== 'ready' || switching || notice.disclosure.waiting) return
+    const next = presets.current.shift()
+    if (!next) return
+    requestRef.current(next.text, next.box)
+    if (presets.current.length > 0) setTaken((n) => n + 1)
+  }, [phase, switching, notice.disclosure.waiting, taken])
 
   return {
     host,
