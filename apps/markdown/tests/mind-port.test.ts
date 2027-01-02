@@ -331,4 +331,36 @@ describe('a Mind turn on a Markdown document', () => {
     s.port.undo!(point)
     expect(s.text()).toBe(before)
   })
+
+  it('keeps the empty line the editor adds after a list in the same step', async () => {
+    const s = setup()
+    const before = s.text()
+    const point = await turn(s, () =>
+      edit(s.editor, { op: 'insertContent', after: 2, markdown: '## Risks\n\n- one\n- two' }),
+    )
+    expect(s.port.undoable?.(point)).toBe(true)
+    s.editor.commands.undo()
+    expect(s.text()).toBe(before)
+  })
+
+  it('takes back a turn whose failed batch had replaced a block it edited before', async () => {
+    const s = setup()
+    const before = s.text()
+    const point = await turn(
+      s,
+      rewriteOne(s),
+      () =>
+        void edit(
+          s.editor,
+          { op: 'replaceBlocks', target: { start: 0 }, markdown: 'new words' },
+          { op: 'replaceText', target: { start: 1 }, find: 'no such words', replace: 'x' },
+        ),
+    )
+    const after = s.text()
+    expect(s.port.undoable?.(point)).toBe(true)
+    s.editor.commands.undo()
+    expect(s.text()).toBe(before)
+    s.editor.commands.redo()
+    expect(s.text()).toBe(after)
+  })
 })

@@ -6,6 +6,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { Step, StepMap, StepResult } from '@tiptap/pm/transform'
 import type { Node as PmNode, Schema } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
 import { OP_META, type OpMeta } from './ops'
 
 /**
@@ -172,6 +173,8 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
 
   addProseMirrorPlugins() {
     const storage = this.storage
+    // the view on screen: a transaction filtered against any other state is one a plugin appends
+    let shown: EditorView | null = null
     return [
       new Plugin<RunState | null>({
         key: runKey,
@@ -198,6 +201,7 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
         },
         // native capture listeners: another plugin claiming an event would hide it from this one
         view(view) {
+          shown = view
           const onAttempt = (event: Event) => {
             if (event instanceof KeyboardEvent && MODIFIER_KEYS.has(event.key)) return
             if (runKey.getState(view.state)?.locked) storage.lock?.onBlocked?.()
@@ -228,7 +232,10 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
             if (redo.some((s) => storage.redoGuard?.(s.runId))) return false
           }
           const run = runKey.getState(state)
-          if (!run || tr.getMeta('appendedTransaction')) return true
+          // ProseMirror marks a plugin's appended transaction only after this filter: it follows
+          // the edit that was let through (the empty line after a list), in the same history group
+          const appended = !!tr.getMeta('appendedTransaction') || (!!shown && state !== shown.state)
+          if (!run || appended) return true
           if (run.locked && refusedWhileLocked(tr)) {
             storage.lock?.onBlocked?.()
             return false
@@ -241,8 +248,9 @@ export const AiRunHistory = Extension.create<unknown, RunHistoryStorage>({
           } else if (kind === 'user') {
             closeHistory(tr)
           } else if (run.locked && !run.fresh && (tr.getMeta(OP_META) as OpMeta)?.rollback) {
-            // a failed edit taken back belongs to the step it was made in
-            tr.setMeta('appendedTransaction', state.tr)
+            // a failed edit taken back belongs to the step it was made in. Kept in it even when it
+            // asks to stay out of history: outside, it would map the step's earlier undo away
+            tr.setMeta('addToHistory', true).setMeta('appendedTransaction', state.tr)
           }
           return true
         },
