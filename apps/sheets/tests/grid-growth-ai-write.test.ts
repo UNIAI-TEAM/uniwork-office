@@ -811,6 +811,10 @@ describe('UNI-3062: undo of a Mind turn', () => {
     const done = m.run(...first, { op: 'clear_range', sheetId: SHEET_ID, range: 'A51:G400' })
     await vi.waitFor(() => expect(read).toHaveBeenCalled())
     return {
+      release: () => {
+        open()
+        return done
+      },
       finish: async () => {
         open()
         const execution = await done
@@ -1175,6 +1179,19 @@ describe('UNI-3062: undo of a Mind turn', () => {
       await m.port.undo!(point)
       expect(m.undoDepth()).toBe(1)
       expect(m.cell('Z1')).toBe('typed')
+    })
+
+    it('writes nothing more once another workbook took the place of the one a change waits on', async () => {
+      const m = mind()
+      // the cell is written after the clear, which waits for its rows
+      const apply = await pendingClear(m, [
+        { op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 7 },
+      ])
+      m.execCtx.lazyWorkbookRef.current = { ...m.state }
+      const execution = await apply.release()
+
+      expect(execution.isError).toBe(true)
+      expect(m.cell('A1')).not.toBe(7)
     })
 
     it('keeps what the person typed between two writes of one apply, which then has no undo', async () => {

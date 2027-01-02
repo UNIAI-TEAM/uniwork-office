@@ -93,6 +93,12 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
 
   const { request, compose } = session
   stopRef.current = session.stream.stop
+  // a turn left running and followed again starts no run of the editor's, and is one all the same
+  useEffect(() => {
+    if (!session.joined) return
+    window.desktopApi.mindRun?.(true, () => stopRef.current?.())
+    return () => window.desktopApi.mindRun?.(false)
+  }, [session.joined, stopRef])
   useEffect(() => {
     askRef.current = (text) => void request(text)
     return () => {

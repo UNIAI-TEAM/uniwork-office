@@ -495,6 +495,8 @@ async function applyChangePlanNow(
           )
         }
       }
+      // the waits above may have outlived the workbook
+      assertSameWorkbook(ctx)
       for (const change of plan.cellChanges) {
         const range = sheetById(change.sheetId).getRange(change.address)
         if (change.after.formula) range.setFormula(change.after.formula)
@@ -568,10 +570,19 @@ function sessionTableRow(
   return tableAddDataRows(table).start + row - 1
 }
 
+/**
+ * The workbook a change was planned for was replaced while it waited: nothing more is written, as
+ * a journaled write would land in the one that is open now.
+ */
+function assertSameWorkbook({ state, lazyWorkbookRef }: OpExecutorContext): void {
+  if (lazyWorkbookRef.current !== state) throw new Error(t('appWorkbookNotReady'))
+}
+
 /** One structural / layout / range-level op against the live workbook. */
 async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   const { ctx, workbook, sheetById, plannedCellContents, imageData, notices } = run
   const { runtime, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
+  assertSameWorkbook(ctx)
   // BeforeCommandExecute gates cancel commands silently; re-check them
   // here so a gated op fails loud instead of reporting success.
   const gate = lazyGateFailure(state, op)
@@ -1647,10 +1658,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       })
     }
   } else {
-    ctx.chartEditRef.current(
-      op.chartPath,
-      await whileBatchWaits(buildAiChartEdit(ctx.visualContext(), state, workbook, op)),
-    )
+    const edit = await whileBatchWaits(buildAiChartEdit(ctx.visualContext(), state, workbook, op))
+    assertSameWorkbook(ctx)
+    ctx.chartEditRef.current(op.chartPath, edit)
   }
 }
 

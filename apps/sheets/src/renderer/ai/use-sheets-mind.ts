@@ -23,17 +23,43 @@ export interface SheetsMindOptions {
   readonly host: SheetsMindHost
 }
 
-/** the frame's host and its new-version reload wait for a turn of this panel as for any AI run */
+/**
+ * The frame's host and its new-version reload wait for a turn of this panel as for any AI run,
+ * until the tools it started are through: a stop ends the turn without waiting for them.
+ */
 export function withFrameRun(port: SheetsMindPort, stop: () => void): SheetsMindPort {
+  let turns = 0
+  let working: Promise<unknown> = Promise.resolve()
+  const { skill } = port
   return {
     ...port,
+    skill: {
+      id: skill.id,
+      get systemPrompt() {
+        return skill.systemPrompt
+      },
+      get tools() {
+        return skill.tools
+      },
+      buildContext: () => skill.buildContext?.() ?? '',
+      executeTool(call, signal) {
+        const work = Promise.resolve(skill.executeTool(call, signal))
+        working = Promise.allSettled([working, work])
+        return work
+      },
+    },
     runStarted(run) {
+      turns += 1
       window.desktopApi?.mindRun?.(true, stop)
       port.runStarted?.(run)
     },
     runEnded(end) {
       port.runEnded?.(end)
-      window.desktopApi?.mindRun?.(false)
+      const turn = turns
+      void working.then(() => {
+        // a turn begun meanwhile keeps the frame busy itself
+        if (turn === turns) window.desktopApi?.mindRun?.(false)
+      })
     },
   }
 }
@@ -55,6 +81,8 @@ export function useSheetsMind(options: SheetsMindOptions): {
   panel: SheetsMindShared | null | undefined
   /** false while the panel is not there to take it */
   ask(text: string): boolean
+  /** ends the running turn, if the panel has one */
+  stop(): void
   wrote(footprint: ApplyFootprint | null): void
 } {
   const { path } = options
@@ -97,6 +125,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
     askRef.current(text)
     return true
   }, [])
+  const stop = useCallback(() => stopRef.current?.(), [])
 
   let panel: SheetsMindShared | null | undefined
   if (host === 'pending') panel = null
@@ -116,5 +145,5 @@ export function useSheetsMind(options: SheetsMindOptions): {
       stopRef,
     }
   }
-  return { panel, ask, wrote }
+  return { panel, ask, stop, wrote }
 }

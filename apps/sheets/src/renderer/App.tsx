@@ -6574,6 +6574,18 @@ export function App({
   ): Promise<boolean> {
     if (!(await commitActiveEditor())) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
+    // another workbook takes the open one's place (a save reopens the same one): a run on the
+    // open one must not go on into it, nor stay behind a panel that has no Stop for it
+    const open = lazyWorkbookRef.current?.file
+    const documentKey = (path: string | undefined) =>
+      path === undefined ? null : (window.desktopApi.mindKey?.(path) ?? null)
+    if (open && (!opts?.continueChat || documentKey(open.path) !== documentKey(opened.path))) {
+      chatGenerationRef.current++
+      runStartingRef.current = false
+      handleStopAgent()
+      mind.stop()
+      setAiBusy(false)
+    }
     if (opts?.continueChat) chatContinuesRef.current = true
     const selected: WorkbookFile = {
       ...opened,
