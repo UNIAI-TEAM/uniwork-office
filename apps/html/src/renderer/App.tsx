@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
 } from 'react'
 import {
   Dropdown,
@@ -62,7 +63,7 @@ import { instrumentForPreview } from './preview/instrument'
 import type { ComputedSnapshot, ElementRect, FromInspector } from './preview/inspector-protocol'
 import inspectorSource from './preview/inspector.js?raw'
 import { AiPanel, type AiPreset, type HtmlAiDeps } from './ai/AiPanel'
-import type { HtmlMindPage } from './ai/HtmlMindPanel'
+import type { HtmlMindPage, HtmlMindPanelProps } from './ai/HtmlMindPanel'
 import { useMindHost } from './ai/use-mind-host'
 import { AiAskPopover, type AnchorRect, type AskMode } from './components/AiAskPopover'
 import {
@@ -182,7 +183,7 @@ async function loadImageDataUrl(src: string): Promise<string | null> {
 // Loaded when a host turns out to have Mind: its thread, cards and texts in every language would
 // otherwise be a good part of the web build's first load. A chunk that cannot be fetched leaves the
 // dock empty, and the page view blocked as for a conversation not read.
-const HtmlMindPanel = lazy(() =>
+const HtmlMindPanel = lazy<ComponentType<HtmlMindPanelProps>>(() =>
   import('./ai/HtmlMindPanel').then(
     ({ HtmlMindPanel }) => ({ default: HtmlMindPanel }),
     () => ({ default: () => null }),
@@ -320,6 +321,8 @@ export default function App() {
   const envelopeRef = useRef<Envelope>(DEFAULT_ENVELOPE)
   const textRef = useRef('')
   const savedTextRef = useRef('')
+  /** the last rewrite a save made of the source: Mind counts it as no change of the file */
+  const saveRewriteRef = useRef<{ from: string; to: string } | null>(null)
   const [diskNotice, setDiskNotice] = useState<DiskNotice>(null)
   const reloadFromDiskRef = useRef<(raw: string) => void>(() => {})
   const savingRef = useRef(false)
@@ -1620,6 +1623,7 @@ export default function App() {
             serializeDocText({ text: adopted.savedText, envelope: envelopeRef.current }),
           )
           if (adopted.liveText !== textRef.current) {
+            saveRewriteRef.current = { from: textRef.current, to: adopted.liveText }
             editorRef.current?.setDoc(adopted.liveText)
             commitText(adopted.liveText, false, true)
           }
@@ -2087,6 +2091,7 @@ export default function App() {
       undo: () => {
         editorRef.current?.undo()
       },
+      savedRewrite: () => saveRewriteRef.current,
     }),
     [flushPending],
   )

@@ -62,7 +62,10 @@ function harness(text = '<p>Before</p>') {
       return { output: call.name, summary: call.name }
     },
   }
+  let saved: { from: string; to: string } | null = null
   const host: HtmlMindHost = {
+    describe: () => [{ where: 'w' }],
+    savedRewrite: () => saved,
     source: () => page.state(),
     flush: vi.fn(),
     history: { begin: page.begin, end: page.end },
@@ -95,7 +98,11 @@ function harness(text = '<p>Before</p>') {
     await new Promise((resolve) => setTimeout(resolve))
     return point
   }
-  return { page, host, port, write, run, turn }
+  /** a save that moves words of the source by itself */
+  const save = (from: string, to: string) => {
+    saved = { from, to }
+  }
+  return { page, host, port, write, run, turn, save }
 }
 
 describe('a Mind turn in HTML', () => {
@@ -163,6 +170,34 @@ describe('a Mind turn in HTML', () => {
     },
   )
 
+  it('names the page anew after every change, and not after a save’s own rewrite', () => {
+    const h = harness()
+    const first = h.port.revision()
+    expect(h.port.revision()).toBe(first)
+    h.page.type('x')
+    const typed = h.port.revision()
+    expect(typed).not.toBe(first)
+
+    const from = h.page.text()
+    h.page.ai('<img src="assets/a.png">')
+    h.save(from, h.page.text())
+    expect(h.port.revision()).toBe(typed)
+    h.page.type('y')
+    expect(h.port.revision()).not.toBe(typed)
+  })
+
+  it('writes nothing over words typed while the page view was being readied', async () => {
+    const h = harness()
+    h.host.markBeforeWrite = async () => h.page.type('typed ')
+    const write = vi.fn(() => h.write('<p>One</p>'))
+    h.port.runStarted!({ question: 'q' })
+    h.port.captureSnapshot!()
+
+    expect((await h.run(WRITE, write)).isError).toBe(true)
+    expect(write).not.toHaveBeenCalled()
+    expect(h.page.text()).toBe('typed <p>Before</p>')
+  })
+
   it('sends the person to Ctrl+Z after they typed, with the presses it takes', async () => {
     const h = harness()
     const point = await h.turn(() => h.write('<p>One</p>'))
@@ -176,17 +211,34 @@ describe('a Mind turn in HTML', () => {
 
   it('promises nothing when the person typed between two writes', async () => {
     const h = harness()
-    const point = await h.turn(
-      () => h.write('<p>One</p>'),
-      () => {
-        h.page.type('x')
-        h.write('<p>Two</p>')
-      },
-    )
+    h.port.runStarted!({ question: 'q' })
+    await h.port.ready!()
+    const point = h.port.captureSnapshot!()
+    await h.run(WRITE, () => h.write('<p>One</p>'))
+    h.page.type('x')
+    await h.run(WRITE, () => h.write('<p>Two</p>'))
+    h.port.runEnded!({ mutated: true })
+    await new Promise((resolve) => setTimeout(resolve))
 
     expect(h.port.undoable!(point)).toBe(false)
     expect(h.port.undoKeys!(point)).toBeUndefined()
     expect(() => h.port.undo!(point)).toThrow()
+  })
+
+  it('refuses a write over words typed while the tool was making it', async () => {
+    const h = harness()
+    h.port.runStarted!({ question: 'q' })
+    h.port.captureSnapshot!()
+    const result = await h.run(WRITE, async () => {
+      h.write('<p>Brief</p>')
+      await Promise.resolve()
+      h.page.type('typed ')
+      h.write('<p>The whole page</p>')
+    })
+
+    expect(result.isError).toBe(true)
+    expect(result.mutated).toBe(true)
+    expect(h.page.text()).toBe('typed <p>Before</p><p>Brief</p>')
   })
 
   it('offers nothing once the turn is taken back, and it again after redo', async () => {
