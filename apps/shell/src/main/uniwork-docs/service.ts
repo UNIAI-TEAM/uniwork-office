@@ -1,5 +1,15 @@
 import { existsSync, readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
-import { lstat, open, readdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type {
@@ -206,6 +216,7 @@ import {
 import {
   createParkedStore,
   PARKED_STORE_REGISTRATION,
+  type ParkedCopy,
   type ParkedStore,
 } from '../uniwork-sync/queue/parked'
 import { SIGN_OUT_RECEIPT_WAIT_MS } from '../uniwork-sync/queue/limits'
@@ -3824,6 +3835,23 @@ export class UniworkDocsService {
       }
     }
 
+    /** what there is of a document: its file, and a recovery copy newer than it */
+    const look = (path: string): string => {
+      let mtimeMs: number | null = null
+      try {
+        mtimeMs = statSync(path).mtimeMs
+      } catch {
+        // no file
+      }
+      const newer = this.findNewestRecoveryBytes(path, mtimeMs)
+      return `${fileHash(path)} ${newer && sha256Hex(newer)}`
+    }
+    /** what was there of each document when its bytes were taken for parking */
+    const judged = new Map<string, string>()
+    const changedSince = (dir: string): boolean => {
+      const binding = bindings.get(dir)
+      return !!binding && judged.has(dir) && look(join(dir, binding.filename)) !== judged.get(dir)
+    }
     /** the folders nobody needs any more: parked, clean, or with nothing that can be kept */
     const putAway = new Set<string>()
     const recoveryPaths: string[] = []
@@ -3842,12 +3870,24 @@ export class UniworkDocsService {
         await step(intents!.put(basename(dir), reconciled, stored.payload))
       }
 
+      const parkedHere = new Set<string>()
+      /** the store still has an older copy of them that nobody was offered: both stay */
+      const bothStay = new Set<string>()
       const parkBytes = async (
         key: string,
         binding: Binding,
         bytes: Uint8Array,
+        fileHash: string | null,
       ): Promise<boolean> => {
         try {
+          if (!parkedHere.has(key)) {
+            const left = await step(parked!.take(key))
+            if (left && sha256Hex(left.bytes) !== sha256Hex(bytes)) {
+              bothStay.add(key)
+              return true
+            }
+            parkedHere.add(key)
+          }
           return (
             (await step(
               parked!.park({
@@ -3855,6 +3895,7 @@ export class UniworkDocsService {
                 binding: this.asUnsaved(binding),
                 bytes,
                 parkedAt: this.nowIso(),
+                fileHash,
               }),
             )) === 'ok'
           )
@@ -3875,6 +3916,7 @@ export class UniworkDocsService {
         binding: Binding,
         tried: Uint8Array,
         others: Array<Uint8Array | null>,
+        fileHash: string | null,
       ): Promise<void> => {
         if (!switching) {
           parkFailedDirs.add(dir)
@@ -3883,28 +3925,16 @@ export class UniworkDocsService {
         const triedHash = sha256Hex(tried)
         for (const bytes of others) {
           if (!bytes || sha256Hex(bytes) === triedHash) continue
-          if (await parkBytes(key, binding, bytes)) return
+          if (await parkBytes(key, binding, bytes, fileHash)) return
         }
         lostKeys.add(key)
       }
-      /** what there is of a document whose page can still write: its file and the copy newer than it */
-      const look = (path: string): string => {
-        let mtimeMs: number | null = null
-        try {
-          mtimeMs = statSync(path).mtimeMs
-        } catch {
-          // no file
-        }
-        const newer = this.findNewestRecoveryBytes(path, mtimeMs)
-        return `${fileHash(path)} ${newer && sha256Hex(newer)}`
-      }
-      const judged = new Map<string, string>()
       const park = async (dir: string, binding: Binding): Promise<void> => {
         const key = basename(dir)
         const path = join(dir, binding.filename)
         const taken = captures.get(dir)
         const isOpen = this.deps.isPathOpen(path)
-        if (isOpen) judged.set(dir, look(path))
+        judged.set(dir, look(path))
         const diskExists = this.store.exists(path)
         let diskMtimeMs: number | null = null
         let diskBytes: Uint8Array | null = null
@@ -3922,10 +3952,9 @@ export class UniworkDocsService {
         // is, and it goes with the tab. Without one the file is judged as below.
         const recoveryBytes = isOpen ? this.findNewestRecoveryBytes(path, diskMtimeMs) : null
         if (recoveryBytes) {
-          if (!(await parkBytes(key, binding, recoveryBytes))) {
-            await parkRefused(dir, key, binding, recoveryBytes, [
-              diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null,
-            ])
+          if (!(await parkBytes(key, binding, recoveryBytes, diskHash))) {
+            const disk = diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null
+            await parkRefused(dir, key, binding, recoveryBytes, [disk], diskHash)
           }
           return
         }
@@ -3947,10 +3976,9 @@ export class UniworkDocsService {
           KEEP_LOCAL_STATES.has(binding.state) ||
           hasActiveIntent
         if (needsPark) {
-          if (!(await parkBytes(key, binding, diskBytes))) {
-            await parkRefused(dir, key, binding, diskBytes, [
-              this.findNewestRecoveryBytes(path, diskMtimeMs),
-            ])
+          if (!(await parkBytes(key, binding, diskBytes, diskHash))) {
+            const copy = this.findNewestRecoveryBytes(path, diskMtimeMs)
+            await parkRefused(dir, key, binding, diskBytes, [copy], diskHash)
           }
         } else if (taken?.landed) {
           // the disk still holds only the base bytes: the capture did not land
@@ -3982,29 +4010,26 @@ export class UniworkDocsService {
           }
           if (dirty) lostKeys.add(basename(dir))
         }
-        if (!storeHangs) putAway.add(dir)
+        if (!storeHangs && !bothStay.has(basename(dir))) putAway.add(dir)
       }
       recoveryPaths.push(...(await step(this.sweepRecoveryPaths(target, parked))))
-      // what a page or a save under way wrote since its document was parked: again, until
-      // nothing changed, for from here to the closing of the tabs nothing is waited for
-      for (let changed = parked !== null; changed;) {
-        changed = false
-        for (const [dir, binding] of bindings) {
-          if (!binding || !judged.has(dir) || parkFailedDirs.has(dir)) continue
-          if (look(join(dir, binding.filename)) === judged.get(dir)) continue
-          changed = true
-          putAway.delete(dir)
-          await park(dir, binding)
-          putAway.add(dir)
-        }
+      // what a page or a save under way wrote since its document was parked: once more, and no
+      // further. A copy the store refuses now stays where it is.
+      for (const [dir, binding] of bindings) {
+        const key = basename(dir)
+        if (!binding || !putAway.has(dir) || parkFailedDirs.has(dir) || lostKeys.has(key)) continue
+        if (!changedSince(dir)) continue
+        putAway.delete(dir)
+        await park(dir, binding)
+        if (!lostKeys.delete(key) && !bothStay.has(key)) putAway.add(dir)
       }
     })
-    if (switching) {
-      for (const dir of dirs) {
-        if (putAway.has(dir) || this.store.newerStoreIn(dir)) continue
-        if (this.keepInFolder(dir, bindings.get(dir), captures.has(dir)))
-          lateKeys.add(basename(dir))
-      }
+    // Nothing is waited for from here to the closing of the tabs. A folder goes only when its
+    // document is proved to be what was parked; in every doubt it stays.
+    for (const dir of dirs) {
+      if (parkFailedDirs.has(dir) || this.store.newerStoreIn(dir)) continue
+      if (putAway.has(dir) && !changedSince(dir)) continue
+      if (this.keepInFolder(dir, bindings.get(dir), captures.has(dir))) lateKeys.add(basename(dir))
     }
 
     // Step 3: close every view of the owner's copies with NO prompt, forget AI history + locks
@@ -4250,22 +4275,54 @@ export class UniworkDocsService {
    * newer than `diskMtimeMs` (or when the disk file is missing).
    */
   private findNewestRecoveryBytes(filePath: string, diskMtimeMs: number | null): Uint8Array | null {
-    let bestBytes: Uint8Array | null = null
+    return this.newestRecovery(filePath, diskMtimeMs)?.bytes ?? null
+  }
+
+  private newestRecovery(
+    filePath: string,
+    newerThanMs?: number | null,
+  ): { bytes: Uint8Array; mtimeMs: number } | null {
+    let best: { bytes: Uint8Array; mtimeMs: number } | null = null
     // d2-3: with no disk file every candidate competes on mtime alone
-    let bestMtime = diskMtimeMs ?? -Infinity
+    let floor = newerThanMs ?? -Infinity
     for (const target of this.recoveryCopyPaths(filePath)) {
       try {
         if (!existsSync(target)) continue
-        const st = statSync(target)
-        if (st.mtimeMs > bestMtime) {
-          bestBytes = new Uint8Array(readFileSync(target))
-          bestMtime = st.mtimeMs
+        const { mtimeMs } = statSync(target)
+        if (mtimeMs > floor) {
+          best = { bytes: new Uint8Array(readFileSync(target)), mtimeMs }
+          floor = mtimeMs
         }
       } catch {
         // ignore unreadable recovery copy
       }
     }
-    return bestBytes
+    return best
+  }
+
+  /**
+   * Puts a parked copy where the module offers a recovery copy at the next opening. False when
+   * there is no such place: another format, an open document, or a copy that is there already.
+   */
+  private async offerAsRecovery(path: string, copy: ParkedCopy): Promise<boolean> {
+    const sub = { docx: 'docs', xlsx: 'sheets', pptx: 'slides' }[copy.binding.format as string]
+    if (!sub || this.deps.isPathOpen(path)) return false
+    if (this.recoveryCopyPaths(path).some((target) => existsSync(target))) return false
+    const target = join(
+      this.deps.userDataDir,
+      `${sub}-autosave`,
+      `${createHash('sha1').update(path).digest('hex').slice(0, 16)}.${copy.binding.format}`,
+    )
+    try {
+      const free = () => !existsSync(target)
+      await this.store.writeWorkingCopy(dirname(target), basename(target), copy.bytes, free)
+      // it is offered only while it is newer than the file
+      const at = Math.max(Date.now(), statSync(path).mtimeMs + 1_000) / 1000
+      await utimes(target, at, at)
+      return true
+    } catch {
+      return false
+    }
   }
 
   /**
@@ -4373,29 +4430,59 @@ export class UniworkDocsService {
         this.refusedParkedKeys.add(refusal)
         continue
       }
-      // A switch kept this folder because the document was still written after it was parked:
-      // the folder has the newer of the two.
+      // what an earlier switch is still putting into this folder is not there to compare yet
       if (this.keeping.has(dir)) continue
-      const kept = await this.store.readDir(dir)
-      const inPlace = kept && join(dir, kept.filename)
-      if (inPlace && this.store.exists(inPlace)) {
-        const hash = sha256Hex(new Uint8Array(await readFile(inPlace)))
-        if (
-          hash !== sha256Hex(copy.bytes) &&
-          (KEEP_LOCAL_STATES.has(kept.state) || hash !== kept.baseChecksum)
-        ) {
-          await parked.remove(key)
+      const saved = sha256Hex(copy.bytes)
+      const there = await this.store.readDir(dir)
+      const inPlace = join(dir, (there ?? copy.binding).filename)
+      const hashNow = (): string | null => {
+        if (!this.store.exists(inPlace)) return null
+        try {
+          return sha256Hex(new Uint8Array(readFileSync(inPlace)))
+        } catch {
+          return 'unreadable'
+        }
+      }
+      // a record of an older build does not say what the file was: it is restored as it was then
+      const knows = copy.fileHash !== undefined
+      if (knows) {
+        const now = hashNow()
+        if (now === saved) {
+          const clean = there?.baseChecksum === saved && !KEEP_LOCAL_STATES.has(there.state)
+          const marked =
+            clean || (await this.store.write(dir, this.asUnsaved(there ?? copy.binding)))
+          if (marked) await parked.remove(key)
+          continue
+        }
+        if (now !== null && now !== copy.fileHash) {
+          // Written since it was parked, and nothing says which of the two is wanted: the file
+          // stays, and the parked copy is offered as its recovery copy, or waits in the store.
+          if (await this.offerAsRecovery(inPlace, copy)) await parked.remove(key)
           continue
         }
       }
-      const written = await this.store.write(dir, {
-        ...copy.binding,
-        state: 'dirty',
-        minStoreLevel: APP_STORE_LEVEL,
-        minAppVersion: this.buildVersion(),
-      })
+      // a recovery copy written after the parking is offered still, when the file is newer again
+      const fileMs = this.store.exists(inPlace) ? statSync(inPlace).mtimeMs : null
+      const offered = knows ? this.newestRecovery(inPlace, fileMs) : null
+      const written = await this.store.write(dir, this.asUnsaved(copy.binding))
       if (!written) continue
-      const filePath = await this.store.writeWorkingCopy(dir, copy.binding.filename, copy.bytes)
+      let filePath: string
+      try {
+        filePath = await this.store.writeWorkingCopy(
+          dir,
+          copy.binding.filename,
+          copy.bytes,
+          knows ? () => [null, copy.fileHash].includes(hashNow()) : undefined,
+        )
+      } catch (error) {
+        // somebody saved it in this moment: the next restore compares again
+        if (knows && ![null, copy.fileHash].includes(hashNow())) continue
+        throw error
+      }
+      if (offered && sha256Hex(offered.bytes) !== saved) {
+        const before = offered.mtimeMs / 1000 - 1
+        await utimes(filePath, before, before)
+      }
       const readBack = new Uint8Array(await readFile(filePath))
       if (sha256Hex(readBack) === sha256Hex(copy.bytes)) {
         await parked.remove(key)

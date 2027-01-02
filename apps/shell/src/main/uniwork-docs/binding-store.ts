@@ -569,10 +569,16 @@ export class BindingStore {
     if (binding) await atomicWriteFile(bound.file, bindingBytes(mark(binding)), bound.same)
   }
 
-  async writeWorkingCopy(dir: string, filename: string, bytes: Uint8Array): Promise<string> {
+  /** `still` is asked right before the file is replaced: false leaves it alone, and throws */
+  async writeWorkingCopy(
+    dir: string,
+    filename: string,
+    bytes: Uint8Array,
+    still?: () => boolean,
+  ): Promise<string> {
     await mkdir(dir, { recursive: true })
     const path = join(dir, basename(filename))
-    await atomicWriteFile(path, bytes)
+    await atomicWriteFile(path, bytes, still)
     return path
   }
 

@@ -25,6 +25,11 @@ export interface ParkedCopy {
   binding: Binding
   bytes: Uint8Array
   parkedAt: string
+  /**
+   * sha256 of the working copy when this was parked, null when there was none: while the file
+   * is still that one, these bytes are the newer. Absent in a record of an older build.
+   */
+  fileHash?: string | null
 }
 
 export type ParkedWriteResult = 'ok' | 'store_full' | 'keystore_locked' | 'interrupted'
@@ -51,6 +56,7 @@ function encodeParkedCopy(copy: ParkedCopy): Uint8Array {
       documentKey: copy.documentKey,
       parkedAt: copy.parkedAt,
       binding: bindingJson(copy.binding),
+      ...(copy.fileHash === undefined ? {} : { fileHash: copy.fileHash }),
     }),
     'utf8',
   )
@@ -114,6 +120,7 @@ function decodeParkedCopy(bytes: Uint8Array): ParkedCopy | null {
     binding,
     bytes: new Uint8Array(buf.subarray(META_LENGTH_BYTES + metaLength)),
     parkedAt: record.parkedAt,
+    ...(record.fileHash === null || isStr(record.fileHash) ? { fileHash: record.fileHash } : {}),
   }
 }
 
