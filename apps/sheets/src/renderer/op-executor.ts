@@ -546,7 +546,10 @@ async function applyChangePlanNow(
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')
     setMessage(reason)
-    return undoBatch.wrote ? { ok: false, reason, partiallyApplied: true } : { ok: false, reason }
+    if (!undoBatch.wrote) return { ok: false, reason }
+    // the op that failed may have written part of itself: every planned op counts
+    const undoEntry = provenUndo(undoBatch, [...ran, ...opsOf(plan).map((op) => op.op)])
+    return { ok: false, reason, partiallyApplied: true, ...(undoEntry ? { undoEntry } : {}) }
   } finally {
     undoBatch.settle()
   }

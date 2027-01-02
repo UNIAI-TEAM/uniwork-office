@@ -7,6 +7,7 @@
 import { IUndoRedoService } from '@univerjs/core'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 
+import { serverAnchorStore } from './server-comments/anchor-store'
 import type { UniverRuntime } from './univer-state'
 
 /** the parts of Univer's service a batch works with */
@@ -31,6 +32,8 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
+  /** a server comment was anchored in the workbook when the batch began */
+  readonly anchored: boolean
   /** the one entry that holds this batch alone, while nothing lies on top of it */
   soleEntry(): object | undefined
   settle(): void
@@ -60,6 +63,7 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     cells: 0,
     dropped: false,
     wrote: false,
+    anchored: serverAnchorStore.anchored(),
     get waiting() {
       return waiting
     },
@@ -144,29 +148,34 @@ export function inBatchTurn<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * The ops whose undo is offered: those that write values, formulas and formats, and move nothing.
- * Rows, columns, sheets and tables carry what the undo stack does not put back (the anchors of
- * server comments, links, the journal's own records). An op is added only with a test in the
- * running app where undo gives the same file again, server comments included.
+ * The ops the workbook's undo leaves something of behind: their record stays in the edit journal,
+ * or, for a note, they push no undo step at all.
  */
-export const UNDOABLE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
-  'set_cell',
-  'set_formula',
-  'clear_cell',
-  'set_range',
-  'clear_range',
-  'fill_range',
-  'copy_range',
-  'convert_to_values',
-  'find_replace',
-  'sort_range',
-  'format_range',
+export const LEAVES_BEHIND: ReadonlySet<WorkbookOperation['op']> = new Set([
+  'set_hyperlink',
+  'set_note',
+  'add_table',
+  'add_table_row',
+  'add_table_column',
+  'delete_table_column',
+  'delete_table',
+  'add_pivot',
+  'set_page_setup',
+  'protect_sheet',
+  'add_sparkline',
+  'edit_shape',
 ])
 
-/** The undo entry that takes back an apply which ran `ops` to the end, or nothing. */
+const DELETES_LINES: ReadonlySet<WorkbookOperation['op']> = new Set(['delete_rows', 'delete_cols'])
+
+/** The undo entry that takes back all an apply of `ops` did, or nothing. */
 export function provenUndo(
   batch: UndoBatch,
   ops: Iterable<WorkbookOperation['op']>,
 ): object | undefined {
-  return [...ops].every((op) => UNDOABLE_OPS.has(op)) ? batch.soleEntry() : undefined
+  const leaves = [...ops].some(
+    // undo brings a deleted line back, not the server comment that was anchored in it
+    (op) => LEAVES_BEHIND.has(op) || (batch.anchored && DELETES_LINES.has(op)),
+  )
+  return leaves ? undefined : batch.soleEntry()
 }

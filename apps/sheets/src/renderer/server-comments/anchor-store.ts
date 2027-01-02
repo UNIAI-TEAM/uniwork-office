@@ -264,6 +264,11 @@ export class ServerAnchorStore {
   /** bumps on every reset: the panel re-tracks its listed roots against the reopened workbook */
   getEpoch = (): number => this.epoch
 
+  /** a comment points at a place of this workbook */
+  anchored(): boolean {
+    return [...this.entries.values()].some(Boolean)
+  }
+
   /** another workbook opened (or the same one reopened without a Save): nothing carries over */
   reset(): void {
     this.byAnchor = new WeakMap()

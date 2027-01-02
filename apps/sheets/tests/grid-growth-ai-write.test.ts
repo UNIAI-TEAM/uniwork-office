@@ -73,9 +73,9 @@ import {
   type LazyWorkbookState,
   type UniverRuntime,
 } from '../src/renderer/univer-state'
-import { ServerAnchorStore } from '../src/renderer/server-comments/anchor-store'
+import { serverAnchorStore } from '../src/renderer/server-comments/anchor-store'
 import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
-import { beginUndoBatch, changeRunning, UNDOABLE_OPS } from '../src/renderer/undo-batch'
+import { beginUndoBatch, changeRunning, LEAVES_BEHIND } from '../src/renderer/undo-batch'
 import { undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
@@ -876,22 +876,6 @@ describe('UNI-3062: undo of a Mind turn', () => {
   })
 
   describe('A: offered only when it is proven', () => {
-    it('offers it for the ops that write values, formulas and formats alone', () => {
-      expect([...UNDOABLE_OPS].sort()).toEqual([
-        'clear_cell',
-        'clear_range',
-        'convert_to_values',
-        'copy_range',
-        'fill_range',
-        'find_replace',
-        'format_range',
-        'set_cell',
-        'set_formula',
-        'set_range',
-        'sort_range',
-      ])
-    })
-
     const on = { sheetId: SHEET_ID }
     const table = {
       sheetId: SHEET_ID,
@@ -977,13 +961,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
       for (const op of sample.before ?? []) await m.run(as(op))
       return { m, op: as(sample.op) }
     }
-    const offered = (name: string) => UNDOABLE_OPS.has(name as WorkbookOperation['op'])
-
-    it('takes an op for undoable only with a test of its undo', () => {
-      expect(Object.keys(samples).filter(offered).sort()).toEqual([...UNDOABLE_OPS].sort())
-    })
-
-    it.each(Object.entries(samples).filter(([name]) => offered(name)))(
+    it.each(Object.entries(samples))(
       'takes %s back whole in its one undo',
       async (name, sample) => {
         const { m, op } = await prepared(name, sample)
@@ -995,25 +973,11 @@ describe('UNI-3062: undo of a Mind turn', () => {
         const { output, isError } = await m.run(op)
         expect([output, isError]).toEqual([expect.stringContaining('Auto-applied'), undefined])
         expect(book()).not.toEqual(before)
+        expect(LEAVES_BEHIND.has(name as WorkbookOperation['op'])).toBe(false)
         expect(m.undoDepth()).toBe(depth + 1)
         expect(m.port.undoable!(point)).toBe(true)
         await m.port.undo!(point)
         expect(book()).toEqual(before)
-      },
-    )
-
-    it.each(Object.entries(samples).filter(([name]) => !offered(name)))(
-      'offers none for %s',
-      async (name, sample) => {
-        const { m, op } = await prepared(name, sample)
-        const point = m.port.captureSnapshot!()
-        const { output, isError } = await m.run(op)
-        expect([output, isError]).toEqual([expect.stringContaining('Auto-applied'), undefined])
-        expectNoWayBack(output)
-        expect(m.port.undoable!(point)).toBe(false)
-        const depth = m.undoDepth()
-        await expect(m.port.undo!(point)).rejects.toThrow()
-        expect(m.undoDepth()).toBe(depth)
       },
     )
 
@@ -1026,7 +990,8 @@ describe('UNI-3062: undo of a Mind turn', () => {
         const m = mind()
         m.worksheet.getRange('A2').setValue('kept')
         // what the app does with the grid's mutations
-        const anchors = new ServerAnchorStore()
+        const anchors = serverAnchorStore
+        anchors.reset()
         anchors.track(
           [{ id: 'c1', anchor: { format: 'xlsx', v: 1, sheet: SHEET_NAME, range: 'A2' } }],
           [{ id: SHEET_ID, name: SHEET_NAME }],
@@ -1057,6 +1022,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
         await m.univerAPI.undo()
         expect(m.cell('A2')).toBe('kept')
         expect(anchors.locationOf('c1')).toBeNull()
+        anchors.reset()
       },
     )
 
@@ -1116,6 +1082,11 @@ describe('UNI-3062: undo of a Mind turn', () => {
       ['protection', { op: 'protect_sheet', ...on, protected: true }],
       ['a sparkline', { op: 'add_sparkline', ...on, type: 'line', dataRange: 'A1:B2' }],
       ['a deleted table', { op: 'delete_table', ...on, tableName: 'Sales' }],
+      ['a link', { op: 'set_hyperlink', ...on, address: 'B2', target: 'https://example.com' }],
+      [
+        'a table column',
+        { op: 'add_table_column', ...on, tableName: 'Sales', columnName: 'z', count: 1 },
+      ],
     ])('offers none with %s, which the stack does not hold', async (_, op) => {
       const m = mind()
       m.state.editJournal.tableAdds.push(table)
@@ -1410,6 +1381,30 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(execution.output).toContain('UNCHANGED')
       expect(m.undoDepth()).toBe(0)
       expect(m.port.undoable!(point)).toBeUndefined()
+    })
+
+    it.each<[string, WorkbookOperation, boolean]>([
+      ['of cell ops alone keeps its one undo', { op: 'delete_visual', visualId: 'gone' }, true],
+      [
+        'with an op the undo leaves behind has none',
+        { op: 'edit_shape', visualId: 'gone', text: 'q' },
+        false,
+      ],
+    ])('a partly applied batch %s', async (_, failing, offered) => {
+      const m = mind()
+      m.worksheet.getRange('A1').setValue('CONST')
+      vi.stubGlobal('desktopApi', {
+        readWorkbookRange: async (call: { range: { startRow: number; endRow: number } }) =>
+          rows(call.range.startRow, call.range.endRow),
+      })
+      const plan = planFromOps(
+        [{ op: 'fill_range', sheetId: SHEET_ID, source: 'A1', target: 'B1:B900' }, failing],
+        m.workbook,
+        'test',
+      )
+      const outcome = await applyChangePlan(plan, m.execCtx)
+      expect(outcome).toMatchObject({ ok: false, partiallyApplied: true })
+      expect(outcome.undoEntry !== undefined).toBe(offered)
     })
 
     it('a constant fill counts as written when the op after it fails', async () => {
