@@ -10280,6 +10280,10 @@ export function App() {
   const redoKey = histState.canRedo ? undoNameKey(histState.redoName) : null
   const undoStep = undoKey ? stepLabel(t(undoKey)) : null
   const redoStep = redoKey ? stepLabel(t(redoKey)) : null
+  useEffect(
+    () => window.desktop.reportHistoryNames?.({ undo: undoStep, redo: redoStep }),
+    [undoStep, redoStep],
+  )
   const undoLabel = undoStep ? t('appUndoNamed', { name: undoStep }) : t('appUndo')
   const redoLabel = redoStep ? t('appRedoNamed', { name: redoStep }) : t('appRedo')
   const quickActions = useMemo(
