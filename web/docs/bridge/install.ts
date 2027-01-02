@@ -36,7 +36,7 @@
  * genoffice modules (web/modules/<module>/) reuse them; see ./module-bridge.
  */
 import browser from './browser'
-import { createWebApi } from './webapi'
+import { createWebApi, idFromPath } from './webapi'
 import { bindHostAppearance, createFrameClient } from './frame-boot'
 import { createCapabilityObject } from './capability-object'
 import { frameAiRun } from '../../modules/shared/ai-run'
@@ -131,8 +131,15 @@ export function installBridge(): void {
   client.handleAiStart?.((job) => webAi.startHandoff(job))
   const desktop = withWebAi(mergeModules(modules), webAi)
   desktop.capabilities = capabilities
-  // the document's Mind, where the host grants it (capability `mindDocument`)
-  desktop.mindHost = frameMindHost(client)
+  // the document's Mind, where the host grants it (capability `mindDocument`); it is the Mind of
+  // the document the frame was opened for, not of one opened or saved as inside it
+  const mindHost = frameMindHost(client)
+  desktop.mindHost = async (path: string | null) =>
+    idFromPath(path) === (await client.whenInitialized()).documentId ? mindHost() : null
+  desktop.mindRun = (running: boolean, stop?: () => void) => {
+    if (running) frameAiRun.begin('mind', stop)
+    else frameAiRun.end('mind')
+  }
 
   const win = window as unknown as {
     desktop: BridgeObject

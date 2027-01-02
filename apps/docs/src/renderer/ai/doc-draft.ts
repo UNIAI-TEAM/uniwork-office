@@ -59,11 +59,16 @@ export async function streamDocDraft(
       },
     })
   let outcome = await attempt()
-  if (outcome.status === 'empty' && !signal?.aborted) outcome = await attempt()
+  // a Mind turn's writer call is counted and may be refused for good: it is never sent again
+  if (outcome.status === 'empty' && !signal?.aborted && !spec.mindTurn) outcome = await attempt()
   closed = true
   clearTimeout(timer)
   if (outcome.status === 'complete') return { ok: true, html: outcome.text }
-  if (outcome.status === 'empty') return { ok: false, error: outcome.error }
+  if (outcome.status === 'empty') {
+    // an older server does not take the turn's name, and a turn may be over: no failed write shows
+    const unavailable = spec.mindTurn !== undefined && !signal?.aborted
+    return { ok: false, error: outcome.error, ...(unavailable ? { unavailable } : {}) }
+  }
   if (panel.isStale()) return { ok: false, error: 'the chat was reset' }
   // the draft stays in the document while the person decides
   return (await panel.askKeep(countFragmentBlocks(outcome.text)))

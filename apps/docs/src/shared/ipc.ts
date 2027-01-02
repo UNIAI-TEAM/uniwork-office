@@ -886,8 +886,11 @@ export interface DesktopApi {
   saveImageAs(src: string): Promise<{ ok: boolean; path?: string; error?: string }>
   /** Native context menu "View Image" on a chrome surface such as the AI panel */
   onViewImage(handler: (src: string) => void): () => void
-  /** web only: the document's Mind; resolves null where this frame keeps the earlier panel */
-  mindHost?(): Promise<unknown>
+  /** web only: the document's Mind for the file at `path`; resolves null where this frame keeps
+   *  the earlier panel for it */
+  mindHost?(path: string | null): Promise<unknown>
+  /** web only: a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
+  mindRun?(running: boolean, stop?: () => void): void
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>

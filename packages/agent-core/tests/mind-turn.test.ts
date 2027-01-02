@@ -976,6 +976,20 @@ describe('mind turn', () => {
     expect(order).toEqual(['started viết giúp', 'context', 'ended false'])
   })
 
+  it('names the turn to the editor before its tools run', async () => {
+    const server = new FakeMindServer(
+      [{ frames: [runFrame(1), clientTools(2, 1, [{ id: 'a', name: 'read_doc' }])] }],
+      answered('ok'),
+    )
+    const h = harness(server)
+    const named: string[] = []
+    h.port.turnNamed = (id) => void named.push(`${id} after ${h.ran.length} tools`)
+    await h.turn.send('đọc')
+
+    expect(h.ran).toEqual(['read_doc'])
+    expect(named).toEqual([`${server.sent[0]!.turnId} after 0 tools`])
+  })
+
   it('tells the end to the editor it told the start, whatever the host holds by then', async () => {
     const server = new FakeMindServer(answered('ok'))
     const h = harness(server)

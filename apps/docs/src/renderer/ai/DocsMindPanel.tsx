@@ -132,6 +132,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   const askedFilesRef = useRef<AttachmentMeta[]>([])
   const heldRef = useRef<HeldSelection | null>(null)
   const questionRef = useRef('')
+  const turnRef = useRef<string | undefined>(undefined)
   const [writing, setWriting] = useState<number | null>(null)
   const [partial, setPartial] = useState<number | null>(null)
   const partialRef = useRef<((keep: boolean) => void) | null>(null)
@@ -167,6 +168,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   }, [])
 
   const [paused, setPaused] = useState(false)
+  const [running, setRunning] = useState(false)
+  const stopRef = useRef<() => void>(() => {})
   const historyRef = useRef<ReturnType<typeof createDocsRunHistoryGroup> | null>(null)
   historyRef.current ??= createDocsRunHistoryGroup({ onBlockedInput: () => setPaused(true) })
   useEffect(() => {
@@ -211,24 +214,29 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       await waitForFullContent()
       if (currentDocGeneration() !== generation) throw new Error('the document was replaced')
     },
+    turnNamed(turnId) {
+      turnRef.current = turnId
+    },
     runStarted(question) {
       questionRef.current = question
       setPaused(false)
+      setRunning(true)
+      window.desktop?.mindRun?.(true, () => stopRef.current())
       historyRef.current!.begin(`mind-${++runsRef.current}`)
     },
-    runEnded(mutated, writingOn) {
+    runEnded(mutated, sealed) {
       const run = `mind-${runsRef.current}`
       heldRef.current = null
       settleClarify({ answers: '', cancelled: true })
-      const release = () => {
+      // a write a stop cut off may still wait for "keep or discard": the page stays its
+      void sealed.then(() => {
         historyRef.current!.end(run, mutated)
+        window.desktop?.mindRun?.(false)
+        setRunning(false)
         setWriting(null)
         setPaused(false)
         redraw((n) => n + 1)
-      }
-      // a write a stop cut off may still wait for "keep or discard": the page stays its
-      if (writingOn) void writingOn.then(release)
-      else release()
+      })
     },
   }
 
@@ -253,7 +261,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           write: (spec, onProgress, signal) =>
             streamDocDraft(
               transportRef.current!,
-              { ...spec, instruction: questionRef.current },
+              { ...spec, instruction: questionRef.current, mindTurn: turnRef.current },
               onProgress,
               signal,
               {
@@ -284,7 +292,9 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         }),
         () => {
           const held = heldRef.current
-          if (!held?.only) return null
+          // a preset is asked without the box: the toggle then limits it to the live selection
+          if (!held) return selectionOnlyRef.current ? true : null
+          if (!held.only) return null
           return keptAiScope(live.current.editor, held.id ?? undefined) ?? LOST_SELECTION
         },
         () => {
@@ -324,7 +334,8 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         const span = only
           ? selectionOnlySpan(editor, getSelectionScope(editor))
           : { from: editor.state.selection.from, to: editor.state.selection.to }
-        const held = label ? { id: keepAiScope(editor, span), only } : null
+        const held = { id: label ? keepAiScope(editor, span) : null, only: !!label && only }
+        let added: AttachmentMeta[] = []
         setAttachments([])
         attachmentsRef.current = []
         return {
@@ -334,19 +345,50 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
             heldRef.current = held
             askedFilesRef.current = [...files]
             const seen = new Set(sentRef.current.map((a) => a.path))
-            sentRef.current = [...sentRef.current, ...files.filter((a) => !seen.has(a.path))]
+            added = files.filter((a) => !seen.has(a.path))
+            sentRef.current = [...sentRef.current, ...added]
           },
-          restore: () =>
+          restore: () => {
+            // a refused question sent nothing: its files are the box's again
+            sentRef.current = sentRef.current.filter((a) => !added.includes(a))
             setAttachments((now) => [
               ...files,
               ...now.filter((a) => !files.some((f) => f.path === a.path)),
-            ]),
+            ])
+          },
         }
       },
     },
   })
 
   const { request, compose } = session
+  stopRef.current = session.stream.stop
+
+  // files sent in one chat are not another chat's to read
+  const chatRef = useRef({ id: session.conversationId, resets: session.stream.resets })
+  useEffect(() => {
+    const was = chatRef.current
+    chatRef.current = { id: session.conversationId, resets: session.stream.resets }
+    // the first question of a chat names it: the same chat
+    if (was.resets === session.stream.resets && (was.id === null || was.id === chatRef.current.id))
+      return
+    sentRef.current = []
+    askedFilesRef.current = []
+  }, [session.conversationId, session.stream.resets])
+
+  // the page is locked while a turn writes; the editors beside it (header, dialogs) are not
+  const port = portRef.current
+  useEffect(() => {
+    if (!running) return
+    const onWrite = (e: Event) => {
+      if (!asideRef.current?.contains(e.target as Node)) port.touched()
+    }
+    const events = ['beforeinput', 'input', 'change', 'paste', 'drop'] as const
+    for (const name of events) document.addEventListener(name, onWrite, true)
+    return () => {
+      for (const name of events) document.removeEventListener(name, onWrite, true)
+    }
+  }, [running, port])
 
   // a preset of the ribbon, the start screen or the context menu: once each
   const ownSeen = useRef<number | null>(null)

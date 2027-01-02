@@ -1273,7 +1273,6 @@ export function App() {
   const spellcheckActive = spellcheck && !largeDocSpellOff
   const spellcheckActiveRef = useRef(spellcheckActive)
   spellcheckActiveRef.current = spellcheckActive
-  const mindHost = useMindHost()
   /** Increments on every open/new document: AiPanel remounts by key to reset the conversation and history (save path changes don't bump it, so the session continues) */
   const [aiPanelKey, setAiPanelKey] = useState(0)
   const [ribbonTabRequest, setRibbonTabRequest] = useState<{ tab: string; nonce: number } | null>(
@@ -1746,6 +1745,7 @@ export function App() {
   const autoSaveToDisk = cap('autoSaveToDisk')
   const autoSave = autoSaveToDisk && autoSavePref
   // UniWork seam: a UniWork working copy never autosaves; a view-only one is not editable
+  const mindHost = useMindHost(doc?.filePath ?? null)
   const uniworkState = useUniworkDocState(doc?.filePath)
   const uniwork = uniworkStateFor(uniworkState, doc?.filePath)
   const uniworkRef = useRef(uniworkState)

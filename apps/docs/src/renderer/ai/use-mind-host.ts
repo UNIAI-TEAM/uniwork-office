@@ -5,16 +5,25 @@
 import { useEffect, useState } from 'react'
 import type { MindDocumentHost } from '@genoffice/ui'
 
-/** undefined: the earlier panel; null: not known yet */
-export function useMindHost(): MindDocumentHost | null | undefined {
-  const [host, setHost] = useState<MindDocumentHost | null | undefined>(() =>
-    window.desktop?.mindHost ? null : undefined,
-  )
+/** undefined: the earlier panel; null: not known yet. `path`: the open file */
+export function useMindHost(path: string | null): MindDocumentHost | null | undefined {
+  const [known, setKnown] = useState<{ path: string | null; host?: MindDocumentHost } | null>(null)
   useEffect(() => {
-    void window.desktop?.mindHost?.().then(
-      (made) => setHost((made as MindDocumentHost | null) ?? undefined),
-      () => setHost(undefined),
+    if (path === null) return
+    let current = true
+    void window.desktop?.mindHost?.(path).then(
+      (made) => {
+        if (current) setKnown({ path, host: (made as MindDocumentHost | null) ?? undefined })
+      },
+      () => {
+        if (current) setKnown({ path })
+      },
     )
-  }, [])
-  return host
+    return () => {
+      current = false
+    }
+  }, [path])
+  if (!window.desktop?.mindHost) return undefined
+  // never the host of another file, not even for the render before this one's is known
+  return known && known.path === path ? known.host : null
 }

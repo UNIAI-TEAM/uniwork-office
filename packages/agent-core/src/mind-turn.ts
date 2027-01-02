@@ -385,6 +385,7 @@ export class MindTurn<TSnapshot = unknown> {
       return
     }
     run.turnId = started.turn_id
+    this.tell(() => run.editor.turnNamed?.(started.turn_id))
     events?.onStarted?.(started)
     await this.followTurn(run, started.turn_id, started.segment)
   }

@@ -271,7 +271,8 @@ export function createDocsSkill(
       for (const [tool, c] of CAPABILITY_TOOLS) if (!cap(c)) hidden.add(tool)
       if (isBound?.() === true) for (const tool of BOUND_HIDDEN_TOOLS) hidden.add(tool)
       if (!getAsk?.()) hidden.add('ask_clarification')
-      if (scoped) for (const name of SCOPE_OFF_TOOLS) hidden.add(name)
+      // asked before the next run builds its context: a limit switched off no longer holds
+      if (scoped && selectionOnly?.()) for (const name of SCOPE_OFF_TOOLS) hidden.add(name)
       const readOnly = isReadOnly?.() === true
       const protection = protectionKind()
       if (!readOnly && protection === 'none' && hidden.size === 0) return AGENT_TOOLS
@@ -293,7 +294,8 @@ export function createDocsSkill(
         scope: getSelectionScope(editor, held),
         doc: editor.state.doc,
       }
-      scoped = !!only && frozen.scope.isRange
+      // a selection limit whose passage is gone holds the run to nothing, never to everything
+      scoped = !!only && (frozen.scope.isRange || (only !== true && only.lost === true))
       if (scoped) {
         const span =
           only !== true && only

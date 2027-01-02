@@ -75,6 +75,8 @@ interface MindEditorBase<TSnapshot> {
    * question, which was not asked.
    */
   ready?(): Promise<void>
+  /** the server's id of the turn whose tools run from now on: a long writer names it */
+  turnNamed?(turnId: string): void
   /**
    * A question of this panel is on its way, with the person's words ('' for a job of the file):
    * the editor locks the page, starts the one undo step of the turn and tells its host.

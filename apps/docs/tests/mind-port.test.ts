@@ -30,13 +30,16 @@ function wired() {
       return { output: 'ok', summary: 's', mutated: true }
     },
   }
+  const started: string[] = []
+  let sealed: Promise<void> = Promise.resolve()
   const host: DocsMindHost = {
     editor: () => editor,
     side: () => side,
     outside: () => [notes.list],
     ready: async () => {},
-    runStarted: () => {},
-    runEnded: () => {},
+    turnNamed: () => {},
+    runStarted: (question) => void started.push(question),
+    runEnded: (_, done) => void (sealed = done),
   }
   const port = createDocsMindPort(skill, () => host)
   const run = (work: () => void | Promise<void>) => {
@@ -50,20 +53,23 @@ function wired() {
     port.runStarted!({ question: 'q' })
     return port.captureSnapshot!()
   }
-  const end = () => port.runEnded!({ mutated: true })
-  return { editor, header, notes, port, run, turn, end }
+  /** the turn is over; resolves once it is sealed */
+  const end = () => {
+    port.runEnded!({ mutated: true })
+    return sealed
+  }
+  return { editor, header, notes, started, port, run, turn, end }
 }
 
 describe('Word’s Mind port', () => {
   it('takes back the text and the state beside it that a turn changed', async () => {
     const w = wired()
     const point = w.turn()
-    expect(w.port.undoable!(point)).toBeUndefined()
     await w.run(() => {
       append(w.editor, ' after')
       w.header.set('AI header')
     })
-    w.end()
+    await w.end()
 
     expect(w.port.undoable!(point)).toBe(true)
     await w.port.undo!(point)
@@ -75,7 +81,7 @@ describe('Word’s Mind port', () => {
     const w = wired()
     const point = w.turn()
     await w.run(() => void append(w.editor, ' after'))
-    w.end()
+    await w.end()
     expect(w.port.undoable!(point)).toBe(true)
 
     w.header.set('typed')
@@ -90,7 +96,7 @@ describe('Word’s Mind port', () => {
     await w.run(() => void append(w.editor, ' one'))
     append(w.editor, ' typed')
     await w.run(() => void append(w.editor, ' two'))
-    w.end()
+    await w.end()
     expect(w.port.undoable!(point)).toBe(false)
   })
 
@@ -101,8 +107,50 @@ describe('Word’s Mind port', () => {
       append(w.editor, ' after')
       w.notes.list = ['note']
     })
-    w.end()
+    await w.end()
     expect(w.port.undoable!(point)).toBe(false)
+  })
+
+  it('offers none for what the person wrote outside the panel while the turn was at work', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => void append(w.editor, ' after'))
+    w.port.touched()
+    await w.end()
+    expect(w.port.undoable!(point)).toBe(false)
+  })
+
+  it('offers none for state changed after the last tool, before the turn was over', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => void append(w.editor, ' after'))
+    w.header.set('typed')
+    await w.end()
+    expect(w.port.undoable!(point)).toBe(false)
+  })
+
+  it('never takes the person’s typing for the work of a turn that wrote nothing', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => {})
+    await w.end()
+    append(w.editor, ' typed')
+    expect(w.port.undoable!(point)).toBeUndefined()
+  })
+
+  it('starts the next question only once the tool a stop cut off has settled', async () => {
+    const w = wired()
+    w.turn()
+    let finish = (): void => {}
+    const held = new Promise<void>((resolve) => (finish = resolve))
+    const call = w.run(() => held)
+    void w.end()
+    w.port.runStarted!({ question: 'next' })
+    const ready = w.port.ready!()
+    expect(w.started).toEqual(['q'])
+    finish()
+    await Promise.all([call, ready])
+    expect(w.started).toEqual(['q', 'next'])
   })
 
   it('offers none while a tool a stop cut off is still at the document', async () => {
@@ -114,10 +162,10 @@ describe('Word’s Mind port', () => {
       append(w.editor, ' draft')
       await held
     })
-    w.end()
+    const sealed = w.end()
     expect(w.port.undoable!(point)).toBe(false)
     finish()
-    await call
+    await Promise.all([call, sealed])
     expect(w.port.undoable!(point)).toBe(true)
   })
 })
