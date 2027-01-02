@@ -70,8 +70,31 @@ const newPicture = (was: string, now: string): boolean =>
   count(now, PICTURE) > count(was, PICTURE) ||
   (count(now, PICTURE) > 0 && (now.match(SOURCES) ?? []).some((source) => !was.includes(source)))
 
+const TABLES = /<table\b[\s\S]*?<\/table>/gi
+const ROWS = /<tr\b[\s\S]*?<\/tr>/gi
+const ROW = /<tr\b/gi
+
 const rowsOf = (html: string): string[] =>
-  (html.match(/<tr\b[\s\S]*?<\/tr>/gi) ?? []).map((row) => runsOf(row)[0] ?? '')
+  (html.match(ROWS) ?? []).map((row) => runsOf(row)[0] ?? '')
+
+/** the tables or rows of `was` that none of `now` answers for: each takes the one it is most like */
+const missing = (was: readonly string[], now: readonly string[]): string[] => {
+  const left = was.map((html) => ({ html, runs: runsOf(html) }))
+  for (const html of now) {
+    const runs = new Set(runsOf(html))
+    let best = 0
+    let most = -1
+    left.forEach((item, at) => {
+      const shared = item.runs.filter((run) => runs.has(run)).length / (item.runs.length || 1)
+      if (shared > most) {
+        best = at
+        most = shared
+      }
+    })
+    left.splice(best, 1)
+  }
+  return left.map((item) => item.html)
+}
 
 export function describeWrite(call: AgentToolCall, page: DescribedPage): MindChange[] {
   const { text, map, lang } = page
@@ -109,30 +132,51 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
   const quoting = (named: MindStringKey, plain: MindStringKey, words: string): string =>
     words ? word(named, { text: quote(words) }) : word(plain)
 
+  /** said once for each thing that goes, however many share a place and a name */
+  const sayNth = (nth: number, what: string, entry?: ElementEntry): void => {
+    const held = target
+    target = `${held} #${nth}`
+    say(what, entry)
+    target = held
+  }
+  const picturesGo = (many: number, entry?: ElementEntry): void => {
+    for (let nth = 0; nth < many; nth++) sayNth(nth, word('willPictureDelete'), entry)
+  }
+
   /** what a replacement leaves out, each said by what it was */
   const gone = (was: string, now: string, entry?: ElementEntry): void => {
     const pictures = count(was, PICTURE) - count(now, PICTURE)
     const others = OTHER_HELD.some((held) => count(now, held) < count(was, held))
-    if (pictures <= 0 && !others && count(now, ANY_TAG) >= count(was, ANY_TAG)) return
+    // tables and rows are looked for whatever the count of tags says: new marks can make it up
+    const tables =
+      count(now, TABLE) < count(was, TABLE)
+        ? missing(was.match(TABLES) ?? [], now.match(TABLES) ?? [])
+        : []
+    const rest = tables.reduce((left, table) => left.replace(table, ''), was)
+    const rows =
+      count(now, ROW) < count(rest, ROW)
+        ? missing(rest.match(ROWS) ?? [], now.match(ROWS) ?? [])
+        : []
+    const nothing = pictures <= 0 && !others && tables.length + rows.length === 0
+    if (nothing && count(now, ANY_TAG) >= count(was, ANY_TAG)) return
     const before = said()
-    if (pictures > 0) say(word('willPictureDelete'), entry)
-    let lost = lostRuns(was, now)
-    if (count(was, TABLE) > count(now, TABLE)) {
-      say(quoting('willDeleteTable', 'willDelete', rowsOf(was)[0] ?? ''), entry)
-      lost = []
-    } else {
-      const kept = new Set(rowsOf(now))
-      const rows = (was.match(/<tr\b[\s\S]*?<\/tr>/gi) ?? []).filter((row) => {
-        const first = runsOf(row)[0] ?? ''
-        return first !== '' && !kept.has(first)
-      })
-      if (count(now, /<tr\b/gi) < count(was, /<tr\b/gi)) {
-        for (const row of rows) say(quoting('willDeleteRow', 'willDelete', runsOf(row)[0]!), entry)
-        // a row already said holds the words it takes with it
-        const taken = new Set(rows.flatMap(runsOf))
-        lost = lost.filter((run) => !taken.has(run))
+    picturesGo(pictures, entry)
+    const lost = lostRuns(was, now)
+    // a table or a row that is said holds the words it takes with it
+    const taken = (html: string): void => {
+      for (const run of runsOf(html)) {
+        const at = lost.indexOf(run)
+        if (at >= 0) lost.splice(at, 1)
       }
     }
+    tables.forEach((table, nth) => {
+      sayNth(nth, quoting('willDeleteTable', 'willDelete', rowsOf(table)[0] ?? ''), entry)
+      taken(table)
+    })
+    rows.forEach((row, nth) => {
+      sayNth(nth, quoting('willDeleteRow', 'willDelete', runsOf(row)[0] ?? ''), entry)
+      taken(row)
+    })
     for (const run of lost) say(word('willDeleteText', { text: quote(run) }), entry)
     // an address or a film taken away with every word still there
     if (others && said() === before) say(word('willDelete'), entry)
@@ -144,7 +188,7 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
     const next = wordsOf(now)
     const held = count(was, PICTURE)
     if (now.trim() === '' || (old && !next)) {
-      if (held > 0) say(word('willPictureDelete'), entry)
+      picturesGo(held, entry)
       if (old || held === 0) say(quoting('willDeleteText', 'willDelete', old), entry)
       return
     }
@@ -249,15 +293,15 @@ export function describeWrite(call: AgentToolCall, page: DescribedPage): MindCha
       }
       case 'remove': {
         const markup = entry ? seen(entry.range) : ''
-        if (isPicture) return say(word('willPictureDelete'), entry)
+        const held = isPicture ? 1 : count(markup, PICTURE)
+        picturesGo(held, entry)
+        if (isPicture) return
         if (entry?.tag === 'table') {
           return say(quoting('willDeleteTable', 'willDelete', rowsOf(markup)[0] ?? ''), entry)
         }
         if (entry?.tag === 'tr') {
           return say(quoting('willDeleteRow', 'willDelete', runsOf(markup)[0] ?? ''), entry)
         }
-        const held = count(markup, PICTURE)
-        if (held > 0) say(word('willPictureDelete'), entry)
         if (words || held === 0) say(quoting('willDeleteText', 'willDelete', words), entry)
         return
       }

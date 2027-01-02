@@ -695,7 +695,10 @@ export default function App() {
       commitText(next, manual)
       // the new text's map is made here, where the patches are known, so sids stay with their elements
       if (textRef.current === next) {
-        mapRef.current = buildParseMap(next, versionRef.current, before, compiled.patches)
+        mapRef.current = buildParseMap(next, versionRef.current, before, {
+          before: base,
+          patches: compiled.patches,
+        })
         mapSourceRef.current = next
       }
       return { ok: true, ranges }

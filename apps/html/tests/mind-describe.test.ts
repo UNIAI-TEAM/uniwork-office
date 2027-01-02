@@ -23,10 +23,9 @@ const under = (section: string, what: string) => word('inSection', { what, secti
 const news = (what: string) => under('Monthly news', what)
 
 const lines = (name: string, input: Record<string, unknown>, text = PAGE): string[] =>
-  describeWrite(
-    { id: 'c', name, input },
-    { text, map: buildParseMap(text, 1), lang: 'vi' },
-  ).map((line) => line.where)
+  describeWrite({ id: 'c', name, input }, { text, map: buildParseMap(text, 1), lang: 'vi' }).map(
+    (line) => line.where,
+  )
 
 const sidIn = (text: string, tag: string, nth = 0): number =>
   [...buildParseMap(text, 1).bySid.values()].filter((e) => e.tag === tag)[nth]!.sid
@@ -150,5 +149,38 @@ describe('what HTML says it is about to do', () => {
   it('always has a line, even for an edit that names nothing', () => {
     expect(lines('apply_ops', {})).toEqual([word('willEdit')])
     expect(lines('something_new', {})).toEqual([word('willEdit')])
+  })
+
+  const TWO =
+    '<body><div><table><tr><td>Alpha</td></tr></table><table><tr><td>Beta</td></tr></table></div></body>'
+
+  it('names the table that goes, and says it whatever marks come with the rest', () => {
+    const marks = '<b><i><u><s></s></u></i></b><em></em><span></span><small></small>'
+    const said = lines(
+      'apply_ops',
+      {
+        ops: [
+          {
+            op: 'set_inner_html',
+            sid: sidIn(TWO, 'div'),
+            html: `<table><tr><td>Alpha</td></tr></table>${marks}`,
+          },
+        ],
+      },
+      TWO,
+    )
+    expect(said).toContain(word('willDeleteTable', { text: 'Beta' }))
+    expect(said).not.toContain(word('willDeleteTable', { text: 'Alpha' }))
+  })
+
+  it('counts each picture that goes with what holds it', () => {
+    const held = '<body><div><img src="a.png"><img src="b.png"></div></body>'
+    const picture = word('willPictureDelete')
+    const both = [picture, word('nthPlace', { what: picture, number: '2' })]
+    const div = sidIn(held, 'div')
+    expect(lines('apply_ops', { ops: [{ op: 'remove', sid: div }] }, held)).toEqual(both)
+    expect(
+      lines('apply_ops', { ops: [{ op: 'set_inner_html', sid: div, html: '' }] }, held),
+    ).toEqual(both)
   })
 })
