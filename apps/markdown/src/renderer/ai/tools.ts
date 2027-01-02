@@ -1,4 +1,5 @@
 import { modelTextOf, redactJson, redactDocRange } from '../editor/redact'
+import { redactGuardForChange } from '../editor/redact-guard'
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import {
@@ -428,6 +429,7 @@ function applyOps(
   // the properties block sits outside every selection
   if (hasEditFence(editor) && parsed.ops.some((op) => op.op === 'setFrontmatter'))
     return fail(FENCE_REFUSAL, label)
+  const edited = editedExternally(editor)
   const r = runOps(editor, parsed.ops, {
     source: 'ai',
     frontmatter: fm,
@@ -448,7 +450,8 @@ function applyOps(
     )
   }
   if (r.blocksChanged) lines.push(INDEX_CHANGE_NOTICE)
-  if (r.applied > 0) markDocSeen(editor)
+  // a batch taken back leaves the document the model knows, as a new object
+  if (r.applied > 0 || (r.rolledBack && !edited)) markDocSeen(editor)
   return {
     output: lines.join('\n'),
     isError: r.rolledBack || undefined,
@@ -563,6 +566,10 @@ async function writeDocument(
     (position.kind === 'whole' || !insertInsideFence(editor, position.index))
   )
     return fail(FENCE_REFUSAL, label)
+  if (position.kind === 'whole') {
+    const refusal = redactGuardForChange(call.name, doc, doc.type.create())
+    if (refusal) return fail(refusal, label)
+  }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
   const draft = new DraftLanding(editor, position)
   let result: DocWriteResult
