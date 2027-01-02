@@ -67,6 +67,7 @@ export { MIND_SKILLS_MAX_BYTES } from './mind-types'
 export type {
   MindChange,
   MindEditorPort,
+  MindUndoKeys,
   MindPath,
   MindPlanStep,
   MindReview,

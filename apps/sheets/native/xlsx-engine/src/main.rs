@@ -55,6 +55,12 @@ enum Command {
         #[serde(rename = "visualId")]
         visual_id: String,
     },
+    #[serde(rename_all = "camelCase")]
+    OleObject {
+        session_id: String,
+        visual_id: String,
+        output_dir: PathBuf,
+    },
     ReadFormulaCells {
         #[serde(rename = "sessionId")]
         session_id: String,
@@ -714,6 +720,13 @@ fn handle_request(
             visual_id,
         } => sessions
             .read_media(&session_id, &visual_id)
+            .and_then(to_json_value),
+        Command::OleObject {
+            session_id,
+            visual_id,
+            output_dir,
+        } => sessions
+            .ole_object(&session_id, &visual_id, &output_dir)
             .and_then(to_json_value),
         Command::ReadFormulaCells {
             session_id,

@@ -8,7 +8,6 @@ import { moveFormulaRows } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
 import { MOVE_ROWS_COMMAND, SET_RANGE_VALUES_COMMAND } from './app-constants'
 import { t, type StringKey } from './i18n/locale'
-import { beginUndoBatch } from './op-executor'
 import { referenceRewrite } from './sheet-protection'
 import { areasIntersect } from './table-design'
 import {
@@ -21,7 +20,13 @@ import {
   type TableRowDeletePlan,
 } from './table-row-guard'
 import {
-  aiBulkUndoGate,
+  beginUndoBatch,
+  changeRunning,
+  inBatchTurn,
+  insideBatch,
+  whileBatchWaits,
+} from './undo-batch'
+import {
   lazySheetMeta,
   type ActiveWorkbook,
   type LazyWorkbookState,
@@ -91,12 +96,8 @@ export async function deletePlannedRows(
     if (state && !state.flags.preloadComplete && lazySheetMeta(state, sheetId)) {
       const { runtime, lazyWorkbookRef, setMessage } = ctx
       const edits = state.editJournal.structuralOps.get(sheetId)?.length
-      const loaded = await ensureLazyRangeLoaded(
-        runtime,
-        lazyWorkbookRef,
-        worksheet,
-        blank,
-        setMessage,
+      const loaded = await whileBatchWaits(
+        ensureLazyRangeLoaded(runtime, lazyWorkbookRef, worksheet, blank, setMessage),
       )
       // The plan's rows are elsewhere if other rows went meanwhile.
       if (!loaded || state.editJournal.structuralOps.get(sheetId)?.length !== edits) {
@@ -120,19 +121,46 @@ export async function deletePlannedRows(
   return null
 }
 
-export async function runRowDelete(
+const ROW_COLUMN_COMMAND = /^sheet\.command\.((table-)?(insert|remove)-(row|col)|move-rows$)/
+
+/// Cancels a grid command of the person's that inserts, deletes or moves rows
+/// or columns while another change is being made: the rows that change is about
+/// to write, and those the command names, would not be where they were.
+export function refusedDuringChange(
+  event: { readonly id: string; cancel?: boolean },
+  refuse: RowActionContext['refuse'],
+): boolean {
+  if (!ROW_COLUMN_COMMAND.test(event.id) || !changeRunning() || insideBatch()) return false
+  event.cancel = true
+  refuse('appChangeRunning')
+  return true
+}
+
+/// Runs a row action as one undo step, at once or not at all.
+async function runRowAction(ctx: RowActionContext, action: () => Promise<void>): Promise<void> {
+  if (changeRunning()) {
+    ctx.refuse('appChangeRunning')
+    return
+  }
+  await inBatchTurn(async () => {
+    const batch = beginUndoBatch(ctx.runtime)
+    try {
+      await action()
+    } finally {
+      batch.settle()
+    }
+  })
+}
+
+export function runRowDelete(
   ctx: RowActionContext,
   worksheet: UniverWorksheet,
   plan: DeleteSteps,
 ): Promise<void> {
-  if (aiBulkUndoGate.active) return
-  const batch = beginUndoBatch(ctx.runtime)
-  try {
+  return runRowAction(ctx, async () => {
     const refusal = await deletePlannedRows(ctx, worksheet, plan)
     if (refusal !== null) ctx.refuse(refusal)
-  } finally {
-    batch.settle()
-  }
+  })
 }
 
 export interface RowMove {
@@ -230,18 +258,26 @@ export function rowMoveFixes(
 
 /// Moves the rows and puts right what the grid left different from Excel, in
 /// one undo step.
-export async function runRowMove(
+export function runRowMove(
   ctx: RowActionContext,
   workbook: ActiveWorkbook,
   params: object & { readonly subUnitId?: string },
-  { formulas, merges }: RowMoveFixes,
+  fixes: RowMoveFixes,
 ): Promise<void> {
-  if (aiBulkUndoGate.active) return
-  const batch = beginUndoBatch(ctx.runtime)
   const worksheet =
     params.subUnitId === undefined
       ? workbook.getActiveSheet()
       : workbook.getSheetBySheetId(params.subUnitId)
+  return runRowAction(ctx, () => moveRows(ctx, workbook, worksheet, params, fixes))
+}
+
+async function moveRows(
+  ctx: RowActionContext,
+  workbook: ActiveWorkbook,
+  worksheet: UniverWorksheet | null,
+  params: object,
+  { formulas, merges }: RowMoveFixes,
+): Promise<void> {
   running = true
   try {
     if (worksheet) for (const merge of merges) rangeOf(worksheet, merge).breakApart()
@@ -277,7 +313,6 @@ export async function runRowMove(
   } finally {
     running = false
     referenceRewrite.active = false
-    batch.settle()
   }
 }
 

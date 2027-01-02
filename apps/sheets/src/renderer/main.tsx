@@ -12,10 +12,12 @@ import '@genoffice/ui/color-picker.css'
 import '@genoffice/ui/dropdown.css'
 import '@genoffice/ui/ribbon-collapse.css'
 import '@genoffice/ui/markdown.css'
+import 'katex/dist/katex.min.css'
 import '@genoffice/ui/ai-panel-prefs.css'
 import '@genoffice/ui/ai-scope-quote.css'
 import '@genoffice/ui/image-viewer.css'
 import '@univerjs/preset-sheets-core/lib/index.css'
+import '@genoffice/ui/dialog-base.css'
 
 import { cap } from './capabilities'
 import { EngineUnavailableScreen } from './EngineUnavailableScreen'
@@ -25,10 +27,21 @@ import {
   untilCellFontsLoaded,
 } from './cell-font-fallback'
 import { connectMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
-import { LocaleProvider, setModuleLang } from './i18n/locale'
+import { DATE_LOCALES, LocaleProvider, setModuleLang } from './i18n/locale'
+import { setRegionalFormat } from './regional-format'
 import type { DocTheme, UiTheme } from '../shared/desktop-api'
 import '@genoffice/ui/clarify-card-base.css'
 import './styles.css'
+import '@genoffice/ui/dialog.css'
+import './dialogs.css'
+import './dialogs-format.css'
+import './dialogs-page.css'
+import './dialogs-data.css'
+import './dialogs-insert.css'
+import './dialogs-tools.css'
+import './dialogs-objects.css'
+import './dialogs-engine.css'
+import { installEngineDialogs } from './engine-dialogs'
 // after styles.css: the shared AI panel skin overrides the per-app panel look
 import '@genoffice/ui/ai-panel.css'
 
@@ -48,6 +61,8 @@ installScreenTips()
 installDialogDrag()
 // this renderer's model chip and Send guard follow the shell's UniWork AI availability flag
 mirrorUniworkAiFlag()
+installDialogDrag()
+installEngineDialogs()
 installCanvasFontFallback()
 
 function applyTheme(theme: UiTheme): void {
@@ -79,20 +94,28 @@ async function bootstrap(): Promise<void> {
   let lang: Lang = 'zh'
   let theme: UiTheme = 'system'
   let docTheme: DocTheme = 'follow'
-  let numberLocale = navigator.language
+  let numberLocale: string | undefined
+  let headless: boolean | undefined
   try {
     // per-promise catch: standalone runs have no app:get-theme handler, and
     // that rejection must not drop a resolved language
-    ;[lang, theme, docTheme, numberLocale] = await Promise.all([
+    ;[lang, theme, docTheme, numberLocale, headless] = await Promise.all([
       window.desktopApi.getLanguage().catch(() => 'zh' as const),
       window.desktopApi.getTheme().catch(() => 'system' as const),
       window.desktopApi.getDocumentTheme?.().catch(() => 'follow' as const),
-      window.desktopApi.getNumberLocale?.().catch(() => navigator.language) ?? navigator.language,
+      window.desktopApi.getNumberLocale?.().catch(() => undefined),
+      window.desktopApi.isHeadlessExport?.().catch(() => false),
     ])
   } catch {
     /* dev renderer without the preload bridge */
   }
   setModuleLang(lang)
+  if (!headless) {
+    setRegionalFormat(DATE_LOCALES[lang], numberLocale)
+    window.desktopApi?.onLanguageChanged((next) =>
+      setRegionalFormat(DATE_LOCALES[next], numberLocale),
+    )
+  }
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)
   applyTheme(theme)

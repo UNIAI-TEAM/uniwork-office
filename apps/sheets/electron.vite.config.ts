@@ -1,5 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { univerFilterRowsPlugin } from './src/build/univer-filter-rows'
+import { univerMacroTaskPlugin } from './src/build/univer-macro-task'
 
 export default defineConfig({
   main: {
@@ -39,6 +41,6 @@ export default defineConfig({
     ],
   },
   renderer: {
-    plugins: [react()],
+    plugins: [react(), univerMacroTaskPlugin(), univerFilterRowsPlugin()],
   },
 })

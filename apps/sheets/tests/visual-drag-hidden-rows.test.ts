@@ -64,7 +64,7 @@ async function install(anchor: Anchor, editAs: 'oneCell' | 'twoCell', filtered =
   }
   const runtime = {
     univerAPI: {
-      getActiveWorkbook: () => ({ getSheetBySheetId: () => worksheet }),
+      getActiveWorkbook: () => ({ getId: () => 'book', getSheetBySheetId: () => worksheet }),
       registerComponent: (_key: string, value: () => React.JSX.Element) => {
         component = value
         return { dispose: () => {} }

@@ -40,6 +40,7 @@ import { webLanguage } from '../../docs/bridge/browser'
 import { webText } from '../shared/i18n/strings-web'
 import { createFakeIdb } from '../../docs/bridge/testing/fake-idb'
 import { frameDocVersion } from '../shared/comments/doc-version'
+import { AI_RUN_IDLE_GRACE_MS, frameAiRun } from '../shared/ai-run'
 
 const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -257,6 +258,34 @@ describe('capabilities', () => {
   })
 })
 
+describe('the document’s Mind', () => {
+  it('is given to the document the frame was opened for, never to another one', async () => {
+    const t = setup()
+    Object.assign(t.mock.port, { getToken: async () => 't', refreshToken: async () => 't' })
+    t.mock.init({
+      documentId: t.file.fileId,
+      apiBase: '/api',
+      capabilities: { ...ALL_GRANTS, mindDocument: true },
+    })
+    await flush()
+
+    expect(await t.desktop.mindHost!(pathFor(t.file))).not.toBeNull()
+    expect(await t.desktop.mindHost!(pathFor({ fileId: 'other', name: 'Copy.xlsx' }))).toBeNull()
+    expect(t.desktop.mindKey!(pathFor({ ...t.file, name: 'Renamed.xlsx' }))).toBe(t.file.fileId)
+  })
+
+  it('counts a Mind turn as an AI run of the frame, which the new-version reload waits for', () => {
+    vi.useFakeTimers()
+    const t = setup()
+    t.desktop.mindRun!(true, () => {})
+    expect(frameAiRun.running()).toBe(true)
+    t.desktop.mindRun!(false)
+    vi.advanceTimersByTime(AI_RUN_IDLE_GRACE_MS)
+    expect(frameAiRun.running()).toBe(false)
+    vi.useRealTimers()
+  })
+})
+
 describe('open', () => {
   it('boot: the host document bytes reach the engine; the renderer gets a bridge path', async () => {
     const t = setup()
@@ -349,7 +378,7 @@ describe('save', () => {
     expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1|0:0=42,1:2=7')
     // the session swapped onto the saved bytes
     expect(result.canceled).toBe(false)
-    if (result.canceled) return
+    if (result.canceled || 'sessionKept' in result) return
     expect(result.file.sessionId).not.toBe(wb.sessionId)
     expect(result.touchedEntries).toEqual(['xl/worksheets/sheet1.xml'])
     expect(t.fake.sessions.get(result.file.sessionId)).toBe('v1|0:0=42,1:2=7')
@@ -425,7 +454,8 @@ describe('save', () => {
     const call = t.mock.calls.find((c) => c.type === 'api.saveAs')!
     expect(call.payload).toMatchObject({ name: 'Budget.xlsx', sourceFileId: t.file.fileId })
     expect(result.canceled).toBe(false)
-    if (!result.canceled) expect(result.file.path).toMatch(/^uniwork:\/\/files\/f2\/Budget\.xlsx$/)
+    if (!result.canceled && 'file' in result)
+      expect(result.file.path).toMatch(/^uniwork:\/\/files\/f2\/Budget\.xlsx$/)
 
     t.mock.override('api.saveAs', () => Promise.reject(protocolError('cancelled')))
     const after = (result as { file: WorkbookFile }).file
@@ -440,7 +470,7 @@ describe('save', () => {
     let session = wb.sessionId
     t.desktop.onCloseSaveRequest(() => {
       void t.desktop.saveWorkbookEdits(saveRequest(session, [[0, 0, 9]])).then((r) => {
-        if (!r.canceled) session = r.file.sessionId
+        if (!r.canceled && 'file' in r) session = r.file.sessionId
         t.desktop.reportCloseSaveResult(true)
       })
     })
@@ -1351,7 +1381,8 @@ describe('draft recovery (C18)', () => {
     expect(save.payload).toMatchObject({ fileId: t.file.fileId, etag: t.file.etag })
     expect(dec(t.mock.bytesOf(t.file.fileId))).toBe('v1|0:0=5|')
     expect(result.canceled).toBe(false)
-    if (!result.canceled) expect(result.file.restoredFromRecovery).not.toBe(true)
+    if (!result.canceled && 'file' in result)
+      expect(result.file.restoredFromRecovery).not.toBe(true)
     expect(t.api.state.isDirty()).toBe(false)
     t.desktop.notifyPendingEdits(0)
     expect(t.api.state.isDirty()).toBe(false)
@@ -1818,7 +1849,7 @@ describe('readWorkbookRedactions', () => {
     })
     const saved = await t.desktop.saveWorkbookEdits(saveRequest(wb.sessionId, []))
     expect(saved.canceled).toBe(false)
-    if (saved.canceled) return
+    if (saved.canceled || 'sessionKept' in saved) return
     expect(await t.desktop.readWorkbookRedactions({ sessionId: saved.file.sessionId })).toEqual({
       status: 'ok',
       source: 'part',

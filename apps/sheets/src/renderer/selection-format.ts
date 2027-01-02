@@ -6,7 +6,9 @@ import {
   WrapStrategy,
 } from '@univerjs/core'
 
+import { CENTER_ACROSS_ALIGN } from './center-across'
 import { isAccountingPattern } from './numfmt-dialog'
+import { isCurrencyLiteral } from './regional-format'
 
 /// One OOXML indent step rendered as left cell padding, in px — roughly the
 /// width of three spaces at the default 11pt font.
@@ -72,17 +74,19 @@ const HORIZONTAL_NAMES: Record<number, string> = {
   3: 'right',
   4: 'justify',
   6: 'distributed',
+  [CENTER_ACROSS_ALIGN]: 'centerContinuous',
 }
 const VERTICAL_NAMES: Record<number, string> = { 1: 'top', 2: 'center', 3: 'bottom' }
 
-/// Univer text rotation → the OOXML value the wire uses (see edit-journal).
+/// Univer text rotation (clockwise-positive) → the OOXML value the wire uses
+/// (see edit-journal).
 function rotationOf(style: IStyleData): number | null {
   const tr = style.tr
   if (!tr) return null
   if (tr.v === BooleanNumber.TRUE) return 255
   if (typeof tr.a !== 'number' || !Number.isFinite(tr.a) || tr.a === 0) return null
   const angle = Math.max(-90, Math.min(90, Math.round(tr.a)))
-  return angle >= 0 ? angle : 90 - angle
+  return angle > 0 ? 90 + angle : Math.abs(angle)
 }
 
 export function toSelectionFormat(
@@ -151,8 +155,11 @@ export function numberFormatLabel(pattern: string): string {
   if (bare.includes('%')) return 'Percentage'
   if (isAccountingPattern(pattern)) return 'Accounting'
   // Accounting is currency plus the aligning fill/padding tokens (_( and *).
-  const quoted = pattern.match(/"[^"]*"/g)?.join('') ?? ''
-  const currency = /[$¥€£]/.test(bare + quoted) || /\[\$[^\-\]]/.test(pattern)
+  const quoted = pattern.match(/"[^"]*"/g) ?? []
+  const currency =
+    isCurrencyLiteral(bare) ||
+    quoted.some((literal) => isCurrencyLiteral(literal.slice(1, -1))) ||
+    /\[\$[^\-\]]/.test(pattern)
   if (currency && bare.includes('_(') && bare.includes('*')) return 'Accounting'
   // Currency symbols appear bare ($#,##0), quoted ("$"#,##0), or as a
   // [$<symbol>-<locale>] prefix — a plain [$-409] locale tag is not one.

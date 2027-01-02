@@ -123,7 +123,7 @@ export function createMergeSkill(deps: MergeSkillDeps): AgentSkill {
           'Source formulas were imported as computed values.',
           result.undoSteps === null
             ? `The merge is too large for the undo history: it cannot be undone with [Undo] or ${sheetsHint('sheets-07')}; to revert it, the new sheets must be deleted.`
-            : `Undo via the side panel [Undo] button or ${sheetsHint('sheets-07')} reverts the merge.`,
+            : 'The panel shows the user whether the merge can be undone; do not promise it.',
         ]
         if (skipped.length > 0) lines.push(`Skipped: ${skipped.join('; ')}`)
         return {

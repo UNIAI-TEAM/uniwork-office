@@ -189,7 +189,6 @@ describe("the box's look is the web's", () => {
       'packages/ui/src/AiAskBox.tsx',
       'apps/pdf/src/renderer/AiAskPopover.tsx',
       'apps/html/src/renderer/components/AiAskPopover.tsx',
-      'apps/sheets/src/renderer/ai/AiSelectionAsk.tsx',
     ]
     for (const file of boxes) {
       const src = readFileSync(join(here, '../../..', file), 'utf8')

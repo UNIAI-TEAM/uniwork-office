@@ -49,6 +49,7 @@ gets no `init` within its retry budget (40 × 500 ms), or is opened top-level (`
 | `doc.closeCheck`    | request | {} → {dirty, autoSave}                                                                                                                                                                                                                                                                                 |
 | `token.update`      | event   | {token, tokenExpiresAt} — proactive rotation                                                                                                                                                                                                                                                           |
 | `theme`             | event   | {theme: 'light' \| 'dark'} (host resolves "system")                                                                                                                                                                                                                                                    |
+| `mind.place`        | event   | {conversationId, queued} (additive, UNI-3062, capability `mindDocument`)                                                                                                                                                                                                                               |
 | `language`          | event   | {locale}                                                                                                                                                                                                                                                                                               |
 | `file.renamed`      | event   | {file: FileMeta}                                                                                                                                                                                                                                                                                       |
 | `doc.remoteVersion` | event   | {document_id, revision (decimal), version_id, saved_at, author_name?} (additive, X-02)                                                                                                                                                                                                                 |
@@ -87,6 +88,9 @@ gets no `init` within its retry budget (40 × 500 ms), or is opened top-level (`
 | `saved`                         | event   | {file, versionId?, initiatedByFrame}                                                                                                                                                                                  |
 | `error`                         | event   | {error: ProtocolErrorShape, fatal}                                                                                                                                                                                    |
 | `cancel`                        | event   | {id} — abort a frame→host request                                                                                                                                                                                     |
+| `mind.opened`                   | event   | {conversationId, queued} (additive, UNI-3062, capability `mindDocument`)                                                                                                                                              |
+| `mind.busy`                     | event   | {busy} (additive, UNI-3062)                                                                                                                                                                                           |
+| `mind.moved`                    | event   | {conversationId} (additive, UNI-3062)                                                                                                                                                                                 |
 | `aiRun`                         | event   | {state: 'running' \| 'idle', run_id?} — an AI turn started / ended (additive, X-02)                                                                                                                                   |
 | `open_refused`                  | event   | {reason, bytes?, measure?} — the frame cannot show the document (additive, SIZE-F1)                                                                                                                                   |
 | `comments.*`, `mentions.search` | request | server comments (additive, G8-08, cap `comments`); see "Server comments" below                                                                                                                                        |
@@ -100,7 +104,7 @@ gets no `init` within its retry budget (40 × 500 ms), or is opened top-level (`
 without a handler answers `unsupported` (e.g. AI-adjacent calls stay unavailable on the web).
 
 Capabilities: `save`, `saveAs`, `saveCopy` (additive, UNI-1872), `recents`, `filePick`, `print`, `exportPdf`, `exportHtml`, `attachments`, `images`,
-and (additive, CONTRACT C16) `webSearch`, `imageSearch`, `imageGeneration`, and (additive, X-02) `download`, `uniworkAi`, and (additive, G8-08) `comments`, and (additive, G8-18) `commentsShareView`, and (additive, UNI-2033) `commentsViewVersion`, and (additive, SIZE-F1) `sizeUi`, and (additive, UNI-2264) `aiStart`. The effective set is the frame's ∩
+and (additive, CONTRACT C16) `webSearch`, `imageSearch`, `imageGeneration`, and (additive, X-02) `download`, `uniworkAi`, and (additive, G8-08) `comments`, and (additive, G8-18) `commentsShareView`, and (additive, UNI-2033) `commentsViewVersion`, and (additive, SIZE-F1) `sizeUi`, and (additive, UNI-2264) `aiStart`, and (additive, UNI-3062) `mindDocument`. The effective set is the frame's ∩
 the host's grant; a key outside this list (the old `ai` grant included, UNI-2289) is ignored. `desktopOpen` (additive, default false) is the "Open in desktop app" grant, see "Open in desktop app (`app.open`)" below. The three cloud-tool keys only count together with `uniworkAi`; see "AI (web)" below. The frame hides File > Open / Ctrl+O unless `filePick`
 is granted (grant it only with an `api` handler for `file.pick`) and stops asking for recents without `recents`.
 `InitPayload.limits?: DocumentSizeLimits` and `OpenPayload.limits?: DocumentSizeLimits` (`{ max_bytes, warn_ratio }`,
@@ -167,6 +171,16 @@ URL must widen `connect-src` in the CSP it serves (`csp.json`) for that origin.
   does. A host before SIZE-F1 drops the event.
 - `uniworkAi`: UniWork AI in the AI panel. The frame claims it (`AI_FRAME_CAPABILITIES`) once the adapter exists
   (G6-05); until then it is `false` whatever the host grants.
+- `mindDocument` (UNI-3062): the server runs the document Mind for this document. The frame talks to
+  `/office-frame/documents/{id}/mind` on its frame token and shows its own Mind panel; without the grant (an
+  older host) or the claim (an older frame) the earlier AI panel stays. The two panels share one conversation:
+  `mind.opened {conversationId, queued}` (frame → host) when the frame's is up, turns to another chat or its
+  waiting words change (the host hands each of its own over once), so
+  the host hides its own; `mind.place {conversationId, queued}` (host → frame) hands over the words waiting
+  in the host's; `mind.busy {busy}` while Mind changes the file (ask before closing); `mind.moved
+{conversationId}` when the chat went elsewhere. `conversationId` is null for a chat nothing was asked in;
+  `queued` is at most 20 messages and arrives held; a receiver ignores a conversation it does not know.
+  Where `mindDocument` is effective `aiStart` is not: the server runs the file's waiting job itself.
 - `aiStart`: the host can hand an approved job to the AI panel with `ai.start`. The frame claims it once its AI
   panel runs UniWork AI; effective = host grant AND frame claim. `host.startAi(payload)` rejects `unsupported`
   without sending when the InitAck has no `aiStart`; a frame without a handler answers `unknown_type`.

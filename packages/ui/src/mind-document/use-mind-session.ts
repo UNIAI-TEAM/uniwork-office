@@ -56,6 +56,10 @@ export interface MindSessionOptions<S> {
   onQueueChange?: ((queue: MindCarriedQueue) => void) | undefined
 }
 
+/** the most of a queue that goes to the page around the frame, as the frame protocol bounds it */
+const MIND_LINKED_MAX = 20
+const MIND_LINKED_TEXT_MAX = 16_000
+
 const OFF_CODES: Record<string, true> = { mind_disabled: true, ai_disabled: true }
 const GONE_CODES: Record<string, true> = { forbidden: true, not_found: true }
 
@@ -188,7 +192,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const [refusal, setRefusal] = useState<MindSession['refusal']>(null)
   const [focusTick, setFocusTick] = useState(0)
   /** a preset that came before the panel could ask */
-  const preset = useRef<string | null>(null)
+  const preset = useRef<{ text: string; box: MindAttached['box'] } | null>(null)
   /** the last typed question, to give back if the server will not have it */
   const recover = useRef<{ key: string; question: string; attached: MindAttached } | null>(null)
   const skillApi = useRef(options.skills)
@@ -323,6 +327,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
           if ('err' in answer) throw answer.err
           const { conversation, liveTurn } = answer.view
           if (
+            answer.view.busyElsewhere ||
             (conversation?.id ?? null) !== conversationId ||
             (liveTurn && liveTurn.id !== unasked.over)
           ) {
@@ -431,6 +436,12 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       const id = view.conversation?.id ?? null
       swapDraft(id)
       mindRef.current.adopt(id)
+      // a turn of the main panel is not this one's to stop, which taking the place would
+      if (view.busyElsewhere) {
+        mindRef.current.away()
+        setOpening('ready')
+        return
+      }
       const live = view.liveTurn
       // a turn still running is followed to its end first
       if (live?.state === 'running') {
@@ -614,7 +625,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** a lost start is being looked for: nothing else is asked meanwhile */
   const confirming = start?.state === 'finding' || start?.state === 'again'
   const locked = blocked || confirming || mind.restoring
-  const { queue, queueing, carried } = useMindQueue({
+  const { queue, queueing, carried, hold, owner } = useMindQueue({
     stream: mind.stream,
     conversationId: mind.conversationId,
     blocked,
@@ -767,21 +778,30 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }, [])
 
   /** a question with nothing of the box: a preset, or a stored one asked again */
-  const askBare = (question: string, names: readonly string[]): void => {
+  const askBare = (
+    question: string,
+    names: readonly string[],
+    box: MindAttached['box'] = null,
+  ): void => {
     setMissingSkills([])
     setRefusal(null)
-    const attached = { skills: names, box: null }
+    const attached = { skills: names, box }
     send(() => mind.ask(question, crypto.randomUUID(), preparing(attached)), false)
   }
 
-  const request = (text: string): ReturnType<MindSession['request']> => {
+  const request = (
+    text: string,
+    carried?: MindAttached['box'],
+  ): ReturnType<MindSession['request']> => {
     // a preset of nothing asks nothing, and takes nothing from the box
     if (!text.trim()) {
       compose()
       return 'composer'
     }
+    // what a preset takes of the box is fixed as it is asked for, however long it then waits
+    const box = carried !== undefined ? carried : (boxRef.current?.preset?.() ?? null)
     if (phase === 'loading') {
-      preset.current = text
+      preset.current = { text, box }
       return 'waiting'
     }
     const busy =
@@ -791,7 +811,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       mind.stream.settling ||
       queueing
     if (!busy && !mind.review) {
-      askBare(text, [])
+      askBare(text, [], box)
       return 'sent'
     }
     // what the person has in the box is theirs: the preset waits beside it
@@ -802,19 +822,50 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       return 'composer'
     }
     queue.setPaused(true)
-    queue.enqueue(text, { requestKey: crypto.randomUUID(), attached: { skills: [], box: null } })
+    queue.enqueue(text, { requestKey: crypto.randomUUID(), attached: { skills: [], box } })
     return 'queued'
   }
+
+  // the page around a web frame has a Mind panel of its own: it hears which of the two is showing
+  // the chat, and what waits to be sent into it goes along
+  const link = host?.link
+  const words = JSON.stringify(
+    queue.queued.slice(0, MIND_LINKED_MAX).map((m) => m.text.slice(0, MIND_LINKED_TEXT_MAX)),
+  )
+  // never one chat with the words of another, which the queue still shows for a render
+  const inStep = owner === `${mind.conversationId ?? ''}:${mind.stream.resets}`
+  useEffect(() => {
+    if (!link || phase !== 'ready' || mind.moved || !inStep) return
+    link.opened({ conversationId: mind.conversationId, queued: JSON.parse(words) as string[] })
+  }, [link, phase, mind.moved, mind.conversationId, words, inStep])
+  // from the first change until the run ends: a tool that only reads or asks changes nothing
+  const editing = mind.stream.state.status === 'streaming' && mind.work.changes.length > 0
+  useEffect(() => {
+    link?.busy(editing)
+  }, [link, editing])
+  useEffect(() => {
+    if (link && mind.moved && mind.conversationId) link.moved(mind.conversationId)
+  }, [link, mind.moved, mind.conversationId])
+  const holdRef = useRef(hold)
+  holdRef.current = hold
+  useEffect(
+    () =>
+      link?.onPlace(({ conversationId, queued }) => {
+        if (conversationId === mindRef.current.conversationId) holdRef.current(queued)
+      }),
+    [link],
+  )
+
   // what is handed out reads the panel as it is now, however long ago it was taken
   const requestRef = useRef(request)
   requestRef.current = request
   const requestPreset = useCallback((text: string) => requestRef.current(text), [])
 
   useEffect(() => {
-    const text = preset.current
-    if (text === null || phase !== 'ready' || switching) return
+    const waiting = preset.current
+    if (!waiting || phase !== 'ready' || switching) return
     preset.current = null
-    requestRef.current(text)
+    requestRef.current(waiting.text, waiting.box)
   }, [phase, switching])
 
   return {

@@ -415,7 +415,7 @@
   opacity: 0.5;
 }
 
-/* Genspark DS checkbox: a grey outline, solid black when checked */
+/* Suite checkbox: a grey outline, solid black when checked */
 :is(.modal.dlg .dlg-check input, .gs-controls input:is([type='checkbox'], [type='radio'])) {
   display: grid;
   place-items: center;

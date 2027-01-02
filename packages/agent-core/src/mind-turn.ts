@@ -385,6 +385,7 @@ export class MindTurn<TSnapshot = unknown> {
       return
     }
     run.turnId = started.turn_id
+    this.tell(() => run.editor.turnNamed?.(started.turn_id))
     events?.onStarted?.(started)
     await this.followTurn(run, started.turn_id, started.segment)
   }
@@ -456,6 +457,11 @@ export class MindTurn<TSnapshot = unknown> {
     const asked = sanitizeAgentPayload(question)
     if ([...asked].length > MIND_QUESTION_MAX_RUNES) throw new MindRouteError('question_too_long')
     const chosen = this.options.model?.()
+    // before the tools: building the context is where a skill fixes what this run may do
+    const context = clipToBytes(
+      sanitizeAgentPayload(skill.buildContext?.() ?? ''),
+      MIND_CONTEXT_MAX_BYTES,
+    )
     const tools: MindTurnStartRequest['tools'] = skill.tools.map((tool) => ({
       type: 'function',
       function: { name: tool.name, description: tool.description, parameters: tool.inputSchema },
@@ -466,10 +472,7 @@ export class MindTurn<TSnapshot = unknown> {
       request_key: options.requestKey ?? this.newKey(),
       question: asked,
       run_pending: pending,
-      context: clipToBytes(
-        sanitizeAgentPayload(skill.buildContext?.() ?? ''),
-        MIND_CONTEXT_MAX_BYTES,
-      ),
+      context,
       tools,
       place_key: this.placeKey,
       place_epoch: this.epoch,
