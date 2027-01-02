@@ -226,7 +226,7 @@ describe('document glossary AutoText consumers', () => {
     ).toBe(true)
     const parsed = await parseDocx(await buildBlankDocx())
     const plan = pmDocToSavePlan(e.getJSON() as PmNode, parsed.blocks)
-    const saved = await saveDocx(parsed, plan.saveBlocks)
+    const saved = await saveDocx(parsed, plan.saveBlocks, { newPictures: plan.newPictures })
     const reopened = await parseDocx(saved)
     const e2 = editor()
     e2.commands.setContent(blocksToPmDoc(reopened.blocks) as never)
