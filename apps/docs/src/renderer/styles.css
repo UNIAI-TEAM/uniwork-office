@@ -970,8 +970,8 @@ html.genoffice-popover-open .ribbon-tabs {
   padding: 0 3px;
 }
 
-/* The Design tab adds Set as Default below its pickers in the full band. */
-.ribbon-compact .design-formatting-group {
+/* The Design tab's Set as Default stands beside its pickers: below them it was cut off. */
+.design-formatting-group {
   flex-direction: row;
   align-items: center;
 }
@@ -2558,7 +2558,9 @@ th[data-rev-fmt] {
 }
 
 .layout-num > span:first-child {
-  width: 44px;
+  /* two lines at most: a third ("Giãn cách trước") left the band */
+  width: 64px;
+  line-height: 14px;
   text-align: right;
   color: var(--text-dim);
 }
@@ -8264,7 +8266,22 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 }
 
 .table-tool-group .table-autofit-button {
-  width: 150px;
+  width: auto;
+  min-width: 150px;
+}
+
+/* the command's name over the mode it is set to */
+.table-command-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.table-command-copy small {
+  color: var(--text-dim);
+  font-size: 11px;
 }
 
 .table-autofit-menu {
@@ -10320,6 +10337,34 @@ img.doc-inline-img.doc-multi-selected,
 .doc-inline-img-anchor.doc-multi-selected > img,
 .doc-protected .doc-textbox.doc-box-selected {
   outline: 2px solid var(--word-blue);
+}
+
+/* buttons in a dialog's body: the footer's secondary button, so none is browser-styled */
+.autocorrect-dialog :is(.ac-with-button > button, .ac-entry-actions button),
+.modal-chart .modal-row button:not(.btn-primary) {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.autocorrect-dialog :is(.ac-with-button > button, .ac-entry-actions button):hover:not(:disabled),
+.modal-chart .modal-row button:not(.btn-primary):hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+}
+
+.autocorrect-dialog :is(.ac-with-button > button, .ac-entry-actions button):disabled,
+.modal-chart .modal-row button:not(.btn-primary):disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.modal-chart .modal-chart-types button {
+  height: 30px;
 }
 
 /* data grid of the Insert Chart dialog */
