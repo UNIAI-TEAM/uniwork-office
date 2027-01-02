@@ -1,5 +1,6 @@
 import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { decodeEntities, previewText } from './parse-xml-text'
+import { DEFAULT_REDACT_LABEL } from './redact-marks'
 
 /** Words withheld from the AI under one label. */
 export interface WithheldWords {
@@ -34,7 +35,7 @@ export function withheldRuns(xml: string): Array<WithheldWords & { from: number;
       // the mark of a paragraph (w:pPr) has no text of its own
       const run = open.at(-1)
       if (run && run.name !== 'w:pPr' && !isStruck(run.name))
-        run.label ??= decodeEntities(LABEL_RE.exec(whole)?.[1] ?? 'private')
+        run.label ??= decodeEntities(LABEL_RE.exec(whole)?.[1] ?? DEFAULT_REDACT_LABEL)
     } else if (!close) {
       if (!rest!.endsWith('/')) open.push({ name: name!, from: tag.index })
     } else {

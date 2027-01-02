@@ -59,7 +59,7 @@ import {
   readThemeLineWidths,
 } from './theme'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
-import { assertZipWithinLimits, loadDocxZip } from './zip-load'
+import { assertZipWithinLimits, hadLostRedactMarks, loadDocxZip } from './zip-load'
 import {
   altChunkPartPath,
   altChunkToDocx,
@@ -847,6 +847,7 @@ export async function parseDocx(
       bodyInnerEnd: scan.innerEnd,
       bodyContentStart: scan.bodyContentStart,
       bodyContentEnd: scan.bodyContentEnd,
+      ...(hadLostRedactMarks(zip) ? { lostRedactMarks: true } : {}),
     },
     extras: {
       elements,

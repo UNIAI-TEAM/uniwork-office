@@ -126,3 +126,29 @@ it.each([{}, { section: 0 }])(
     expect(saved).toMatch(new RegExp(`go:redact[^>]*/>.*<w:t[^>]*>${SECRET}</w:t>`))
   },
 )
+
+it('a file Word has saved, where the border alone is left, is written by the same rule', async () => {
+  const file = join(__dirname, '../../docx-engine/tests/fixtures/word-saved-hidden-words.docx')
+  const dir = tempDir()
+  const [opsPath, out] = ['ops.json', 'out.docx'].map((name) => join(dir, name))
+  const findReplace = async (find: string, scope: string[]) => {
+    const op = { op: 'findReplace', find, replace: 'Hello', target: { scope } }
+    writeFileSync(opsPath!, JSON.stringify([op]))
+    return JSON.stringify(
+      await run(['docs', 'apply', file, '--ops', opsPath!, '--out', out!, '--json']),
+    )
+  }
+  for (const [find, scope] of [
+    ['CELL', 'document'],
+    ['HEAD', 'headers'],
+    ['REMARK', 'comments'],
+  ]) {
+    const answer = await findReplace(find!, [scope!])
+    expect(answer, find).toContain('words withheld from the model')
+    expect(existsSync(out!)).toBe(false)
+  }
+  await findReplace('Head', ['headers'])
+  const header = await part(out!, /word\/header1\.xml/)
+  expect(header).toContain('Hello')
+  expect(header).toMatch(/<go:redact[^>]*\/><\/w:rPr><w:t>SECRET-HEAD</)
+})

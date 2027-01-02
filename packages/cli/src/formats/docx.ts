@@ -1,6 +1,5 @@
 import { clipText } from '../preview'
 import type { Editor } from '@tiptap/core'
-import JSZip from 'jszip'
 import {
   applyTrackedChangesXml,
   BLANK_BULLET_NUM_ID,
@@ -43,6 +42,7 @@ import {
   type PictureWatermarkSpec,
   type WatermarkSpec,
   isContentControlLock,
+  loadDocxZip,
   type ContentControlSpec,
 } from '@genoffice/docx-engine'
 import type { FloatSpec } from '../../../../apps/docs/src/renderer/ai/floating-ops'
@@ -349,7 +349,7 @@ const REVISION_PART_RE = /^word\/(?:header\d*|footer\d*|footnotes|endnotes)\.xml
 
 export async function revisionParts(doc: OpenDocument): Promise<Map<string, string>> {
   if (doc.side.revisionParts) return doc.side.revisionParts
-  const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+  const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
   const parts = new Map<string, string>()
   for (const [name, entry] of Object.entries(zip.files)) {
     if (REVISION_PART_RE.test(name) && !entry.dir) parts.set(name, await entry.async('string'))
@@ -368,7 +368,7 @@ export async function countRevisionsElsewhere(doc: OpenDocument): Promise<number
 /** orphan move-range markers (unpaired starts / ends) in the body and the story parts; the save drops them */
 async function countOrphanMoveRangeMarkers(doc: OpenDocument): Promise<number> {
   let n = 0
-  const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+  const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
   const body = zip.file('word/document.xml')
   if (body) n += cleanMoveRangeMarkers(await body.async('string')).removed
   for (const xml of (await revisionParts(doc)).values()) n += cleanMoveRangeMarkers(xml).removed

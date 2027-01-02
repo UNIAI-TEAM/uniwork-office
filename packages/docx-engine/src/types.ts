@@ -3227,5 +3227,7 @@ export interface ParsedDoc {
     bodyInnerEnd: number
     bodyContentStart: number
     bodyContentEnd: number
+    /** marks were found by their border alone: a save writes them again, also when nothing else changed */
+    lostRedactMarks?: boolean
   }
 }

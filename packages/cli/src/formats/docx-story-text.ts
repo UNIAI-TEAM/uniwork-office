@@ -1,6 +1,5 @@
 import { posix } from 'node:path'
-import JSZip from 'jszip'
-import { findReplaceStoryXml } from '@genoffice/docx-engine'
+import { findReplaceStoryXml, loadDocxZip } from '@genoffice/docx-engine'
 import { revisionParts, type OpenDocument } from './docx'
 import { lostInParts, type XmlPartChange } from './docx-hidden'
 
@@ -71,7 +70,7 @@ const partNumber = (path: string): number => Number(/\d+/.exec(path)?.[0] ?? 0)
 
 async function referencedHfParts(doc: OpenDocument): Promise<Map<string, string>> {
   const parts = await revisionParts(doc)
-  const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+  const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
   const rels = await zip.file(DOC_RELS)?.async('string')
   const referenced = new Set(
     [...(rels ?? '').matchAll(/\sTarget="([^"]+)"/g)].map(([, target]) =>
@@ -89,7 +88,7 @@ async function referencedHfParts(doc: OpenDocument): Promise<Map<string, string>
 
 async function commentsXml(doc: OpenDocument): Promise<string | null> {
   if (doc.side.commentsXml === undefined) {
-    const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+    const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
     doc.side.commentsXml = (await zip.file(COMMENTS_PART)?.async('string')) ?? null
   }
   return doc.side.commentsXml
