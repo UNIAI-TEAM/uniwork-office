@@ -131,14 +131,29 @@ describe('pictures are visible to the model and survive a block rewrite when ech
     expect(pictureCount(editor)).toBe(2)
   })
 
-  it('a withheld picture gets no ref, and a guessed ref to it resolves to nothing', async () => {
+  it('a withheld picture gets no ref, a guessed ref to it resolves to nothing, and it is not replaced', async () => {
     const editor = createEditor([
       para([picture([{ type: 'redaction', attrs: { label: 'private' } }]), text(' after')]),
+      para([text('Body')]),
     ])
     expect(serializeRangeToHtml(editor, 0, 0)).not.toContain('doc:')
-    const r = await replace(editor, 0, 0, '<p>x <img src="doc:0.0"></p>')
-    expect(r.isError).toBeFalsy()
-    expect(pictureCount(editor)).toBe(0)
+    const beside = await replace(editor, 1, 1, '<p>x <img src="doc:0.0"></p>')
+    expect(beside.isError, beside.output).toBeFalsy()
+    expect(editor.state.doc.child(1).textContent).toBe('x ')
+    expect(pictureCount(editor)).toBe(1)
+    const before = editor.state.doc
+    const over = await replace(editor, 0, 0, '<p>x <img src="doc:0.0"></p>')
+    expect(over.isError).toBe(true)
+    expect(over.output).toContain(
+      '(block 0, private placeholder {{private}}). Nothing was changed.',
+    )
+    expect(editor.state.doc).toBe(before)
+    expect(
+      before
+        .child(0)
+        .child(0)
+        .marks.map((m) => m.type.name),
+    ).toEqual(['redaction'])
   })
 
   it('a picture pending deletion is neither numbered nor counted as lost', async () => {

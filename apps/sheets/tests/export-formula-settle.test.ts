@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createAiDocument } from '../src/renderer/ai/create-document'
+import { NO_REDACTIONS } from '../src/renderer/ai/redact'
 import { handleExportCsv } from '../src/renderer/csv-export'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
 import { createEditJournal } from '../src/renderer/edit-journal'
@@ -93,6 +94,7 @@ function harness(pendingFormula = true) {
   const refs = {
     univerRef: { current: runtime },
     lazyWorkbookRef: { current: state as LazyWorkbookState | null },
+    redactionIndexRef: { current: NO_REDACTIONS },
     setMessage: () => undefined,
   }
   return {

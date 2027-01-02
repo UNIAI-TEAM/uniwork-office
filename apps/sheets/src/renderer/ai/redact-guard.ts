@@ -34,7 +34,7 @@ import {
   parseRange,
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { shiftMarksThroughOps } from '../redact-marks-shift'
+import { markPieces } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
 
 export interface RedactionRefusal {
@@ -231,11 +231,15 @@ const SHIFTS: Record<string, (op: Record<string, unknown>) => (mark: CellMark) =
   },
 }
 
+type Move = Parameters<typeof markPieces>[1][number]
+
+/** The marks after one move. Not through `../redact-marks-shift`: the command line reads this file without the app. */
+function movedMarks(marks: readonly CellMark[], move: Move): CellMark[] {
+  return marks.flatMap((mark) => markPieces(mark, [move]).map((area) => ({ ...mark, ...area })))
+}
+
 /** How the cells of the sheet move with an op, as the journal writes it down. */
-const MOVES: Record<
-  string,
-  (op: Record<string, unknown>) => Parameters<typeof shiftMarksThroughOps>[1][number]
-> = {
+const MOVES: Record<string, (op: Record<string, unknown>) => Move> = {
   insert_rows: (op) => ({ kind: 'insert-rows', index: rowStart(op.row), count: spanOf(op.count) }),
   delete_rows: (op) => ({ kind: 'remove-rows', index: rowStart(op.row), count: spanOf(op.count) }),
   insert_cols: (op) => ({
@@ -464,7 +468,7 @@ export function redactGuardForOps(
           `${name} would shift a cell withheld from the model out from under its mark`,
         )
       }
-      moved.set(sheetId, shiftMarksThroughOps(marks, [MOVES[name]!(op)]))
+      moved.set(sheetId, movedMarks(marks, MOVES[name]!(op)))
       continue
     }
 
@@ -495,7 +499,7 @@ export function redactGuardForOps(
       )
     }
     const move = MOVES[name]
-    if (move) moved.set(sheetId, shiftMarksThroughOps(marks, [move(op)]))
+    if (move) moved.set(sheetId, movedMarks(marks, move(op)))
   }
   return null
 }

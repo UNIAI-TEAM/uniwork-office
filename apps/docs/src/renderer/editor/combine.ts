@@ -118,7 +118,15 @@ function atomChar(type: string, attrs: Record<string, unknown> | null | undefine
   return ch
 }
 const SIMPLE_PICTURE = /^data:image\/(?:png|jpeg|gif);base64,/
-const CARRIED_MARKS = new Set(['bold', 'italic', 'underline', 'strike', 'docTextStyle'])
+/** `redaction` too: what the other document hides from Mind comes in hidden */
+const CARRIED_MARKS = new Set([
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'docTextStyle',
+  'redaction',
+])
 const TOGGLE_MARKS = ['bold', 'italic', 'underline', 'strike'] as const
 /** attrs of a revised paragraph that point into its own package or record its own history */
 const FOREIGN_PARAGRAPH_ATTRS = [
@@ -425,7 +433,11 @@ export function combineIntoTransaction(
     for (const mark of child.marks ?? []) {
       if (!CARRIED_MARKS.has(mark.type) || !schema.marks[mark.type]) continue
       const attrs =
-        mark.type === 'docTextStyle' ? { ...mark.attrs, rawRPr: null, styleId: null } : mark.attrs
+        mark.type === 'docTextStyle'
+          ? { ...mark.attrs, rawRPr: null, styleId: null }
+          : mark.type === 'redaction'
+            ? { ...mark.attrs, rawRPr: null }
+            : mark.attrs
       marks.push(schema.marks[mark.type]!.create(attrs))
     }
     return marks
@@ -497,11 +509,10 @@ export function combineIntoTransaction(
         // the bytes and the size come over; the drawing is written anew for this package on save
         const { dataUrl, widthPx, heightPx } = child.attrs!
         nodes.push(
-          schema.nodes.docInlineImage.create(
-            { dataUrl, widthPx, heightPx },
-            null,
-            comingMarks(child),
-          ),
+          schema.nodes.docInlineImage.create({ dataUrl, widthPx, heightPx }, null, [
+            ...carried(child),
+            ...comingMarks(child),
+          ]),
         )
       } else summary.skipped += end - i
       i = end

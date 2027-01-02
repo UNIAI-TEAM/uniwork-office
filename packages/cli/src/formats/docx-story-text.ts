@@ -1,7 +1,7 @@
 import { posix } from 'node:path'
-import JSZip from 'jszip'
-import { findReplaceStoryXml } from '@genoffice/docx-engine'
+import { findReplaceStoryXml, loadDocxZip } from '@genoffice/docx-engine'
 import { revisionParts, type OpenDocument } from './docx'
+import { lostInParts, type XmlPartChange } from './docx-hidden'
 
 /**
  * findReplace over the parts the editor never loads (genoffice#3021): headers, footers and
@@ -70,7 +70,7 @@ const partNumber = (path: string): number => Number(/\d+/.exec(path)?.[0] ?? 0)
 
 async function referencedHfParts(doc: OpenDocument): Promise<Map<string, string>> {
   const parts = await revisionParts(doc)
-  const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+  const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
   const rels = await zip.file(DOC_RELS)?.async('string')
   const referenced = new Set(
     [...(rels ?? '').matchAll(/\sTarget="([^"]+)"/g)].map(([, target]) =>
@@ -88,7 +88,7 @@ async function referencedHfParts(doc: OpenDocument): Promise<Map<string, string>
 
 async function commentsXml(doc: OpenDocument): Promise<string | null> {
   if (doc.side.commentsXml === undefined) {
-    const zip = await JSZip.loadAsync(doc.parsed.internal.originalBytes)
+    const zip = await loadDocxZip(doc.parsed.internal.originalBytes)
     doc.side.commentsXml = (await zip.file(COMMENTS_PART)?.async('string')) ?? null
   }
   return doc.side.commentsXml
@@ -139,61 +139,68 @@ export async function findReplaceInStories(
   const invalid = env.validate(bodyOp)
   if (invalid) return { error: invalid }
 
-  const lines: string[] = []
-  let changed = false
-  if (scopes.includes('document')) {
-    const body = await env.runBody(bodyOp)
-    if (body.error) return { error: body.output }
-    changed = !body.none
-    lines.push(`body: ${body.none ? '0 occurrence(s)' : body.output}`)
-  }
-
   const find = String(op.find)
   const replace = String(op.replace)
   const options = { matchCase: op.matchCase !== false }
   const fold = (s: string) => (options.matchCase ? s : s.toLowerCase())
+  // the parts first, unwritten: the body is not changed either when one of them is refused
+  const hits: Record<PartScope, Array<[string, number]>> = {
+    headers: [],
+    footers: [],
+    comments: [],
+  }
+  const patched: Array<XmlPartChange & { scope: 'headers' | 'footers' }> = []
   if (hf) {
-    const hits: Record<'headers' | 'footers', Array<[string, number]>> = {
-      headers: [],
-      footers: [],
-    }
     for (const [path, xml] of await referencedHfParts(doc)) {
       const scope = path.startsWith('word/header') ? 'headers' : 'footers'
       if (!parts.includes(scope)) continue
       const r = findReplaceStoryXml(xml, find, replace, options)
       if (r.xml === xml) continue
-      side.revisionParts!.set(path, r.xml)
-      side.revisionPartsDirty.add(path)
-      side.storyTextEdited.add(scope)
+      patched.push({ scope, path, before: xml, after: r.xml })
       hits[scope].push([path, r.occurrences])
     }
-    for (const scope of ['headers', 'footers'] as const)
-      if (parts.includes(scope)) lines.push(describe(scope, hits[scope]))
-    changed ||= hits.headers.length + hits.footers.length > 0
   }
-  if (parts.includes('comments')) {
-    const hits: Array<[string, number]> = []
-    const xml = await commentsXml(doc)
-    if (xml !== null) {
-      const next = xml.replace(COMMENT_RE, (entry) => {
-        const r = findReplaceStoryXml(entry, find, replace, options)
-        if (r.xml === entry) return entry
-        const id = /w:id="([^"]+)"/.exec(entry)?.[1] ?? '?'
-        hits.push([`comment ${id}`, r.occurrences])
-        side.comments = side.comments.map((c) =>
-          c.id === id ? { ...c, text: replacePlain(c.text, find, replace, fold) } : c,
-        )
-        return r.xml
-      })
-      if (next !== xml) {
-        side.commentsXml = next
-        side.commentsXmlDirty = true
-        side.storyTextEdited.add('comments')
-        changed = true
-      }
-    }
-    lines.push(describe('comments', hits))
+  const before = parts.includes('comments') ? await commentsXml(doc) : null
+  const editedComments = new Set<string>()
+  const after =
+    before?.replace(COMMENT_RE, (entry) => {
+      const r = findReplaceStoryXml(entry, find, replace, options)
+      if (r.xml === entry) return entry
+      const id = /w:id="([^"]+)"/.exec(entry)?.[1] ?? '?'
+      hits.comments.push([`comment ${id}`, r.occurrences])
+      editedComments.add(id)
+      return r.xml
+    }) ?? null
+  const comments =
+    before !== null && after !== null && after !== before
+      ? { path: COMMENTS_PART, before, after }
+      : null
+  const refusal = lostInParts(doc, 'findReplace', comments ? [...patched, comments] : patched)
+  if (refusal) return { error: refusal }
+
+  const lines: string[] = []
+  let changed = patched.length > 0 || comments !== null
+  if (scopes.includes('document')) {
+    const body = await env.runBody(bodyOp)
+    if (body.error) return { error: body.output }
+    changed ||= !body.none
+    lines.push(`body: ${body.none ? '0 occurrence(s)' : body.output}`)
   }
+  for (const { scope, path, after: xml } of patched) {
+    side.revisionParts!.set(path, xml)
+    side.revisionPartsDirty.add(path)
+    side.storyTextEdited.add(scope)
+  }
+  if (comments) {
+    side.comments = side.comments.map((c) =>
+      editedComments.has(c.id) ? { ...c, text: replacePlain(c.text, find, replace, fold) } : c,
+    )
+    side.commentsXml = comments.after
+    side.commentsXmlDirty = true
+    side.storyTextEdited.add('comments')
+  }
+  for (const scope of PART_SCOPES)
+    if (parts.includes(scope)) lines.push(describe(scope, hits[scope]))
   if (!changed)
     return {
       error: `No matching blocks: the text does not occur in ${scopes.map((s) => (s === 'document' ? 'the body' : s)).join(', ')}; the document was not changed.`,

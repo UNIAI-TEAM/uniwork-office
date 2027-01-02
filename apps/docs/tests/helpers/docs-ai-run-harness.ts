@@ -49,6 +49,8 @@ export interface DocsAiHarness {
   container: HTMLElement
   /** number of model turns the panel has requested so far */
   turns(): number
+  /** what the panel sent the model for the turn it is waiting for */
+  sent(): string
   /** play a model turn that calls these tools and ends (the loop runs them, then asks for the next turn) */
   toolTurn(calls: Array<{ name: string; input: Record<string, unknown> }>): Promise<void>
   /** play a final text turn: the run ends */
@@ -78,6 +80,7 @@ export async function mountDocsAiPanel(
   Element.prototype.scrollTo ??= () => {}
   let listener: ((chunk: unknown) => void) | undefined
   const requests: string[] = []
+  let sent = ''
   const win = window as unknown as Record<string, unknown>
   win.desktop = {
     onAiStream: (l: (chunk: unknown) => void) => {
@@ -88,6 +91,7 @@ export async function mountDocsAiPanel(
     },
     aiStream: async (request: { requestId: string }) => {
       requests.push(request.requestId)
+      sent = JSON.stringify(request)
     },
     aiStreamCancel: async () => {},
     onLanguageChanged: () => () => {},
@@ -125,6 +129,7 @@ export async function mountDocsAiPanel(
     editor,
     container,
     turns: () => requests.length,
+    sent: () => sent,
     async toolTurn(calls) {
       for (const c of calls) {
         await emit({

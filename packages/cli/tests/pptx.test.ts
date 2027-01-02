@@ -63,6 +63,41 @@ describe('genoffice create/slides (pptx ops)', () => {
     expect(whole.truncated).toBeUndefined()
   })
 
+  it('leaves a withheld picture and its mark alone', async () => {
+    const dir = tempDir()
+    const offset = { x: INCH, y: INCH, cx: INCH, cy: INCH }
+    writeFileSync(
+      join(dir, 'logo.png'),
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    )
+    const make = opsFile(dir, 'make.json', [
+      { op: 'addPicture', target: { slide: 0 }, bytes: join(dir, 'logo.png'), offset },
+    ])
+    const out = join(dir, 'deck.pptx')
+    const created = await run(['create', '--type', 'pptx', '--ops', make, '--out', out, '--json'])
+    expect(created.code, created.stdout).toBe(0)
+    const read = (await run(['slides', 'read', out, '--json'])).json()
+    const target = { slide: 0, el: read.detail.pages[0].elements[0].id }
+    const edit = (name: string, op: unknown) =>
+      run(['slides', 'apply', out, '--ops', opsFile(dir, name, [op]), '--json'])
+    const marked = await edit('mark.json', { op: 'setRedaction', target, label: 'logo' })
+    expect(marked.code, marked.stdout).toBe(0)
+
+    const before = readFileSync(out)
+    for (const op of [
+      { op: 'setRedaction', target, label: null },
+      { op: 'deleteElement', target },
+    ]) {
+      const refused = await edit('lose.json', op)
+      expect(refused.code).not.toBe(0)
+      expect(refused.stdout).toContain('withheld from the model')
+      expect(readFileSync(out).equals(before)).toBe(true)
+    }
+  })
+
   it('builds a deck from ops, reads it back, and edits it in place', async () => {
     const dir = tempDir()
     const create = opsFile(dir, 'create.json', [

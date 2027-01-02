@@ -645,8 +645,15 @@ export function applyRevisions(
   ranges: RevisionRange[],
   mode: 'accept' | 'reject',
 ): void {
-  if (ranges.length === 0) return
-  const { state } = editor
+  if (ranges.length > 0) editor.view.dispatch(revisionsTransaction(editor.state, ranges, mode))
+}
+
+/** What applyRevisions does to the document, not sent yet. */
+export function revisionsTransaction(
+  state: EditorState,
+  ranges: RevisionRange[],
+  mode: 'accept' | 'reject',
+): Transaction {
   const tr = state.tr
   tr.setMeta(TRACK_IGNORE, true)
   // reverse order keeps earlier positions valid while later ranges mutate
@@ -1079,7 +1086,7 @@ export function applyRevisions(
       tr.removeMark(from, to, state.schema.marks.del)
     }
   }
-  editor.view.dispatch(tr)
+  return tr
 }
 
 /**

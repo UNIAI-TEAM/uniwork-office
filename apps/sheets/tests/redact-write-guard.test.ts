@@ -499,6 +499,15 @@ describe('a withheld cell reached by another way', () => {
     expect(named([{ ...copy, target: 'H1' }])).toBeNull()
   })
 
+  it('follows a name after the batch has moved the hidden cell', () => {
+    const row = { op: 'delete_rows', sheetId: 'sh1', row: 1, count: 1 }
+    const read = (formula: string) =>
+      named([row, { op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }])
+    expect(read('=Alias')).not.toBeNull()
+    expect(read('=Customers!B1')).not.toBeNull()
+    expect(read('=Customers!B2')).toBeNull()
+  })
+
   it('allows a name for other cells', () => {
     expect(named([{ op: 'add_defined_name', name: 'Y', ref: 'Orders!$B$2' }])).toBeNull()
   })

@@ -236,7 +236,10 @@ async function apply(
       const r: TxnResult =
         refusal === undefined
           ? // the op's own isolation mode, so a per_op failure is not worded as an atomic rollback
-            applyOps(opened, [op], { isolation: mode === 'atomic' ? 'atomic' : 'per_op' })
+            applyOps(opened, [op], {
+              isolation: mode === 'atomic' ? 'atomic' : 'per_op',
+              keepWithheld: true,
+            })
           : { applied: false, failures: [{ index: 0, op, error: refusal }] }
       if (r.applied) {
         applied++

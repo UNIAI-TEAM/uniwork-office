@@ -69,6 +69,18 @@ describe('convertToSmartArt', () => {
     expect(els.some((e) => e.id === src.id && e.type !== 'group')).toBe(false)
   })
 
+  it('leaves a text box with hidden words as it is: a diagram cannot carry the mark', async () => {
+    const opened = await deck()
+    const hidden: Paragraph = { runs: [{ text: 'Fee ' }, { text: '900', redact: 'AMOUNT_1' }] }
+    const src = textBox(opened, [para('Plan'), hidden])
+    for (const layout of ['list', 'process']) {
+      const r = convert(opened, src.id, layout)
+      expect(r.applied, layout).toBe(false)
+      expect(JSON.stringify(r.failures)).not.toContain('900')
+    }
+    expect(opened.deck.slides[0]!.elements.at(-1)!.id).toBe(src.id)
+  })
+
   it('keeps every item past eight', async () => {
     const opened = await deck()
     const items = Array.from({ length: 11 }, (_, i) => `Item ${i + 1}`)

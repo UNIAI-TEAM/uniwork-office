@@ -26,6 +26,7 @@ import {
 } from '@genoffice/agent-core/redact-core'
 
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { htmlSourceOf, redactHtml, withheldInHtml } from './redact-html'
 
 /** The mark's node name, shared so the mark, the model view and the guard agree. */
 export const REDACT_MARK = 'redaction'
@@ -83,6 +84,10 @@ function walk(node: unknown, insideMarked: boolean): unknown {
   for (const [key, value] of Object.entries(obj)) {
     out[key] = key === 'content' ? walk(value, insideMarked) : value
   }
+  // HTML kept as source carries its withheld spans in the text
+  const html = htmlSourceOf(obj)
+  if (html !== null && obj.text !== undefined) out.text = redactHtml(html)
+  else if (html !== null) out.attrs = { ...(obj.attrs as object), raw: redactHtml(html) }
   return out
 }
 
@@ -129,7 +134,8 @@ export function modelTextOf(node: ProseNode): string {
   // a withheld span is replaced by its marker, not blanked: the model still
   // needs to know one is there, or it reads a gap as a missing word
   if (isWithheld(node)) return redactionLabelOf(node) ?? ''
-  if (isLeafText(node)) return String(node.text ?? '')
+  const html = htmlSourceOf(node)
+  if (isLeafText(node)) return html === null ? String(node.text ?? '') : redactHtml(html)
   const children = node.content
   if (!Array.isArray(children)) return ''
   let out = ''
@@ -159,7 +165,11 @@ export function redactDocRange(doc: ProseMirrorNode, from: number, to: number): 
       out.push(marker)
       return false
     }
-    if (node.isText) out.push(node.text!.slice(Math.max(0, from - pos), to - pos))
+    if (!node.isText) return
+    const start = Math.max(0, from - pos)
+    const end = Math.min(node.text!.length, to - pos)
+    const html = htmlSourceOf(node)
+    out.push(html === null ? node.text!.slice(start, end) : redactHtml(html, start, end))
   })
   return out.join('')
 }
@@ -182,6 +192,7 @@ export function redactLabelsOf(node: ProseNode): string[] {
         mark && 'attrs' in mark ? (mark.attrs as { label?: unknown } | undefined)?.label : undefined
       out.push(typeof label === 'string' && label.trim() !== '' ? label : 'private')
     }
+    out.push(...withheldInHtml(htmlSourceOf(n) ?? '').map((span) => span.label))
     const children = n.content
     if (Array.isArray(children)) (children as ProseNode[]).forEach(visit)
   }
@@ -201,6 +212,7 @@ interface ProseMark {
 export interface ProseNode {
   type?: string | { name: string }
   text?: string
+  attrs?: Record<string, unknown>
   marks?: ProseMark[]
   content?: ProseNode[]
 }

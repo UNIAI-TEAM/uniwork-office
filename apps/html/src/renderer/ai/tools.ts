@@ -8,11 +8,12 @@ import {
 import { t } from '../i18n/locale'
 import type { ElementEntry, ParseMap } from '../document/parse-map'
 import { compileOps, type HtmlOp, type OpError } from '../document/ops'
+import { applyPatches } from '../document/patch'
 import { lineOf } from '../document/match'
 import { insertOp } from '../document/insert-presets'
 import type { ImageSearchResult } from '../../shared/ipc'
 import { buildProjection, type RedactionProjection } from './redact'
-import { redactGuardForOps } from './redact-guard'
+import { redactGuardForChange, redactGuardForNewPage, redactGuardForOps } from './redact-guard'
 import {
   briefPinEdit,
   briefSummary,
@@ -703,10 +704,18 @@ export function createHtmlSkillCore(
   const stale = () => access.getLastManualVersion() > seenVersion
   let currentSignal: AbortSignal | undefined
 
+  /** the refusal of a page written anew over one that withholds words; null when there are none */
+  const keepsHidden = (what: string): { output: string; isError: true } | null => {
+    const refusal = redactGuardForNewPage(what, buildProjection(access.getText(), access.getMap()))
+    return refusal && { output: refusal.reason, isError: true }
+  }
+
   const landPage = async (spec: PageWriteSpec, preface: string): Promise<ToolExecution> => {
     const summary = t('aiToolWritePage')
     if (!access.writePage)
       return { output: 'page generation is not available here', isError: true, summary }
+    const kept = keepsHidden(spec.kind === 'design' ? 'plan_page' : 'write_document')
+    if (kept) return { ...kept, summary: t('aiToolWritePageFailed') }
     const result = await access.writePage(spec, currentSignal)
     if (!result.ok || !result.html)
       return {
@@ -714,6 +723,9 @@ export function createHtmlSkillCore(
         isError: true,
         summary: t('aiToolWritePageFailed'),
       }
+    // the user may have hidden something while the page was written
+    const late = keepsHidden(spec.kind === 'design' ? 'plan_page' : 'write_document')
+    if (late) return { ...late, summary: t('aiToolWritePageFailed') }
     access.replaceAll(result.html, 'generate')
     markSeen()
     const lines = result.html.split('\n').length
@@ -772,7 +784,15 @@ export function createHtmlSkillCore(
       const op = insertOp(map, selected !== null ? map.bySid.get(selected) : undefined, img)
       if (!op) return 'The document has no element to anchor an image to.'
       const text = access.getText()
-      if (redactGuardForOps([op], buildProjection(text, map), map))
+      const proj = buildProjection(text, map)
+      if (
+        redactGuardForOps([op], proj, map) ||
+        redactGuardForChange(
+          call.name,
+          proj,
+          applyPatches(text, compileOps(text, map, [op]).patches),
+        )
+      )
         return 'Cannot place the image in withheld content.'
       const fence = access.getEditFence?.()
       if (fence?.length && fenceViolation(map, compileOps(text, map, [op]).patches, fence))
@@ -999,6 +1019,19 @@ export function createHtmlSkillCore(
                 }
               }
             }
+            const proj = buildProjection(access.getText(), access.getMap())
+            if (!proj.empty) {
+              const { errors, patches } = compileOps(proj.raw, access.getMap(), finalOps)
+              const lost =
+                errors.length === 0 &&
+                redactGuardForChange(call.name, proj, applyPatches(proj.raw, patches))
+              if (lost)
+                return {
+                  output: `0 of ${ops.length} ops applied — ${lost.reason}`,
+                  isError: true,
+                  summary: t('aiToolApplyOpsFailed'),
+                }
+            }
             const result = access.applyOps(finalOps, label)
             if (!result.ok) {
               const lines = result.errors.map(
@@ -1102,6 +1135,8 @@ export function createHtmlSkillCore(
               summary: t('aiToolPlan'),
             }
           const mode = planMode(call.input.mode, text)
+          const kept = mode === 'new' || mode === 'redesign' ? keepsHidden(call.name) : null
+          if (kept) return { ...kept, summary: t('aiToolPlanRejected') }
           const spec: BriefPlanSpec = {
             mode,
             notes: str(call.input.notes),

@@ -362,7 +362,7 @@ describe('a withheld span survives the .docx', () => {
     expect(shownRun?.rawRPr ?? '').not.toContain('go:redact')
   })
 
-  it('keeps an author border on live hide + unhide + save and on reopened runs with non-hide borders', async () => {
+  it('keeps an author border on live hide + unhide + save; exactly the hide border is a mark', async () => {
     // 1. Live hide + unhide + save on a run that already had an author border restores it
     const authorDocx = await makeDocx(
       '<w:r><w:rPr><w:bdr w:val="single" w:sz="6" w:color="000000"/></w:rPr><w:t>boxed</w:t></w:r>',
@@ -396,20 +396,13 @@ describe('a withheld span survives the .docx', () => {
     })
     expect(reparsedMixed.blocks[0]?.runs?.[0]?.rawRPr ?? '').not.toContain('go:redact')
 
-    // 3. Unredacted run whose author border matches the hide border's visual parameters is untouched
-    const purpleAuthorDocx = await makeDocx(
-      '<w:r><w:rPr><w:bdr w:val="single" w:sz="6" w:color="6B4FC0"/></w:rPr><w:t>author purple</w:t></w:r>',
+    // 3. Exactly the hide border, without the element: Word takes the element off when it
+    // saves, so this is a mark that lost its label and not a border of the author
+    const purpleDocx = await makeDocx(
+      '<w:r><w:rPr><w:bdr w:val="single" w:sz="6" w:color="6B4FC0"/></w:rPr><w:t>boxed</w:t></w:r>',
     )
-    const purpleEditor = await open(purpleAuthorDocx)
-    expect(redactionMarks(purpleEditor)).toEqual([])
-    expect(purpleEditor.view.dom.querySelectorAll('span[style*="border:"]').length).toBe(1)
-    const savedPurple = await save(purpleEditor, purpleAuthorDocx)
-    const reparsedPurple = await parseDocx(savedPurple)
-    expect(reparsedPurple.blocks[0]?.runs?.[0]?.bdr).toEqual({
-      val: 'single',
-      sz: 6,
-      color: '6B4FC0',
-    })
+    const purpleEditor = await open(purpleDocx)
+    expect(redactionMarks(purpleEditor)).toMatchObject([{ label: 'private' }])
   })
 })
 

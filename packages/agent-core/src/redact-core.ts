@@ -220,3 +220,78 @@ export function placeholderInstruction(labels: readonly string[], spec: Placehol
     list,
   ].join('\n')
 }
+
+/** Words, or a formula, picture or note, withheld under one label. */
+export interface WithheldPassage {
+  label: string
+  /** the withheld words, or what tells a picture from another one */
+  held: string
+  /** in a tracked deletion: accepting it is all that is left to lose them */
+  struck?: boolean
+  /** the move this copy is the source (struck) or the destination of */
+  move?: string | undefined
+}
+
+const kindOf = ({ label, struck }: WithheldPassage) => JSON.stringify([label, !!struck])
+
+/**
+ * The first passage of `before` that `after` does not hold any more.
+ *
+ * Every copy counts. Neighbours that became one passage when the text between
+ * them went are both still there. A struck copy may become a plain one (its
+ * deletion was undone), or go while the other end of its own move stays.
+ *
+ * Call it for one note or part at a time: equal words elsewhere are no proof.
+ */
+export function lostPassage<T extends WithheldPassage>(
+  before: readonly T[],
+  after: readonly WithheldPassage[],
+): T | undefined {
+  const keyOf = (passage: WithheldPassage) => `${kindOf(passage)}${passage.held}`
+  const spare = new Map<string, WithheldPassage[]>()
+  for (const passage of after) {
+    const same = spare.get(keyOf(passage))
+    if (same) same.push(passage)
+    else spare.set(keyOf(passage), [passage])
+  }
+  let missing = before.filter((passage) => !spare.get(keyOf(passage))?.pop())
+  if (missing.length === 0) return undefined
+  for (const joined of [...spare.values()].flat()) {
+    const run = runOf(joined, missing)
+    if (!run) continue
+    spare.get(keyOf(joined))!.pop()
+    missing = missing.filter((_, i) => i < run.from || i >= run.to)
+  }
+  const gone = new Set<WithheldPassage>(missing)
+  const movedTo = ({ label, held, move }: T) =>
+    move !== undefined &&
+    before.some(
+      (end) =>
+        !end.struck &&
+        end.move === move &&
+        end.label === label &&
+        end.held === held &&
+        !gone.has(end),
+    )
+  return missing.find(
+    (passage) =>
+      !passage.struck ||
+      !(movedTo(passage) || spare.get(keyOf({ ...passage, struck: false }))?.pop()),
+  )
+}
+
+/** The neighbours in `parts` that make up `whole`. */
+function runOf(
+  whole: WithheldPassage,
+  parts: readonly WithheldPassage[],
+): { from: number; to: number } | null {
+  for (let from = 0; from < parts.length; from++) {
+    let held = ''
+    for (let to = from; to < parts.length && kindOf(parts[to]!) === kindOf(whole); to++) {
+      held += parts[to]!.held
+      if (!whole.held.startsWith(held)) break
+      if (held === whole.held && to > from) return { from, to: to + 1 }
+    }
+  }
+  return null
+}

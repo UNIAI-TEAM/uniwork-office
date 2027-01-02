@@ -5,6 +5,7 @@ import { isEastAsianLangTag } from './char-class'
 import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
 import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
+import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
 import { chartStageOf, parseChartPartXml } from './chart'
 import { isRebuildableChart } from './chart-rebuild'
@@ -58,7 +59,7 @@ import {
   readThemeLineWidths,
 } from './theme'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
-import { assertZipWithinLimits, loadDocxZip } from './zip-load'
+import { assertZipWithinLimits, hadLostRedactMarks, loadDocxZip } from './zip-load'
 import {
   altChunkPartPath,
   altChunkToDocx,
@@ -880,6 +881,7 @@ export async function parseDocx(
       bodyInnerEnd: scan.innerEnd,
       bodyContentStart: scan.bodyContentStart,
       bodyContentEnd: scan.bodyContentEnd,
+      ...(hadLostRedactMarks(zip) ? { lostRedactMarks: true } : {}),
     },
     extras: {
       elements,
@@ -5227,6 +5229,12 @@ const RESULT_FORMAT_SKIP = new Set([
   'link',
 ])
 
+/** A field result folded into one run is withheld whole when a part of it is. */
+function withheldOf(result: readonly Run[]): Pick<Run, 'rawRPr'> {
+  const rawRPr = result.find((r) => r.rawRPr?.includes(`<${REDACT_EL}`))?.rawRPr
+  return rawRPr ? { rawRPr } : {}
+}
+
 function fieldResultRuns(xml: string, ctx: BuildContext, visible: string): FieldRun[] | null {
   let parsed: XNode[]
   try {
@@ -5420,6 +5428,7 @@ function extractRuns(
             const name = ref[1] ?? ref[2]
             pushRun(
               {
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || name,
                 refField: name,
                 refInstr: fieldInstr,
@@ -5476,6 +5485,7 @@ function extractRuns(
             pushRun(
               {
                 ...resultFormat(),
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || `«${merge[1] ?? merge[2]}»`,
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
@@ -5494,6 +5504,7 @@ function extractRuns(
             pushRun(
               {
                 ...resultFormat(),
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || ' ',
                 instrField: fieldInstr.trim(),
                 ...(fieldDirty ? { fldDirty: true } : {}),
@@ -5511,6 +5522,7 @@ function extractRuns(
             pushRun(
               {
                 ...resultFormat(),
+                ...withheldOf(fieldCachedRuns),
                 text: fieldCached || ' ',
                 instrField: '',
                 ...(link ? { link } : {}),
@@ -5685,6 +5697,7 @@ function extractRuns(
       pushRun(
         {
           ...format,
+          ...withheldOf(cached),
           text: text || name,
           refField: name,
           refInstr: ` ${instr.trim()} `,
@@ -5698,6 +5711,7 @@ function extractRuns(
       pushRun(
         {
           ...format,
+          ...withheldOf(cached),
           text: text || `«${merge[1] ?? merge[2]}»`,
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
@@ -5710,6 +5724,7 @@ function extractRuns(
       pushRun(
         {
           ...format,
+          ...withheldOf(cached),
           text: text || ' ',
           instrField: instr.trim(),
           ...(dirty ? { fldDirty: true } : {}),
@@ -9388,6 +9403,7 @@ function noteRunOf(run: Run, base: EffectiveRPr): NoteRun {
   if (vertAlign) out.vertAlign = vertAlign
   if (run.ins) out.ins = run.ins
   if (run.del) out.del = run.del
+  if (run.rawRPr?.includes(`<${REDACT_EL}`)) out.rawRPr = run.rawRPr
   return out
 }
 

@@ -12,7 +12,13 @@ import { t } from '../i18n/locale'
 import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
-import { redactDocRange, redactTextBetween, type RedactableNode } from './redact-view'
+import {
+  redactGuardForChange,
+  redactGuardForPart,
+  refusalAt,
+  writeKeepingHidden,
+} from './redact-guard'
+import { redactDocRange } from './redact-view'
 import { shownPictures } from './doc-utils'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import { storablePicture, type StoredPictureMime } from '../editor/picture-decode'
@@ -1058,6 +1064,7 @@ async function executeAsyncTool(
       const refusal = imageUrls?.check(url)
       if (refusal) return fail(t('aiSumInsertImage'), refusal)
       return insertImageFromUrl(editor, url, Number(call.input.maxWidthPx) || 480, signal, {
+        tool: call.name,
         failLabel: t('aiSumInsertImage'),
         doneLabel: t('aiSumInsertWebImage'),
         blockLabel: 'Image (web)',
@@ -1083,6 +1090,7 @@ async function executeAsyncTool(
         Number(call.input.maxWidthPx) || 480,
         signal,
         {
+          tool: call.name,
           failLabel: t('aiSumGenerateImage'),
           doneLabel: t('aiSumInsertedGenImage'),
           blockLabel: 'Image (Mind)',
@@ -1294,7 +1302,7 @@ async function insertImageFromUrl(
   url: string,
   maxW: number,
   signal: AbortSignal | undefined,
-  labels: { failLabel: string; doneLabel: string; blockLabel: string },
+  labels: { tool: string; failLabel: string; doneLabel: string; blockLabel: string },
 ): Promise<ToolExecution> {
   const fetched = await window.desktop.fetchImage(url)
   // never write after the user hit stop (the download may resolve long after the abort)
@@ -1324,17 +1332,21 @@ async function insertImageFromUrl(
     // freshness baseline stale, so only our own insertion may mark the doc
     // seen. Checked right before the write — there is no async gap after.
     const userEditedDuringFetch = editedExternally(editor)
-    const out = writeInAiScope(editor, () =>
-      insertPictureAtSelection(editor, {
-        dataUrl,
-        base64: picture.base64,
-        mime: picture.mime,
-        widthPx: w,
-        heightPx: h,
-        label: labels.blockLabel,
-      }),
+    // it lands on the live selection, which may cover withheld words
+    const { result: out, refusal } = writeKeepingHidden(editor, labels.tool, () =>
+      writeInAiScope(editor, () =>
+        insertPictureAtSelection(editor, {
+          dataUrl,
+          base64: picture.base64,
+          mime: picture.mime,
+          widthPx: w,
+          heightPx: h,
+          label: labels.blockLabel,
+        }),
+      ),
     )
     if (out) return fail(labels.failLabel, OUT_OF_SCOPE)
+    if (refusal) return fail(labels.failLabel, refusal.reason)
     if (!userEditedDuringFetch) markDocSeen(editor)
     return {
       output: `Inserted the image (${w}×${h}px).`,
@@ -1452,9 +1464,10 @@ export function executeTool(
     return writeDocument(editor, call, numIds, track, signal, writer)
   if (call.name === 'set_watermark' && typeof call.input.image === 'string')
     return setPictureWatermark(call, signal, extras, imageUrls)
-  return settle(
+  const { result, refusal } = writeKeepingHidden(editor, call.name, () =>
     executeSyncTool(editor, call, numIds, track, scope, comments, hf, pageSetup, extras, notes),
   )
+  return settle(refusal ? fail(t('aiSumWriteDocumentFailed'), refusal.reason) : result)
 }
 
 async function writeDocument(
@@ -1486,6 +1499,10 @@ async function writeDocument(
   }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
   const original = editor.state.doc
+  if (position.kind === 'whole') {
+    const refusal = redactGuardForChange(call.name, original, original.type.create())
+    if (refusal) return fail(t('aiSumWriteDocumentFailed'), refusal.reason)
+  }
   const draft = new DraftLanding(editor, numIds, position)
   let result: DocWriteResult
   let rendered: string | null
@@ -1942,7 +1959,7 @@ function executeSyncTool(
       const sel = validateSelector(call.input)
       if ('error' in sel) return fail(summary, sel.error)
       const r = applyRevisionSelection(editor, sel, mode, extras?.storyRevisions)
-      if ('error' in r) return fail(summary, r.error)
+      if ('error' in r) return fail(r.refused ? t('aiSumWriteDocumentFailed') : summary, r.error)
       const left = listRevisionEntries(editor.state.doc, extras?.storyRevisions?.list())
       const verb = mode === 'accept' ? 'Accepted' : 'Rejected'
       return {
@@ -2074,7 +2091,17 @@ function executeSyncTool(
           `the reference mark of ${kind} ${id} sits in protected block ${locked} (a paragraph the editor cannot rewrite); the note was left in place`,
         )
       }
+      const note = notes.list(kind).find((n) => n.id === id)
+      const refusal = redactGuardForPart(call.name, `${kind} ${id}`, note, null)
+      if (refusal) return fail(t('aiSumWriteDocumentFailed'), refusal.reason)
+      const before = editor.state.doc
       const removed = removeNoteRefs(editor, kind, id)
+      // refused: a note without its mark must not go
+      if (removed && editor.state.doc === before)
+        return fail(
+          summary,
+          'the reference mark cannot be removed there; the note was left in place',
+        )
       notes.remove(kind, id)
       return {
         output: `Deleted ${kind} ${id}${removed ? ' and its reference mark' : ' (it had no reference mark in the text)'}.`,
@@ -2112,6 +2139,8 @@ function executeSyncTool(
           summary,
           `${kind} ${id} does not contain "${clipExcerpt(find)}"; the note was left as is`,
         )
+      const refusal = redactGuardForPart(call.name, `${kind} ${id}`, note, edited.note)
+      if (refusal) return fail(t('aiSumWriteDocumentFailed'), refusal.reason)
       notes.replace(kind, id, edited.note)
       return {
         output: `Edited ${kind} ${id}: ${edited.count} occurrence${edited.count === 1 ? '' : 's'} of "${clipExcerpt(find)}" replaced.`,
@@ -2147,9 +2176,6 @@ function executeSyncTool(
         occurrence: call.input.occurrence,
       })
       if ('error' in anchor) return fail(t('aiSumAddComment'), anchor.error)
-      const quoted = clipExcerpt(
-        redactTextBetween(editor.getJSON() as RedactableNode, anchor.from, anchor.to, ' '),
-      )
       const meta: CommentAuthorMeta = {}
       if (typeof call.input.author === 'string' && call.input.author.trim()) {
         meta.author = call.input.author.trim()
@@ -2165,7 +2191,7 @@ function executeSyncTool(
           )
         }
         return {
-          output: `Drafted a comment on block ${call.input.blockIndex}, anchored to "${quoted}". ${SERVER_DRAFT_NOTE}`,
+          output: `Drafted a comment on block ${call.input.blockIndex}, anchored to "${clipExcerpt(anchor.excerpt)}". ${SERVER_DRAFT_NOTE}`,
           mutated: false,
           summary: t('aiSumAddComment'),
         }
@@ -2174,7 +2200,7 @@ function executeSyncTool(
       const id = comments.add({ from: anchor.from, to: anchor.to }, body, meta)
       if (!id) return fail(t('aiSumAddComment'), 'the range holds no text to anchor a comment to')
       return {
-        output: `Added comment ${id} on block ${call.input.blockIndex}, anchored to "${quoted}".`,
+        output: `Added comment ${id} on block ${call.input.blockIndex}, anchored to "${clipExcerpt(anchor.excerpt)}".`,
         mutated: true,
         summary: t('aiSumAddComment'),
       }
@@ -2209,6 +2235,14 @@ function executeSyncTool(
         )
       }
       if (!comments.remove) return fail(t('aiSumDeleteComment'), 'comments are not available here')
+      for (const c of [target, ...replies])
+        if (c.withheld?.length) {
+          const { label } = c.withheld[0]!
+          return fail(
+            t('aiSumWriteDocumentFailed'),
+            refusalAt(call.name, label, `comment ${c.id}`).reason,
+          )
+        }
       if (!comments.remove(id))
         return fail(t('aiSumDeleteComment'), `comment ${id} could not be deleted`)
       const gone = [id, ...replies.map((r) => r.id)]
@@ -2239,7 +2273,7 @@ function executeSyncTool(
         return fail(summaryOf(), 'text is too long for a header/footer (2000 characters max)')
       }
       const error = hf.set(kind, view, text)
-      if (error) return fail(summaryOf(), error)
+      if (error) return fail(t('aiSumWriteDocumentFailed'), error)
       return {
         output: `Updated the ${kind}${view !== 'default' ? ` (${view}-page variant)` : ''}.`,
         mutated: true, // header part state, saved with the document; the run rollback restores it
@@ -2385,13 +2419,6 @@ function executeSyncTool(
         styles: extras?.styles,
       })
       if (!outcome.ok) return fail(t('aiSumApplyCommands'), outcome.error ?? 'op execution failed')
-      if (dryRun) {
-        return {
-          output: `Dry run: ${outcome.plan?.length ?? 0} op(s) valid, nothing applied.\n${(outcome.plan ?? []).join('\n')}`,
-          mutated: false,
-          summary: t('aiSumApplyCommands'),
-        }
-      }
       const changed = outcome.results.reduce((sum, r) => sum + r.changed, 0)
       const skippedDeleted = outcome.results.reduce((sum, r) => sum + (r.skippedDeleted ?? 0), 0)
       // explicit model-facing note so it stops retrying deletions of already-deleted text
@@ -2399,6 +2426,13 @@ function executeSyncTool(
         skippedDeleted > 0
           ? `\nNote: ${skippedDeleted} matched target(s) were skipped because that text is a pending tracked deletion (already struck through). It is not current content — do not try to delete or replace it again; the user accepts/rejects revisions in the Review tab.`
           : ''
+      if (dryRun) {
+        return {
+          output: `Dry run: ${outcome.plan?.length ?? 0} op(s) valid, nothing applied.\n${(outcome.plan ?? []).join('\n')}\nThe real run would answer: ${outcome.summary}${deletedNote}`,
+          mutated: false,
+          summary: t('aiSumApplyCommands'),
+        }
+      }
       return {
         output: outcome.summary + deletedNote,
         mutated: changed > 0,

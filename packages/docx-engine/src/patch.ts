@@ -24,7 +24,7 @@ import {
   resolvePropChangeXml,
   splitBlockShell,
 } from './revision-xml'
-import { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
+import { declareRedactMarks } from './redact-marks'
 import {
   applyImageWrap,
   buildAnchoredTextboxParagraphXml,
@@ -1003,7 +1003,12 @@ export async function saveDocx(
     options.contentControls === undefined &&
     (options.partXml === undefined || Object.keys(options.partXml).length === 0) &&
     (options.partBinary === undefined || Object.keys(options.partBinary).length === 0)
-  if (isUnchanged && !scrubPersonalInfo && !(scrubDates && (await holdsDates(originalBytes)))) {
+  if (
+    isUnchanged &&
+    !parsed.internal.lostRedactMarks &&
+    !scrubPersonalInfo &&
+    !(scrubDates && (await holdsDates(originalBytes)))
+  ) {
     // remove_parts may be the only requested change: when nothing matches, the
     // package is already scrubbed and the original bytes are the right answer
     if (options.removeParts === undefined) {
@@ -2598,69 +2603,7 @@ export async function saveDocx(
     )
   }
 
-  // The same for the "withheld from the model" marker. An undeclared prefix is
-  // not a warning, it is a parse error: Word and LibreOffice both offer to
-  // repair the file and drop the run that carried it, which loses the reader's
-  // mark and hands the span back to the model on the next open.
-  //
-  // `mc:Ignorable` is the mechanism OOXML provides for exactly this — an
-  // element in a namespace the consumer does not know is skipped rather than
-  // treated as a schema violation, so the label rides along without the
-  // border's run failing a strict validator.
-  //
-  // A root that already declares `xmlns:mc` (every Word-saved file does) must
-  // not get a second one: a duplicate attribute is the same parse error this
-  // block exists to prevent. Its existing Ignorable list is extended instead.
-  if (newDocumentXml.includes(`<${REDACT_EL}`)) {
-    const root = /<w:document\b[^>]*>/.exec(newDocumentXml)?.[0]
-    if (root) {
-      let next = root
-      if (!/\bxmlns:mc=/.test(next)) {
-        next = next.replace(
-          '<w:document',
-          '<w:document xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"',
-        )
-      }
-      if (!new RegExp(`\\bxmlns:${REDACT_PREFIX}=`).test(next)) {
-        next = next.replace('<w:document', `<w:document xmlns:${REDACT_PREFIX}="${REDACT_NS}"`)
-      }
-      const ignorable = /\bmc:Ignorable=(["'])([^"']*)\1/.exec(next)
-      if (ignorable) {
-        const quote = ignorable[1]
-        const val = ignorable[2] ?? ''
-        if (!new RegExp(`\\b${REDACT_PREFIX}\\b`).test(val)) {
-          const existing = val.trim()
-          next = next.replace(
-            ignorable[0],
-            `mc:Ignorable=${quote}${existing ? `${existing} ${REDACT_PREFIX}` : REDACT_PREFIX}${quote}`,
-          )
-        }
-      } else {
-        next = next.replace('<w:document', `<w:document mc:Ignorable="${REDACT_PREFIX}"`)
-      }
-      // a Word re-save drops every element whose namespace it does not process
-      // unless the root asks for it to be preserved verbatim — and a root that
-      // already preserves other elements needs ours added to that list, the
-      // same way the Ignorable list above is extended
-      const preserve = /\bmc:PreserveElements=(["'])([^"']*)\1/.exec(next)
-      if (preserve) {
-        const quote = preserve[1]
-        const val = preserve[2] ?? ''
-        if (!new RegExp(`\\b${REDACT_EL}\\b`).test(val)) {
-          const existing = val.trim()
-          next = next.replace(
-            preserve[0],
-            `mc:PreserveElements=${quote}${existing ? `${existing} ${REDACT_EL}` : REDACT_EL}${quote}`,
-          )
-        }
-      } else {
-        next = next.replace('<w:document', `<w:document mc:PreserveElements="${REDACT_EL}"`)
-      }
-      if (next !== root) {
-        newDocumentXml = newDocumentXml.replace(root, next)
-      }
-    }
-  }
+  newDocumentXml = declareRedactMarks(newDocumentXml)
 
   if (
     newDocumentXml.includes(' w16du:dateUtc=') &&
@@ -3000,6 +2943,7 @@ export async function saveDocx(
       : undefined,
   )
   await cleanStoryMoveRanges(out, docPath)
+  await declareStoryRedactMarks(out)
   if (removedStyleIds.length > 0) {
     for (const [name, entry] of Object.entries(out.files)) {
       if (entry.dir || (name !== docPath && !STORY_PART_RE.test(name))) continue
@@ -4090,6 +4034,16 @@ async function scrubCommentAndRevisionDates(zip: JSZip): Promise<boolean> {
     changed = true
   }
   return changed
+}
+
+/** a header, note or comment that holds a mark declares it on its own root */
+async function declareStoryRedactMarks(out: JSZip): Promise<void> {
+  for (const [name, entry] of Object.entries(out.files)) {
+    if (entry.dir || !STORY_PART_RE.test(name)) continue
+    const xml = await entry.async('string')
+    const next = declareRedactMarks(xml)
+    if (next !== xml) out.file(name, next, { date: entry.date })
+  }
 }
 
 /** whether removeDateAndTime has anything to drop: without it an untouched save keeps its bytes */
