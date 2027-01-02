@@ -5,6 +5,7 @@ import { IConfirmService } from '@univerjs/core'
 
 import { t } from './i18n/locale'
 import { finalOrder, planReorder, type SheetTabEntry } from './sheet-tab-menu'
+import { showToast } from './toast-bus'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
 const INSERT_SHEET = 'sheet.command.insert-sheet'
@@ -40,6 +41,8 @@ export interface SheetTabActions {
 export function createSheetTabActions(deps: {
   readonly univerRef: { readonly current: UniverRuntime | null }
   readonly lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
+  /** Asks later whether another workbook was opened since now. */
+  readonly workbookLeft: () => () => boolean
   readonly notify: (message: string) => void
 }): SheetTabActions {
   const workbook = () => deps.univerRef.current?.univerAPI.getActiveWorkbook() ?? null
@@ -57,6 +60,31 @@ export function createSheetTabActions(deps: {
       ?.getSheets()
       .map((s) => s.getSheetId()) ?? []
 
+  // The ids that are handed in are of the sheets that were listed last, for the menu.
+  let listed: { left: () => boolean; names: ReadonlyMap<string, string> } | null = null
+  /**
+   * Gives the ids of `from` as they are now. File ids are alike in every workbook, so
+   * nothing is done in one that was opened since; after a save of the same one, a sheet
+   * that was added has another id and is known by its name.
+   */
+  const asListed = (): ((from: readonly string[]) => string[]) => {
+    const then = listed
+    return (from) => {
+      if (then?.left()) {
+        deps.notify(t('appOtherWorkbookNow'))
+        showToast(t('appOtherWorkbookNow'), 'error')
+        return []
+      }
+      const now = workbook()?.getSheets() ?? []
+      return from.flatMap((id) => {
+        const sheet =
+          now.find((one) => one.getSheetId() === id) ??
+          now.find((one) => one.getSheetName() === then?.names.get(id))
+        return sheet ? [sheet.getSheetId()] : []
+      })
+    }
+  }
+
   const activate = async (id: string): Promise<void> => {
     const unitId = workbook()?.getId()
     if (unitId) await run(ACTIVATE_SHEET, { unitId, subUnitId: id })
@@ -73,20 +101,21 @@ export function createSheetTabActions(deps: {
   return {
     listSheets() {
       const file = deps.lazyWorkbookRef.current?.file
-      return (
-        workbook()
-          ?.getSheets()
-          .map((sheet) => {
-            const id = sheet.getSheetId()
-            return {
-              id,
-              name: sheet.getSheetName(),
-              hidden: sheet.isSheetHidden(),
-              veryHidden: file?.sheets.find((s) => s.id === id)?.veryHidden === true,
-              tabColor: sheet.getTabColor() || null,
-            }
-          }) ?? []
-      )
+      const sheets = workbook()?.getSheets() ?? []
+      listed = {
+        left: deps.workbookLeft(),
+        names: new Map(sheets.map((sheet) => [sheet.getSheetId(), sheet.getSheetName()])),
+      }
+      return sheets.map((sheet) => {
+        const id = sheet.getSheetId()
+        return {
+          id,
+          name: sheet.getSheetName(),
+          hidden: sheet.isSheetHidden(),
+          veryHidden: file?.sheets.find((s) => s.id === id)?.veryHidden === true,
+          tabColor: sheet.getTabColor() || null,
+        }
+      })
     },
     activeSheetId() {
       // Univer throws while a workbook is between snapshots (no active sheet).
@@ -98,10 +127,11 @@ export function createSheetTabActions(deps: {
     },
     activate,
     async insertBefore(id) {
+      const [at] = asListed()([id])
       const wb = workbook()
-      if (!wb) return
+      if (!wb || at === undefined) return
       const before = new Set(orderIds())
-      const index = Math.max(0, orderIds().indexOf(id))
+      const index = Math.max(0, orderIds().indexOf(at))
       if (!(await run(INSERT_SHEET, { unitId: wb.getId(), index }))) return
       const added = orderIds().find((sheetId) => !before.has(sheetId))
       if (added) await activate(added)
@@ -109,6 +139,7 @@ export function createSheetTabActions(deps: {
     async remove(ids) {
       const runtime = deps.univerRef.current
       if (!runtime || ids.length === 0) return false
+      const now = asListed()
       const confirmed = await runtime.univer
         .__getInjector()
         .get(IConfirmService)
@@ -121,13 +152,17 @@ export function createSheetTabActions(deps: {
         })
       if (!confirmed) return false
       let removed = false
-      for (const id of ids) removed = (await run(REMOVE_SHEET, { subUnitId: id })) || removed
+      for (const id of now(ids)) removed = (await run(REMOVE_SHEET, { subUnitId: id })) || removed
       return removed
     },
     rename(id) {
-      void run(RENAME_SHEET, { subUnitId: id })
+      for (const now of asListed()([id])) void run(RENAME_SHEET, { subUnitId: now })
     },
-    async moveOrCopy(ids, beforeId, copy) {
+    async moveOrCopy(listedIds, listedBefore, copy) {
+      const now = asListed()
+      const ids = now(listedIds)
+      if (ids.length === 0) return
+      const beforeId = (listedBefore !== null && now([listedBefore])[0]) || null
       if (!copy) {
         await reorder(ids, beforeId)
         return
@@ -144,13 +179,14 @@ export function createSheetTabActions(deps: {
       await activate(clones[clones.length - 1]!)
     },
     async setTabColor(ids, hex) {
-      for (const id of ids) await run(SET_TAB_COLOR, { subUnitId: id, value: hex ?? '' })
+      for (const id of asListed()(ids))
+        await run(SET_TAB_COLOR, { subUnitId: id, value: hex ?? '' })
     },
     async hide(ids) {
-      for (const id of ids) await run(HIDE_SHEET, { subUnitId: id })
+      for (const id of asListed()(ids)) await run(HIDE_SHEET, { subUnitId: id })
     },
     async show(ids) {
-      for (const id of ids) await run(SHOW_SHEET, { subUnitId: id })
+      for (const id of asListed()(ids)) await run(SHOW_SHEET, { subUnitId: id })
     },
     notify: deps.notify,
   }

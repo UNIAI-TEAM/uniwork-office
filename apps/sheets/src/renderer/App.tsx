@@ -1214,7 +1214,13 @@ export function App({
   useEffect(() => setMessage((prev) => retranslateStatus(prev, uiLang)), [uiLang])
   const [cellMode, setCellMode] = useState<CellMode>('ready')
   const sheetTabActions = useMemo(
-    () => createSheetTabActions({ univerRef, lazyWorkbookRef, notify: setMessage }),
+    () =>
+      createSheetTabActions({
+        univerRef,
+        lazyWorkbookRef,
+        workbookLeft: () => workbookLeft(),
+        notify: setMessage,
+      }),
     [],
   )
   /// how far a delimited import (a .csv/.tsv opened as a workbook) is; null

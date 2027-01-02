@@ -1,0 +1,137 @@
+/** What is chosen for a sheet tab is done to that sheet, or not at all. */
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createSheetTabActions } from '../src/renderer/sheet-tab-actions'
+import { t } from '../src/renderer/i18n/locale'
+
+type Sheet = { id: string; name: string; hidden?: boolean; color?: string }
+
+/** The window with workbook A; `show` puts another grid in its place, as an opening and a save do. */
+function windowWith(sheets: Sheet[]) {
+  let open = { unit: 'A', sheets: [...sheets] }
+  let turn = 0
+  let answer = (_yes: boolean): void => {}
+  const said: string[] = []
+  const at = (id: string): Sheet | undefined => open.sheets.find((sheet) => sheet.id === id)
+  const commands: Record<string, (params: Record<string, string>) => void> = {
+    'sheet.command.remove-sheet': ({ subUnitId }) => {
+      open.sheets = open.sheets.filter((sheet) => sheet.id !== subUnitId)
+    },
+    'sheet.command.copy-sheet': ({ subUnitId }) => {
+      const from = at(subUnitId!)
+      if (from) open.sheets.push({ id: `copy-of-${from.id}`, name: `${from.name} (Copy)` })
+    },
+    'sheet.command.insert-sheet': () => void open.sheets.push({ id: 'added', name: 'Added' }),
+    'sheet.command.set-worksheet-hidden': ({ subUnitId }) => void (at(subUnitId!)!.hidden = true),
+    'sheet.command.set-worksheet-show': ({ subUnitId }) => void (at(subUnitId!)!.hidden = false),
+    'sheet.command.set-tab-color': ({ subUnitId, value }) => void (at(subUnitId!)!.color = value!),
+  }
+  const runtime = {
+    univer: {
+      __getInjector: () => ({
+        get: () => ({ confirm: () => new Promise<boolean>((resolve) => (answer = resolve)) }),
+      }),
+    },
+    univerAPI: {
+      getActiveWorkbook: () => ({
+        getId: () => open.unit,
+        getSheets: () =>
+          open.sheets.map((sheet) => ({
+            getSheetId: () => sheet.id,
+            getSheetName: () => sheet.name,
+            isSheetHidden: () => sheet.hidden === true,
+            getTabColor: () => sheet.color ?? '',
+          })),
+      }),
+      executeCommand: async (id: string, params: Record<string, string>) => {
+        if (params.subUnitId !== undefined && !at(params.subUnitId)) return false
+        commands[id]?.(params)
+        return true
+      },
+    },
+  }
+  const actions = createSheetTabActions({
+    univerRef: { current: runtime as never },
+    lazyWorkbookRef: { current: null },
+    workbookLeft: () => {
+      const then = turn
+      return () => turn !== then
+    },
+    notify: (message) => said.push(message),
+  })
+  return {
+    actions,
+    said,
+    sheets: () => open.sheets,
+    names: () => open.sheets.map((sheet) => sheet.name).join(', '),
+    confirm: () => answer(true),
+    show: (unit: string, next: Sheet[], otherWorkbook: boolean) => {
+      open = { unit, sheets: [...next] }
+      if (otherWorkbook) turn++
+    },
+  }
+}
+
+const A = [
+  { id: 'sheet-1', name: 'A1' },
+  { id: 'sheet-2', name: 'A2' },
+]
+const B = [
+  { id: 'sheet-1', name: 'B1' },
+  { id: 'sheet-2', name: 'B2' },
+]
+
+describe('another workbook is opened under the menu or its question', () => {
+  let w: ReturnType<typeof windowWith>
+  beforeEach(() => {
+    w = windowWith(A)
+    w.actions.listSheets() // the menu opens
+  })
+  const untouched = (): void => {
+    expect(w.sheets()).toEqual(B)
+    expect(w.said).toEqual([t('appOtherWorkbookNow')])
+  }
+
+  it('a deletion confirmed then deletes no sheet of it', async () => {
+    const removed = w.actions.remove(['sheet-1'])
+    w.show('B', B, true)
+    w.confirm()
+    expect(await removed).toBe(false)
+    untouched()
+  })
+
+  it.each([
+    ['a copy', () => w.actions.moveOrCopy(['sheet-1'], null, true)],
+    ['an insertion', () => w.actions.insertBefore('sheet-2')],
+    ['a hiding', () => w.actions.hide(['sheet-1'])],
+    ['a showing', () => w.actions.show(['sheet-1'])],
+    ['a colour', () => w.actions.setTabColor(['sheet-1'], '#FF0000')],
+  ])('%s does nothing to it', async (_name, act) => {
+    w.show('B', B, true)
+    await act()
+    untouched()
+  })
+})
+
+describe('a save puts the same workbook into a new grid meanwhile', () => {
+  const added = [...A, { id: 'tmp-new', name: 'New' }]
+  const written = [...A, { id: 'sheet-3', name: 'New' }]
+
+  it('a sheet added before it is still the one that is deleted', async () => {
+    const w = windowWith(added)
+    w.actions.listSheets()
+    const removed = w.actions.remove(['tmp-new'])
+    w.show('A-saved', written, false)
+    w.confirm()
+    expect(await removed).toBe(true)
+    expect(w.names()).toBe('A1, A2')
+    expect(w.said).toEqual([])
+  })
+
+  it('and the one that is copied', async () => {
+    const w = windowWith(added)
+    w.actions.listSheets()
+    w.show('A-saved', written, false)
+    await w.actions.moveOrCopy(['tmp-new'], null, true)
+    expect(w.names()).toBe('A1, A2, New, New (Copy)')
+  })
+})
