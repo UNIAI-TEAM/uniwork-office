@@ -18,6 +18,7 @@ import {
   SAVE_REFUSED_LABELS,
   useHandedFor,
   useHandedLine,
+  mindHostKey,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -1869,7 +1870,7 @@ export default function App() {
             {/* mounted only after the file is loaded so chat history resolves against the real path */}
             {status === 'ready' && mind && (
               <MarkdownMindPanel
-                key={accountCut}
+                key={`${accountCut}:${mindHostKey(mind)}`}
                 host={mind}
                 documentName={fileName ?? ''}
                 deps={mindDeps}

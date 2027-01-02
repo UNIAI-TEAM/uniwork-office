@@ -1,15 +1,17 @@
 /**
- * Which AI panel this host has. Only one that grants the document's Mind (`markdownApi.mindHost`)
- * gets it, on the web as in the app; everything else keeps the earlier panel.
+ * Which AI panel this editor has. The app has the document's Mind; a web frame has it where its
+ * host grants it (`markdownApi.mindHost`), and keeps the earlier panel otherwise.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MindDocumentHost } from '@genoffice/ui'
+import { useAppMindHost, type MindDocumentHost } from '@genoffice/ui'
 
 /**
  * undefined: the earlier panel; null: not known yet. `path`: the open file's, null for a document
  * without one, undefined while there is no document
  */
 export function useMindHost(path: string | null | undefined): MindDocumentHost | null | undefined {
+  // in the app the main process knows the file, and every document has a panel of Mind
+  const app = useAppMindHost(path)
   const [known, setKnown] = useState<{ key: string; host?: MindDocumentHost } | null>(null)
   // a rename gives the same file another path: its host, and the panel's turn, stay
   const key = useMemo(
@@ -33,6 +35,7 @@ export function useMindHost(path: string | null | undefined): MindDocumentHost |
       current = false
     }
   }, [key])
+  if (app !== undefined) return app
   if (!window.markdownApi?.mindHost || path === null) return undefined
   // never the host of another file, not even for the render before this one's is known
   return known && known.key === key ? known.host : null

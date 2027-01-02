@@ -15,6 +15,7 @@ import {
   ClarifyCard,
   loadAiPanelWidth,
   MindPanel,
+  reportMindRun,
   saveAiPanelWidth,
   UniAiMark,
   useHandedQuestion,
@@ -220,7 +221,7 @@ export function MarkdownMindPanel({
       setSaveOffer(null)
       setRedoRefused(false)
       live.current.onHoldChange(true)
-      window.markdownApi.mindRun?.(true, () => stopRef.current())
+      reportMindRun(window.markdownApi, true, () => stopRef.current())
       picturesRef.current?.begin(runId)
       clearAiHighlights(editor)
     },
@@ -230,7 +231,7 @@ export function MarkdownMindPanel({
       // a write a stop cut off may still wait for "keep or discard": the page stays its
       void sealed.then(() => {
         if (!editor.isDestroyed) clearEditFence(editor)
-        window.markdownApi.mindRun?.(false)
+        reportMindRun(window.markdownApi, false)
         live.current.onHoldChange(false)
         if (goneRef.current) return
         setWriting(null)
@@ -371,8 +372,8 @@ export function MarkdownMindPanel({
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.markdownApi.mindRun?.(true, () => stopRef.current())
-    return () => window.markdownApi.mindRun?.(false)
+    reportMindRun(window.markdownApi, true, () => stopRef.current())
+    return () => reportMindRun(window.markdownApi, false)
   }, [session.joined])
 
   const askWith = (text: string, scope: ReturnType<typeof takeSelection>) => {
