@@ -844,7 +844,8 @@ function hostFor(wc: WebContents): HostIO {
     },
     saveGate: (input) => uniworkSaveDecision(input),
     userSaved: (path) => notifyUniworkUserSave(path),
-    captured: (path) => notifyUniworkCaptured(path),
+    // an edit that came while the file was written is not in it
+    captured: (path) => notifyUniworkCaptured(path, slidesIsDirty(wc.id)),
     saved: async ({ kind, session, path, previousPath }) => {
       if (kind === 'untitled') {
         await pushRecent(path)

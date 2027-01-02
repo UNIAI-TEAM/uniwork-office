@@ -4751,7 +4751,7 @@ export function registerDocsIpc(): void {
         clearRecoveryCopy(filePath)
         pushRecent(filePath)
         if (initial.fireHook) notifyUniworkUserSave(filePath)
-        if (initial.captured) notifyUniworkCaptured(filePath)
+        if (initial.captured) notifyUniworkCaptured(filePath, result.passwordIntentPending)
         return { ok: true, ...result }
       } catch (err) {
         return { ok: false, error: String(err) }

@@ -499,6 +499,21 @@ describe('docs real handlers on a UniWork copy', () => {
     expect(hook).not.toHaveBeenCalled()
   })
 
+  it('docs:save says that the file is behind when a password set meanwhile is not in that save', async () => {
+    const { path, wc } = openDoc()
+    const captureSaved = vi.fn()
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      isReadOnly: () => true,
+      captureReadOnly: () => false,
+      consumeCapture: () => true,
+      captureSaved,
+    })
+    writeHooks.duringWrite = () => void call('docs:set-password', wc, path, 'example-passphrase')
+    expect((await call('docs:save', wc, path, bytes('the last one'))).ok).toBe(true)
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, true)
+  })
+
   it('docs:save fires the hook once for an explicit Save and never for autosave', async () => {
     const { path, wc } = openDoc()
     bound.add(path)

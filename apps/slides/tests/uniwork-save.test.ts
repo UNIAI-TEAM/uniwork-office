@@ -351,6 +351,24 @@ describe('slides:save UniWork seam', () => {
     expect(hook).not.toHaveBeenCalled()
   })
 
+  it('says that the file is behind when words in an open box did not get into that save', async () => {
+    const captureSaved = vi.fn()
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      isReadOnly: () => true,
+      captureReadOnly: () => false,
+      consumeCapture: () => true,
+      captureSaved,
+    })
+    await call('slides:text-draft', true)
+    try {
+      expect(await call('slides:save', 'user')).toMatchObject({ ok: true })
+    } finally {
+      await call('slides:text-draft', false)
+    }
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(deckPath, true)
+  })
+
   it('read-only: Save is refused with no write and no hook', async () => {
     bindPolicy({ readOnly: [deckPath] })
     const r = (await call('slides:save', 'user')) as { ok: boolean }

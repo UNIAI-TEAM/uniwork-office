@@ -53,6 +53,18 @@ vi.mock('electron', () => ({
   },
 }))
 
+const left = vi.hoisted(() => ({ out: {} as object }))
+vi.mock('../src/main/save-pdf-file', async (original) => {
+  const real = await original<typeof import('../src/main/save-pdf-file')>()
+  return {
+    ...real,
+    savePdfToPath: async (...args: Parameters<typeof real.savePdfToPath>) => ({
+      ...(await real.savePdfToPath(...args)),
+      ...left.out,
+    }),
+  }
+})
+
 import {
   createPdfView,
   flushPdfSave,
@@ -235,6 +247,32 @@ describe('pdf:save UniWork seam', () => {
     expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, false)
     expect((await ask('internal')).ok).toBe(false)
     expect(hook).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['skippedTextEdits', { pageIndex: 0, oldText: 'old', reason: 'not found' }],
+    ['skippedTextInserts', { editIndex: 0, pageIndex: 0, reason: 'no font' }],
+    ['skippedImageEdits', { editIndex: 0, pageIndex: 0, reason: 'not found' }],
+    ['skippedStampMoves', { pageIndex: 0, rect: [0, 0, 1, 1], reason: 'not found' }],
+  ])('says that the file is behind when that save leaves out one of %s', async (list, skipped) => {
+    const path = await makePdf('doc.pdf')
+    const wc = openView(path)
+    const captureSaved = vi.fn()
+    setUniworkDocumentPolicy({
+      isBound: () => true,
+      isReadOnly: () => true,
+      captureReadOnly: () => false,
+      consumeCapture: () => true,
+      captureSaved,
+    })
+    left.out = { [list]: [skipped] }
+    try {
+      const result = await save(wc, request(path, { ...rotate, origin: 'internal' }))
+      expect(result).toEqual({ ok: true, [list]: [skipped] })
+    } finally {
+      left.out = {}
+    }
+    expect(captureSaved).toHaveBeenCalledExactlyOnceWith(path, true)
   })
 
   it('refuses autosave onto a bound path: no write, no hook', async () => {

@@ -1777,10 +1777,14 @@ function registerPdfIpc(): void {
         else notifyUniworkUserSave(target)
         return { ok: true }
       }
-      const { skippedTextEdits, skippedTextInserts, skippedImageEdits, skippedStampMoves } =
-        await savePdfToPath(path, target, request)
+      const skips = await savePdfToPath(path, target, request)
+      const { skippedTextEdits, skippedTextInserts, skippedImageEdits, skippedStampMoves } = skips
       if (uniwork.fireHook) notifyUniworkUserSave(target)
-      if (uniwork.captured) notifyUniworkCaptured(target)
+      if (uniwork.captured) {
+        // the tab goes with this save, and what the file did not take goes with it
+        const behind = Object.values(skips).some((skipped) => skipped.length > 0)
+        notifyUniworkCaptured(target, behind)
+      }
       if (request.redactions !== undefined) {
         // Commit document identity only after the atomic write succeeds. Revoke the
         // source grant so stale renderer requests cannot write back to the original.
