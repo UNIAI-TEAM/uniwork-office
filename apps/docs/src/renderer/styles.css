@@ -8157,6 +8157,32 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   cursor: default;
 }
 
+/* the border pen colour: its swatch shows the colour the pen draws with */
+.table-tool-group .table-pen-color {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 72px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0 6px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.table-tool-group .table-pen-color.active {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+
+.table-pen-swatch {
+  flex: 1;
+  height: 10px;
+  border: 1px solid var(--docs-swatch-outline);
+}
+
 .table-tool-group button.danger {
   color: var(--danger);
 }
