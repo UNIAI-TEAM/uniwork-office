@@ -55,11 +55,65 @@ describe('a page with no text', () => {
     expect(blank).toContain('blank page')
   })
 
-  it('is not called blank where the pictures cannot be listed', async () => {
-    const [, scan, blank] = await read({ listImages: () => Promise.reject(new Error('no')) })
+  it('is called neither blank nor a scan where the pictures cannot be listed', async () => {
+    const over = { listImages: () => Promise.reject(new Error('no')) }
+    const [, scan, blank] = await read(over)
 
-    expect(scan).toContain('probably a scan')
-    expect(blank).toContain('probably a scan')
+    for (const page of [scan, blank]) {
+      expect(page).toContain('could not be checked')
+      expect(page).not.toContain('probably')
+      expect(page).not.toContain('blank page')
+    }
+    const miss = await run('search_text', { query: 'invoice' }, over)
+    expect(miss).toContain('Not searched: pages 2-3 have no readable text.')
+  })
+
+  it('counts the pictures as pending edits leave them', async () => {
+    const [, emptied, added] = await read({
+      isImageClaimed: () => true,
+      pendingPictures: () => [2],
+    })
+
+    expect(emptied).toContain('blank page')
+    expect(added).toContain('probably a scan')
+  })
+
+  it('is not handed over empty when recognition finishes during the read', async () => {
+    const [, scan] = await read({ ocrText: (i) => (i === 1 ? 'Invoice 42' : null) })
+
+    expect(scan).toContain('no readable text')
+    expect(scan).not.toContain('recovered by OCR')
+  })
+
+  it('names every page a search could not look into', async () => {
+    const index = Array.from({ length: 44 }, () => entry(''))
+    const miss = await run(
+      'search_text',
+      { query: 'invoice' },
+      {
+        doc: () => ({ numPages: 44 }) as never,
+        searchIndex: () => Promise.resolve(index),
+        listImages: () =>
+          Promise.resolve(index.map((_, pageIndex) => ({ pageIndex, rect: [0, 0, 100, 100] }))),
+      },
+    )
+
+    expect(miss).toContain('Not searched: pages 1-44 have no readable text')
+  })
+
+  it('does not call a short recognised page unsearched', async () => {
+    const index = [entry('Quarterly report'), entry('Paid'), entry('')]
+    const hit = await run(
+      'search_text',
+      { query: 'paid' },
+      {
+        searchIndex: () => Promise.resolve(index),
+        ocrText: (i) => (i === 1 ? 'Paid' : null),
+      },
+    )
+
+    expect(hit).toContain('Page 2:')
+    expect(hit).not.toContain('Not searched')
   })
 
   it('reads as its words once recognition gave them', async () => {

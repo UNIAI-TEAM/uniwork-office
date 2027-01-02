@@ -95,6 +95,12 @@ export interface PdfAiDeps {
   ocrBusy?(): boolean
   /** what is added and not saved yet, by record id: inserted text, markups, drawings, fields */
   pendingItems?(): readonly { id: string; pageIndex: number }[]
+  /** original page indices of the pictures pending edits put on pages */
+  pendingPictures?(): readonly number[]
+  /** the kind of the form field of this name, once the fields are read */
+  formFieldKind?(name: string): string | undefined
+  /** a waiting Mind call takes the watermark or header away: a save that writes them overtakes it */
+  watchStamps?(watch: boolean): void
   /** Text selection cached at mouseup (native DOM selections collapse when focus moves
       into the panel); page..lastPage is the original-page span it covers */
   selection(): {
@@ -1376,28 +1382,47 @@ function liveIndex(deps: PdfAiDeps): Promise<LivePageEntry[]> | null {
 }
 
 /**
- * The pages among `textless` (original indices) whose words are somewhere the editor cannot read:
- * those with a picture on them, or all of them where the pictures cannot be listed. The rest are
- * blank.
+ * The original indices of the pages that carry a picture as the document stands: those of the file
+ * no pending edit has taken, and those pending edits put there. Null where they cannot be listed.
  */
-async function unreadPages(deps: PdfAiDeps, textless: readonly number[]): Promise<Set<number>> {
-  if (textless.length === 0) return new Set()
-  let images: PageImageRef[] | null = null
+async function picturedPages(deps: PdfAiDeps): Promise<Set<number> | null> {
+  let saved: PageImageRef[]
   try {
-    images = await deps.listImages()
+    saved = await deps.listImages()
   } catch {
-    // not known: a page with no text is not called blank
+    return null
   }
-  const pictured = images && new Set(images.map((ref) => ref.pageIndex))
-  return new Set(textless.filter((i) => !pictured || pictured.has(i)))
+  return new Set([
+    ...saved.filter((ref) => !deps.isImageClaimed?.(ref)).map((ref) => ref.pageIndex),
+    ...(deps.pendingPictures?.() ?? []),
+  ])
 }
 
-/** what stands under a page that has no text, so the model never takes it for an empty one */
-function noTextNote(deps: PdfAiDeps, unread: boolean): string {
-  if (!unread) return '(blank page: no text and no picture on it)'
-  return deps.ocrBusy?.()
-    ? '(no readable text yet: this page is probably a scan and is still being recognised. Tell the person it is not ready yet, and read it again shortly.)'
-    : '(no readable text: this page is probably a scan. You cannot read it, so tell the person that; do not treat it as an empty page.)'
+/** a page with next to no text which recognition gave no words to either */
+const isUnread = (deps: PdfAiDeps, origIdx: number, text: string): boolean =>
+  isScannedText(text) && !(text.trim() && deps.ocrText(origIdx)?.trim())
+
+/** what stands under a page that has no text, so the model never takes it for an empty one;
+ *  `pictured` is null where that could not be checked */
+function noTextNote(deps: PdfAiDeps, pictured: boolean | null): string {
+  if (pictured === false) return '(blank page: no text and no picture on it)'
+  if (deps.ocrBusy?.()) {
+    return '(no readable text yet: this page is still being recognised. Tell the person it is not ready yet, and read it again shortly.)'
+  }
+  return pictured
+    ? '(no readable text: this page is probably a scan. You cannot read it, so tell the person that; do not treat it as an empty page.)'
+    : '(no readable text, and whether this page holds a scan could not be checked. Tell the person you cannot read it; do not treat it as an empty page.)'
+}
+
+/** "1-3, 7": every page named, runs joined */
+function pageRanges(pages: readonly number[]): string {
+  const runs: [number, number][] = []
+  for (const page of pages) {
+    const last = runs.at(-1)
+    if (last && page === last[1] + 1) last[1] = page
+    else runs.push([page, page])
+  }
+  return runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ')
 }
 
 async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promise<ToolExecution> {
@@ -1426,20 +1451,17 @@ async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promi
       : ''
     pages.push({ n, text })
   }
-  const unread = await unreadPages(
-    deps,
-    pages.filter((page) => isScannedText(page.text)).map((page) => page.n - 1),
-  )
+  const pictured = pages.some((page) => isScannedText(page.text)) ? await picturedPages(deps) : null
   let out = ''
   for (const page of pages) {
     const { n } = page
     let text = page.text
-    if (deps.ocrText(n - 1)?.trim()) {
+    if (isUnread(deps, n - 1, text)) {
+      const picture = pictured ? pictured.has(n - 1) : null
+      // a few words on a page with no picture are all it holds
+      if (picture !== false || !text.trim()) text = `${text}\n${noTextNote(deps, picture)}`
+    } else if (deps.ocrText(n - 1)?.trim()) {
       text = `(recovered by OCR; may contain recognition errors)\n${text}`
-    } else if (unread.has(n - 1)) {
-      text = `${text}\n${noTextNote(deps, true)}`
-    } else if (!text.trim()) {
-      text = noTextNote(deps, false)
     }
     out += `[Page ${n}]\n${text.trim()}\n\n`
     if (out.length > READ_CHUNK_CHARS) {
@@ -1474,13 +1496,20 @@ async function searchText(deps: PdfAiDeps, input: Record<string, unknown>): Prom
   }
   if (matches.length > 40) lines.push(`(${matches.length} matches total; only the first 40 listed)`)
   const textless = index.flatMap((entry, i) =>
-    !deps.isDeleted(i) && isScannedText(entry.text) ? [i] : [],
+    !deps.isDeleted(i) && isUnread(deps, i, entry.text) ? [i] : [],
   )
-  const unread = [...(await unreadPages(deps, textless))].map((i) => i + 1)
+  const pictured = textless.length > 0 ? await picturedPages(deps) : null
+  const unread = textless.filter((i) => !pictured || pictured.has(i)).map((i) => i + 1)
+  const many = unread.length > 1
+  const why = deps.ocrBusy?.()
+    ? ' yet: recognition is still running, so search again shortly'
+    : pictured
+      ? ` (probably ${many ? 'scans' : 'a scan'})`
+      : ''
   const note =
     unread.length === 0
       ? ''
-      : `\n(Not searched: ${unread.length > 1 ? 'pages' : 'page'} ${unread.slice(0, 40).join(', ')}${unread.length > 40 ? ', …' : ''} ${unread.length > 1 ? 'have' : 'has'} no readable text${deps.ocrBusy?.() ? ' yet: recognition is still running, so search again shortly' : ' (probably scans)'}. Do not say the words are absent from the document without saying these pages could not be read.)`
+      : `\n(Not searched: ${many ? 'pages' : 'page'} ${pageRanges(unread)} ${many ? 'have' : 'has'} no readable text${why}. Do not say the words are absent from the document without saying these pages could not be read.)`
   return {
     output: (lines.join('\n') || 'No matches found') + note,
     summary: t('aiToolSearch', { query, count: matches.length }),

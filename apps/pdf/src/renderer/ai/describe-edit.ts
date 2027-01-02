@@ -81,12 +81,26 @@ export interface DescribeEditDeps {
   pageOrder(): readonly number[]
   /** what is added and not saved yet, by record id: inserted text, markups, drawings, fields */
   pendingItems(): readonly { id: string; pageIndex: number }[]
+  formFieldKind(name: string): string | undefined
 }
 
 type Fields = Record<string, unknown>
 
 const fieldsOf = (value: unknown): Fields =>
   (typeof value === 'object' && value !== null ? value : {}) as Fields
+
+/** true for a call that takes away the watermark or the header and footer added this session */
+export function removesStamps({ name, input }: AgentToolCall): boolean {
+  if (name === 'set_watermark') return !replacementText(input.text)
+  if (name === 'set_header_footer') {
+    return (
+      input.page_number !== true && Object.values(headerFooterSlots(input)).every((slot) => !slot)
+    )
+  }
+  return name === 'apply_ops' && Array.isArray(input.ops)
+    ? input.ops.some((op: unknown) => fieldsOf(op).op === 'setStamps')
+    : false
+}
 
 export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindChange[] {
   const { t, lang } = deps
@@ -114,7 +128,7 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
     if (typeof input.pages === 'string') {
       const text = input.pages.trim()
       if (text.toLowerCase() === 'all') return order.map((i) => i + 1)
-      return parsePageRanges(text, Number.MAX_SAFE_INTEGER) ?? []
+      return parsePageRanges(text, deps.pageCount()) ?? []
     }
     const page = Number(input.page ?? fieldsOf(input.field).pageIndex ?? undefined)
     if (Number.isInteger(page) && page > 0) return [page]
@@ -155,12 +169,19 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
       return say('willAdd', newPage(fields.after ?? fields.after_page))
     if (kind === 'setFormValue') {
       const value = fieldsOf(fields.value)
-      const emptied = value.checked === undefined && String(value.value ?? '') === ''
-      return named(emptied ? 'willDelete' : 'willEdit', 'aiMindFormField', String(value.name ?? ''))
+      const name = String(value.name ?? '')
+      // as the tool takes it: a checkbox goes by its tick, every other field by its text
+      const field = deps.formFieldKind(name)
+      const emptied =
+        field !== 'checkbox' &&
+        !(field === undefined && value.checked === true) &&
+        String(value.value ?? '') === ''
+      return named(emptied ? 'willDelete' : 'willEdit', 'aiMindFormField', name)
     }
     if (kind === 'setMetadata') {
+      // null forgets the pending properties: the file keeps its own
       if (fields.metadata === null) {
-        return say('willDelete', t('aiMindWholeDocument', { what: words('willDelete') }))
+        return say('willEdit', t('aiMindWholeDocument', { what: words('willEdit') }))
       }
       for (const [name, value] of Object.entries(fieldsOf(fields.metadata))) {
         if (value === undefined || value === null) continue
@@ -172,26 +193,26 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
     const input = fieldsOf(fields.input)
     const key =
       kind === 'editFormWidget' && input.remove ? 'willDelete' : (OP_WORDS[kind] ?? 'willEdit')
-    const pages = namedPages(fields)
-    say(key, onPages(words(key), pages.length > 0 ? pages : pendingPage(fields.id)))
+    // what an id names is where it is, whatever page the call also says
+    const pages = typeof fields.id === 'string' ? pendingPage(fields.id) : namedPages(fields)
+    say(key, onPages(words(key), pages))
   }
 
   const tool = (name: string, input: Fields): void => {
     if (name === 'insert_blank_page') return say('willAdd', newPage(input.after_page))
     const emptied =
       ((name === 'edit_text' || name === 'edit_block') && !replacementText(input.new_text)) ||
-      (name === 'set_watermark' && !replacementText(input.text)) ||
-      (name === 'set_header_footer' &&
-        input.page_number !== true &&
-        Object.values(headerFooterSlots(input)).every((slot) => !slot))
+      removesStamps({ id: '', name, input })
     const key = emptied
       ? 'willDelete'
       : name === 'find_sensitive_info' && input.mark === true
         ? 'willAdd'
         : (TOOL_WORDS[name] ?? 'willEdit')
     if (WHOLE.has(name)) return say(key, t('aiMindWholeDocument', { what: words(key) }))
-    const pages = namedPages(input)
-    say(key, onPages(words(key), pages.length > 0 ? pages : pendingPage(input.id)))
+    say(
+      key,
+      onPages(words(key), typeof input.id === 'string' ? pendingPage(input.id) : namedPages(input)),
+    )
   }
 
   if (call.name === 'apply_ops') {

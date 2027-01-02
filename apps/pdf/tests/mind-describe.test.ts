@@ -17,6 +17,7 @@ const deps: DescribeEditDeps = {
     { id: 't2', pageIndex: 3 },
     { id: 'm1', pageIndex: 0 },
   ],
+  formFieldKind: (name) => (name === 'Agree' ? 'checkbox' : 'text'),
 }
 const said = (name: string, input: Record<string, unknown>): string[] =>
   describeEdit({ id: 'c', name, input }, deps).map((line) => line.where)
@@ -55,6 +56,27 @@ describe('the card of a PDF edit', () => {
       'Delete content: document property “title”',
       'Edit content: document property “author”',
     ])
+  })
+
+  it('goes by the kind of a form field, and by an id over a page said beside it', () => {
+    const ops = [
+      { op: 'setFormValue', value: { name: 'Customer', value: '', checked: false } },
+      { op: 'setFormValue', value: { name: 'Agree', checked: false } },
+      { op: 'removeTextInsert', id: 'Tt2', page: 1 },
+      { op: 'setMetadata', metadata: null },
+    ]
+
+    expect(said('apply_ops', { ops })).toEqual([
+      'Delete content: form field “Customer”',
+      'Edit content: form field “Agree”',
+      'Delete content: page 4',
+      'Edit content: the whole document',
+    ])
+    expect(said('delete_inserted_text', { id: 't2', page: 1 })).toEqual(['Delete content: page 4'])
+  })
+
+  it('does not spread a range over pages the file has not got', () => {
+    expect(said('crop_pages', { pages: '1-999999999' })).toEqual(['Change the page setup'])
   })
 
   it('says where a new page goes only when that page is there', () => {

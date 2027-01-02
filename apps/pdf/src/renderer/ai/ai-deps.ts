@@ -38,6 +38,7 @@ export function createPdfAiDeps(env: PdfAiEnv): PdfAiDeps {
     capability: (key) => cap(key),
     ocrText: (idx) => api().ocrText(idx),
     ocrBusy: () => api().ocrBusy?.() ?? false,
+    pendingPictures: () => api().pendingPictures?.() ?? [],
     contentRevision: () => api().contentRevision?.() ?? '',
     selection: env.selection,
     selectionOnly: env.selectionOnly,

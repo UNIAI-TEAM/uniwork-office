@@ -351,11 +351,11 @@ it('edits nothing when the person says no', async () => {
 }, 60_000)
 
 /** an edit made without a card, then a card, then the person's own save while it waits */
-async function savedUnderACard(first: Call) {
+async function savedUnderACard(first: Call, second: Call = held('b', 1)) {
   const app = await openApp()
   await app.ask([first])
   await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
-  await app.ask([held('b', 1)])
+  await app.ask([second])
   await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
   await app.press('s')
   await vi.waitFor(() => expect(app.save).toHaveBeenCalledTimes(1), LONG)
@@ -372,6 +372,32 @@ it('keeps the card good across a save that moves nothing', async () => {
 
 it('drops the card at a save that moved the pages it names', async () => {
   expect(await savedUnderACard(ADD_A_PAGE)).toMatch(/file changed/)
+}, 60_000)
+
+it('drops a card that takes the watermark away once a save wrote it', async () => {
+  const watermark = (id: string, text: string): Call => ({
+    id,
+    name: 'set_watermark',
+    input: { text },
+    needs_person: text === '',
+  })
+
+  expect(await savedUnderACard(watermark('w', 'DRAFT'), watermark('r', ''))).toMatch(/file changed/)
+}, 60_000)
+
+it('drops the card while a save that moves its pages is still writing', async () => {
+  const save = vi.fn(() => new Promise<{ ok: boolean }>(() => {}))
+  const app = await openApp({ save })
+  await app.ask([ADD_A_PAGE])
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
+  await app.ask([held('b', 1)])
+  await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
+  await app.press('s')
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1), LONG)
+  await act(async () => app.button('Change')!.click())
+  await vi.waitFor(() => expect(app.server.sent).toHaveLength(2), LONG)
+
+  expect(app.server.sent[1]!.results[0]!.content).toMatch(/file changed/)
 }, 60_000)
 
 it('writes no file when it was read again while the confirmation waited', async () => {
