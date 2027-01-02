@@ -102,6 +102,7 @@ export const pt = {
   willAddColumn: 'Adicionar uma coluna à tabela ao lado da coluna “{text}”',
   willDeleteColumn: 'Excluir a coluna “{text}” da tabela',
   willDeleteTable: 'Excluir a tabela “{text}” inteira',
+  willDeleteEmptyTable: 'Excluir uma tabela vazia',
   nthPlace: '{what} (posição {number})',
   readOnly: 'Sua organização só permite que o Mind leia e responda.',
   waitingYou: 'O Mind está aguardando sua aprovação.',

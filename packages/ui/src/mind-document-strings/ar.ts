@@ -102,6 +102,7 @@ export const ar = {
   willAddColumn: 'إضافة عمود إلى الجدول بجوار العمود «{text}»',
   willDeleteColumn: 'حذف عمود الجدول «{text}»',
   willDeleteTable: 'حذف الجدول «{text}» بالكامل',
+  willDeleteEmptyTable: 'حذف جدول فارغ بأكمله',
   nthPlace: '{what} (الموضع {number})',
   readOnly: 'تسمح مؤسستك لـ Mind بالقراءة والإجابة فقط.',
   waitingYou: 'ينتظر Mind موافقتك.',

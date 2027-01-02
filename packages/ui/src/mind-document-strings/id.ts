@@ -103,6 +103,7 @@ export const id = {
   willAddColumn: 'Tambahkan kolom tabel di dekat kolom “{text}”',
   willDeleteColumn: 'Hapus kolom tabel “{text}”',
   willDeleteTable: 'Hapus seluruh tabel “{text}”',
+  willDeleteEmptyTable: 'Hapus tabel kosong',
   nthPlace: '{what} (tempat ke-{number})',
   readOnly: 'Organisasi Anda hanya mengizinkan Mind membaca dan menjawab.',
   waitingYou: 'Mind menunggu persetujuan Anda.',
