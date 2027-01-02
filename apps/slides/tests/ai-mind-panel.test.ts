@@ -69,6 +69,9 @@ import { zh } from '../src/renderer/i18n/ai/zh'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { SlidesMindPanel, type SlidesMindPanelProps } from '../src/renderer/ai/SlidesMindPanel'
+import { createSlidesMindPort } from '../src/renderer/ai/mind-port'
+import { mindText } from '../../../packages/ui/src/strings-mind-document'
+import { getLang, t } from '../src/renderer/i18n/locale'
 import { createGeneratedPageStore, landGeneratedPagesInSession } from '../src/session'
 import { buildAllRenderSlides } from '../src/session/render'
 
@@ -722,5 +725,38 @@ describe('PowerPoint’s Mind dock', () => {
     expect(JSON.stringify(session.opened.deck.slides.slice(0, 2))).toBe(kept)
     ipc('slides:undo')
     expect(deckState()).toBe(first)
+  })
+})
+
+describe('what PowerPoint’s card says of an edit', () => {
+  const port = createSlidesMindPort(
+    { id: 't', systemPrompt: '', tools: [], executeTool: () => ({ output: '', summary: '' }) },
+    () => {
+      throw new Error('describing reads no host')
+    },
+  )
+  const said = async (name: string, input: Record<string, unknown>) =>
+    (await port.describe!({ id: 'c', name, input })).map((line) => line.where)
+  const onSlide = (what: string) => `${t('aiScopeSlide', { n: 1 })} · ${what}`
+  const op = (fields: Record<string, unknown>) =>
+    said('apply_ops', { ops: [{ target: { slide: 0, el: 'e' }, ...fields }] })
+
+  it('names what a script calls beside the sentence that came with it', async () => {
+    const lines = await said('execute_slide_script', {
+      slideIndex: 0,
+      explanation: 'Move the title',
+      code: 'setText("title", "Overwritten")',
+    })
+    expect(lines).toEqual([onSlide('Move the title'), onSlide(t('aiOpEditText'))])
+  })
+
+  it('tells a deletion from an insertion, and a redone slide from a new one', async () => {
+    const deleted = onSlide(mindText(getLang(), 'willDelete'))
+    expect(await op({ op: 'tableStructure', kind: 'insert-row', index: 0 })).not.toContain(deleted)
+    expect(await op({ op: 'tableStructure', kind: 'delete-row', index: 0 })).toContain(deleted)
+    expect(await op({ op: 'clearNarration' })).toEqual([deleted])
+    expect(await said('regenerate_slide', { slideIndex: 0 })).toEqual([
+      onSlide(mindText(getLang(), 'willRedoSlide')),
+    ])
   })
 })

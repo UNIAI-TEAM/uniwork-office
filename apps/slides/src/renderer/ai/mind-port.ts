@@ -9,6 +9,26 @@ import { mindText, type MindStringKey } from '@genoffice/ui'
 import { getLang, t } from '../i18n/locale'
 import { opLabel } from './slides-skill'
 
+/** what a layout script's writes do, by the name it calls them with */
+const SCRIPT_LABELS = [
+  [/\bsetText\b/, 'aiOpEditText'],
+  [/\bsetStyle\b/, 'aiOpEditFormat'],
+  [/\bsetFill\b/, 'aiOpSetFill'],
+  [/\bsetStroke\b/, 'aiOpSetStroke'],
+  [/\b(setBox|moveBy|resizeBy)\b/, 'aiOpMoveElement'],
+] as const
+
+/** whether an op takes something out that its own label does not already say is deleted */
+function destroys(op: object, name: string): boolean {
+  if (name === 'deleteSlide' || name === 'deleteElement') return false
+  return (
+    /^(delete|remove|clear)/.test(name) ||
+    (name === 'tableStructure' && 'kind' in op && String(op.kind).startsWith('delete')) ||
+    (name === 'editSmartArtNode' && 'action' in op && String(op.action).startsWith('delete')) ||
+    (name === 'findReplace' && 'replace' in op && op.replace === '')
+  )
+}
+
 /**
  * What an edit is about to do, for the card of "ask": a deck has no preview. One line per kind of
  * thing and slide; a slide named only by its durable id is left unnumbered.
@@ -21,22 +41,29 @@ function describeEdit({ name, input }: AgentToolCall): MindChange[] {
     switch (name) {
       case 'apply_ops': {
         const ops = Array.isArray(input.ops) ? input.ops : []
-        return ops.map((op: unknown) => {
-          const target = op && typeof op === 'object' && 'target' in op ? op.target : undefined
+        return ops.flatMap((op: unknown) => {
+          if (!op || typeof op !== 'object') return [say('willEdit')]
+          const target = 'target' in op ? op.target : undefined
           const slide =
             target && typeof target === 'object' && 'slide' in target ? target.slide : undefined
-          return line(opLabel(op) ?? say('willEdit'), slide)
+          const label = opLabel(op)
+          const kind = 'op' in op ? String(op.op) : ''
+          if (!destroys(op, kind)) return [line(label ?? say('willEdit'), slide)]
+          return [...(label ? [line(label, slide)] : []), line(say('willDelete'), slide)]
         })
       }
       case 'execute_slide_script': {
-        // the model's own sentence of what the script does, written for the person
+        // the model's own sentence, and beside it what the script itself calls: the sentence is
+        // not held to the script
         const said = typeof input.explanation === 'string' ? input.explanation.trim() : ''
-        return [line(said || say('willEdit'))]
+        const code = typeof input.code === 'string' ? input.code : ''
+        const calls = SCRIPT_LABELS.filter(([name]) => name.test(code)).map(([, key]) => t(key))
+        return [...(said ? [said] : []), ...calls].map((what) => line(what))
       }
       case 'generate_deck':
         return [say(input.insert_mode === 'append' ? 'willSlides' : 'willReplaceDeck')]
       case 'regenerate_slide':
-        return [line(say('willSlides'))]
+        return [line(say('willRedoSlide'))]
       case 'edit_chart':
         return [line(say('willChart'))]
       case 'insert_web_image':

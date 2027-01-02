@@ -11,6 +11,7 @@ import { Mark, type Node } from '@tiptap/pm/model'
 import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state'
 
 import { getLang } from '../i18n/locale'
+import { picturesReplaceLoses } from './tools'
 import {
   captureRunSnapshot,
   restoreRunSnapshot,
@@ -106,21 +107,38 @@ const OP_WORDS: Record<string, MindStringKey> = {
   insertToc: 'willAdd',
 }
 
+function opWord(op: unknown): MindStringKey {
+  if (!op || typeof op !== 'object' || !('op' in op) || typeof op.op !== 'string') {
+    return 'willFormat'
+  }
+  // a replacement with nothing takes the words out
+  if (op.op === 'findReplace' && 'replace' in op && op.replace === '') return 'willDelete'
+  return OP_WORDS[op.op] ?? 'willFormat'
+}
+
 /**
  * What an edit is about to do, for the card of "ask": Word shows no preview. One line per kind of
- * thing, so that a deletion is said beside the formatting it comes with.
+ * thing, so that a deletion is said beside what it comes with.
  */
-function describeEdit({ name, input }: AgentToolCall): MindChange[] {
+function describeEdit(call: AgentToolCall, editor: Editor): MindChange[] {
+  const { name, input } = call
   const keys = (): MindStringKey[] => {
-    if (name === 'apply_ops') {
-      const ops = Array.isArray(input.ops) ? input.ops : []
-      return ops.map((op: unknown) => {
-        const kind = op && typeof op === 'object' && 'op' in op ? op.op : undefined
-        return (typeof kind === 'string' && OP_WORDS[kind]) || 'willFormat'
-      })
+    switch (name) {
+      case 'apply_ops':
+        return (Array.isArray(input.ops) ? input.ops : []).map(opWord)
+      case 'write_document':
+        return [input.replaceDocument === true ? 'willRewrite' : 'willAdd']
+      case 'replace_blocks':
+        return picturesReplaceLoses(editor, input) > 0
+          ? ['willReplace', 'willPictureDelete']
+          : ['willReplace']
+      case 'set_header_footer':
+        return input.text === '' ? ['willHeader', 'willDelete'] : ['willHeader']
+      case 'set_watermark':
+        return [typeof input.text === 'string' && input.text ? 'willPage' : 'willWatermarkRemove']
+      default:
+        return [TOOL_WORDS[name] ?? 'willEdit']
     }
-    if (name === 'write_document' && input.replaceDocument === true) return ['willRewrite']
-    return [TOOL_WORDS[name] ?? 'willEdit']
   }
   const found = [...new Set(keys())]
   return (found.length > 0 ? found : (['willEdit'] as const)).map((key) => ({
@@ -266,14 +284,15 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
         return work
       },
     },
-    describe: describeEdit,
-    // by content: a save rewrites its own bookkeeping, which is no change of the file
+    describe: (call) => describeEdit(call, host().editor()),
+    // by content: a save re-reads the file and rewrites its bookkeeping, which is no change of it
     revision() {
       const now = stand()
+      const side = host().side()
       const unchanged =
         seen !== null &&
         sameContent(seen.doc, now.doc) &&
-        (host().side()?.unchanged(seen.side, now.side) ?? true)
+        (!side || side.unchanged(seen.side, now.side) || side.alike(seen.side, now.side))
       if (!unchanged) version++
       seen = now
       return String(version)
