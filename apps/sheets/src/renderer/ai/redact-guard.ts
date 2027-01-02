@@ -60,9 +60,9 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   set_range: (op) => gridOf(op),
   clear_range: (op) => rangeOf(op.range),
   fill_range: (op) => rangeOf(op.target),
-  copy_range: (op) => targetOf(op),
+  copy_range: (op) => blockAt(op),
   // a move clears its source and writes its target; both are checked
-  move_range: (op) => targetOf(op),
+  move_range: (op) => blockAt(op),
   convert_to_values: (op) => rangeOf(op.range),
   sort_range: (op) => rangeOf(op.range),
   find_replace: (op) => rangeOf(op.range),
@@ -89,8 +89,8 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   duplicate_sheet: () => ENTIRE_SHEET,
 }
 
-/** The cells a copy or a move writes: a target of one cell is the corner of a block like the source. */
-function targetOf(op: Record<string, unknown>): RangeBounds | null {
+/** The cells a block lands on: its target may name the first one alone. */
+function blockAt(op: Record<string, unknown>): RangeBounds | null {
   const target = rangeOf(op.target)
   const source = rangeOf(op.source)
   if (!target || !source) return target

@@ -459,6 +459,8 @@ interface ExcelShellProps {
   }) => Promise<string | null>
   readonly onUnprotectSheet: (password: string) => Promise<string | null>
   readonly sheetTabActions: SheetTabActions | null
+  /// Counts the workbooks opened one over the other.
+  readonly workbookTurn: number
   /// Effective workbook structure lock (null = no file open).
   readonly onGetWorkbookProtection: () => boolean | null
   /// True when the current OOXML file is encrypted with a workbook-open password.
@@ -635,6 +637,7 @@ export function ExcelShell({
   onProtectSheet,
   onUnprotectSheet,
   sheetTabActions,
+  workbookTurn,
   onGetWorkbookProtection,
   passwordProtected,
   spellcheckOn,
@@ -1818,6 +1821,7 @@ export function ExcelShell({
         />
       )}
       <SheetTabContextMenu
+        workbook={workbookTurn}
         actions={sheetTabActions}
         getSheetProtected={() => onGetSheetProtection()?.protected ?? null}
         getWorkbookLocked={onGetWorkbookProtection}

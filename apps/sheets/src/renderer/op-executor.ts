@@ -12,13 +12,15 @@ import {
   parseAddress,
   parseRange,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { IRange } from '@univerjs/core'
+import { CellValueType, type IRange, type IUndoRedoItem } from '@univerjs/core'
+import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { computeSortedRowOrder } from '@genoffice/xlsx-gateway/domain/sort-range'
 import {
   copyTargetBounds,
   filteredCopySourceRows,
+  MAX_EXPANDED_CELL_OPS,
   matchableCellText,
   replaceOccurrences,
   type WorkbookOperation,
@@ -68,11 +70,17 @@ import {
   inBatchTurn,
   openUndoBatch,
   provenUndo,
+  watchTyped,
   whileBatchWaits,
   whileBatchWrites,
+  type TypedWatch,
   type UndoBatch,
 } from './undo-batch'
-import { journalSuppression, lazySheetScreenExtent } from './univer-state'
+import {
+  journalSuppression,
+  lazySheetScreenExtent,
+  loadAutoHeightSuppression,
+} from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -172,12 +180,17 @@ interface OpRun {
   readonly userFacing: boolean
   /** cells left to the person, who typed there while the change waited */
   readonly left: string[]
+  /** throws when one of `ops` may not run now: cells may have been hidden while the change waited */
+  readonly ifAllowed: (ops: readonly WorkbookOperation[]) => void
 }
 
 export interface ApplyPlanOptions {
   /** Runs after the async prechecks and right before the first mutation; a
    * non-null outcome aborts with that outcome untouched. */
   verifyBeforeApply?: () => ApplyOutcome | null
+  /** For a change that is not the person's own: why `ops` may not run, null when they may. Asked
+   * again after every wait, because cells can be hidden meanwhile. */
+  refusal?: ((ops: readonly WorkbookOperation[]) => string | null) | undefined
   /** Plans that can only be built once the ones before them have applied (a
    * sheet they write to is added there); they apply in the same undo step.
    * `ops` are the whole batch as far as known ahead, the first plan's among
@@ -319,27 +332,41 @@ export async function prefetchOpImages(
   return imageData
 }
 
-/** The batch waits for each chunk to load; only the chunk's own write is the batch's. */
-const applyRangeInLoadedChunks: typeof applyChunksAsLoaded = (
-  runtime,
-  lazyWorkbookRef,
-  worksheet,
-  bounds,
-  applyChunk,
-  setMessage,
-  options,
-) =>
-  whileBatchWaits(
+/**
+ * The batch waits for each chunk to load; only the chunk's own write is the batch's. Given `left`,
+ * the chunks leave out the cells the person typed into meanwhile, and `left` gets their addresses.
+ * `ifAllowed` is asked before each chunk and throws when nothing more may be read or written.
+ */
+function applyRangeInLoadedChunks(
+  runtime: UniverRuntime,
+  lazyWorkbookRef: Parameters<typeof applyChunksAsLoaded>[1],
+  worksheet: UniverWorksheet,
+  bounds: IRange,
+  applyChunk: (chunk: IRange) => void,
+  setMessage: (message: string) => void,
+  {
+    left,
+    ifAllowed,
+    ...options
+  }: { ifAllowed: () => void; neighborColumns?: boolean; left?: string[] },
+): Promise<void> {
+  return whileBatchWaits(
     applyChunksAsLoaded(
       runtime,
       lazyWorkbookRef,
       worksheet,
       bounds,
-      (chunk) => whileBatchWrites(() => applyChunk(chunk)),
+      (chunk) =>
+        whileBatchWrites(() => {
+          ifAllowed()
+          const parts = left ? aroundTyped(worksheet.getSheetId(), chunk, left) : [chunk]
+          parts.forEach(applyChunk)
+        }),
       setMessage,
       options,
     ),
   )
+}
 
 /** Wraps ops the UI built (ribbon, dialogs) into the plan shape the AI path applies. */
 export function planFromOps(
@@ -391,6 +418,28 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
   return sheets
 }
 
+/** The ops of a plan that it writes cell by cell, after all others; the coming names first. */
+function cellOps(plan: ChangePlan): WorkbookOperation[] {
+  return [
+    ...plan.sheetRenames.map(({ sheetId, after }): WorkbookOperation => ({
+      op: 'rename_sheet',
+      sheetId,
+      name: after,
+    })),
+    ...plan.cellChanges.map(({ sheetId, address, after }): WorkbookOperation =>
+      after.formula
+        ? { op: 'set_formula', sheetId, address, formula: after.formula }
+        : { op: 'set_cell', sheetId, address, value: after.value },
+    ),
+    ...plan.formatChanges.map(({ sheetId, range, format }): WorkbookOperation => ({
+      op: 'format_range',
+      sheetId,
+      range,
+      format,
+    })),
+  ]
+}
+
 /** What points at a row, a column or a table by its place. */
 const PLACE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
   'insert_rows',
@@ -432,13 +481,16 @@ export function applyChangePlan(
   }
   // The async prechecks yield — a ribbon click landing during an AI apply must
   // wait its turn.
-  return inBatchTurn(() => applyChangePlanNow(plan, ctx, options))
+  // what is typed from now on is newer than this change, also while it waits for its turn
+  const watch = watchTyped(ctx.runtime)
+  return inBatchTurn(() => applyChangePlanNow(plan, ctx, options, watch)).finally(watch.dispose)
 }
 
 async function applyChangePlanNow(
   plan: ChangePlan,
   ctx: OpExecutorContext,
   options: ApplyPlanOptions,
+  watch: TypedWatch,
 ): Promise<ApplyOutcome> {
   const { runtime, workbook, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
   const notices: string[] = []
@@ -477,7 +529,7 @@ async function applyChangePlanNow(
     }
     const stale = options.verifyBeforeApply?.()
     if (stale) return stale
-    undoBatch = beginUndoBatch(runtime)
+    undoBatch = beginUndoBatch(runtime, watch)
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appCannotReadImage')
     setMessage(reason)
@@ -500,8 +552,13 @@ async function applyChangePlanNow(
     const ifStillHere = () => {
       if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
     }
+    const ifAllowed = (ops: readonly WorkbookOperation[]) => {
+      const reason = options.refusal?.(ops)
+      if (reason) throw new Error(reason)
+    }
     const runPlan = async (plan: ChangePlan) => {
       const plannedOps = opsOf(plan)
+      ifAllowed([...plannedOps, ...cellOps(plan)])
       // Range operations execute before cellChanges so structural inserts
       // establish the final coordinate space first. A fill source can itself
       // be one of those pending cell changes (for example CT2="north"
@@ -530,6 +587,7 @@ async function applyChangePlanNow(
         ifStillHere,
         userFacing: options.userFacing ?? false,
         left,
+        ifAllowed,
       }
       // Checked for the whole batch BEFORE anything applies — a mid-loop
       // throw would leave earlier ops committed.
@@ -541,6 +599,7 @@ async function applyChangePlanNow(
       }
       for (const op of plannedOps) {
         ifStillHere()
+        ifAllowed([op])
         ran.add(op.op)
         await executeOp(op, run)
       }
@@ -598,6 +657,7 @@ async function applyChangePlanNow(
         }
       }
       ifStillHere()
+      ifAllowed(cellOps(plan))
       for (const change of plan.cellChanges) {
         const at = parseRange(change.address)
         if (undoBatch.typed.has(`${change.sheetId}:${at.startRow}:${at.startColumn}`)) {
@@ -686,47 +746,73 @@ function sessionTableRow(
 /** how many of the cells left to the person a notice names */
 const LEFT_NAMED = 10
 
-/** Clears `chunk`, but for the cells the person typed into while the change waited. */
-function clearAroundTyped(
-  sheet: UniverWorksheet,
-  sheetId: string,
-  chunk: IRange,
-  left: string[],
-): void {
+/** The rectangles left of `area` without the cells the person typed into while the change waited. */
+function aroundTyped(sheetId: string, area: IRange, left: string[] = []): IRange[] {
   const kept = new Map<number, number[]>()
   const prefix = `${sheetId}:`
   for (const key of openUndoBatch()?.typed.keys() ?? []) {
     if (!key.startsWith(prefix)) continue
     const [row, column] = key.slice(prefix.length).split(':').map(Number) as [number, number]
-    if (row < chunk.startRow || row > chunk.endRow) continue
-    if (column < chunk.startColumn || column > chunk.endColumn) continue
+    if (row < area.startRow || row > area.endRow) continue
+    if (column < area.startColumn || column > area.endColumn) continue
+    left.push(formatAddress(row, column))
     const columns = kept.get(row)
     if (columns) columns.push(column)
     else kept.set(row, [column])
   }
-  const clear = (row: number, rows: number, column: number, columns: number): void => {
-    if (rows > 0 && columns > 0) sheet.getRange(row, column, rows, columns).clearContent()
+  if (kept.size === 0) return [area]
+  const parts: IRange[] = []
+  const add = (part: Partial<IRange>): void => {
+    const rect = { ...area, ...part }
+    if (rect.startRow <= rect.endRow && rect.startColumn <= rect.endColumn) parts.push(rect)
   }
-  const width = chunk.endColumn - chunk.startColumn + 1
-  let from = chunk.startRow
-  for (const [row, columns] of [...kept].sort(([a], [b]) => a - b)) {
-    clear(from, row - from, chunk.startColumn, width)
-    let column = chunk.startColumn
-    for (const next of columns.sort((a, b) => a - b)) {
-      clear(row, 1, column, next - column)
-      column = next + 1
-      left.push(formatAddress(row, next))
+  const rows = [...kept].sort(([a], [b]) => a - b)
+  rows.forEach(([, columns]) => columns.sort((a, b) => a - b))
+  let next = area.startRow
+  for (let at = 0; at < rows.length;) {
+    const [startRow, columns] = rows[at]!
+    let endRow = startRow
+    // a block that was pasted: its rows go together
+    for (at += 1; rows[at]?.[0] === endRow + 1; at += 1, endRow += 1) {
+      if (rows[at]![1].join() !== columns.join()) break
     }
-    clear(row, 1, column, chunk.endColumn + 1 - column)
-    from = row + 1
+    add({ startRow: next, endRow: startRow - 1 })
+    let startColumn = area.startColumn
+    for (const column of columns) {
+      add({ startRow, endRow, startColumn, endColumn: column - 1 })
+      startColumn = column + 1
+    }
+    add({ startRow, endRow, startColumn })
+    next = endRow + 1
   }
-  clear(from, chunk.endRow + 1 - from, chunk.startColumn, width)
+  add({ startRow: next })
+  return parts
 }
 
 /** One structural / layout / range-level op against the live workbook. */
 async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   const { ctx, workbook, sheetById, plannedCellContents, imageData, notices } = run
   const { runtime, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
+  const ifAllowed = () => run.ifAllowed([op])
+  /** Asks for `area` as if each formula that is moved there were written by itself. Not for a
+   * large one: that would ask cell by cell at every part. */
+  const ifFormulasAllowed = (
+    sheetId: string,
+    area: IRange,
+    formulaAt: (row: number, column: number) => string | null,
+  ): void => {
+    ifAllowed()
+    const rows = area.endRow - area.startRow + 1
+    if (rows * (area.endColumn - area.startColumn + 1) > MAX_EXPANDED_CELL_OPS) return
+    const moved: WorkbookOperation[] = []
+    for (let row = area.startRow; row <= area.endRow; row += 1)
+      for (let column = area.startColumn; column <= area.endColumn; column += 1) {
+        const formula = formulaAt(row, column)
+        if (formula)
+          moved.push({ op: 'set_formula', sheetId, address: formatAddress(row, column), formula })
+      }
+    run.ifAllowed(moved)
+  }
   // BeforeCommandExecute gates cancel commands silently; re-check them
   // here so a gated op fails loud instead of reporting success.
   const gate = lazyGateFailure(state, op)
@@ -996,10 +1082,19 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       lazyWorkbookRef,
       targetSheet,
       parseRange(op.range),
-      (chunk) => clearAroundTyped(targetSheet, op.sheetId, chunk, run.left),
+      (chunk) => {
+        targetSheet
+          .getRange(
+            chunk.startRow,
+            chunk.startColumn,
+            chunk.endRow - chunk.startRow + 1,
+            chunk.endColumn - chunk.startColumn + 1,
+          )
+          .clearContent()
+      },
       setMessage,
       // Clearing writes no formulas; neighbor columns are irrelevant.
-      { neighborColumns: false },
+      { ifAllowed, neighborColumns: false, left: run.left },
     )
   } else if (op.op === 'fill_range') {
     // Fill/copy: tile the source block across the target with bulk
@@ -1083,6 +1178,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       lazyState &&
       !fillWritesFormulas &&
       !fillCarriesStyle &&
+      // the fast path fills the whole area, and again on redo
+      aroundTyped(op.sheetId, dst)[0] === dst &&
       sourceRows === 1 &&
       sourceColumns === 1
     ) {
@@ -1214,6 +1311,15 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       refresh()
       return
     }
+    const fillSourceAt = (row: number, column: number) =>
+      sourceCells[(row - dst.startRow) % sourceRows]?.[(column - dst.startColumn) % sourceColumns]
+    const fillFormulaAt = (row: number, column: number): string | null => {
+      const formula = fillSourceAt(row, column)?.formula
+      if (!formula) return null
+      const rowDelta = row - (src.startRow + ((row - dst.startRow) % sourceRows))
+      const columnDelta = column - (src.startColumn + ((column - dst.startColumn) % sourceColumns))
+      return offsetFormulaRefs(formula, rowDelta, columnDelta)
+    }
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -1224,15 +1330,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         for (let row = chunk.startRow; row <= chunk.endRow; row += 1) {
           const matrixRow: FillMatrixCell[] = []
           for (let column = chunk.startColumn; column <= chunk.endColumn; column += 1) {
-            const sourceRowOffset = (row - dst.startRow) % sourceRows
-            const sourceColumnOffset = (column - dst.startColumn) % sourceColumns
-            const source = sourceCells[sourceRowOffset]?.[sourceColumnOffset]
+            const source = fillSourceAt(row, column)
             if (source?.formula) {
-              const rowDelta = row - (src.startRow + sourceRowOffset)
-              const columnDelta = column - (src.startColumn + sourceColumnOffset)
               matrixRow.push({
                 v: null,
-                f: offsetFormulaRefs(source.formula, rowDelta, columnDelta),
+                f: fillFormulaAt(row, column),
                 si: null,
                 ...(source.s ? { s: source.s } : {}),
               })
@@ -1258,7 +1360,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { neighborColumns: fillWritesFormulas },
+      {
+        ifAllowed: () => ifFormulasAllowed(op.sheetId, dst, fillFormulaAt),
+        neighborColumns: fillWritesFormulas,
+        left: run.left,
+      },
     )
   } else if (op.op === 'move_range') {
     await moveRange(runtime, state, op, ctx.getRedactions?.() ?? null)
@@ -1355,7 +1461,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         },
         setMessage,
         // Reading source values/formula text never needs neighbor columns.
-        { neighborColumns: false },
+        { ifAllowed, neighborColumns: false },
       )
     // A filtered copy keeps only the matching source rows, compacted at
     // the target, as static values (per-row formula reference shifts
@@ -1450,6 +1556,13 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const copyWritesFormulas =
       carriedFormulas.size > 0 ||
       (!filtered && sourceCells.some((row) => row?.some((cell) => cell.f !== null)))
+    const copyFormulaAt = (row: number, column: number): string | null => {
+      if (filtered) return null
+      const [sourceRow, sourceColumn] = [row - rowDelta, column - columnDelta]
+      const cell = sourceCells[sourceRow - src.startRow]?.[sourceColumn - src.startColumn]
+      const formula = cell && (cell.f ?? carriedFormulas.get(`${sourceRow}:${sourceColumn}`))
+      return formula ? offsetFormulaRefs(formula, rowDelta, columnDelta) : null
+    }
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -1471,18 +1584,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
               sourceRow === undefined
                 ? undefined
                 : sourceCells[sourceRow - src.startRow]?.[column - dst.startColumn]
-            const formulaText =
-              !filtered && cell && sourceRow !== undefined
-                ? (cell.f ??
-                  carriedFormulas.get(
-                    `${sourceRow}:${src.startColumn + (column - dst.startColumn)}`,
-                  ) ??
-                  null)
-                : null
+            const formulaText = copyFormulaAt(row, column)
             if (formulaText && cell) {
               matrixRow.push({
                 v: null,
-                f: offsetFormulaRefs(formulaText, rowDelta, columnDelta),
+                f: formulaText,
                 si: null,
                 ...(cell.s ? { s: cell.s } : {}),
               })
@@ -1508,7 +1614,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { neighborColumns: copyWritesFormulas },
+      {
+        ifAllowed: () => ifFormulasAllowed(op.sheetId, writeBounds, copyFormulaAt),
+        neighborColumns: copyWritesFormulas,
+        left: run.left,
+      },
     )
   } else if (op.op === 'convert_to_values') {
     // Freeze formulas into their computed values, chunk by chunk. The
@@ -1569,6 +1679,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         if (touched > 0) chunkRange.setValues(updates)
       },
       setMessage,
+      { ifAllowed, left: run.left },
     )
   } else if (op.op === 'find_replace') {
     // Range-level replace (>MAX_EXPANDED_CELL_OPS cells): scan loaded
@@ -1634,17 +1745,17 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       },
       setMessage,
       // Replacing text in value cells never involves formulas.
-      { neighborColumns: false },
+      { ifAllowed, neighborColumns: false, left: run.left },
     )
   } else if (op.op === 'sort_range') {
     // Range-level sort (>MAX_EXPANDED_CELL_OPS cells). Pass 1 loads
     // every chunk and copies the raw cell payloads out (formulas reject
     // loud — moving formula text re-targets relative references); the
     // row order comes from the same comparator as the per-cell path;
-    // pass 2 reloads each chunk and rewrites the moved rows, carrying
-    // each value's own t (forced-text cells must not re-infer as
-    // numbers). Values move, formats stay, like the per-cell path — the
-    // value-only write keeps the target cell's existing style.
+    // then the moved rows are written, carrying each value's own t
+    // (forced-text cells must not re-infer as numbers). Values move,
+    // formats stay, like the per-cell path — the value-only write keeps
+    // the target cell's existing style.
     const targetSheet = sheetById(op.sheetId)
     const bounds = parseRange(op.range)
     const sortWidth = bounds.endColumn - bounds.startColumn + 1
@@ -1653,10 +1764,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     type SortCell = {
       v: string | number | boolean | null
       t: number | null
-      rich: boolean
+      /** the document of a rich-text cell, for the undo */
+      p: unknown
     }
     const sortCells: SortCell[][] = Array.from({ length: sortHeight }, () =>
-      Array.from({ length: sortWidth }, (): SortCell => ({ v: null, t: null, rich: false })),
+      Array.from({ length: sortWidth }, (): SortCell => ({ v: null, t: null, p: null })),
     )
     await applyRangeInLoadedChunks(
       runtime,
@@ -1685,99 +1797,79 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
               )
             }
             const raw = rawCells[row - chunk.startRow]?.[column - chunk.startColumn]
-            // rich cells materialize no v anywhere — degrade to their
-            // dataStream text, like copy_range / find_replace
-            const isRich = raw?.p != null && raw?.v == null
+            // formatted text is what the cell shows and what is saved of it; a plain
+            // value beside it is the one it had before
+            const text = richCellText(raw)
             sortCells[row - bounds.startRow]![column - bounds.startColumn] = {
-              v:
-                (raw?.v as string | number | boolean | null | undefined) ??
-                (isRich ? richCellText(raw) : null) ??
-                null,
-              t: isRich ? null : (raw?.t ?? null),
-              rich: isRich,
+              v: text ?? (raw?.v as string | number | boolean | null | undefined) ?? null,
+              // it stays text where it lands: without a type 0123 would become 123
+              t: text === null ? (raw?.t ?? null) : CellValueType.FORCE_STRING,
+              p: raw?.p ?? null,
             }
           }
         }
       },
       setMessage,
       // Sorting only moves plain values; formulas are rejected above.
-      { neighborColumns: false },
+      { ifAllowed, neighborColumns: false },
     )
     run.ifStillHere()
+    // the rows were read before or after that change: moving them would lose a value
+    if (aroundTyped(op.sheetId, bounds)[0] !== bounds) {
+      throw new Error('The range was changed while it was read — nothing was sorted; sort again.')
+    }
     const dataRows = sortCells.slice(headerRows)
     const order = computeSortedRowOrder(
       dataRows.map((row) => row.map((cell) => cell.v)),
       columnIndex(op.byColumn) - bounds.startColumn,
       op.order === 'asc',
     )
-    const movedRows = order
-      .map((sourceIndex, target) => ({ sourceIndex, target }))
-      .filter((entry) => entry.sourceIndex !== entry.target)
-    if (movedRows.length > 0) {
-      await applyRangeInLoadedChunks(
-        runtime,
-        lazyWorkbookRef,
-        targetSheet,
-        bounds,
-        (chunk) => {
-          const updates: Record<
-            number,
-            Record<
-              number,
-              {
-                v: string | number | boolean | null
-                f: null
-                si: null
-                t: number | null
-                p?: null
-              }
-            >
-          > = {}
-          let touched = 0
-          for (const { sourceIndex, target } of movedRows) {
-            const row = bounds.startRow + headerRows + target
-            if (row < chunk.startRow || row > chunk.endRow) continue
-            const sourceRow = dataRows[sourceIndex]
-            const targetRow = dataRows[target]
-            if (!sourceRow || !targetRow) continue
-            const startColumn = Math.max(chunk.startColumn, bounds.startColumn)
-            const endColumn = Math.min(chunk.endColumn, bounds.endColumn)
-            for (let column = startColumn; column <= endColumn; column += 1) {
-              const offset = column - bounds.startColumn
-              const sourceCell = sourceRow[offset]
-              const targetCell = targetRow[offset]
-              if (!sourceCell || !targetCell) continue
-              ;(updates[row] ??= {})[column] = {
-                v: sourceCell.v,
-                f: null,
-                si: null,
-                // Always written: the sparse patch merges into the
-                // target, so an omitted t would leave the target's old
-                // type on the moved value (a number landing on a
-                // forced-text cell would keep t=text).
-                t: sourceCell.t,
-                // targets that held rich text must clear the document,
-                // or setValues merges and the old rich text keeps
-                // rendering
-                ...(targetCell.rich ? { p: null } : {}),
-              }
-              touched += 1
-            }
-          }
-          if (touched > 0) {
-            targetSheet
-              .getRange(
-                chunk.startRow,
-                chunk.startColumn,
-                chunk.endRow - chunk.startRow + 1,
-                chunk.endColumn - chunk.startColumn + 1,
-              )
-              .setValues(updates)
-          }
-        },
-        setMessage,
-        { neighborColumns: false },
-      )
+    // No row may be left out of a sort, so the whole order is written in one go, without a
+    // wait that lets something be typed between two parts of it. Rows that are not loaded
+    // hold nothing in the grid: the undo gets what was read above.
+    type SortMatrix = Record<
+      number,
+      Record<number, { v: SortCell['v']; t: SortCell['t']; f: null; si: null; p?: unknown }>
+    >
+    const before: SortMatrix = {}
+    const after: SortMatrix = {}
+    order.forEach((sourceIndex, target) => {
+      if (sourceIndex === target) return
+      const row = bounds.startRow + headerRows + target
+      const rowBefore = (before[row] ??= {})
+      const rowAfter = (after[row] ??= {})
+      for (let offset = 0; offset < sortWidth; offset += 1) {
+        const was = dataRows[target]![offset]!
+        const next = dataRows[sourceIndex]![offset]!
+        const column = bounds.startColumn + offset
+        // `t` is always written: a patch merges into the cell, which would keep its old type
+        // (a number on a forced-text cell would stay text). Old rich text is cleared: it would
+        // keep rendering over the new value.
+        rowBefore[column] = { v: was.v, t: was.t, f: null, si: null }
+        rowAfter[column] = { v: next.v, t: next.t, f: null, si: null }
+        if (was.p) {
+          rowBefore[column] = { v: null, t: null, f: null, si: null, p: was.p }
+          rowAfter[column]!.p = null
+        }
+      }
+    })
+    if (Object.keys(after).length > 0) {
+      const measured = loadAutoHeightSuppression.active
+      if (!state.flags.preloadComplete) {
+        // rows that are not loaded have no style to measure; they are measured when they load
+        loadAutoHeightSuppression.active = true
+        state.measuredWrapRows.delete(op.sheetId)
+      }
+      try {
+        targetSheet
+          .getRange(bounds.startRow, bounds.startColumn, sortHeight, sortWidth)
+          .setValues(after as never)
+      } finally {
+        loadAutoHeightSuppression.active = measured
+      }
+      const entry = openUndoBatch()?.entries.at(-1) as IUndoRedoItem | undefined
+      const undo = entry?.undoMutations.find(({ id }) => id === SetRangeValuesMutation.id)
+      if (undo) (undo.params as ISetRangeValuesMutationParams).cellValue = before as never
     }
   } else if (op.op === 'set_note') {
     const target = sheetById(op.sheetId)
