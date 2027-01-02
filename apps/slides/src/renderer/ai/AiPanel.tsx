@@ -1512,7 +1512,7 @@ export function AiPanel({
     })
   }
 
-  /** files that left with a message stay readable by the files skill */
+  /** the files are the message's until its run starts; from then on the files skill may read them */
   const rememberSent = (files: readonly AttachmentMeta[]) => {
     const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
     sentAttachmentsRef.current = [
@@ -1555,7 +1555,6 @@ export function AiPanel({
         !runWith(preset.text, preset.displayText, { scope: preset.scope, attachments: files })
       )
         toComposer(true)
-      else if (files) rememberSent(files)
     },
   })
 
@@ -1605,11 +1604,6 @@ export function AiPanel({
     // snapshot + consume the composer attachments exactly like a send does
     const attachments = attachmentsRef.current
     if (attachments.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...attachments.filter((a) => !seen.has(a.path)),
-      ]
       setAttachments([])
       attachmentsRef.current = []
     }
@@ -1699,17 +1693,13 @@ export function AiPanel({
         words: opts?.gallery?.topic ?? instruction,
         template: opts?.gallery?.template ?? null,
       }
-    const inBox = sentWordsRef.current.words
+    const mine = sentWordsRef.current
+    const inBox = mine.words
     if (opts?.boxFiles) setInput(clearSentText(inBox))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
     const sentAtts = opts?.attachments ?? opts?.boxFiles ?? []
     if (!opts?.attachments && sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
       // the ref is read before the next render; the state takes a function, so that a file
       // landing and not yet drawn is not written over
       attachmentsRef.current = withoutSentFiles(sentAtts)(attachmentsRef.current)
@@ -1759,6 +1749,15 @@ export function AiPanel({
     persistMessage('user', shown, undefined, sentAtts, scope)
     // cancelled, or the panel went (another account): nothing may start
     const gone = () => !mountedRef.current || (!!opts?.prepared && !opts.prepared.isCurrent())
+    const giveBack = () => {
+      opts?.prepared?.restore()
+      giveBackWords(belowDraft)
+      if (sentAtts.length > 0)
+        setAttachments((prev) => [
+          ...prev,
+          ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+        ])
+    }
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         if (gone()) {
@@ -1786,26 +1785,20 @@ export function AiPanel({
           runStartingRef.current = false
           setChat((prev) => prev.slice(0, -2))
           setBusy(false)
-          if (given === 'stranger') return
-          opts?.prepared?.restore()
-          giveBackWords((draft, words) => belowDraft(draft, words))
-          if (sentAtts.length > 0)
-            setAttachments((prev) => [
-              ...prev,
-              ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
-            ])
+          if (given !== 'stranger') giveBack()
           return
         }
         // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
         runPermitRef.current = permit
+        rememberSent(sentAtts)
         loop.run(opts?.prepared?.instruction ?? instruction, images)
       })
       .catch((err) => {
         runStartingRef.current = false
-        if (opts?.prepared?.isCurrent()) {
-          opts.prepared.restore()
-          giveBackWords((current, words) => current || words)
+        // still this panel's, and no new chat since
+        if (mountedRef.current && sentWordsRef.current === mine) {
+          giveBack()
           patchLastAssistant({
             error: err instanceof Error ? err.message : String(err),
             streaming: false,
@@ -2102,6 +2095,7 @@ export function AiPanel({
     setAttachments([])
     setAttachNotice(null)
     sentAttachmentsRef.current = []
+    sentWordsRef.current = { words: '', template: null }
     readAttachmentPathsRef.current.clear()
     inputRef.current?.focus()
   }

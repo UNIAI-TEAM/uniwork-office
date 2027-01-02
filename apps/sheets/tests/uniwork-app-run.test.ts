@@ -146,10 +146,13 @@ describe('a question of Sheets while the AI settings are read', () => {
 })
 
 describe('a message queued in Sheets', () => {
-  queuedMessageScenarios(async (world) => {
-    const app = await sheets(world)
-    return { fire: app.hand, runs: () => agentRuns, box: app.box, unmount: () => {} }
-  })
+  queuedMessageScenarios(
+    async (world) => {
+      const app = await sheets(world, world.files)
+      return { fire: app.hand, runs: () => agentRuns, box: app.box, unmount: () => {} }
+    },
+    { attaches: true },
+  )
 })
 
 describe('two questions of Sheets while the AI settings are read', () => {
@@ -199,6 +202,46 @@ describe('a run of Sheets that is dropped before its loop starts', () => {
       expect(agentRuns).toEqual([])
       expect(app.box()).toBe('what is this')
       expect(runScope.last).toBeUndefined()
+    }))
+})
+
+describe('a question of Sheets that waits while the workbook is saved', () => {
+  /** a workbook that a plain Save writes although nothing was edited */
+  const workbook = (sessionId: string) => ({
+    sessionId,
+    path: 'C:\\a.xlsx',
+    name: 'a.xlsx',
+    sha256: sessionId,
+    fileBytes: 1,
+    sheets: [],
+    visuals: [],
+    definedNames: [],
+    restoredFromRecovery: true,
+  })
+
+  it('stays: the same path is the same workbook, whatever its session', () =>
+    on(async (world) => {
+      let menu!: (action: string) => void
+      const saveWorkbookEdits = vi.fn(async () => ({ canceled: false, file: workbook('s2') }))
+      const app = await sheets(world, {
+        onMenuAction: (handler: typeof menu) => {
+          menu = handler
+          return () => {}
+        },
+        selectWorkbook: async () => workbook('s1'),
+        saveWorkbookEdits,
+        readWorkbookRedactions: async () => ({ status: 'ok', states: [] }),
+      })
+      await act(async () => menu('open'))
+      await heldSettle()
+      await world.identityUnread()
+      await app.hand('question one')
+      await act(async () => menu('save'))
+      await heldSettle()
+      expect(saveWorkbookEdits).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1' }))
+      await world.identityRead()
+      expect(agentRuns).toEqual(['question one'])
+      expect(app.box()).toBe('')
     }))
 })
 

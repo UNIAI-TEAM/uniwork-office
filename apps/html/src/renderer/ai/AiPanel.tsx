@@ -1097,14 +1097,7 @@ export const AiPanel = memo(function AiPanel({
     const permit = prepared?.permit ?? uniworkGate.permit()
     // a send from the box consumes the composer attachments: echoed on the bubble, images multimodal, files via the skill
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
-    if (sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      if (!attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
-    }
+    if (sentAtts.length > 0 && !attachmentsOverride) setAttachments(withoutSentFiles(sentAtts))
     runSkillsRef.current = prepared ?? null
     stickToBottomRef.current = true
     queueRunRef.current = queueRun
@@ -1170,6 +1163,12 @@ export const AiPanel = memo(function AiPanel({
             ])
           return
         }
+        // the files are this message's until it runs; from here on the files skill may read them
+        const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+        sentAttachmentsRef.current = [
+          ...sentAttachmentsRef.current,
+          ...sentAtts.filter((a) => !seen.has(a.path)),
+        ]
         await loop.run(prepared?.instruction ?? instruction, images.length > 0 ? images : undefined)
       } catch (err) {
         // a send cancelled during its pre-run reads must not paint its error onto a later turn's bubble

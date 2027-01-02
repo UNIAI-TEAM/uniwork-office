@@ -1310,14 +1310,7 @@ export function AiPanel({
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
-    if (!attachmentsOverride && sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments(withoutSentFiles(sentAtts))
-    }
+    if (!attachmentsOverride && sentAtts.length > 0) setAttachments(withoutSentFiles(sentAtts))
     lastAttachmentsRef.current = sentAtts
     // the queue batch and the continue action carry their own display text: no selection quote
     const scope =
@@ -1412,6 +1405,12 @@ export function AiPanel({
             ])
           return
         }
+        // the files are this message's until it runs; from here on the files skill may read them
+        const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+        sentAttachmentsRef.current = [
+          ...sentAttachmentsRef.current,
+          ...sentAtts.filter((a) => !seen.has(a.path)),
+        ]
         // read by the docs skill as the run builds its context, from the same selection
         scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
         return loop.run(
@@ -1479,14 +1478,7 @@ export function AiPanel({
     // snapshot + consume the composer attachments exactly like a send does: the
     // queued message owns them, and pump time hands them to runWith as an override
     const attachments = attachmentsRef.current
-    if (attachments.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...attachments.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments([])
-    }
+    if (attachments.length > 0) setAttachments([])
     msgQueue.enqueue(text, { attachments, scope: selectionScopeQuote() ?? null })
     setInput('')
   }

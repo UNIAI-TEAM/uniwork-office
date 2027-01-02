@@ -2442,7 +2442,15 @@ export function App({
       lock: runStartingRef,
       load: () => collectImageAttachments(sentAttachments),
       wanted: () => (!prepared || prepared.isCurrent()) && permit() === 'same',
-      go: (images) => void loop.run(prepared?.instruction ?? instruction, images),
+      go: (images) => {
+        // the files are this message's until it runs; from here on the files skill may read them
+        const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+        sentAttachmentsRef.current = [
+          ...sentAttachmentsRef.current,
+          ...sentAttachments.filter((a) => !seen.has(a.path)),
+        ]
+        void loop.run(prepared?.instruction ?? instruction, images)
+      },
       drop: () => {
         setAiBusy(false)
         setAiRunScope(undefined)
@@ -5218,14 +5226,7 @@ export function App({
     })
     if (!overrideInstruction) setPrompt(clearSentText(instruction))
     // the deterministic path consumes the composer too — the bubble already echoes the set
-    if (!overrideAttachments && sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments(withoutSentFiles(sentAtts))
-    }
+    if (!overrideAttachments && sentAtts.length > 0) setAttachments(withoutSentFiles(sentAtts))
     // UniWork AI offered → let the agent read context and propose operations;
     // otherwise fall back to the local, deterministic regex planner
     // (kept for offline use and for the fixed micro-DSL it still supports).

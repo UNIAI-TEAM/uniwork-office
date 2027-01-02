@@ -158,7 +158,13 @@ describe('slides: the later loops of one press', () => {
     }
     Object.assign(window, {
       slidesApi: api,
-      desktop: { readAttachmentImage: async () => ({ ok: false }) },
+      desktop: {
+        readAttachmentImage: async () => ({ ok: false }),
+        pickAttachments: async () => ({
+          accepted: [{ name: 'a.png', path: '/in/a.png', ext: 'png', sizeBytes: 1 }],
+          rejected: [],
+        }),
+      },
       uniworkCloudStatus: {
         get: async () => status,
         onChange: (listener: (next: unknown) => void) => {
@@ -294,9 +300,16 @@ describe('slides: the later loops of one press', () => {
   const box = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
 
   /** a topic typed for a chosen template, with Send pressed and the run not started yet */
-  async function templateSend(hold: (api: Awaited<ReturnType<typeof mount>>['api']) => void) {
+  async function templateSend(
+    hold: (api: Awaited<ReturnType<typeof mount>>['api']) => void,
+    withFile = false,
+  ) {
     const panel = await mount({ deckEmpty: true })
     hold(panel.api)
+    if (withFile) {
+      await act(async () => container.querySelector<HTMLButtonElement>('.ai-attach-btn')!.click())
+      await flush()
+    }
     await act(async () => container.querySelector<HTMLButtonElement>('.ai-tpl-card')!.click())
     await typeInto(box(), 'our spring launch')
     await act(async () => container.querySelector<HTMLButtonElement>('.ai-send-btn')!.click())
@@ -317,6 +330,47 @@ describe('slides: the later loops of one press', () => {
     expect(harness.runs).toEqual([])
     expect(box().value).toBe('our spring launch')
     expect(chosen()).toBe(true)
+  })
+
+  it('a template send whose history batch fails gives back the topic, the template and the file', async () => {
+    const panel = await templateSend(
+      (api) => api.beginHistoryBatch.mockImplementationOnce(() => Promise.reject(new Error('no'))),
+      true,
+    )
+    expect(harness.runs).toEqual([])
+    expect(panel.busy()).toBe(false)
+    expect(container.querySelector('.ai-msg-streaming')).toBeNull()
+    expect(box().value).toBe('our spring launch')
+    expect(container.querySelector('.ai-attachment-thumb-remove')).not.toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-send-btn')!.click())
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(harness.runs[0]).not.toBe('our spring launch')
+  })
+
+  it('nothing of it lands in a new chat', async () => {
+    let fail!: () => void
+    const panel = await templateSend(
+      (api) =>
+        api.beginHistoryBatch.mockImplementationOnce(
+          () => new Promise<boolean>((_resolve, reject) => (fail = () => reject(new Error('no')))),
+        ),
+      true,
+    )
+    await act(async () =>
+      [...container.querySelectorAll('button')]
+        .find((button) =>
+          /new (chat|conversation)|新对话/i.test(
+            button.ariaLabel ?? button.getAttribute('aria-label') ?? '',
+          ),
+        )!
+        .click(),
+    )
+    await act(async () => fail())
+    await flush()
+    expect(box().value).toBe('')
+    expect(container.querySelector('.ai-attachment-thumb-remove')).toBeNull()
+    expect(panel.busy()).toBe(false)
   })
 
   it('a template send the service refuses gives back the topic and the template', async () => {
