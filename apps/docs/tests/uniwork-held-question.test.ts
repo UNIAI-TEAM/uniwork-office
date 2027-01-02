@@ -88,6 +88,12 @@ async function opened(name: string, text: string) {
   }
 }
 
+/** lets time pass until it happened: how many steps a document takes depends on the machine */
+async function until(happened: () => boolean) {
+  for (let i = 0; i < 2000 && !happened(); i++) await clockStep(50)
+  expect(happened()).toBe(true)
+}
+
 describe('a question handed over to Docs before the notice knows', () => {
   heldQuestionScenarios(
     async (world) => {
@@ -373,6 +379,7 @@ describe('the question Docs starts with', () => {
         await editor.answerStart('start job')
         await editor.load()
         await untilShown(() => document.querySelector('.ai-dock') !== null)
+        await until(() => editor.runs().length > 0)
         await clockStep(1000)
         expect(editor.panelOpen()).toBe(true)
         expect(editor.runs()).toEqual(['start job'])
@@ -396,9 +403,11 @@ describe('the question Docs starts with', () => {
     try {
       await editor.answerStart('start job')
       await editor.load()
-      for (let i = 0; i < 40; i++) await clockStep(50)
+      await until(() => outline.written === 1)
+      await clockStep(1000)
       expect(editor.runs()).toEqual([])
       await act(async () => written.give())
+      await until(() => editor.runs().length > 0)
       await clockStep(1000)
       expect(editor.runs()).toEqual(['start job'])
     } finally {
