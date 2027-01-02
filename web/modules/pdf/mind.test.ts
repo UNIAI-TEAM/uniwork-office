@@ -15,8 +15,8 @@ const port = (mindDocument: boolean) => ({
   getToken: async () => 't',
   refreshToken: async () => 't',
 })
-const members = (mindDocument = true) =>
-  pdfMindMembers(port(mindDocument) as unknown as Parameters<typeof pdfMindMembers>[0])
+const members = (mindDocument = true, version: () => string | undefined = () => 'v1') =>
+  pdfMindMembers(port(mindDocument) as unknown as Parameters<typeof pdfMindMembers>[0], version)
 
 afterEach(() => vi.useRealTimers())
 
@@ -43,6 +43,34 @@ describe('the PDF frame and the document Mind', () => {
 
     expect(api.mindReadRef(path)).toBe('document:doc-1')
     expect(api.mindReadRef(pathFor({ fileId: 'other', name: 'a.pdf' }))).toBeNull()
+  })
+
+  it('names it only while the version the turn was asked about is on screen', async () => {
+    let version: string | undefined = 'v1'
+    const api = members(true, () => version)
+    const path = pathFor({ fileId: 'doc-1', name: 'a.pdf' })
+    const host = (await api.mindHost(path))!
+    const sent = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+
+    api.mindRun(true)
+    await host.routes.start({ request_key: 'k' } as never).catch(() => {})
+    expect(JSON.parse(String(sent.mock.calls[0]![1]!.body)).file_version_id).toBe('v1')
+    expect(api.mindReadRef(path)).toBe('document:doc-1')
+
+    // saved or reloaded while the turn runs: the server would answer from the version before
+    version = 'v2'
+    expect(api.mindReadRef(path)).toBeNull()
+    api.mindRun(false)
+    expect(api.mindReadRef(path)).toBe('document:doc-1')
+
+    // a turn joined after a reload sent no version from here
+    api.mindRun(true)
+    expect(api.mindReadRef(path)).toBeNull()
+    api.mindRun(false)
+    // a host that names no version
+    version = undefined
+    expect(api.mindReadRef(path)).toBeNull()
+    sent.mockRestore()
   })
 
   it('gives none where the host does not grant it', async () => {

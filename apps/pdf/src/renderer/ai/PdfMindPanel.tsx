@@ -141,7 +141,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         askClarification: (questions, signal) => clarify.ask(questions, signal),
       }),
       marksRedactions: () => cap('redaction'),
-      serverPageRef: () => appOfNow().serverPageRef?.() ?? null,
+      serverPageRef: (load) => appOfNow().serverPageRef?.(load) ?? null,
     }),
     () => hostRef.current,
   )
@@ -298,11 +298,13 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
               />
               {/* said before the question goes out: Mind is sent no picture of the place, and
                   has no read of UniWork's own text of it either */}
-              {scoped.region && !scoped.text.trim() && !props.api.serverPageRef?.() && (
-                <p className="mind-doc-note" role="status">
-                  {t('aiRegionNoText')}
-                </p>
-              )}
+              {scoped.region &&
+                !scoped.text.trim() &&
+                (selectionOnly || !props.api.serverPageRef?.(scoped.region.load)) && (
+                  <p className="mind-doc-note" role="status">
+                    {t('aiRegionNoText')}
+                  </p>
+                )}
             </>
           ) : undefined
         }

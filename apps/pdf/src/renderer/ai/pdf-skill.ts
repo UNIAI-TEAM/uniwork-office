@@ -247,7 +247,7 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
       deps.imageUrls?.beginRun()
       const sel = deps.selection()
       const pictureSent = !!sel?.region && deps.regionPictureSent?.() === true
-      const serverRef = () => deps.serverPageRef?.() ?? null
+      const serverRef = () => deps.serverPageRef?.(sel?.region?.load) ?? null
       scope = hasScope(sel) && deps.selectionOnly?.() === true ? selectionPages(sel) : null
       // "Selection only": the selection and where it is, nothing about the rest of the document
       if (scope && sel) {
@@ -256,7 +256,8 @@ export function createPdfSkill(deps: PdfAiDeps): AgentSkill {
           ...(deps.readOnly()
             ? ['The document is encrypted and read-only; it cannot be modified.']
             : []),
-          ...selectionLines(sel, pictureSent, serverRef),
+          // the server's read takes whole pages: nothing of it under "Selection only"
+          ...selectionLines(sel, pictureSent, () => null),
         ].join('\n')
       }
       const parts = [

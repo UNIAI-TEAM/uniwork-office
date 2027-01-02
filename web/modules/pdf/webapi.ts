@@ -1286,6 +1286,8 @@ export function createPdfWebApi(port: ModuleBridgePort, deps: PdfWebDeps) {
 
   return {
     api,
+    /** the server version of the bytes on screen; undefined where the host named none */
+    versionId: (): string | undefined => doc?.file.versionId,
     /** test / diagnostics: the working copy */
     workingCopy: () => (doc ? { file: { ...doc.file }, bytes: doc.bytes.slice() } : null),
   }

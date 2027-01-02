@@ -3645,7 +3645,14 @@ export default function App() {
       lastPage: origIdx + 1,
       pages: [origIdx + 1],
       text: '',
-      region: { origIdx, rect, display, image: null, reading: true },
+      region: {
+        origIdx,
+        rect,
+        display,
+        image: null,
+        reading: true,
+        load: historyReloadsRef.current,
+      },
     })
     if (aiSidebarEnabled) setAiCollapsed(false)
     regionReadyRef.current = (async () => {
@@ -8505,6 +8512,7 @@ export default function App() {
                   region: {
                     ...aiSelection.region.display,
                     picture: aiSelection.region.image !== null,
+                    load: aiSelection.region.load,
                   },
                 }
               : {}),
@@ -8513,9 +8521,15 @@ export default function App() {
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
     regionReading: () => !!aiSelection?.region?.reading,
-    // UniWork reads the saved file: with anything unsaved or marked its pages are not these
-    serverPageRef: () =>
-      dirty || redactions.length > 0 ? null : (window.pdfApi.mindReadRef?.(filePath) ?? null),
+    // UniWork reads the saved file: with anything unsaved, typed in an open box or marked its
+    // pages are not these, and a page number taken before the file was read again may be another's
+    serverPageRef: (load) =>
+      dirty ||
+      openBoxesDirty ||
+      redactions.length > 0 ||
+      (load !== undefined && load !== historyReloadsRef.current)
+        ? null
+        : (window.pdfApi.mindReadRef?.(filePath) ?? null),
     pendingSummary: aiPendingSummary,
     annotationSummary: aiAnnotationSummary,
     annotationsOn: async (origIdx) => {

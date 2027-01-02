@@ -107,6 +107,8 @@ export interface PdfAiDeps {
       height: number
       /** a picture of the region exists (it holds no extractable text) */
       picture: boolean
+      /** which read of the file it was marked on */
+      load?: number
     }
   } | null
   /** the run about to start is limited to the selection ("Selection only", genoffice#3161) */
@@ -189,8 +191,9 @@ export interface PdfAiDeps {
   /** a region the person marked is still being read: its words are not there yet */
   regionReading?(): boolean
   /** what Mind's `read` tool opens the document by, while what UniWork holds is what is on
-   *  screen; null otherwise. Only the Mind panel has that tool */
-  serverPageRef?(): string | null
+   *  screen; null otherwise, and for a page number taken on an earlier read of the file (`load`).
+   *  Only the Mind panel has that tool */
+  serverPageRef?(load?: number): string | null
   textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
   pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null
