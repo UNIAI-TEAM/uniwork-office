@@ -135,7 +135,7 @@ export async function pastePayload(
   }
   if (html) {
     // before a paste mode is armed, which a refused paste would leave behind
-    if (mode !== 'text' && refuseUnmarkedPaste(html)) return false
+    if (mode !== 'text' && refuseUnmarkedPaste(html, editor.schema)) return false
     // Only the document editor installs the transformPasted / handlePaste
     // lanes that consume the mode handshake; text-box and header/footer
     // sub-editors must not arm it (the mode would leak into the next paste)

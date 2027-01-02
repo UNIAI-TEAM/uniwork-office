@@ -166,7 +166,7 @@ export function insertFileBody(
 ): number | null {
   const { html, text, hidden, leftOut, carried, notes } = fileBodyPayload(editor, source, host)
   // refused before the notes go in: a refused paste changes nothing
-  if (!html || refuseUnmarkedPaste(html)) return null
+  if (!html || refuseUnmarkedPaste(html, editor.schema)) return null
   // the notes first: a reference must never be in the body without its note
   for (const kind of ['footnote', 'endnote'] as const)
     if (notes[kind].length > 0) host?.add(kind, notes[kind])

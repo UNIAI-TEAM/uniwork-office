@@ -8,6 +8,7 @@ import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-doc
 import { serializeRangeToHtml } from '../src/renderer/ai/protocol'
 import { setToastEmitter } from '../src/renderer/components/toast-bus'
 import { pastePayload } from '../src/renderer/editor/paste-actions'
+import { t } from '../src/renderer/i18n/locale'
 import { pasteMatchStyle } from '../src/main/paste-match-style'
 import { hide, rangeOf } from './helpers/hidden-editor'
 import { mountAppOn } from './helpers/mount-app'
@@ -72,6 +73,7 @@ const BODY =
     cell(`<w:p>${run('cellpub ')}${box(`<w:p>${run('cbpub ')}${hidden('CELLBOX')}</w:p>`)}</w:p>`),
   ) +
   `<w:p>${run('See ')}${box(`<w:p>${run('boxpub ')}${hidden('BOXWORD')}</w:p>`)}</w:p>` +
+  `<w:p>${run('Also ')}${box(`<w:p>${run('otherbox ')}</w:p>`)}</w:p>` +
   `<w:p>${run('here ')}</w:p>` +
   '<w:p/>'
 
@@ -296,6 +298,46 @@ it('a table holding a table with nothing hidden is still pasted', async () => {
   expect(await pastePayload(editor, copied)).toBe(true)
   // the paste makes its words ordinary cells, which Mind reads
   expect(mindReads('freeword')).toBe(1)
+  expect(toasts).toEqual([])
+})
+
+/** the editor of the text box that shows `word`, open for typing as a double click leaves it */
+function boxEditor(word: string): Editor {
+  const boxes = editor.view.dom.querySelectorAll<HTMLElement & { editor: Editor }>(
+    '.doc-textbox-editor',
+  )
+  const sub = [...boxes].find((el) => el.textContent!.includes(word))!.editor
+  sub.setEditable(true)
+  sub.view.focus()
+  return sub
+}
+
+const intoBox: Array<[string, (copied: Copy, sub: Editor) => unknown]> = [
+  ['Ctrl+V', (copied, sub) => domPaste(copied, sub.view.dom)],
+  ['ribbon Paste', (copied, sub) => pastePayload(sub, copied)],
+  ['Keep Source Formatting', (copied, sub) => pastePayload(sub, copied, 'source')],
+]
+
+it.each(intoBox)(
+  'a whole box with hidden words, pasted inside another box by %s, is refused',
+  async (_way, paste) => {
+    const copied = copyOf(blockWith('boxpub'))
+    const sub = boxEditor('otherbox')
+    sub.commands.setTextSelection(rangeOf(sub, 'otherbox ').to)
+    const before = JSON.stringify(sub.state.doc.toJSON())
+    const outer = snapshot()
+    await paste(copied, sub)
+    expect(JSON.stringify(sub.state.doc.toJSON())).toBe(before)
+    expect(snapshot()).toBe(outer)
+    expect(toasts).toEqual([t('appPasteHiddenRefused')])
+  },
+)
+
+it('a whole box with nothing hidden is still pasted inside another box', async () => {
+  const copied = copyOf(blockWith('otherbox'))
+  const sub = boxEditor('boxpub')
+  expect(await pastePayload(sub, copied)).toBe(true)
+  expect(sub.state.doc.textContent).toContain('otherbox')
   expect(toasts).toEqual([])
 })
 
