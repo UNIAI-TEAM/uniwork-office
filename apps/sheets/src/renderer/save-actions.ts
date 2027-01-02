@@ -51,6 +51,7 @@ import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-r
 type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
 import type { ExternalLinkOps } from '../shared/desktop-api'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { stripIpcErrorWrapper } from './error-text'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
 import { getLang, t } from './i18n/locale'
@@ -1479,12 +1480,7 @@ async function reopenCarryingLateEdits(
   return true
 }
 
-/// Errors thrown by main-process handlers arrive wrapped as
-/// "Error invoking remote method 'workbook:save': Error: <message>" —
-/// only <message> is meant for the user.
-export function stripIpcErrorWrapper(message: string): string {
-  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-}
+export { stripIpcErrorWrapper }
 
 /// What the main process said, without the wrapper: the reason why a file did not open.
 export function mainProcessReason(error: unknown): string | undefined {

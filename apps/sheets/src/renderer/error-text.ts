@@ -9,6 +9,13 @@ export function errorText(error: unknown, fallback: string): string {
   return error.message.startsWith('Error invoking remote method') ? fallback : error.message
 }
 
+/// Errors thrown by main-process handlers arrive wrapped as
+/// "Error invoking remote method 'workbook:save': Error: <message>" —
+/// only <message> is meant for the user.
+export function stripIpcErrorWrapper(message: string): string {
+  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}
+
 /// An error that knows which field of its dialog is wrong.
 export class FieldError<F extends string> extends Error {
   constructor(
