@@ -933,9 +933,15 @@ Decided or written down on 02/01. None of these loses data.
 - PDF: the print dialog paper field shows the printer default (US Letter) while the preview uses A4.
 - PDF: signature dates are in English format in the Vietnamese interface.
 - PDF: the picture cut-out warns that almost everything will go but still lets the person apply.
+- PowerPoint: their renaming of stray namespace prefixes (ns0) is not ported.
+- PowerPoint: rotating by 90 degrees compensates the origin in a way that shifts shapes.
+- PowerPoint: the print dialog no longer offers a slide order.
+- PowerPoint: after New from Template the shell tab keeps the old file name until saved.
+- PowerPoint: table style names are cut off in the gallery, and at the smallest window the Mind panel lies over the editor (both on `develop`).
 
 ## To try by hand in the joint round
 
 - Excel: the Format Picture pane; a picture in a cell to a floating picture; opening an embedded file; dragging a page break; a large workbook opened, edited, saved and reopened.
 - PDF: Recognize text on a build with an OCR engine; a real printer; a certificate signature.
 - PDF, again on the final head (they ran on an earlier build): seal place, move, save and reopen; the folder that takes no new file.
+- PowerPoint: audio recording with a real microphone; a file whose save history the current `develop` build made.
