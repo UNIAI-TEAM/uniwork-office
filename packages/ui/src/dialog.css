@@ -121,6 +121,15 @@
   overflow-y: auto;
 }
 
+/* In a short window the body scrolls, and the width the dialog measured for its
+   content does not count the scrollbar: without room kept for it, the body would
+   also scroll sideways. */
+@media (max-height: 640px) {
+  .dlg-body {
+    scrollbar-gutter: stable;
+  }
+}
+
 .modal > .dlg-tabs ~ .dlg-body {
   margin: 0;
   padding: 16px;
