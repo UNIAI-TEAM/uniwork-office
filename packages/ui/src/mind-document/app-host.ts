@@ -220,17 +220,23 @@ export function useAppMindHost(
   const [bridge] = useState(appMindBridge)
   const turns = useAccountTurns(bridge !== undefined)
   const [moves, setMoves] = useState(0)
-  /** the path came to name another document: the host it had, and when */
-  const [left, setLeft] = useState<{ host: object; turns: number; moves: number }>()
+  /** how often the path came to name another document */
+  const [others, setOthers] = useState(0)
   const there = path !== undefined
+  /** the latest host the view had, and when: over a time with no document as well */
+  const last = useRef<{ host: object; turns: number; moves: number }>(undefined)
   const host = useMemo(() => {
     if (!bridge || !there) return null
     const made = createAppMindHost(bridge)
     // what was typed and not sent stays with the view, never with another account or workspace
-    if (left && left.turns === turns && left.moves === moves) carryWords(left.host, made)
+    const held = last.current
+    if (held && held.turns === turns && held.moves === moves) carryWords(held.host, made)
     return made
     // another document, account or workspace is another host
-  }, [bridge, there, turns, moves, left])
+  }, [bridge, there, turns, moves, others])
+  useEffect(() => {
+    if (host) last.current = { host, turns, moves }
+  }, [host, turns, moves])
   const seen = useRef(path)
   useEffect(() => {
     const was = seen.current
@@ -238,7 +244,7 @@ export function useAppMindHost(
     if (!host || was === undefined || path === undefined || was === path) return
     let current = true
     const replace = (): void => {
-      if (current) setLeft({ host, turns, moves })
+      if (current) setOthers((n) => n + 1)
     }
     void host.sameDocument().then((same) => {
       if (!same) replace()
@@ -246,7 +252,7 @@ export function useAppMindHost(
     return () => {
       current = false
     }
-  }, [host, path, turns, moves])
+  }, [host, path])
   // the workspace is chosen in the Home, so a change shows as the editor comes back into view
   useEffect(() => {
     if (!host) return
