@@ -241,6 +241,8 @@ describe('slidesApi contract', () => {
     const desktopOnly = [
       'getMeasurementUnit',
       'onMeasurementUnitChanged',
+      // the desktop asks before closing over an open text box; the frame has no close of its own
+      'setTextDraft',
       'pickExportVideoPath',
       'videoFileOpen',
       'videoFileWrite',
