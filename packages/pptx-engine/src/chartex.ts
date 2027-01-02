@@ -82,9 +82,21 @@ const KIND_OF_LAYOUT: Record<string, ChartModel['kind']> = {
   boxWhisker: 'boxWhisker',
 }
 
+/** What a file can set in a ChartEx part that the builder does not write back */
+const NOT_REBUILT = [
+  // a point or a series formatted by itself
+  /<cx:dataPt\b/,
+  /<cx:series\b(?:(?!<\/cx:series>)[\s\S])*?<cx:spPr\b/,
+  // a waterfall's total bars
+  /<cx:subtotals\b[^>]*>\s*<cx:idx\b/,
+  // a histogram's own bins
+  /<cx:(?:binSize|binCount)\b/,
+  /<cx:binning\b[^>]*\bintervalClosed\s*=\s*["']l["']/,
+]
+
 /** Whether a ChartEx part holds what a rebuild from its model would drop: a series beyond
  *  those read (a Pareto's line is none), a second category level, a value without a
- *  category, or a point coloured by itself (the builder writes none) */
+ *  category, or anything of `NOT_REBUILT` */
 export const chartexHoldsMore = (
   xml: string,
   model: Pick<ChartModel, 'series' | 'categories' | 'sunburst'>,
@@ -92,7 +104,7 @@ export const chartexHoldsMore = (
   (xml.match(/<cx:series\b[^>]*>/g) ?? []).filter(
     (tag) => !/\blayoutId\s*=\s*["']paretoLine["']/.test(tag),
   ).length > model.series.length ||
-  /<cx:dataPt\b/.test(xml) ||
+  NOT_REBUILT.some((own) => own.test(xml)) ||
   (model.sunburst?.levels.length ?? 0) > 1 ||
   model.series.some((s) => s.values.length > model.categories.length)
 

@@ -126,3 +126,80 @@ describe.each(['treemap', 'sunburst', 'waterfall', 'funnel'] as const)(
     })
   },
 )
+
+const after =
+  (mark: string, added: string) =>
+  (xml: string): string =>
+    xml.replace(mark, mark + added)
+const GREEN = '<cx:spPr><a:solidFill><a:srgbClr val="00AA00"/></a:solidFill></cx:spPr>'
+
+describe.each([
+  [
+    'a waterfall with a total bar',
+    'waterfall',
+    (xml: string) =>
+      xml.replace('<cx:subtotals/>', '<cx:subtotals><cx:idx val="2"/></cx:subtotals>'),
+    '<cx:idx val="2"/>',
+  ],
+  ['a waterfall with a series fill', 'waterfall', after('</cx:txData></cx:tx>', GREEN), '00AA00'],
+  ['a treemap with a series fill', 'treemap', after('</cx:txData></cx:tx>', GREEN), '00AA00'],
+  [
+    'a histogram with a bin width',
+    'histogram',
+    (xml: string) =>
+      xml.replace(
+        '<cx:binning intervalClosed="r"/>',
+        '<cx:binning intervalClosed="r"><cx:binSize val="25"/></cx:binning>',
+      ),
+    '<cx:binSize val="25"/>',
+  ],
+  [
+    'a histogram with a bin count',
+    'histogram',
+    (xml: string) =>
+      xml.replace(
+        '<cx:binning intervalClosed="r"/>',
+        '<cx:binning intervalClosed="r"><cx:binCount val="4"/></cx:binning>',
+      ),
+    '<cx:binCount val="4"/>',
+  ],
+  [
+    'a histogram with bins closed on the left',
+    'histogram',
+    (xml: string) => xml.replace('intervalClosed="r"', 'intervalClosed="l"'),
+    'intervalClosed="l"',
+  ],
+] as const)('%s set by the file', (_name, kind, shape, mark) => {
+  it.each([
+    ['new data', { categories: CATEGORIES, series: ONE }],
+    ['a colour scheme', { colorScheme: ['#00FF00'] }],
+    ['another type', { kind: 'funnel' }],
+  ] as const)('refuses %s, which would drop it', async (_what, patch) => {
+    const opened = await reshaped(await deck(kind), shape)
+    const before = await savedPart(opened)
+    expect(before).toContain(mark)
+    const id = chartOf(opened).id
+    expect(editChartElement(opened, 0, id, structuredClone(patch) as never)).toBe(false)
+    expect(await savedPart(opened)).toBe(before)
+  })
+
+  it('is renamed with it kept', async () => {
+    const opened = await reshaped(await deck(kind), shape)
+    expect(editChartElement(opened, 0, chartOf(opened).id, { title: 'Renamed' })).toBe(true)
+    expect(await savedPart(opened)).toContain(mark)
+  })
+})
+
+describe('a chart the app inserted, as it comes', () => {
+  it.each(['waterfall', 'histogram'] as const)(
+    '%s takes new data, then another type',
+    async (kind) => {
+      const opened = await deck(kind)
+      const data = { categories: CATEGORIES, series: [{ name: 'Amount', values: [5, 6, 7] }] }
+      expect(editChartElement(opened, 0, chartOf(opened).id, data)).toBe(true)
+      const again = await openPptx(await savePptx(opened))
+      expect(chartOf(again).chart.series[0]!.values).toEqual([5, 6, 7])
+      expect(editChartElement(again, 0, chartOf(again).id, { kind: 'treemap' })).toBe(true)
+    },
+  )
+})
