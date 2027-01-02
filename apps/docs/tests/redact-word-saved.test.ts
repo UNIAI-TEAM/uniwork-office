@@ -3,9 +3,16 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import JSZip from 'jszip'
-import { parseDocx, saveDocx, withheldInXml, type ParsedDoc } from '@genoffice/docx-engine'
+import {
+  parseDocx,
+  saveDocx,
+  withheldInXml,
+  type HeaderFooter,
+  type ParsedDoc,
+} from '@genoffice/docx-engine'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
+import { mountHfEditor } from '../src/renderer/editor/hf-editor'
 import { hfModelText } from '../src/renderer/editor/hf-text'
 import { buildDocContext } from '../src/renderer/ai/protocol'
 import { modelTextOf } from '../src/renderer/ai/redact-view'
@@ -117,4 +124,45 @@ it('a word hidden here and shown again leaves no border', async () => {
   showFirst(marked.editor)
   const first = /<w:p[ >][\s\S]*?<\/w:p>/.exec(await bodyXml(await save(marked)))![0]
   expect(first).not.toMatch(/6B4FC0|redact/i)
+})
+
+it('a text box with a hidden word is shown and edited, and the word stays hidden', async () => {
+  const opened = await open(WORD_FILE)
+  const inside = opened.editor.view.dom.querySelector('.doc-textbox-editor') as HTMLElement & {
+    editor: Editor
+  }
+  expect(inside.editor.getText()).toBe('Box SECRET-BOX')
+  inside.editor.commands.insertContentAt(1, 'My ')
+  window.dispatchEvent(new Event('ai-docs-commit-tables'))
+  const xml = await bodyXml(await save(opened))
+  const box = /<w:txbxContent>[\s\S]*?<\/w:txbxContent>/.exec(xml)![0]
+  expect(withheldInXml(box)).toEqual({
+    shown: 'My Box {{private}}',
+    words: [{ label: 'private', held: 'SECRET-BOX' }],
+  })
+})
+
+it('a header with a hidden word is shown and edited, and the word stays hidden', async () => {
+  const opened = await open(WORD_FILE)
+  const { headerText, headerParas } = opened.parsed
+  let header: HeaderFooter = { text: headerText ?? '', paras: headerParas! }
+  const handle = mountHfEditor(document.createElement('div'), {
+    value: header,
+    pageNo: '1',
+    pageTotal: '1',
+    spellcheck: false,
+    onCommit: (next) => (header = next),
+    onExit: () => {},
+  })
+  expect(handle.editor.getText()).toBe('Head SECRET-HEAD')
+  handle.editor.commands.insertContentAt(1, 'My ')
+  handle.exit()
+  const { saveBlocks } = pmDocToSavePlan(opened.editor.getJSON() as PmNode, opened.parsed.blocks)
+  const zip = await JSZip.loadAsync(await saveDocx(opened.parsed, saveBlocks, { header }))
+  const xml = await zip.file('word/header1.xml')!.async('string')
+  expect(withheldInXml(xml)).toEqual({
+    shown: 'My Head {{private}}',
+    words: [{ label: 'private', held: 'SECRET-HEAD' }],
+  })
+  expect(xml).toMatch(/^[^>]*>?\s*<w:hdr [^>]*mc:Ignorable="[^"]*\bgo\b/)
 })

@@ -9304,6 +9304,8 @@ const textboxSubDeclared: AnyExtension[] = [
   CheckboxToggleExtension,
   DoubleClickWordExtension,
   TextStyleMark,
+  // without the mark a box or header with hidden words loads empty, and the next save empties it
+  DocRedaction,
   FormatOffClearExtension,
   CommentMark,
   // tracked runs keep their w:ins / w:del through an edit instead of resurfacing as live text
