@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const he = {
   redactMenuLabel: 'הסתרת הבחירה מהמודל',
+  redactShowLabel: 'הצגת הבחירה למודל שוב',
   redactDialogDesc:
     'המילים נשארות במסמך ובקובץ; המודל רואה רק את הסימון. תן לו שם כדי שיהיה ברור מה הוא מייצג.',
   redactDialogScope:

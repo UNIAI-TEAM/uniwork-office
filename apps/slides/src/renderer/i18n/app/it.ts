@@ -7,6 +7,7 @@ export const it = {
   appImageFitWindow: 'Adatta alla finestra',
   appImageCloseEsc: 'Chiudi (Esc)',
   redactMenuLabel: 'Nascondi la selezione a Mind',
+  redactShowLabel: 'Mostra di nuovo la selezione a Mind',
   redactDialogDesc:
     'Il contenuto selezionato resta nel documento e nel file; il modello vede solo il segnaposto. Dai un nome perché sappia cosa rappresenta.',
   redactDialogScope:

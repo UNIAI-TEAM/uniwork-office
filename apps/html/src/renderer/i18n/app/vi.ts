@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const vi = {
   redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
+  redactShowLabel: 'Hiển thị lại phần đã chọn cho Mind',
   redactDialogDesc:
     'Chữ vẫn còn trong tài liệu và tệp; Mind chỉ thấy tên thay thế bên dưới. Đặt tên để Mind biết phần ẩn là gì.',
   redactDialogScope:

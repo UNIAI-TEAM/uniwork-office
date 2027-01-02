@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ms = {
   redactMenuLabel: 'Sembunyikan pilihan daripada Mind',
+  redactShowLabel: 'Tunjukkan pilihan kepada Mind sekali lagi',
   redactDialogDesc:
     'Perkataan kekal dalam dokumen dan fail; model hanya melihat placeholder di bawah. Beri nama supaya model tahu apa yang diwakili.',
   redactDialogScope:

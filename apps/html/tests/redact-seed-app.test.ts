@@ -104,5 +104,18 @@ describe('"Hide from AI" in the source view', () => {
     expect(marked).toContain('data-gx-redact="Hidden content 1"')
     expect(marked).toContain(SECRET)
     expect(container.querySelector('.redact-dialog')).toBeNull()
+
+    // the hidden words again: the one item shows them, and says so
+    const at = marked.indexOf(SECRET)
+    await act(async () => view.dispatch({ selection: { anchor: at, head: at + SECRET.length } }))
+    await act(async () => {
+      view.dom.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    })
+    const show = container.querySelector<HTMLButtonElement>('.source-ctx-item')!
+    expect(show.textContent).toBe(t('redactShowLabel'))
+    await act(async () => show.click())
+    expect(view.state.doc.toString()).not.toContain('data-gx-redact')
+    expect(view.state.doc.toString()).toContain(SECRET)
+    expect(container.querySelector('.redact-dialog')).toBeNull()
   })
 })

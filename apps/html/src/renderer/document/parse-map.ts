@@ -265,12 +265,74 @@ export function buildParseMap(
     elements.push({ sid, ...partial })
   }
 
-  return {
+  const map: ParseMap = {
     version,
     elements,
     bySid: new Map(elements.map((e) => [e.sid, e])),
     errorCount,
   }
+  pages.set(map, doc)
+  return map
+}
+
+/** the tree each map was read from, for as long as the map is in use */
+const pages = new WeakMap<ParseMap, T.Document>()
+
+/**
+ * The page as the parser reads it, attributes that start with `mark` left out. A
+ * `<span>` with nothing but such attributes is counted, and only its content is there.
+ */
+function pageShape(page: T.Document, mark: string): { shape: string; wrappers: number } {
+  const out: string[] = []
+  let words = ''
+  let wrappers = 0
+  const put = (part: string): void => {
+    if (words) out.push(JSON.stringify(words))
+    words = ''
+    out.push(part)
+  }
+  const walk = (node: T.Node): void => {
+    if (node.nodeName === '#text') {
+      words += (node as T.TextNode).value
+      return
+    }
+    const attrs = isElement(node) ? node.attrs.filter((a) => !a.name.startsWith(mark)) : []
+    const wrapper =
+      isElement(node) && node.tagName === 'span' && attrs.length === 0 && node.attrs.length > 0
+    // one without content is where the parser moved the words away
+    if (wrapper) wrappers += node.childNodes.length > 0 ? 1 : 0
+    else if (isElement(node)) put(JSON.stringify(['<', node.namespaceURI, node.tagName, attrs]))
+    else if ('data' in node) put(JSON.stringify(['!', node.data]))
+    else if ('systemId' in node) put(JSON.stringify(['!', node.name, node.publicId, node.systemId]))
+    if (isElement(node) && node.tagName === 'template' && 'content' in node) {
+      const { content } = node as T.Template
+      content.childNodes.forEach(walk)
+      put('"content"')
+    }
+    if ('childNodes' in node) node.childNodes.forEach(walk)
+    if (isElement(node) && !wrapper) put('">"')
+  }
+  walk(page)
+  put('')
+  return { shape: out.join(), wrappers }
+}
+
+const shapes = new WeakMap<ParseMap, ReturnType<typeof pageShape>>()
+
+/**
+ * How many more wrappers that carry only `mark` the page of `after` has than the one of
+ * `before`, or null when the two differ in anything else. One `mark` for all calls.
+ */
+export function addedWrappers(before: ParseMap, after: ParseMap, mark: string): number | null {
+  const look = (map: ParseMap): ReturnType<typeof pageShape> => {
+    const known = shapes.get(map)
+    if (known) return known
+    const shape = pageShape(pages.get(map)!, mark)
+    shapes.set(map, shape)
+    return shape
+  }
+  const [was, now] = [look(before), look(after)]
+  return now.shape === was.shape ? now.wrappers - was.wrappers : null
 }
 
 const RANGE_BIN_WIDTH = 1024

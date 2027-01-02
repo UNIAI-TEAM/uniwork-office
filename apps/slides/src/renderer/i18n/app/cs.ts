@@ -7,6 +7,7 @@ export const cs = {
   appImageFitWindow: 'Přizpůsobit oknu',
   appImageCloseEsc: 'Zavřít (Esc)',
   redactMenuLabel: 'Skrýt výběr před Mind',
+  redactShowLabel: 'Znovu zobrazit výběr Mind',
   redactDialogDesc:
     'Vybraný obsah zůstane v dokumentu i v souboru; model uvidí jen zástupný symbol. Pojmenujte ho, aby věděl, co zastupuje.',
   redactDialogScope:

@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const es = {
   redactMenuLabel: 'Ocultar la selección a Mind',
+  redactShowLabel: 'Volver a mostrar la selección a Mind',
   redactDialogDesc:
     'Las palabras siguen en el documento y en el archivo; el modelo solo ve el marcador. Ponle un nombre para que sepa qué representa.',
   redactDialogScope:

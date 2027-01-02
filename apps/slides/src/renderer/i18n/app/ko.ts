@@ -7,6 +7,7 @@ export const ko = {
   appImageFitWindow: '창에 맞추기',
   appImageCloseEsc: '닫기 (Esc)',
   redactMenuLabel: '선택한 부분을 Mind에서 숨기기',
+  redactShowLabel: '선택 영역을 Mind에 다시 표시',
   redactDialogDesc:
     '선택한 내용은 그대로 두고 Mind에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 Mind가 무엇을 뜻하는지 알 수 있습니다.',
   redactDialogScope:

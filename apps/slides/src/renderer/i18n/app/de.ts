@@ -7,6 +7,7 @@ export const de = {
   appImageFitWindow: 'An Fenster anpassen',
   appImageCloseEsc: 'Schließen (Esc)',
   redactMenuLabel: 'Auswahl vor Mind verbergen',
+  redactShowLabel: 'Auswahl für Mind wieder anzeigen',
   redactDialogDesc:
     'Das Ausgewählte bleibt im Dokument und in der Datei; das Modell sieht nur den Platzhalter. Geben Sie ihm einen Namen.',
   redactDialogScope:

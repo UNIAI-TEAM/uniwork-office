@@ -2,6 +2,7 @@ import type { zh } from './zh'
 
 export const ko = {
   redactMenuLabel: '선택한 부분을 Mind에서 숨기기',
+  redactShowLabel: '선택 영역을 Mind에 다시 표시',
   redactDialogDesc:
     '문서는 그대로 두고 Mind에게는 아래 자리표시자만 보냅니다. 이름을 붙이면 Mind가 무엇을 뜻하는지 알 수 있습니다.',
   redactDialogScope:
