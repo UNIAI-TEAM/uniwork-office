@@ -45,7 +45,11 @@ const harness = () => {
     getSheetBySheetId: (id: string) => sheets.find((s) => s.getSheetId() === id),
   }
   const runtime = {
-    univer: { __getInjector: () => ({}) },
+    univer: {
+      __getInjector: () => ({
+        get: () => ({ onCommandExecuted: () => ({ dispose: () => {} }) }),
+      }),
+    },
     univerAPI: { getActiveWorkbook: () => workbook, executeCommand },
   } as unknown as UniverRuntime
   const state = {
