@@ -22,14 +22,16 @@ let root: Root | null = null
 let container: HTMLElement
 const onCommit = vi.fn()
 
-function show(node: ShapeRenderNode): HTMLElement {
+function show(node: ShapeRenderNode, replaceWith?: string): HTMLElement {
   if (!root) {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
   }
   act(() =>
-    root!.render(createElement(TextEditOverlay, { node, scale: 1, onCommit, onCancel: vi.fn() })),
+    root!.render(
+      createElement(TextEditOverlay, { node, scale: 1, onCommit, onCancel: vi.fn(), replaceWith }),
+    ),
   )
   return container.querySelector('.slide-text-editor') as HTMLElement
 }
@@ -57,6 +59,24 @@ describe('an open text box when a save hands the deck back', () => {
     )
     const runs = onCommit.mock.calls[0]![0][0].runs
     expect(runs.find((r: { redact?: string }) => r.redact === 'client')?.text).toBe('Jane')
+  })
+
+  it('the character that opened it is typed once: an undo meanwhile stays undone', () => {
+    const insert = vi.fn()
+    document.execCommand = insert
+    show(shape(), 'x')
+    expect(insert).toHaveBeenCalledTimes(1)
+    // the deck comes back while the text is as it was before the character
+    show(shape(), 'x')
+    show(shape({ box: { x: 0, y: 1, w: 200, h: 40 } as ShapeRenderNode['box'] }), 'x')
+    expect(insert).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not filled again, so what is selected in it stays', () => {
+    const editor = show(shape({ text: { lines: [] } as never }))
+    const text = editor.appendChild(document.createTextNode(''))
+    show(shape({ text: { lines: [] } as never }))
+    expect(text.isConnected).toBe(true)
   })
 
   it('takes the content of another box or cell', () => {

@@ -309,6 +309,7 @@ export function trackSlidesWebContents(wc: WebContents): void {
     pendingByWc.delete(wc.id)
     reloadingByWc.delete(wc.id)
     forgetClient(wc.id)
+    textDrafts.delete(wc.id)
     closeSaveWaiters.get(wc.id)?.(false)
     closeSaveWaiters.delete(wc.id)
     autoSavePrefByWc.delete(wc.id)
@@ -626,6 +627,12 @@ ipcMain.on('slides:autosave-pref', (event, on: unknown) => {
   autoSavePrefByWc.set(event.sender.id, on === true)
 })
 
+/** windows with words in an open text box that are not in the deck yet */
+const textDrafts = new Set<number>()
+ipcMain.on('slides:text-draft', (event, changed: unknown) => {
+  if (changed === true) textDrafts.add(event.sender.id)
+  else textDrafts.delete(event.sender.id)
+})
 ipcMain.on('slides:close-save-result', (event, ok: unknown) => {
   const waiter = closeSaveWaiters.get(event.sender.id)
   if (!waiter) return
@@ -653,7 +660,7 @@ function requestRendererSave(
 
 export function slidesIsDirty(webContentsId: number): boolean {
   const session = sessions.get(webContentsId)
-  return !!session && sessionDirty(session)
+  return !!session && (sessionDirty(session) || textDrafts.has(webContentsId))
 }
 
 /**
