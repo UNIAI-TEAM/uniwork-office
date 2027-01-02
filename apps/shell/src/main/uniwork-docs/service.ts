@@ -3820,7 +3820,7 @@ export class UniworkDocsService {
       // the file says that the text is there.
       let accepted = false
       const written = (): boolean =>
-        (accepted && fileStamp(path) !== taken.stamp) || fileHash(path) !== taken.before
+        fileStamp(path) !== taken.stamp && (accepted || fileHash(path) !== taken.before)
       const captured = new Promise<void>((resolveCapture) => {
         let done = false
         const finish = () => {
