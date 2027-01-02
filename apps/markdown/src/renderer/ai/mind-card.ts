@@ -209,26 +209,23 @@ function wordsOf(state: EditorState) {
     return { words: placed(words, start, across ? '' : sections[start]!), at }
   }
   /**
-   * The lines of an edit of the words `find`. In one block, it is numbered among the blocks of its
-   * section that hold the same words, so two calls never read as one. In several, each heading
-   * they stand under is said.
+   * The lines of an edit of the words `find`: one for each heading the blocks that hold them
+   * stand under. The first of those blocks is numbered among the ones of its section that hold the
+   * same words, so that two calls never read as one.
    */
   const found = (line: string, find: string, { start, end }: Span): Line[] => {
     const holds = (i: number): boolean => doc.child(i).textContent.includes(find)
-    const under = (section: string): string =>
-      section ? mindText(getLang(), 'inSection', { what: line, section }) : line
     const matched: number[] = []
     for (let i = start; i <= end; i++) if (holds(i)) matched.push(i)
-    if (matched.length > 1) {
-      const reached = [...new Set(matched.map((i) => sections[i]!))]
-      return reached.map((section) => ({ words: under(section), at: `${start}-${end} ${section}` }))
-    }
     // none: the edit itself will say so
-    const [index = start] = matched
-    const number =
-      names.slice(0, index).filter((_, i) => sections[i] === sections[index] && holds(i)).length + 1
-    const words = under(sections[index]!)
-    return [{ words: number > 1 ? nth(words, number) : words, at: `${index}` }]
+    if (matched.length === 0) matched.push(start)
+    return [...new Set(matched.map((i) => sections[i]!))].map((section) => {
+      const first = matched.find((i) => sections[i] === section)!
+      const number =
+        sections.slice(0, first).filter((other, i) => other === section && holds(i)).length + 1
+      const words = section ? mindText(getLang(), 'inSection', { what: line, section }) : line
+      return { words: number > 1 ? nth(words, number) : words, at: `${first}-${end} ${section}` }
+    })
   }
   /** something goes in: at an end of the document, or after a block */
   const added = (anchor: unknown, thing?: StringKey): Line => {
@@ -516,8 +513,10 @@ export function pointedBy(
     // where an edit takes less than the block, another selection in the same paragraph is
     // another edit, even of the same words
     if (takesSelection(op)) {
-      const { $from, $to } = state.selection
-      found.push($from.parentOffset, $to.parentOffset, selectedWords(state, op))
+      // counted from the block it starts in, which tells one cell or item from another
+      const { $from, $to, from, to } = state.selection
+      const block = $from.depth > 0 ? $from.before(1) : $from.pos
+      found.push(from - block, to - block, $from.depth, $to.depth, selectedWords(state, op))
     }
     if (op.op === 'editTable') found.push(...Object.values(cellOf(state, op)))
   }

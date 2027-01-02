@@ -489,6 +489,14 @@ describe('what the card of "ask" says of a Markdown edit', () => {
     expect(await drop(4, 4)).toEqual([nth(under(gone('obsolete'), 'Work'), 2)])
   })
 
+  it('tells apart two calls that take the same words from different blocks of a section', async () => {
+    const s = setup('## Work\n\nold a\n\nold b\n\nold c\n\nold d')
+    const drop = (start: number, end: number) =>
+      ops(s, { op: 'replaceText', target: { start, end }, find: 'old', replace: '' })
+    expect(await drop(1, 2)).toEqual([under(gone('old'), 'Work')])
+    expect(await drop(3, 4)).toEqual([nth(under(gone('old'), 'Work'), 3)])
+  })
+
   it('says the picture that goes with the words around it', async () => {
     const s = setup('A caption ![p](a.png)')
     expect(await ops(s, { op: 'deleteBlocks', target: { start: 0 } })).toEqual([
@@ -506,6 +514,25 @@ describe('what the card of "ask" says of a Markdown edit', () => {
     s.editor.commands.setTextSelection({ from: 1, to: 6 })
     await s.port.describe!(bold)
     s.editor.commands.setTextSelection({ from: 11, to: 16 })
+    await expect((async () => s.port.describe!(bold))()).rejects.toThrow(/changed while/)
+  })
+
+  it('does not take the same words of another cell selected after the card', async () => {
+    const s = setup('| h |\n| - |\n| Total |\n| Total |')
+    const cells: number[] = []
+    s.editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === 'Total') cells.push(pos)
+    })
+    const bold = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'setStyle', target: 'selection', style: 'bold' }] },
+    }
+    const select = (cell: number) =>
+      s.editor.commands.setTextSelection({ from: cells[cell]!, to: cells[cell]! + 5 })
+    select(0)
+    await s.port.describe!(bold)
+    select(1)
     await expect((async () => s.port.describe!(bold))()).rejects.toThrow(/changed while/)
   })
 
