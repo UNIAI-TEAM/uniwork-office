@@ -38,6 +38,8 @@ export const pl = {
   redactPlacesKnownAgain: 'Mind znów widzi ten plik, oprócz ukrytych komórek.',
   redactPlacesUnknownForMind:
     'Mind nie może zobaczyć ani zmienić żadnej komórki w tym pliku, bo ukryte przed nim komórki mogły się przesunąć. Aby otworzyć plik dla Mind, zaznacz komórki, kliknij prawym przyciskiem i wybierz „Pokaż zaznaczenie Mind ponownie”.',
+  redactMergeLosesLabels:
+    'Nie scalono żadnego skoroszytu: nie wiadomo, które komórki pliku „{file}” są ukryte przed Mind, a scalenie usunęłoby etykiety komórek ukrytych w tym skoroszycie.',
   redactRecoveredFromNames:
     'Inna aplikacja zapisała ten plik od nowa i usunęła rejestr tego, co jest ukryte. Ukryte komórki odtworzono z nazw w skoroszycie; zapisanie przywraca pełny rejestr.',
 

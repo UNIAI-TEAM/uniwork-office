@@ -37,6 +37,8 @@ export const en = {
   redactPlacesKnownAgain: 'Mind can see this file again, except the hidden cells.',
   redactPlacesUnknownForMind:
     'Mind cannot see or change any cell in this file, because cells hidden from it may have moved. To open the file to Mind, select cells, right-click and choose "Show the selection to Mind again".',
+  redactMergeLosesLabels:
+    'No workbook was merged: it is not clear which cells of "{file}" are hidden from Mind, and merging it would lose the labels of the cells hidden in this workbook.',
   redactRecoveredFromNames:
     'Another app rewrote this file and dropped the record of what is hidden. The hidden cells were recovered from the names in the workbook; saving restores the full record.',
 

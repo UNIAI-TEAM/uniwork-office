@@ -38,6 +38,8 @@ export const de = {
   redactPlacesKnownAgain: 'Mind sieht diese Datei wieder, außer den verborgenen Zellen.',
   redactPlacesUnknownForMind:
     'Mind kann in dieser Datei keine Zelle sehen oder ändern, weil vor Mind verborgene Zellen vielleicht verschoben sind. Um die Datei für Mind zu öffnen, Zellen auswählen, rechts klicken und „Auswahl für Mind wieder einblenden“ wählen.',
+  redactMergeLosesLabels:
+    'Keine Arbeitsmappe wurde zusammengeführt: Es ist unklar, welche Zellen von „{file}“ vor Mind verborgen sind, und dabei gingen die Bezeichnungen der verborgenen Zellen dieser Arbeitsmappe verloren.',
   redactRecoveredFromNames:
     'Eine andere App hat diese Datei neu geschrieben und den Eintrag darüber, was ausgeblendet ist, verworfen. Die ausgeblendeten Zellen wurden aus den Namen in der Arbeitsmappe wiederhergestellt; beim Speichern wird der vollständige Eintrag zurückgeschrieben.',
 

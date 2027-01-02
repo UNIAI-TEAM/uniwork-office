@@ -16,7 +16,7 @@ import type { ICellData, IRange, Nullable } from '@univerjs/core'
 import { AddWorksheetMergeCommand, InsertSheetCommand } from '@univerjs/sheets'
 import type { WorkbookFile } from '../shared/desktop-api'
 import { t } from './i18n/locale'
-import { takeOverPlaces } from './redact-places'
+import { takeOverPlaces, unsureSources } from './redact-places'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import { characterWidthToPixels, toUniverStyle, workbookStructureLocked } from './univer-sync'
 import { undoStackDepth } from './undo-carry'
@@ -221,6 +221,8 @@ export async function mergeSourcesIntoCurrent(
   }
   try {
     ifStillHere()
+    const unsure = await unsureSources(sources)
+    ifStillHere()
     const workbook = runtime.univerAPI.getActiveWorkbook()
     if (!workbook) throw new Error(t('appMergeWorkbooksFailed'))
     const commandService = runtime.univer.__getInjector().get(ICommandService)
@@ -230,7 +232,7 @@ export async function mergeSourcesIntoCurrent(
     const sheetNames: string[] = []
     let importedSheets = 0
     for (const file of sources) {
-      await takeOverPlaces(file.sessionId)
+      if (unsure.has(file)) takeOverPlaces(file)
       for (const sheetMeta of file.sheets) {
         setMessage(t('appMergeWorkbooksReading', { file: file.name, sheet: sheetMeta.name }))
         const imported = await readSourceSheet(file, sheetMeta)

@@ -37,6 +37,8 @@ export const cs = {
   redactPlacesKnownAgain: 'Mind tento soubor znovu vidí, kromě skrytých buněk.',
   redactPlacesUnknownForMind:
     'Mind v tomto souboru nevidí ani nemůže změnit žádnou buňku, protože buňky před ním skryté se možná přesunuly. Chcete-li soubor Mind otevřít, vyberte buňky, klikněte pravým tlačítkem a zvolte „Znovu ukázat výběr Mind“.',
+  redactMergeLosesLabels:
+    'Žádný sešit nebyl sloučen: není jasné, které buňky souboru „{file}“ jsou před Mind skryté, a sloučením by se ztratily popisky buněk skrytých v tomto sešitu.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 

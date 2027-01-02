@@ -38,6 +38,8 @@ export const ms = {
   redactPlacesKnownAgain: 'Mind boleh melihat fail ini semula, kecuali sel tersembunyi.',
   redactPlacesUnknownForMind:
     'Mind tidak dapat melihat atau mengubah mana-mana sel dalam fail ini, kerana sel yang disembunyikan daripadanya mungkin telah beralih. Untuk membuka fail kepada Mind, pilih sel, klik kanan dan pilih "Paparkan semula pilihan kepada Mind".',
+  redactMergeLosesLabels:
+    'Tiada buku kerja digabungkan: tidak jelas sel mana dalam "{file}" yang disembunyikan daripada Mind, dan menggabungkannya akan menghilangkan label sel tersembunyi dalam buku kerja ini.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis semula fail ini dan membuang rekod apa yang disembunyikan. Sel yang disembunyikan itu dipulihkan daripada nama yang ada dalam buku kerja; menyimpan akan memulihkan rekod penuh.',
 

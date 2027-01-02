@@ -38,6 +38,8 @@ export const ja = {
   redactPlacesKnownAgain: 'Mind は、非表示のセルを除き、このファイルを再び見られます。',
   redactPlacesUnknownForMind:
     'Mind に非表示のセルが移動した可能性があるため、Mind はこのファイルのセルを見ることも変更することもできません。ファイルを Mind に開くには、セルを選択して右クリックし、「選択範囲をMindに再び表示」を選んでください。',
+  redactMergeLosesLabels:
+    'ブックは結合されませんでした。「{file}」のどのセルが Mind に非表示なのか不明で、結合するとこのブックの非表示セルのラベルが失われます。',
   redactRecoveredFromNames:
     '別のアプリがこのファイルを書き換え、非表示にする情報を記録した部品が失われました。非表示のセルはワークブックの名前から復元されました。保存すれば完全な記録が書き戻されます。',
 

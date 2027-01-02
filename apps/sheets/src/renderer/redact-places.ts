@@ -7,6 +7,8 @@
  */
 import { CommandType, ICommandService, IUndoRedoService, type IDisposable } from '@univerjs/core'
 
+import type { WorkbookFile } from '../shared/desktop-api'
+import { t } from './i18n/locale'
 import type { RedactionMarks } from './redaction-marks'
 import type { UniverRuntime } from './univer-state'
 
@@ -47,13 +49,38 @@ export function pushPlacesUndo(runtime: UniverRuntime, { before, after }: Change
     .pushUndoRedo({ unitID, undoMutations: step(before), redoMutations: step(after) })
 }
 
+type Source = Pick<WorkbookFile, 'sessionId' | 'name'>
+
 /**
- * Before the sheets of another file come into the open workbook. Its marks do not
- * come with them: when they cannot be told, this workbook is not sure either.
+ * The files among `sources` whose hidden cells nobody can point at. Asked before
+ * the first sheet comes in: it throws when one of them may not come.
  */
-export async function takeOverPlaces(sessionId: string): Promise<void> {
-  const { status } = await window.desktopApi.readWorkbookRedactions({ sessionId })
-  if (!open || (status !== 'places-unknown' && status !== 'unreadable')) return
+export async function unsureSources(sources: readonly Source[]): Promise<ReadonlySet<Source>> {
+  const unsure = new Set<Source>()
+  for (const source of sources) {
+    const { sessionId } = source
+    const { status } = await window.desktopApi.readWorkbookRedactions({ sessionId })
+    if (status === 'places-unknown' || status === 'unreadable') unsure.add(source)
+  }
+  if (unsure.size > 0) await open?.marks.ready()
+  for (const source of unsure) keepsLabels(source)
+  return unsure
+}
+
+/**
+ * Before the sheets of an unsure file come into the open workbook. Its marks do
+ * not come with them, so this workbook is not sure either.
+ */
+export function takeOverPlaces(source: Source): void {
+  if (!open) return
+  keepsLabels(source)
   if (open.marks.placesUnknown === null) open.marks.setPlaces([])
   open.changed()
+}
+
+/** A workbook that is not sure saves no label: one that has some does not take the doubt in. */
+function keepsLabels({ name }: Source): void {
+  if (!open || open.marks.placesUnknown !== null) return
+  if (!open.marks.known) throw new Error(t('redactMoveUnread'))
+  if (open.marks.labels().length > 0) throw new Error(t('redactMergeLosesLabels', { file: name }))
 }

@@ -37,6 +37,8 @@ export const vi = {
   redactPlacesKnownAgain: 'Mind đã thấy lại tệp này, trừ các ô đang ẩn.',
   redactPlacesUnknownForMind:
     'Mind không xem và không sửa được ô nào trong tệp này, vì các ô ẩn với Mind có thể đã đổi chỗ. Để mở lại tệp cho Mind, hãy chọn ô, nhấp chuột phải rồi chọn “Hiện lại phần đã chọn với Mind”.',
+  redactMergeLosesLabels:
+    'Chưa hợp nhất tệp nào: không rõ những ô nào của “{file}” đang ẩn với Mind, và hợp nhất tệp đó sẽ làm mất nhãn của các ô đang ẩn trong sổ làm việc này.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 

@@ -38,6 +38,8 @@ export const es = {
   redactPlacesKnownAgain: 'Mind vuelve a ver este archivo, salvo las celdas ocultas.',
   redactPlacesUnknownForMind:
     'Mind no puede ver ni cambiar ninguna celda de este archivo, porque las celdas ocultas para Mind pueden haberse movido. Para abrirle el archivo, selecciona celdas, haz clic derecho y elige «Volver a mostrar la selección a Mind».',
+  redactMergeLosesLabels:
+    'No se combinó ningún libro: no está claro qué celdas de «{file}» están ocultas para Mind, y al combinarlo se perderían las etiquetas de las celdas ocultas de este libro.',
   redactRecoveredFromNames:
     'Otra aplicación reescribió este archivo y descartó el registro de lo que está oculto. Las celdas ocultas se recuperaron de los nombres del libro; al guardar se restaura el registro completo.',
 

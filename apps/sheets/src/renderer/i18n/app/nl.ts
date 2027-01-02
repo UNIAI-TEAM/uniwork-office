@@ -38,6 +38,8 @@ export const nl = {
   redactPlacesKnownAgain: 'Mind ziet dit bestand weer, behalve de verborgen cellen.',
   redactPlacesUnknownForMind:
     'Mind kan in dit bestand geen cel zien of wijzigen, omdat de voor Mind verborgen cellen misschien zijn verplaatst. Selecteer cellen, klik met de rechtermuisknop en kies "Selectie weer tonen aan Mind" om het bestand voor Mind te openen.',
+  redactMergeLosesLabels:
+    'Er is geen werkmap samengevoegd: het is niet duidelijk welke cellen van "{file}" voor Mind verborgen zijn, en door samenvoegen zouden de labels van de verborgen cellen in deze werkmap verloren gaan.',
   redactRecoveredFromNames:
     'Een andere app heeft dit bestand herschreven en het overzicht van wat verborgen is weggegooid. De verborgen cellen zijn teruggevonden in de namen van de werkmap; bij opslaan wordt het volledige overzicht teruggeschreven.',
 

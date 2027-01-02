@@ -83,12 +83,10 @@ import {
   recordStructuralOp,
   type EditJournal,
 } from '../src/renderer/edit-journal'
+import { t } from '../src/renderer/i18n/locale'
+import { mergeSourcesIntoCurrent } from '../src/renderer/merge-workbooks'
 import { installMoveGate } from '../src/renderer/redact-move-gate'
-import {
-  installRedactionPlaces,
-  pushPlacesUndo,
-  takeOverPlaces,
-} from '../src/renderer/redact-places'
+import { installRedactionPlaces, pushPlacesUndo } from '../src/renderer/redact-places'
 import { RedactionMarks } from '../src/renderer/redaction-marks'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
 import type { UniverRuntime } from '../src/renderer/univer-state'
@@ -270,6 +268,33 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
     /** Whether the model gets nothing at all of this workbook. */
     closed: () => marks.indexRef.current.closed === true,
     unsaved: () => journalSize(open.current.editJournal),
+    tabs: () => univerRef.current.univerAPI.getActiveWorkbook()!.getSheets().length,
+    /** Merges files of one empty sheet each; `statuses` is what is known of their hidden cells. */
+    merge: (statuses: readonly WorkbookRedactionsResult['status'][]) => {
+      const source = (i: number) => ({
+        ...{ sessionId: String(i), name: `source-${i}.xlsx`, styles: [] },
+        sheets: [{ id: 's', name: `Merged ${i}`, rowCount: 1, columnCount: 1 }],
+      })
+      Object.assign(window.desktopApi, {
+        readWorkbookRedactions: async ({ sessionId }: { sessionId: string }) =>
+          ({ status: statuses[Number(sessionId)], states: [], error: '' }) as never,
+        readWorkbookRange: async () => ({
+          indexingComplete: true,
+          cells: [],
+          merges: [],
+          rows: [],
+        }),
+        closeWorkbook: async () => undefined,
+      })
+      return mergeSourcesIntoCurrent(
+        {
+          runtime: { ...univerRef.current, univer: grids.at(-1)! },
+          lazyWorkbookRef: { current: null },
+          setMessage: () => {},
+        },
+        statuses.map((_, i) => source(i)) as never,
+      )
+    },
   }
 }
 
@@ -461,19 +486,37 @@ describe('a file that points at other cells than the hidden ones', () => {
   })
 
   it('sheets of a file that is not sure bring the doubt along', async () => {
-    const path = await fileWithMarks()
+    const path = await fileWithMarks({ states: [], filled: [] })
     const a = await openApp(path)
-    window.desktopApi.readWorkbookRedactions = async () => ({ status: 'absent' })
-    await takeOverPlaces('merged')
+    await a.merge(['absent'])
     expect(a.closed()).toBe(false)
-    window.desktopApi.readWorkbookRedactions = async () => ({
-      status: 'places-unknown',
-      states: [],
-    })
-    await takeOverPlaces('merged')
+    await a.merge(['absent', 'places-unknown'])
+    expect(a.tabs()).toBe(5)
     expect(a.closed()).toBe(true)
-    expect(await a.save()).toMatchObject({ ok: true })
-    expect(await inFile(path)).toEqual({ sign: true, record: null, names: [] })
+    expect(a.marks.forSave()).toEqual({ placesUnknown: [] })
+  })
+
+  it.each(['places-unknown', 'unreadable'] as const)(
+    'a merge with a file that is %s is refused when it would cost this workbook its labels',
+    async (status) => {
+      const path = await fileWithMarks({ record: true })
+      const a = await openApp(path)
+      await expect(a.merge(['absent', status])).rejects.toThrow(
+        t('redactMergeLosesLabels', { file: 'source-1.xlsx' }),
+      )
+      expect([a.tabs(), a.closed()]).toEqual([2, false])
+      a.sheet('Data').getRange('B8').setValue(4711)
+      expect(await a.save()).toMatchObject({ ok: true })
+      expect(await inFile(path)).toEqual({ sign: false, record: HIDDEN, names: HIDDEN })
+      await a.merge(['absent', 'ok'])
+      expect([a.tabs(), a.closed()]).toEqual([4, false])
+    },
+  )
+
+  it('and when the marks of this workbook cannot be read', async () => {
+    const a = await openApp(await fileWithMarks(), { reads: false })
+    await expect(a.merge(['places-unknown'])).rejects.toThrow(t('redactMoveUnread'))
+    expect(a.tabs()).toBe(2)
   })
 
   it('Save As and the recovery copy carry the sign', async () => {

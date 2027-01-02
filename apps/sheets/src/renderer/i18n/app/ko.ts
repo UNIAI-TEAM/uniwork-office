@@ -38,6 +38,8 @@ export const ko = {
   redactPlacesKnownAgain: '이제 Mind가 숨긴 셀을 제외하고 이 파일을 다시 볼 수 있습니다.',
   redactPlacesUnknownForMind:
     'Mind에 숨긴 셀이 이동했을 수 있어 Mind는 이 파일의 셀을 보거나 변경할 수 없습니다. 파일을 Mind에 열려면 셀을 선택하고 마우스 오른쪽 버튼을 클릭한 다음 "선택한 부분을 Mind에 다시 표시"를 선택하세요.',
+  redactMergeLosesLabels:
+    '통합 문서를 병합하지 않았습니다. "{file}"의 어떤 셀이 Mind에 숨겨져 있는지 알 수 없으며, 병합하면 이 통합 문서에서 숨긴 셀의 레이블이 사라집니다.',
   redactRecoveredFromNames:
     '다른 앱이 이 파일을 다시 저장하며 숨겨진 내용을 기록한 부품이 사라졌습니다. 숨겨진 셀은 통합 문서의 이름에서 복구되었습니다. 저장하면 전체 기록이 다시 기록됩니다.',
 

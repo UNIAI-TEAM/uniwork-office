@@ -36,6 +36,8 @@ export const zhTW = {
   redactPlacesKnownAgain: 'Mind 又能看到這個檔案了，隱藏的儲存格除外。',
   redactPlacesUnknownForMind:
     'Mind 無法查看或變更這個檔案中的任何儲存格，因為對它隱藏的儲存格可能已移位。要對 Mind 開放檔案，請選取儲存格，按右鍵並選擇「把選中的內容重新對 Mind 顯示」。',
+  redactMergeLosesLabels:
+    '沒有合併任何活頁簿：不清楚「{file}」中哪些儲存格對 Mind 隱藏，合併它會遺失目前活頁簿中隱藏儲存格的標籤。',
   redactRecoveredFromNames:
     '這個檔案被其他軟體改寫過，記錄隱藏內容的元件不見了。已從活頁簿裡的名稱找回隱藏的儲存格；存檔一次即可還原完整記錄。',
 

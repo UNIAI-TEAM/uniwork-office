@@ -36,6 +36,8 @@ export const hu = {
   redactPlacesKnownAgain: 'A Mind újra látja ezt a fájlt, a rejtett cellák kivételével.',
   redactPlacesUnknownForMind:
     'A Mind ebben a fájlban egyetlen cellát sem láthat és nem módosíthat, mert az előle rejtett cellák elmozdulhattak. Ha meg szeretné nyitni a fájlt a Mindnak, jelöljön ki cellákat, kattintson a jobb gombbal, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget.',
+  redactMergeLosesLabels:
+    'Egyetlen munkafüzet sem lett egyesítve: nem egyértelmű, hogy a(z) „{file}” mely cellái vannak elrejtve a Mind elől, és az egyesítéssel elvesznének az ebben a munkafüzetben rejtett cellák címkéi.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',

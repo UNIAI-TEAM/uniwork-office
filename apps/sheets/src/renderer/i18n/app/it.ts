@@ -37,6 +37,8 @@ export const it = {
   redactPlacesKnownAgain: 'Mind vede di nuovo questo file, tranne le celle nascoste.',
   redactPlacesUnknownForMind:
     'Mind non può vedere né modificare alcuna cella di questo file, perché le celle nascoste a Mind potrebbero essersi spostate. Per aprirgli il file, seleziona delle celle, fai clic destro e scegli «Mostra di nuovo la selezione a Mind».',
+  redactMergeLosesLabels:
+    'Nessuna cartella di lavoro è stata unita: non è chiaro quali celle di "{file}" siano nascoste a Mind e, unendola, si perderebbero le etichette delle celle nascoste in questa cartella.',
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
 

@@ -38,6 +38,8 @@ export const fr = {
   redactPlacesKnownAgain: 'Mind voit de nouveau ce fichier, sauf les cellules masquées.',
   redactPlacesUnknownForMind:
     'Mind ne peut voir ni modifier aucune cellule de ce fichier, car les cellules masquées à Mind ont pu être déplacées. Pour lui ouvrir le fichier, sélectionnez des cellules, faites un clic droit et choisissez « Afficher de nouveau la sélection à Mind ».',
+  redactMergeLosesLabels:
+    "Aucun classeur n'a été fusionné : on ne sait pas quelles cellules de « {file} » sont masquées à Mind, et la fusion ferait perdre les libellés des cellules masquées de ce classeur.",
   redactRecoveredFromNames:
     'Une autre application a réécrit ce fichier et effacé la trace de ce qui est masqué. Les cellules masquées ont été retrouvées dans les noms du classeur ; la sauvegarde restaure la trace complète.',
 

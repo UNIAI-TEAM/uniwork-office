@@ -37,6 +37,8 @@ export const id = {
   redactPlacesKnownAgain: 'Mind dapat melihat berkas ini lagi, kecuali sel tersembunyi.',
   redactPlacesUnknownForMind:
     'Mind tidak dapat melihat atau mengubah sel apa pun di berkas ini, karena sel yang disembunyikan darinya mungkin berpindah. Untuk membuka berkas bagi Mind, pilih sel, klik kanan, lalu pilih "Tampilkan lagi pilihan kepada Mind".',
+  redactMergeLosesLabels:
+    'Tidak ada buku kerja yang digabungkan: tidak jelas sel mana di "{file}" yang disembunyikan dari Mind, dan menggabungkannya akan menghilangkan label sel tersembunyi di buku kerja ini.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis ulang berkas ini dan membuang catatan apa yang disembunyikan. Sel yang disembunyikan dipulihkan dari nama-nama di dalam buku kerja; menyimpan akan memulihkan catatan lengkapnya.',
 
