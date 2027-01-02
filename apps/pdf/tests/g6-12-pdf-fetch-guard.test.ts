@@ -48,7 +48,8 @@ function makeDeps(fetchImage: PdfAiDeps['fetchImage']): PdfAiDeps {
 const call = (name: string, input: Record<string, unknown>) => ({ id: 'c1', name, input })
 const HOSTILE = [
   'ftp://img.example/a.png',
-  'data:image/png;base64,AAAA',
+  // a data: address of a raster picture is decoded in the app, no request; any other type is refused
+  'data:text/html;base64,AAAA',
   'javascript:alert(1)',
   '/etc/passwd',
   'C:\\Users\\me\\secret.png',
