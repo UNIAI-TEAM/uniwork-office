@@ -307,6 +307,40 @@ describe('what is handed to Word’s Mind before it knows whom it is for', () =>
     expect(String(server.starts[0]!.context)).toContain('Selected text (5 characters): "alpha"')
   })
 
+  it('gives a preset asked with nothing selected no passage selected later', async () => {
+    const know = slow()
+    const editor = createEditor('alpha omega')
+    editor.commands.setTextSelection(1)
+    const { server } = await panel(editor, {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    await act(async () => {
+      editor.commands.setTextSelection({ from: 7, to: 12 })
+    })
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toHaveLength(1)
+    expect(String(server.starts[0]!.context)).not.toContain('Selected text')
+  })
+
+  it('drops a handed preset that still waits when another chat is started', async () => {
+    const know = slow()
+    const { server } = await panel(createEditor('alpha omega'), {
+      preset: { text: 'Fix it', nonce: 1, autoRun: true },
+    })
+    await act(async () =>
+      el.querySelector<HTMLButtonElement>(`[aria-label="${mindText(lang, 'newChat')}"]`)!.click(),
+    )
+    await know()
+    await settle()
+    await settle()
+
+    expect(server.starts).toEqual([])
+    expect(el.querySelector('textarea')!.value).toBe('')
+  })
+
   it('does not take the marked edits before it knows whom they are for', async () => {
     const know = slow()
     const editor = createEditor('alpha omega')

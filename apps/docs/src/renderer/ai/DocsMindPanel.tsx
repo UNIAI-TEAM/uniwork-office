@@ -94,6 +94,8 @@ interface HeldSelection {
   id: string | null
   /** the turn may read and change nothing else */
   only: boolean
+  /** asked with nothing selected: what is selected later is not its passage */
+  none?: boolean
 }
 
 /** a selection limit that is gone: the turn may then touch nothing */
@@ -317,6 +319,10 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         },
         () => {
           const held = heldRef.current
+          if (held?.none) {
+            const at = live.current.editor.state.selection.to
+            return { from: at, to: at }
+          }
           if (!held?.id) return null
           // the passage the question was asked about: gone is not "whatever is selected now"
           return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
@@ -358,11 +364,14 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   /** the selection of the preset being asked now */
   const presetScope = useRef<ReturnType<typeof holdSelection> | null>(null)
   const uniworkNotice = useUniworkNotice(window.desktop, props.filePath)
+  /** drops what the window still holds for the chat being left */
+  const dropHanded = useRef<() => void>(() => {})
   const session = useMindSession({
     host: props.host,
     editor: portRef.current,
     lang,
     notice: uniworkNotice,
+    onLeaveChat: () => dropHanded.current(),
     box: {
       empty: () => attachmentsRef.current.length === 0,
       // a preset's scope is that of the moment it is asked for, whenever it goes out
@@ -371,7 +380,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
         return {
           ...(label ? { label } : {}),
           apply: () => {
-            heldRef.current = held
+            heldRef.current = label ? held : { ...held, none: true }
             askedFilesRef.current = []
             stagedRef.current = []
           },
@@ -440,7 +449,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   }, [running, port])
 
   // a preset of the ribbon, the start screen or the context menu: once each
-  useHandedQuestion({
+  const dropHandedQuestions = useHandedQuestion({
     question: props.preset,
     store: props.handed,
     notice: uniworkNotice,
@@ -463,6 +472,7 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
       presetScope.current = null
     },
   })
+  dropHanded.current = () => dropHandedQuestions()
 
   // a Save of the person's accepts the AI marker, as with the earlier panel; an autosave does not
   useEffect(() => {
