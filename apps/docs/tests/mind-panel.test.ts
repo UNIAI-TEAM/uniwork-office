@@ -10,6 +10,7 @@ import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
 import { DocsMindPanel, type DocsMindPanelProps } from '../src/renderer/ai/DocsMindPanel'
+import { AI_REVISION_AUTHOR } from '../src/renderer/ai/revision-author'
 import { createAiSideState } from '../src/renderer/ai/run-snapshot'
 import { addQueueAnchor } from '../src/renderer/editor/ai-queue-anchors'
 import type { AiSettings } from '../src/shared/ipc'
@@ -114,6 +115,38 @@ describe('Word’s Mind dock', () => {
     await settle()
     expect(editor.state.doc.textContent).toBe('Before')
   })
+
+  it.each(['comments', 'forms'] as const)(
+    'has no tracking switch in a document protected for %s: what waits stays waiting',
+    async (protection) => {
+      localStorage.setItem('ai-docs-track-changes', '1')
+      const editor = createEditor('Before')
+      const ins = editor.schema.marks.ins!.create({
+        author: AI_REVISION_AUTHOR,
+        date: '2027-01-02',
+      })
+      editor.view.dispatch(editor.state.tr.addMark(1, 7, ins))
+      const { host } = fakeHost({}, [])
+      await act(async () =>
+        root.render(
+          createElement(DocsMindPanel, {
+            editor,
+            blocks: [],
+            settings,
+            host,
+            documentName: 'Report.docx',
+            protection,
+          }),
+        ),
+      )
+      await settle()
+      const pill = el.querySelector<HTMLButtonElement>('.ai-track-btn')
+      await act(async () => pill?.click())
+      expect(editor.state.doc.rangeHasMark(1, 7, editor.schema.marks.ins!)).toBe(true)
+      expect(pill).toBeNull()
+      localStorage.clear()
+    },
+  )
 
   it('counts a turn followed again as an AI run of the frame', async () => {
     const mindRun = vi.fn()
