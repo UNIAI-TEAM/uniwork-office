@@ -4,9 +4,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { composeSkills, type AgentSkill } from '@genoffice/agent-core'
 import { mindMapToMermaid } from '@genoffice/agent-core/mind-map'
-import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
+import type { AiSettings } from '@genoffice/ai-provider/browser'
 import {
   AI_PANEL_WIDTH_DEFAULT,
   AiPanelSideButton,
@@ -19,7 +18,6 @@ import {
   MindPanel,
   saveAiPanelWidth,
   UniAiMark,
-  useCloudSignedIn,
   useHandedQuestion,
   useMindSession,
   useOverlayDock,
@@ -41,8 +39,8 @@ import { buildQueueInstruction, liveItems, resolveQueue, type EditQueueItem } fr
 import { EditQueueCard } from './EditQueueCard'
 import { createMarkdownSkill } from './markdown-skill'
 import { createMarkdownMindPort, type MarkdownMindHost, type MarkdownMindPort } from './mind-port'
+import { forMind } from './mind-skill'
 import { createRunPictures, type RunPictures } from './run-pictures'
-import { createSearchSkill } from './search-skill'
 import { holdRanges, type HeldRanges } from './selection-hold'
 import type { AskClarification, ClarifyQuestion } from './tools'
 import { createElectronTransport } from './transport'
@@ -154,7 +152,6 @@ export function MarkdownMindPanel({
   }
 
   const settingsRef = useRef<AiSettings | null>(null)
-  const signedIn = useCloudSignedIn(() => window.markdownApi.aiGskStatus?.(), open)
   useEffect(() => {
     let alive = true
     const sync = () => {
@@ -249,44 +246,43 @@ export function MarkdownMindPanel({
 
   const portRef = useRef<MarkdownMindPort | null>(null)
   if (!portRef.current) {
-    const skill = composeSkills('markdown+search', '', [
-      createMarkdownSkill(
-        () => editor,
-        {
-          read: () => live.current.deps.getFrontmatter(),
-          write: (inner) => live.current.deps.setFrontmatter(inner),
-        },
-        () =>
-          cap('imageGeneration') &&
-          imageGenerationAvailable(settingsRef.current!, signedIn.loggedInRef.current),
-        () => ({
-          write: (spec, onProgress, signal) =>
-            streamDocDraft(
-              transportRef.current!,
-              { ...spec, mindTurn: turnRef.current },
-              aiLangDirective(live.current.lang),
-              onProgress,
-              signal,
-              {
-                onBlocks: setWriting,
-                askKeep: (blocks) =>
-                  new Promise<boolean>((resolve) => {
-                    partialRef.current = resolve
-                    setPartial(blocks)
-                  }),
-                isStale: () => goneRef.current,
-              },
-            ).finally(() => setWriting(null)),
-        }),
-        () => live.current.readOnly,
-        () => askClarification,
-        // pictures are the server's to guard here: no list of this chat's own addresses
-        undefined,
-        (rel, base64) => picturesRef.current?.remember(rel, base64),
-      ),
-      createSearchSkill(),
-    ])
-    portRef.current = createMarkdownMindPort(forThisFile(skill, live), () => hostRef.current)
+    const skill = createMarkdownSkill(
+      () => editor,
+      {
+        read: () => live.current.deps.getFrontmatter(),
+        write: (inner) => live.current.deps.setFrontmatter(inner),
+      },
+      // no picture tool of the editor's own: Mind makes pictures on the server
+      undefined,
+      () => ({
+        write: (spec, onProgress, signal) =>
+          streamDocDraft(
+            transportRef.current!,
+            { ...spec, mindTurn: turnRef.current },
+            aiLangDirective(live.current.lang),
+            onProgress,
+            signal,
+            {
+              onBlocks: setWriting,
+              askKeep: (blocks) =>
+                new Promise<boolean>((resolve) => {
+                  partialRef.current = resolve
+                  setPartial(blocks)
+                }),
+              isStale: () => goneRef.current,
+            },
+          ).finally(() => setWriting(null)),
+      }),
+      () => live.current.readOnly,
+      () => askClarification,
+      // pictures are the server's to guard here: no list of this chat's own addresses
+      undefined,
+      (rel, base64) => picturesRef.current?.remember(rel, base64),
+    )
+    portRef.current = createMarkdownMindPort(
+      forMind(skill, () => live.current.deps.sourceText()),
+      () => hostRef.current,
+    )
   }
   const port = portRef.current
 
@@ -618,29 +614,4 @@ export function MarkdownMindPanel({
       />
     </aside>
   )
-}
-
-/**
- * The skill as this file takes it through Mind. The panel has no place for a mind map card, so the
- * model is not offered one; a .txt / .json file has no block document, so it is only read.
- */
-function forThisFile(
-  skill: AgentSkill,
-  live: { readonly current: { deps: MarkdownMindDeps } },
-): AgentSkill {
-  return {
-    id: skill.id,
-    get systemPrompt() {
-      return skill.systemPrompt
-    },
-    get tools() {
-      if (live.current.deps.sourceText() !== null) return []
-      return skill.tools.filter((tool) => tool.name !== 'generate_mindmap')
-    },
-    buildContext: () => {
-      const text = live.current.deps.sourceText()
-      return text === null ? (skill.buildContext?.() ?? '') : text
-    },
-    executeTool: (call, signal) => skill.executeTool(call, signal),
-  }
 }
