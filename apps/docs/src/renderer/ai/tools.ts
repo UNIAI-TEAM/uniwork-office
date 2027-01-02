@@ -791,6 +791,14 @@ export const frozenScope = (
   frozen?: FrozenSelection | null,
 ): SelectionScope | null => (frozen && frozen.doc === editor.state.doc ? frozen.scope : null)
 
+/** how a run's tools will act, for a card that says so beforehand */
+export interface DocsRun {
+  /** the selection they act on */
+  frozenSelection(): FrozenSelection | null
+  /** whether their edits are kept as tracked changes */
+  tracked(): boolean
+}
+
 export interface ToolExecution {
   /** result text fed back to the model */
   output: string
@@ -914,6 +922,25 @@ export function picturesReplaceLoses(editor: Editor, input: Record<string, unkno
     // list numbering has no say in which pictures stay
     const nodes = parseHtmlFragment(String(input.html ?? ''), { bullet: null, ordered: null })
     return lostPictures(editor, range, resolveImageRefs(editor, nodes))
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * By how many blocks a `replace_blocks` call lengthens the document; 0 for one that cannot run.
+ * A tracked rewrite keeps the old blocks beside the new.
+ */
+export function replaceShift(
+  editor: Editor,
+  input: Record<string, unknown>,
+  tracked: boolean,
+): number {
+  const range = validRange(editor, input.startBlockIndex, input.endBlockIndex)
+  if (!range) return 0
+  try {
+    const { length } = parseHtmlFragment(String(input.html ?? ''), { bullet: null, ordered: null })
+    return tracked ? length : length - (range.end - range.start + 1)
   } catch {
     return 0
   }

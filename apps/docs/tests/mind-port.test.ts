@@ -481,6 +481,8 @@ describe('Word’s Mind port under a card of "ask"', () => {
     })
 
     expect(() => w.port.describe!(replace(1), [remove])).toThrow('read the document again')
+    // a rewrite of as many blocks as it takes moves none of the numbers after it
+    expect(() => w.port.describe!({ ...remove, id: 'c' }, [replace(0)])).not.toThrow()
     // an edit above the one before it is where its number says
     const below = {
       ...remove,
