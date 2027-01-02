@@ -24,6 +24,7 @@ import { useI18n } from '../i18n/locale'
 import { createPdfAiDeps } from './ai-deps'
 import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { FileOpConfirmCard, useFileOpConfirm } from './file-op-confirm'
+import { describeEdit, removesStamps } from './describe-edit'
 import { createPdfMindPort, type PdfMindHost, type PdfMindPort } from './mind-port'
 import { createPdfSkill } from './pdf-skill'
 import { countWords, holdsScope, ScopeChips, scopeLabel, type PdfSelection } from './scope-chips'
@@ -93,6 +94,19 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       steps: () => live.current.api.undoSteps?.() ?? [],
       reloads: () => live.current.api.historyReloads?.() ?? 0,
     },
+    describe: (call) => {
+      const app = live.current.api
+      if (removesStamps(call)) app.watchStamps?.(true)
+      return describeEdit(call, {
+        lang,
+        t,
+        pageCount: app.pageCount,
+        pageOrder: app.pageOrder,
+        pendingItems: () => app.pendingItems?.() ?? [],
+        formFieldKind: (name) => app.formFieldKind?.(name),
+      })
+    },
+    revision: () => live.current.api.contentRevision?.() ?? '',
     async ready() {
       // a region still being read: its words must be there before the context is built
       await live.current.api.selectionReady?.()
@@ -104,6 +118,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
       heldRef.current = scopesRef.current.get(question) ?? null
       offerEpochRef.current++
       setSaveOffer(null)
+      live.current.api.watchStamps?.(false)
       window.pdfApi?.mindRun?.(true, () => stopRef.current())
     },
     runEnded(mutated) {
