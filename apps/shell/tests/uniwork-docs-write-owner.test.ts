@@ -1006,6 +1006,44 @@ describe('a write goes out for the person and organization that started it', () 
         },
       )
 
+      it.each([
+        [
+          'is refused',
+          (server: Cloud) => void server.docs.set('doc_1', EDITED),
+          undefined,
+          REFUSAL,
+        ],
+        [
+          'cannot read the document',
+          () => undefined,
+          () => new Response('<html>', { status: 502 }),
+          { ok: false, error: 'server_error' },
+        ],
+      ] as const)(
+        'sends nothing when it is tried twice after one restart and %s',
+        async (_case, change, read, answered) => {
+          localFile(file)
+          const server = cloud()
+          await interrupted(server)
+          change(server)
+          const made = serviceWith({
+            large,
+            answer: (request) =>
+              (request.path.endsWith('/doc_1') && read?.()) || server.answer(request),
+          })
+          for (let time = 0; time < 2; time += 1) {
+            expect(await save(made.service)).toMatchObject(answered)
+          }
+          expect(made.seen.filter((request) => request.method !== 'GET')).toEqual([])
+          expect(server.docs.size).toBe(1)
+          // the id is still on record: the next start asks for the document again
+          const next = serviceWith({ large, answer: server.answer })
+          await save(next.service)
+          expect(next.seen.some((request) => request.path.endsWith('/doc_1'))).toBe(true)
+          expect(server.docs.size).toBe(1)
+        },
+      )
+
       it('makes a new document at once under another name', async () => {
         localFile(file)
         const server = cloud()
@@ -1200,6 +1238,64 @@ describe('a write goes out for the person and organization that started it', () 
         expect(await save(back.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
         expect(server.docs.size).toBe(1)
         expect(await back.attempts(sessions)).toBe(0)
+      })
+
+      describe('the unfinished upload of the same file into another folder', () => {
+        const sessions = UPLOAD_SESSIONS_STORE_REGISTRATION.name
+        const unfinished = (service: UniworkDocsService) =>
+          service.uploadDocument({
+            workspaceId: WS,
+            folderId: 'fold_9',
+            path: join(dir, file),
+            uploadId: 'up_1',
+            ...OWNER,
+          })
+        /** the storage takes no part, so the upload stays unfinished */
+        const noParts = (server: Cloud) => (request: Seen) =>
+          request.method === 'PUT' ? new Response(null, { status: 400 }) : server.answer(request)
+
+        it('is kept when the document on record is bound', async () => {
+          localFile(file)
+          const server = cloud()
+          await interrupted(server)
+          const made = serviceWith({ large, answer: noParts(server) })
+          expect(await unfinished(made.service)).toMatchObject({ ok: false })
+          const back = serviceWith({ large, answer: server.answer })
+          expect(await save(back.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+          expect(await back.attempts(sessions)).toBe(1)
+        })
+
+        it.each([
+          ['is kept though this save had kept a session of its own', true, 1],
+          ['is not there: the session this save had kept goes', false, 0],
+        ])('%s', async (_case, other, left) => {
+          localFile(file)
+          const server = cloud()
+          let lost = true
+          const made = serviceWith({
+            large,
+            answer: (request) =>
+              lost && request.method === 'GET' && request.path.endsWith('/doc_1')
+                ? envelope(500, 'internal')
+                : noPartsAfter(request),
+          })
+          const noPartsAfter = (request: Seen) =>
+            server.docs.size ? noParts(server)(request) : server.answer(request)
+          const store = made.service as unknown as {
+            saveFirstSaveRecord(attempt: { documentId?: string }, state: unknown): Promise<boolean>
+          }
+          const refusing = vi.spyOn(store, 'saveFirstSaveRecord').mockResolvedValue(false)
+          expect(await save(made.service)).toMatchObject({
+            ok: false,
+            error: 'first_save_orphaned',
+          })
+          expect(await made.attempts(sessions)).toBe(1)
+          refusing.mockRestore()
+          lost = false
+          if (other) expect(await unfinished(made.service)).toMatchObject({ ok: false })
+          expect(await save(made.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+          expect(await made.attempts(sessions)).toBe(left)
+        })
       })
 
       it('makes one document of a session that a cancelled upload had left', async () => {

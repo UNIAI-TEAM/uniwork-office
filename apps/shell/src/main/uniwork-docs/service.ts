@@ -256,7 +256,8 @@ export interface LockRefuser {
  * (`store` is null when the account has no store to keep it in). `restored`:
  * the key came from the record of an earlier run, not from this process.
  * `repeated` (UNI-3045): an earlier try used the key, here or before a restart, so the document
- * may be older than this try; `documentId` is the document, once it is known.
+ * may be older than this try; `documentId` is the document, once it is known;
+ * `keptSession` the upload session it was made from, kept because its id could not be recorded.
  */
 interface FirstSaveAttempt {
   store: FirstSaveStore | null
@@ -266,6 +267,7 @@ interface FirstSaveAttempt {
   restored: boolean
   repeated: boolean
   documentId?: string
+  keptSession?: string
 }
 
 export interface SessionIdentity {
@@ -1543,8 +1545,11 @@ export class UniworkDocsService {
    * is bound, compensated, or failed before the POST existed.
    */
   private readonly firstSaveKeys = new Map<string, string>()
-  /** UNI-3045: the document made under such a key, as the durable record has it */
-  private readonly firstSaveDocuments = new Map<string, string>()
+  /** UNI-3045: the document known to be made under such a key (see `FirstSaveAttempt`) */
+  private readonly firstSaveDocuments = new Map<
+    string,
+    Pick<FirstSaveAttempt, 'documentId' | 'keptSession'>
+  >()
   /**
    * SAVE-01 r2 (S01-R1-3): paths whose first save already bound this session
    * (the user's original file stays where it was, still plain): a retry from
@@ -6206,8 +6211,14 @@ export class UniworkDocsService {
         attempt,
         onSettled: async () => {
           this.firstSaveKeys.delete(keyFp)
-          // the document is bound by now: what is left behind is no reason to fail
-          await store?.remove(resumeKey).catch(() => undefined)
+          // the document is bound by now: what is left behind is no reason to fail. The session may
+          // be of another upload of this file meanwhile, and that one is not this save's to end
+          const { keptSession } = attempt
+          if (!keptSession) return
+          const saved = await store?.get(resumeKey).catch(() => null)
+          if (saved?.sessionId === keptSession) {
+            await store?.remove(resumeKey).catch(() => undefined)
+          }
         },
         writeWorkingCopy: (dir, name) => this.store.copyIntoWorkingCopy(dir, name, tabPath),
         verifyWorkingCopy: async (copiedPath) =>
@@ -6232,6 +6243,7 @@ export class UniworkDocsService {
     })
     // UNI-3045: the saved session may have become a document in an earlier run
     if (resume) attempt.repeated = true
+    let sessionId = ''
     let result: ChunkedUploadResult
     try {
       // UNI-3045: the hashing, the reads and the parts take time: the session is neither opened
@@ -6261,6 +6273,7 @@ export class UniworkDocsService {
             await this.saveFirstSaveRecord(attempt, { state: 'pending' })
           },
           onSessionState: async (state) => {
+            sessionId = state.sessionId
             await store?.put(resumeKey, {
               sessionId: state.sessionId,
               workspaceId,
@@ -6282,7 +6295,7 @@ export class UniworkDocsService {
         // session, only the saved session does: that one goes once the document is on record
         if (
           answer.kind === 'upload' ||
-          (await this.noteFirstSaveDocument(attempt, answer.document.id))
+          (await this.noteFirstSaveDocument(attempt, answer.document.id, sessionId))
         ) {
           await store?.remove(resumeKey)
         }
@@ -6739,7 +6752,6 @@ export class UniworkDocsService {
     const recordKey = firstSaveKey(owner, key)
     const fingerprint = sha256Hex(new TextEncoder().encode(keyFp))
     let idempotencyKey = this.firstSaveKeys.get(keyFp)
-    let documentId = idempotencyKey && this.firstSaveDocuments.get(idempotencyKey)
     let restored = false
     if (!idempotencyKey) {
       const saved = await store?.get(recordKey).catch(() => null)
@@ -6749,7 +6761,8 @@ export class UniworkDocsService {
         !this.spentFirstSaveKeys.has(saved.idempotencyKey)
       ) {
         idempotencyKey = saved.idempotencyKey
-        documentId = saved.documentId
+        // the next try in this process has the key and does not look here again
+        this.firstSaveDocuments.set(idempotencyKey, { documentId: saved.documentId })
         restored = true
       }
     }
@@ -6763,7 +6776,7 @@ export class UniworkDocsService {
       fingerprint,
       restored,
       repeated,
-      ...(documentId ? { documentId } : {}),
+      ...this.firstSaveDocuments.get(idempotencyKey),
     }
     await this.saveFirstSaveRecord(attempt, { state: 'pending' })
     return attempt
@@ -6776,10 +6789,16 @@ export class UniworkDocsService {
   private async noteFirstSaveDocument(
     attempt: FirstSaveAttempt,
     documentId: string,
+    sessionId?: string,
   ): Promise<boolean> {
     attempt.documentId = documentId
-    this.firstSaveDocuments.set(attempt.idempotencyKey, documentId)
-    return await this.saveFirstSaveRecord(attempt, { state: 'pending' })
+    const written = await this.saveFirstSaveRecord(attempt, { state: 'pending' })
+    if (!written) attempt.keptSession = sessionId
+    this.firstSaveDocuments.set(attempt.idempotencyKey, {
+      documentId,
+      keptSession: attempt.keptSession,
+    })
+    return written
   }
 
   /**
