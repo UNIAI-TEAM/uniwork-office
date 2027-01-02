@@ -61,7 +61,7 @@ import {
   type CellEdit,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import { createSheetsMindPort } from '../src/renderer/ai/mind-port'
-import { chatImageRule } from '../src/renderer/ai/use-sheets-mind'
+import { mindImageUrls } from '../src/renderer/ai/use-sheets-mind'
 import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 import { anchorTileExpansion } from '../src/renderer/clipboard-anchor-tile'
 import { ROW_COLUMN_MUTATIONS } from '../src/renderer/app-constants'
@@ -1736,10 +1736,10 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
         const outcome = book.proposeOnly(operations, summary)
         return outcome.ok ? { ...outcome, applied: book.apply(outcome.plan) } : outcome
       },
-      imageUrls: createImageUrlRegistry({
-        // what the workbook's frame has: the Mind panel, or none (undefined) with the earlier one
-        enforce: chatImageRule(() => (panel === 'mind' ? {} : undefined)),
-      }),
+      // what the workbook's frame has: the Mind panel, or none (undefined) with the earlier one
+      imageUrls: mindImageUrls(createImageUrlRegistry({ enforce: () => true }), () =>
+        panel === 'mind' ? {} : undefined,
+      ),
     } as unknown as SheetsSkillDeps
     const port = createSheetsMindPort(
       {
@@ -1785,7 +1785,8 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
     return { ...book, server, fetchImage, pictures, output, depth }
   }
 
-  it('takes a generated one, and one Ctrl+Z takes it out', async () => {
+  // the search runs on the server too: a searched picture is handed over like a generated one
+  it('takes a searched or generated one, and one Ctrl+Z takes it out', async () => {
     const t = await turnAdds(`mind-image:${ID}`)
 
     expect(t.output).toContain('Auto-applied')
@@ -1800,13 +1801,12 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
     expect(t.pictures()).toEqual([])
   })
 
-  // the search runs on the server: the panel never hears of its addresses
-  it('takes a searched one', async () => {
+  it('loads nothing from an address the model wrote', async () => {
     const t = await turnAdds('https://example.com/found.png')
 
-    expect(t.output).toContain('Auto-applied')
-    expect(t.fetchImage).toHaveBeenCalledWith('https://example.com/found.png')
-    expect(t.pictures()).toHaveLength(1)
+    expect(t.output).toContain('This image URL was not accepted')
+    expect(t.fetchImage).not.toHaveBeenCalled()
+    expect(t.pictures()).toEqual([])
   })
 
   it('leaves the earlier panel’s own address list as it was', async () => {
