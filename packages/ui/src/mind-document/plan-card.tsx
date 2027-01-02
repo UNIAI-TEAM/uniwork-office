@@ -21,6 +21,9 @@ export function PlanCard({
       <p className="mind-doc-card-title" id={title}>
         {mindText(lang, 'planTitle')}
       </p>
+      {review.fileChanged ? (
+        <p className="mind-doc-card-detail">{mindText(lang, 'fileChanged')}</p>
+      ) : null}
       <ol className="mind-doc-review-list is-plan">
         {review.steps.map((step, i) => (
           // one plan's steps never move, so the index is the identity
