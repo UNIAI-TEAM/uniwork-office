@@ -17,6 +17,7 @@ import type {
   AskUniWriteMode,
 } from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
+import type { AiModelChoice } from '../AiModelPicker'
 import type { UniworkNotice } from '../ai-uniwork-composer/notice'
 import { useUniworkSendGate } from '../ai-uniwork-composer/send-gate'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -54,8 +55,6 @@ export interface MindSessionOptions<S> {
   lang: Lang
   /** the window's Mind notice: nothing goes to Mind while it holds */
   notice: UniworkNotice
-  /** the model and effort chosen in the host's picker, read as each question is asked */
-  model?: (() => { model: string; effort: string }) | undefined
   /** the installed skills, where the host has them; the panel offers them under "+" */
   skills?: SkillAttachmentApi | undefined
   /** what the editor's box holds beside the words */
@@ -119,6 +118,8 @@ export interface MindSession {
   work: MindWork
   /** what waits for the person's press before the file is changed */
   review: MindCardWaiting | null
+  /** what the model picker last chose, read as each question is asked; it outlives the picker */
+  modelChoice: { current: AiModelChoice }
   /** what the mode button shows; null where there is none */
   actions: AskUniActionsState | null
   /** the organization lets Mind only read and answer */
@@ -196,11 +197,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   }, [gate])
   /** the permit of the question sent last */
   const sentFor = useRef<ReturnType<typeof gate.permit> | null>(null)
+  const modelChoice = useRef<AiModelChoice>({ model: '', effort: null })
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
     lang,
-    model: options.model,
+    model: () => ({
+      model: modelChoice.current.model,
+      effort: modelChoice.current.effort ?? '',
+    }),
     permit,
   })
   const {
@@ -959,6 +964,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     joined: mind.joined,
     work: mind.work,
     review: mind.review,
+    modelChoice,
     actions: offered ? { enabled: true, ceiling: mode.ceiling, mode: mode.mode } : null,
     readOnly: offered && mode.ceiling === 'off',
     modeFailed,

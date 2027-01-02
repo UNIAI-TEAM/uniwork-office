@@ -103,7 +103,8 @@ function formatCreditCount(lang: Lang, value: number): string {
 
 type UniworkEffort = 'low' | 'medium' | 'high'
 
-interface UniworkTurnChoice {
+/** what a turn is asked with: '' = the organization's policy picks the model */
+export interface AiModelChoice {
   model: string
   effort: UniworkEffort | null
 }
@@ -124,11 +125,11 @@ function effortText(
   return strings.effortHigh
 }
 
-function publishTurnChoice(choice: UniworkTurnChoice | null): void {
+function publishTurnChoice(choice: AiModelChoice | null): void {
   if (typeof window === 'undefined') return
   const bridge = (
     window as unknown as {
-      uniworkTurnChoice?: { set?: (choice: UniworkTurnChoice | null) => void }
+      uniworkTurnChoice?: { set?: (choice: AiModelChoice | null) => void }
     }
   ).uniworkTurnChoice
   try {
@@ -165,6 +166,8 @@ export function AiModelPicker({
   bridge,
   lang,
   gatesSend = true,
+  initial,
+  onChoice,
 }: {
   readonly bridge: AiModelPickerBridge
   readonly lang: Lang
@@ -173,14 +176,20 @@ export function AiModelPicker({
    * stay open while UniWork AI is not offered (Sheets answers then with its fixed planner)
    */
   readonly gatesSend?: boolean
+  /** what stands picked as the chip is drawn, where the host keeps it while the chip is away */
+  readonly initial?: AiModelChoice | undefined
+  /** hears what a turn would be asked with, each time that changes; not when the chip goes */
+  readonly onChoice?: ((choice: AiModelChoice) => void) | undefined
 }): React.JSX.Element | null {
   const strings = AI_MODEL_PICKER_STRINGS[lang] ?? AI_MODEL_PICKER_STRINGS.en
   const [settings, setSettings] = useState<AiSettings | null>(null)
   const [cloudStatus, setCloudStatus] = useState<AiModelPickerCloudStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [popStyle, setPopStyle] = useState<React.CSSProperties>({})
-  const [pickedModel, setPickedModel] = useState('')
-  const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(null)
+  const [pickedModel, setPickedModel] = useState(initial?.model ?? '')
+  const [pickedEffort, setPickedEffort] = useState<UniworkEffort | null>(initial?.effort ?? null)
+  const onChoiceRef = useRef(onChoice)
+  onChoiceRef.current = onChoice
   const [flyoutModel, setFlyoutModel] = useState<string | null>(null)
   const [effortOnRight, setEffortOnRight] = useState(false)
   const chipRef = useRef<HTMLButtonElement | null>(null)
@@ -248,14 +257,11 @@ export function AiModelPicker({
 
   useEffect(() => {
     if (!settings) return
-    if (!menu) {
-      publishTurnChoice(null)
-      return
-    }
-    publishTurnChoice({
-      model: selectedModel,
-      effort: efforts.length > 0 ? selectedEffort : null,
-    })
+    const choice = menu
+      ? { model: selectedModel, effort: efforts.length > 0 ? selectedEffort : null }
+      : null
+    publishTurnChoice(choice)
+    onChoiceRef.current?.(choice ?? { model: '', effort: null })
   }, [settings, menu, selectedModel, selectedEffort, efforts.length])
 
   useEffect(() => () => publishTurnChoice(null), [])
