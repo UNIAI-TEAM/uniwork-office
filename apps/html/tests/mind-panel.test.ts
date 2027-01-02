@@ -259,6 +259,22 @@ describe('HTML’s Mind dock', () => {
     expect(textAtMark).toBe(PAGE)
   })
 
+  it.each([
+    ['hidden', ' data-gx-redact-content="plan"'],
+    ['shown', ''],
+  ])('says the pinned brief to the model only while it is %s', async (how, mark) => {
+    const meta = `<meta name="genoffice:brief" content='{"core_hook":"Launch in May","style":{"tone":"calm"},"sections":[]}'${mark}>`
+    const editor = page(
+      `<!doctype html>\n<html><head>${meta}</head><body><h1>T</h1></body></html>\n`,
+    )
+    const made = fakeHost({}, [answer('Done.')])
+    await mount(made, editor)
+    await ask('Shorten the title')
+
+    expect(made.server.starts).toHaveLength(1)
+    expect(JSON.stringify(made.server.starts[0]).includes('Launch in May')).toBe(how === 'shown')
+  })
+
   it('never quotes a hidden word of the element asked about', async () => {
     const source =
       '<!doctype html>\n<html><body>\n<p>Call <span data-gx-redact="client phone">555-0100</span> now</p>\n</body></html>\n'

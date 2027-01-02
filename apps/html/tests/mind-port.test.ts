@@ -35,7 +35,9 @@ function editor(text: string) {
       )
     },
     type: (insert: string) => {
-      dispatch(state.update({ changes: { from: 0, insert }, annotations: isolateHistory.of('full') }))
+      dispatch(
+        state.update({ changes: { from: 0, insert }, annotations: isolateHistory.of('full') }),
+      )
     },
     undo: () => undo({ state, dispatch }),
     redo: () => redo({ state, dispatch }),
@@ -74,9 +76,13 @@ function harness(text = '<p>Before</p>') {
   }
   const port = createHtmlMindPort(skill, () => host)
   const write = (insert: string) => port.wrote(() => page.ai(insert))
-  const run = async (call: typeof WRITE, what: () => Promise<void> | void) => {
+  const run = async (
+    call: typeof WRITE,
+    what: () => Promise<void> | void,
+    signal = new AbortController().signal,
+  ) => {
     work = what
-    const execution = await port.skill.executeTool(call, new AbortController().signal)
+    const execution = await port.skill.executeTool(call, signal)
     return execution
   }
   /** one turn: each step is a write tool */
@@ -135,6 +141,27 @@ describe('a Mind turn in HTML', () => {
     expect(h.host.markBeforeWrite).toHaveBeenCalledTimes(1)
     expect(written).toBe('<p>Before</p>')
   })
+
+  it.each(['stop', 'end'])(
+    'writes nothing after a %s that came while the page view was being readied',
+    async (how) => {
+      const h = harness()
+      let ready = (): void => {}
+      h.host.markBeforeWrite = () => new Promise<void>((resolve) => (ready = resolve))
+      const write = vi.fn(() => h.write('<p>One</p>'))
+      const stop = new AbortController()
+      h.port.runStarted!({ question: 'q' })
+      h.port.captureSnapshot!()
+      const tool = h.run(WRITE, write, stop.signal)
+      if (how === 'stop') stop.abort()
+      else h.port.runEnded!({ mutated: false })
+      ready()
+
+      expect((await tool).isError).toBe(true)
+      expect(write).not.toHaveBeenCalled()
+      expect(h.page.text()).toBe('<p>Before</p>')
+    },
+  )
 
   it('sends the person to Ctrl+Z after they typed, with the presses it takes', async () => {
     const h = harness()

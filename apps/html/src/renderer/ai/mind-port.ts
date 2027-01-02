@@ -46,6 +46,14 @@ export type HtmlMindPort = MindEditorPort<Turn> & {
   wrote<T>(write: () => T): T
 }
 
+/** what a write answers that was still waiting for the page view when its turn stopped */
+const NOT_RUN = {
+  output: 'stopped before this ran; the document is unchanged',
+  isError: true,
+  mutated: false,
+  summary: '',
+}
+
 /** the tools that change the page */
 const WRITES = new Set(['apply_ops', 'generate_image', 'plan_page', 'write_document'])
 
@@ -123,7 +131,11 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
         const turn = open
         const before = turn?.last
         const work = (async () => {
-          if (WRITES.has(call.name)) await host().markBeforeWrite()
+          if (WRITES.has(call.name)) {
+            await host().markBeforeWrite()
+            // a stop in that wait has let the turn go, and its limit to a selection with it
+            if (signal?.aborted || host().gone() || open !== turn) return NOT_RUN
+          }
           const execution = await skill.executeTool(call, signal)
           if (turn && before && !turn.last.eq(before)) return { ...execution, mutated: true }
           return execution
