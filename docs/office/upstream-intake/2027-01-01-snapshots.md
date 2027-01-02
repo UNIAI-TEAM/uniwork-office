@@ -911,3 +911,25 @@ Never copy an upstream file whole: older lines also name Genspark (e.g. `CREDIT_
 - Markdown theming docs (docs/markdown-user-themes.md) and word-truths index belong to the editor lanes.
 - pipelines `guides/*.md` and `outline.ts`/`page-spec.ts` changes counted under Q1 without reading each hunk.
 - Per-editor call sites of the shared pieces are the editor lanes' work and are not in my sizes.
+
+## Follow-up list (not in this release)
+
+Decided or written down on 02/01. None of these loses data.
+
+### Left out of the release
+
+- Engine half of upstream `8f3030834` (index a large workbook while it opens). It is older than the ten snapshots. A trial apply left 21 conflicts in five engine files, where upstream's index scheduler meets our pass-based web index. The app half is in and stays inactive, workbooks open as they do on `develop`, and `apps/sheets/tests/progressive-index-renderer.test.ts` is skipped until then. `2026-12-02-delta.md` asks for its own round.
+
+### Faults found and left (GenOffice's, or already on `develop`)
+
+- Excel: the number-as-text card stays up when the pointer leaves the grid for the ribbon.
+- Excel: after the chart format pane narrows the grid, a small delete button can sit oddly at the pane edge.
+- Excel: at the smallest window the ribbon tabs "Xem lại" and "Xem" hide behind the status notice.
+- Excel: some Vietnamese titles carry the English name in brackets, for example "(Goal Seek)".
+- Excel web: the print dialog shows printer, copies and collate, which the browser decides.
+- Markdown: the image host key scrubber masks a one-character key everywhere in a message.
+- HTML: the `gx:ready` / `setMode` race in the preview is as upstream has it.
+
+## To try by hand in the joint round
+
+- Excel: the Format Picture pane; a picture in a cell to a floating picture; opening an embedded file; dragging a page break; a large workbook opened, edited, saved and reopened.
