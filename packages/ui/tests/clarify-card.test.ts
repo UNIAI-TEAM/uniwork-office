@@ -133,7 +133,10 @@ it('Enter sends a typed answer on, but not a blank one or an input-method candid
   const label = () => container.querySelector('.ai-clarify-label')!.textContent
   const type = (value: string) =>
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value)
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        field(),
+        value,
+      )
       field().dispatchEvent(new Event('input', { bubbles: true }))
     })
   const enter = (init: KeyboardEventInit = {}) =>
