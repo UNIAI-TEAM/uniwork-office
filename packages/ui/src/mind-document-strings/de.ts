@@ -4,6 +4,7 @@ export const de = {
   region: 'Mind',
   placeholder: 'Fragen oder eine Änderung erbitten…',
   emptyTitle: 'Mind zu diesem Dokument fragen oder es ändern lassen',
+  directEdit: 'Mind ändert das Dokument direkt. Mit {keys} machen Sie es rückgängig.',
   emptyBody: 'Die Unterhaltung bleibt beim Dokument und ist beim erneuten Öffnen da.',
   newChat: 'Neue Unterhaltung',
   recent: 'Letzte Unterhaltungen',

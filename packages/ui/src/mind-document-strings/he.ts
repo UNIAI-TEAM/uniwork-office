@@ -4,6 +4,7 @@ export const he = {
   region: 'Mind',
   placeholder: 'שאלו או בקשו שינוי…',
   emptyTitle: 'שאלו את Mind על המסמך הזה או בקשו לשנות אותו',
+  directEdit: 'Mind עורך את המסמך ישירות. הקישו {keys} כדי לבטל.',
   emptyBody: 'השיחה נשארת עם המסמך ותופיע כשתפתחו אותו שוב.',
   newChat: 'שיחה חדשה',
   recent: 'שיחות אחרונות',
