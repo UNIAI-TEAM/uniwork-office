@@ -4580,7 +4580,8 @@ describe('SAVE-01 first save', () => {
       target: { kind: 'my_folder' },
     })
 
-    expect(saved.ok).toBe(true)
+    // UNI-3045: nor is the answer for whoever is there next
+    expect(saved).toEqual({ ok: false, error: 'not_signed_in' })
     expect(ctx.treeChanged).toEqual([])
   })
 

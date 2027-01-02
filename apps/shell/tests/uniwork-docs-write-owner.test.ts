@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,12 @@ import {
 import { createSequentialRunner } from '../src/main/uniwork-docs/folder-upload/sequential-runner'
 import type { AppFolderUploadPlan } from '../src/main/uniwork-docs/folder-upload/scan'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
+import { FIRST_SAVES_STORE_REGISTRATION } from '../src/main/uniwork-sync/first-saves'
+import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
+import { createSyncStoreAccess } from '../src/main/uniwork-sync/session-store'
+import { createStoreLayer } from '../src/main/uniwork-sync/store'
+import { SYNC_STORE_REGISTRATIONS } from '../src/main/uniwork-sync/session-store'
+import { createLockableSafeStorage } from '../src/main/uniwork-sync/test-kit/compliance'
 
 /**
  * UNI-3045: a write goes out only if the account and the organization are still the ones it was
@@ -25,12 +32,16 @@ const WS = 'ws_1'
 const OWNER = { accountId: 'acc_1', organizationId: 'org_a' }
 const REFUSED = { ok: false, error: 'not_signed_in' }
 
+const CONTENT = 'PK\u0003\u0004 not much of a document'
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const envelope = (status: number, code: string) => json(status, { error: { code, message: 'x' } })
 const document = (status = 200, extra: Record<string, unknown> = {}) =>
   json(status, {
     document: {
+      organization_id: 'org_a',
+      current_version: 1,
       id: 'doc_1',
       kind: 'file',
       title: 'a.docx',
@@ -40,7 +51,13 @@ const document = (status = 200, extra: Record<string, unknown> = {}) =>
       visibility: 'private',
       parent_id: null,
       updated_at: '2026-10-22T09:00:00Z',
-      file: { filename: 'a.docx', mime_type: 'application/octet-stream' },
+      file: {
+        filename: 'a.docx',
+        mime_type: 'application/octet-stream',
+        version: 1,
+        size_bytes: CONTENT.length,
+        checksum_sha256: createHash('sha256').update(CONTENT).digest('hex'),
+      },
       ...extra,
     },
   })
@@ -60,28 +77,27 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-const session = () =>
+const session = (parts = 1) =>
   json(201, {
     session_id: 'ups_1',
     status: 'open',
-    part_size: 8 * 1024 * 1024,
-    total_parts: 1,
+    part_size: Math.ceil(CONTENT.length / parts),
+    total_parts: parts,
     completed_parts: [],
-    parts: [
-      {
-        part_number: 1,
-        method: 'PUT',
-        url: 'https://storage.example/part/1',
-        headers: {},
-        expires_at: '2099-01-01T00:00:00Z',
-      },
-    ],
+    parts: Array.from({ length: parts }, (_, index) => ({
+      part_number: index + 1,
+      method: 'PUT',
+      url: `https://storage.example/part/${index + 1}`,
+      headers: {},
+      expires_at: '2099-01-01T00:00:00Z',
+    })),
     expires_at: '2099-01-01T00:00:00Z',
   })
 
 interface Seen {
   method: string
   path: string
+  key?: string
 }
 
 interface Options {
@@ -94,8 +110,12 @@ interface Options {
   /** who main sees; left out, the fields of `who` */
   accountId?: () => string | undefined
   orgId?: () => string | undefined
-  /** the server takes anything over 4 bytes in parts */
-  large?: boolean
+  /** the server takes anything over 4 bytes, in this many parts */
+  large?: number
+  /** an editor holds the local file: runs when main asks it to write, before it answers */
+  flushing?: () => void
+  /** runs as main looks whether a local copy is open, in the middle of following a new title */
+  looking?: () => void
 }
 
 function serviceWith(options: Options = {}) {
@@ -111,7 +131,28 @@ function serviceWith(options: Options = {}) {
     showCopyFailed: vi.fn(),
     chooseUnsavedClose: vi.fn(async () => 'cancel'),
   }
-  const service = new UniworkDocsService({
+  const layer = createStoreLayer({
+    root: join(dir, 'sync-store'),
+    keys: createSafeStorageKeyProvider({
+      safeStorage: createLockableSafeStorage(),
+      dir: join(dir, 'sync-store-keys'),
+    }),
+    budgetBytes: 1 << 20,
+    clock: () => Date.now(),
+  })
+  for (const registration of SYNC_STORE_REGISTRATIONS) layer.register(registration)
+  const scope = () => ({ deploymentId: 'default', accountId: accountId() ?? '' })
+  const syncStore = createSyncStoreAccess({ layer, scope })
+  /** how many first saves the store of whoever is signed in remembers */
+  const attempts = async () => {
+    const open = await layer.open(scope())
+    if (open.kind !== 'ok') throw new Error(open.kind)
+    return (await open.store.records(FIRST_SAVES_STORE_REGISTRATION.name).values!()).length
+  }
+  /** what the windows were told */
+  const told: string[] = []
+  const service: UniworkDocsService = new UniworkDocsService({
+    syncStore,
     userDataDir: dir,
     appVersion: () => '0.0.0',
     profile: () => profile,
@@ -138,7 +179,12 @@ function serviceWith(options: Options = {}) {
       }
     },
     fetch: async (url: string, init: RequestInit) => {
-      const request = { method: init.method ?? 'GET', path: new URL(url).pathname }
+      const headers = (init.headers ?? {}) as Record<string, string>
+      const request = {
+        method: init.method ?? 'GET',
+        path: new URL(url).pathname,
+        key: headers['Idempotency-Key'],
+      }
       // the limits read of an upload is not about a document
       const documents = /\/(documents|upload-sessions|part)\b/.test(request.path)
       if (documents) seen.push(request)
@@ -149,40 +195,54 @@ function serviceWith(options: Options = {}) {
             limits: { upload_max_bytes: 1 << 26, chunked_upload_threshold_bytes: 4 },
           })
         }
-        if (request.path.endsWith('/upload-sessions')) return session()
+        if (request.path.endsWith('/upload-sessions')) return session(options.large)
         if (request.path.startsWith('/part/')) {
-          return new Response(null, { status: 200, headers: { ETag: '"e1"' } })
+          const done = new Response(null, { status: 200, headers: { ETag: '"e1"' } })
+          return options.answer?.(request) ?? done
         }
       }
       if (!documents) return envelope(404, 'not_found')
       return options.answer?.(request) ?? document(request.method === 'POST' ? 201 : 200)
     },
     openPath: () => true,
-    isPathOpen: () => false,
+    isPathOpen: () => {
+      options.looking?.()
+      return !!options.flushing
+    },
     pickUploadFile: async () => null,
-    pushUploadProgress: () => undefined,
+    pushUploadProgress: () => void told.push('progress'),
     pushDocRenamed: () => undefined,
-    pushTreeChanged: () => undefined,
-    notifyPathRenamed: () => undefined,
-    notifyTitleRenamed: () => undefined,
-    requestModuleSave: () => true,
+    pushTreeChanged: () => void told.push('tree'),
+    notifyPathRenamed: () => void told.push('path'),
+    notifyTitleRenamed: () => void told.push('title'),
+    requestModuleSave: (path) => {
+      options.flushing?.()
+      queueMicrotask(() => service.onUserSave(path))
+      return true
+    },
     reloadPath: () => undefined,
     activePath: () => undefined,
     stopRuntime: () => undefined,
     ui,
-    pushStatus: () => undefined,
+    pushStatus: () => void told.push('status'),
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
-  // the parts go to storage on their own signed addresses, with nobody's token
+  // the parts go to storage on their own signed addresses, with nobody's token; the lock of a
+  // bound copy is the editor's
   const writes = () =>
-    seen.filter((request) => request.method !== 'GET' && !request.path.startsWith('/part/'))
-  return { service, seen, writes, who }
+    seen.filter(
+      (request) =>
+        request.method !== 'GET' &&
+        !request.path.startsWith('/part/') &&
+        !request.path.includes('lock'),
+    )
+  return { service, seen, writes, who, told, attempts }
 }
 
 function localFile(name = 'a.docx'): string {
   const path = join(dir, name)
-  writeFileSync(path, 'PK\u0003\u0004 not much of a document')
+  writeFileSync(path, CONTENT)
   return path
 }
 
@@ -274,10 +334,13 @@ describe('a write goes out for the person and organization that started it', () 
     it('does not show the answer to somebody else', async () => {
       const made = serviceWith({
         onRequest: (request) => {
-          if (request.method !== 'GET') made.who.accountId = 'acc_2'
+          if (request.method === 'GET') return
+          made.who.accountId = 'acc_2'
+          made.told.length = 0
         },
       })
       expect(await call(made.service, OWNER)).toEqual(REFUSED)
+      expect(made.told).toEqual([])
     })
 
     it('does not show the refusal to somebody else', async () => {
@@ -371,7 +434,7 @@ describe('a write goes out for the person and organization that started it', () 
 
   describe.each(LARGE)('a large %s', (_name, call) => {
     it('opens and completes its session for them', async () => {
-      const { service, writes } = serviceWith({ large: true })
+      const { service, writes } = serviceWith({ large: 1 })
       await call(service, OWNER)
       expect(writes().map((request) => request.path)).toEqual(
         expect.arrayContaining([
@@ -383,7 +446,7 @@ describe('a write goes out for the person and organization that started it', () 
 
     it.each(MOVED)('is not completed once %s while its parts went up', async (_case, moved) => {
       const made = serviceWith({
-        large: true,
+        large: 1,
         onRequest: (request) => {
           if (request.method === 'PUT') Object.assign(made.who, moved)
         },
@@ -391,6 +454,154 @@ describe('a write goes out for the person and organization that started it', () 
       expect(await call(made.service, OWNER)).toEqual(REFUSED)
       expect(made.writes().filter((request) => request.path.endsWith('/complete'))).toEqual([])
     })
+  })
+
+  const firstSave = (service: UniworkDocsService, owner = OWNER) =>
+    service.firstSave({
+      workspaceId: WS,
+      tabPath: join(dir, 'b.docx'),
+      title: 'b.docx',
+      target: { kind: 'my_folder' },
+      ...owner,
+    })
+  const THEIRS = { accountId: 'acc_2', organizationId: 'org_a' }
+  const held = () => {
+    let release = () => undefined as void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    return { gate, release: () => release() }
+  }
+
+  describe('a first save of a file whose save already runs', () => {
+    it('joins it for the one who started it', async () => {
+      localFile('b.docx')
+      const { gate, release } = held()
+      const made = serviceWith({
+        onRequest: (request) => (request.method === 'POST' ? gate : undefined),
+      })
+      const first = firstSave(made.service)
+      const second = firstSave(made.service)
+      await vi.waitFor(() => expect(made.writes()).toHaveLength(1))
+      release()
+      expect(await first).toMatchObject({ ok: true })
+      expect(await second).toMatchObject({ ok: true })
+      expect(made.writes()).toHaveLength(1)
+    })
+
+    it('tells nothing of it to a dialog of somebody else', async () => {
+      localFile('b.docx')
+      const { gate, release } = held()
+      const made = serviceWith({
+        onRequest: (request) => (request.method === 'POST' ? gate : undefined),
+      })
+      const first = firstSave(made.service)
+      const old = firstSave(made.service, THEIRS)
+      release()
+      expect(await old).toEqual(REFUSED)
+      expect(await first).toMatchObject({ ok: true })
+    })
+
+    it('starts a save of its own for the next one signed in', async () => {
+      localFile('b.docx')
+      const { gate, release } = held()
+      const made = serviceWith({
+        onRequest: (request) => (request.method === 'POST' ? gate : undefined),
+      })
+      const first = firstSave(made.service)
+      await vi.waitFor(() => expect(made.writes()).toHaveLength(1))
+      made.who.accountId = 'acc_2'
+      const next = firstSave(made.service, THEIRS)
+      release()
+      expect(await first).toEqual(REFUSED)
+      expect(await next).toMatchObject({ ok: true })
+      expect(made.writes()).toHaveLength(2)
+    })
+  })
+
+  it.each(MOVED)(
+    'an old save dialog wakes no editor and leaves no record: %s',
+    async (_c, moved) => {
+      localFile('b.docx')
+      const flushing = vi.fn()
+      const made = serviceWith({ flushing })
+      Object.assign(made.who, moved)
+      expect(await firstSave(made.service)).toEqual(REFUSED)
+      expect(flushing).not.toHaveBeenCalled()
+      expect(await made.attempts()).toBe(0)
+    },
+  )
+
+  it.each([undefined, 1])(
+    'a first save leaves no record when the person changes while the editor writes (parts: %s)',
+    async (large) => {
+      localFile('b.docx')
+      const made = serviceWith({ large, flushing: () => void (made.who.orgId = 'org_b') })
+      expect(await firstSave(made.service)).toEqual(REFUSED)
+      expect(await made.attempts()).toBe(0)
+      expect(made.writes()).toEqual([])
+    },
+  )
+
+  it.each(MOVED)(
+    'a first save is bound for its owner but told to nobody: %s during the last read',
+    async (_case, moved) => {
+      localFile('b.docx')
+      const made = serviceWith({
+        onRequest: (request) => {
+          if (request.method === 'GET' && request.path.endsWith('/doc_1')) {
+            Object.assign(made.who, moved)
+          }
+        },
+      })
+      expect(await firstSave(made.service)).toEqual(REFUSED)
+      expect(made.told).toEqual([])
+      // the document stays, and so does its local copy
+      expect(made.writes()).toHaveLength(1)
+      const copy = join(made.service.store.dirFor('default', 'acc_1', 'doc_1'), 'binding.json')
+      expect(JSON.parse(readFileSync(copy, 'utf8'))).toMatchObject({ documentId: 'doc_1' })
+    },
+  )
+
+  it('a created document is not archived because the next person may not read it', async () => {
+    localFile('b.docx')
+    let refuse = true
+    const made = serviceWith({
+      answer: (request) => {
+        if (request.method !== 'GET' || !request.path.endsWith('/doc_1') || !refuse) return
+        made.who.accountId = 'acc_2'
+        return envelope(404, 'not_found')
+      },
+    })
+    expect(await firstSave(made.service)).toEqual(REFUSED)
+    expect(made.writes()).toHaveLength(1)
+    // its owner finds it again: the same attempt, the same document
+    refuse = false
+    made.who.accountId = 'acc_1'
+    expect(await firstSave(made.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+    const keys = made.writes().map((request) => request.key)
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+  })
+
+  it.each(
+    (
+      [
+        ['move', READ_FIRST[0]![1]],
+        ['rename', READ_FIRST[1]![1]],
+      ] as Array<[string, Call]>
+    ).flatMap(([name, call]) => MOVED.map(([what, moved]) => [name, what, moved, call] as const)),
+  )('a %s tells no window its new title once %s', async (_name, _what, moved, call) => {
+    localFile('b.docx')
+    expect(await firstSave(serviceWith().service)).toMatchObject({ ok: true })
+    // the next start of the app finds the copy on disk, and no editor holds it
+    const made = serviceWith({
+      answer: (request) =>
+        request.method === 'GET' ? undefined : document(200, { title: 'c.docx', revision: '3' }),
+      looking: () => void Object.assign(made.who, moved),
+    })
+    expect(await call(made.service, OWNER)).toEqual(REFUSED)
+    expect(made.who).not.toEqual({ accountId: 'acc_1', orgId: 'org_a' })
+    // the tree of a rename is told before, while it is still theirs
+    expect(made.told.filter((what) => what !== 'tree')).toEqual([])
   })
 
   it('a queued upload sends nothing more once the person changed', async () => {
