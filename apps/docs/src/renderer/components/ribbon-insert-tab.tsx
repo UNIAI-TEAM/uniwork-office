@@ -1237,6 +1237,9 @@ export function InsertTab({
             >
               <IconLink size={14} /> {t('ribbonEditLinks')}
             </button>
+          </div>
+          {/* two columns: a small-button column holds three rows at most */}
+          <div className="rb-col">
             <button
               className="rb-small"
               disabled={!hasDoc}
