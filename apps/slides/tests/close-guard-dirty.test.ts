@@ -93,4 +93,15 @@ describe('unsaved work', () => {
     expect(await dirty(ctx)).toBe(false)
   })
 
+  it('a border change alone is unsaved work', async () => {
+    const ctx = await openClient(203)
+    expect(await dirty(ctx)).toBe(false)
+    const r = await callSessionHandler('slides:edit-stroke', ctx, {
+      slideIndex: 0,
+      sourceId: firstText(ctx).id,
+      stroke: { color: '#FF0000', widthPt: 3 },
+    })
+    expect(r).not.toBeNull()
+    expect(await dirty(ctx)).toBe(true)
+  })
 })

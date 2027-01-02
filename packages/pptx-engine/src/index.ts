@@ -1404,7 +1404,8 @@ export function bakePendingEdits(opened: OpenedPptx): void {
  */
 const COMPRESSED_EXTENSIONS = new Set(['xml', 'rels'])
 
-function slideIsDirty(s: Slide): boolean {
+/** Whether a save has anything of this slide to write */
+export function slideIsDirty(s: Slide): boolean {
   return (
     !!s.structureDirty ||
     s.elements.some(
