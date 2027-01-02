@@ -929,7 +929,12 @@ Decided or written down on 02/01. None of these loses data.
 - Excel web: the print dialog shows printer, copies and collate, which the browser decides.
 - Markdown: the image host key scrubber masks a one-character key everywhere in a message.
 - HTML: the `gx:ready` / `setMode` race in the preview is as upstream has it.
+- PDF: page jump drifts about 0.67 px per page (page 600 lands about 400 px down, page 1200 shows a half-blank screen).
+- PDF: the print dialog paper field shows the printer default (US Letter) while the preview uses A4.
+- PDF: signature dates are in English format in the Vietnamese interface.
+- PDF: the picture cut-out warns that almost everything will go but still lets the person apply.
 
 ## To try by hand in the joint round
 
 - Excel: the Format Picture pane; a picture in a cell to a floating picture; opening an embedded file; dragging a page break; a large workbook opened, edited, saved and reopened.
+- PDF: Recognize text on a build with an OCR engine; a real printer; a certificate signature.
