@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core'
-import { act, createElement, useState, type ReactElement } from 'react'
+import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EquationModal } from '../src/renderer/components/EquationModal'
@@ -33,8 +33,6 @@ const press = (key: string, init: KeyboardEventInit = {}) => {
   return event
 }
 const blur = () => act(() => (document.activeElement as HTMLElement).blur())
-const button = (text: string) =>
-  [...host.querySelectorAll('button')].find((b) => b.textContent === text)!
 const write = (input: HTMLInputElement, value: string) =>
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
@@ -117,7 +115,11 @@ describe('dialogs that hold the keyboard', () => {
       'Print',
       (onClose) => {
         vi.stubGlobal('desktop', { listPrinters: async () => [] })
-        return createElement(PrintDialog, { onClose, setStatus: () => {}, onSavePdf: async () => true })
+        return createElement(PrintDialog, {
+          onClose,
+          setStatus: () => {},
+          onSavePdf: async () => true,
+        })
       },
     ],
     [

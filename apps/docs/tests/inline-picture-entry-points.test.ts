@@ -29,18 +29,6 @@ const drawing = (docPr: string, srcRect = '') =>
   '</a:graphicData></a:graphic></wp:inline></w:drawing>'
 
 const PLAIN = '<wp:docPr id="1" name="Picture 1"/>'
-/** the same picture floating over the text, which is a picture block */
-const floating = drawing(PLAIN)
-  .replace(
-    '<wp:inline distT="0" distB="0" distL="0" distR="0">',
-    '<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ' +
-      'relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
-      '<wp:simplePos x="0" y="0"/>' +
-      '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
-      '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',
-  )
-  .replace(PLAIN, `<wp:wrapTopAndBottom/>${PLAIN}`)
-  .replace('</wp:inline>', '</wp:anchor>')
 const text = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`
 const amongText = (picture: string) =>
   `<w:p>${text('Before ')}<w:r>${picture}</w:r>${text(' after.')}</w:p>`
