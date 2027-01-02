@@ -256,6 +256,13 @@ export class ServerAnchorStore {
   /** rows, columns and sheets removed while the workbook has server comments: an undo brings the
    * cells back, never an anchor that went with them */
   removals = 0
+  private attached = 0
+
+  /** the workbook's server comments are on until the returned call */
+  attach(): () => void {
+    this.attached += 1
+    return () => void (this.attached -= 1)
+  }
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
@@ -434,7 +441,7 @@ export class ServerAnchorStore {
       entry.kind === 'remove-sheet' ||
       (entry.kind === 'structural' &&
         (entry.op.kind === 'remove-rows' || entry.op.kind === 'remove-cols'))
-    if (removes && (this.marks.size > 0 || this.entries.size > 0)) this.removals += 1
+    if (removes && (this.attached > 0 || this.entries.size > 0)) this.removals += 1
     let changed = false
     for (const [id, at] of this.entries) {
       if (!at) continue

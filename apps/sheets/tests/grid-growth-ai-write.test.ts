@@ -1037,12 +1037,20 @@ describe('UNI-3062: undo of a Mind turn', () => {
 
     it('offers none for a deleted row while a comment may not be listed yet', async () => {
       const m = mind()
-      commented(m, 'Elsewhere', 'elsewhere')
-      serverAnchorStore.markVersion('v1')
+      // the grid's removals reach the store, which then holds no comment of its own
+      commented(m)
+      serverAnchorStore.reset()
+      const detach = serverAnchorStore.attach()
       const point = m.port.captureSnapshot!()
       await m.run({ op: 'delete_rows', ...on, row: 2, count: 1 })
       expect(m.port.undoable!(point)).toBe(false)
+      detach()
+
+      // another workbook, without server comments: its deleted rows come back whole
       serverAnchorStore.reset()
+      const later = m.port.captureSnapshot!()
+      await m.run({ op: 'delete_rows', ...on, row: 2, count: 1 })
+      expect(m.port.undoable!(later)).toBe(true)
     })
 
     it('offers none once the person edited between two applies of the turn', async () => {
