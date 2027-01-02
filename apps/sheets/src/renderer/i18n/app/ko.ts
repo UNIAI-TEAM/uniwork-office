@@ -1647,6 +1647,7 @@ export const ko = {
   appObjectNotOpened: '이 개체는 여기에서 열 수 없습니다',
   appCtxFloatCellPicture: '부동 그림으로 변환',
   appCellPictureFloatFailed: '이 셀 그림을 부동 그림으로 변환할 수 없습니다.',
+  appCutCellPicture: '그림이 있는 셀은 잘라낼 수 없습니다. 먼저 그림을 부동 그림으로 변환하세요.',
   appSpellChange: '변경',
   appSpellSuggestions: '추천 단어',
   appSpellChangeTo: '바꿀 내용',

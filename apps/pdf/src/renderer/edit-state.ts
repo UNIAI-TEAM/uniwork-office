@@ -1,6 +1,7 @@
 import type { LocalMarkup } from './annotations'
 import type { LocalDrawing } from './DrawLayer'
 import type { LocalImageEdit } from './ImageEditLayer'
+import type { LocalRedaction } from './RedactionLayer'
 import type { SavedNoteAnnot } from './note-threads'
 import type { SavedShapeAnnot } from './shape-hit'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
@@ -99,6 +100,8 @@ export interface EditSnapshot {
   deleted: Set<number>
   order: number[] | null
   metadata: MetadataInput | null
+  /** the redaction marks an AI run queued: its undo step takes them back; hand marks have none */
+  aiRedactions?: LocalRedaction[]
 }
 
 /** The id-carrying pending edit lists a save sends; what the last save wrote is kept in the same shape */

@@ -121,6 +121,8 @@ export interface PdfAiDeps {
   pendingSummary(): string
   outline(): OutlineNode[] | null
   searchIndex(): Promise<SearchIndex> | null
+  /** false where a hit cannot be marked for redaction: the search then only lists them */
+  marksRedactions?(): boolean
   /** Pending redaction marks; the user reviews and applies them, never the AI */
   redactionCount(): number
   addRedactions(marks: { pageIndex: number; rect: [number, number, number, number] }[]): void
@@ -184,6 +186,8 @@ export interface PdfAiDeps {
   insertText(input: TextInsertInput): { id: string } | { error: string }
   /** Pending (unsaved) inserted text blocks */
   textInserts(): LocalTextInsert[]
+  /** a region the person marked is still being read: its words are not there yet */
+  regionReading?(): boolean
   textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
   pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null
@@ -293,9 +297,21 @@ export interface ClarifyQuestion {
   multi?: boolean
 }
 
+/** the bytes of a `data:` picture address, as a download would have answered them */
+export function dataPicture(url: string): { mime: string; base64: string } | null {
+  const found = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(url)
+  return found ? { mime: found[1]!, base64: found[2]! } : null
+}
+
 export interface FileOpConfirm {
   summary: string
   detail?: string
+  /** the open document, which unsaved edits are saved into first */
+  name: string
+  /** the file the operation writes */
+  file: string
+  /** the open file is changed in place: the app keeps the file from before for the undo key */
+  inPlace?: boolean
 }
 
 export type CropRect = { l: number; t: number; r: number; b: number }
@@ -1426,7 +1442,8 @@ async function findSensitiveInfo(
       `Unknown pattern(s): ${bad.join(', ')}; use ${REDACT_PATTERNS.join(', ')}`,
       t('aiToolFindSensitive', { count: 0 }),
     )
-  const mark = input.mark === true
+  const wanted = input.mark === true
+  const mark = wanted && deps.marksRedactions?.() !== false
   if (mark && deps.readOnly()) return err(READONLY_OUTPUT, t('aiToolFindSensitive', { count: 0 }))
   const indexPromise = deps.searchIndex()
   if (!indexPromise) return err('Document not ready', t('aiToolFindSensitive', { count: 0 }))
@@ -1439,9 +1456,11 @@ async function findSensitiveInfo(
         `Page ${m.pageIndex + 1} [${m.pattern}]: ${m.text.replace(/\s+/g, ' ')}${m.rotated ? ' (rotated text)' : ''}`,
     )
   if (matches.length > 60) lines.push(`(${matches.length} hits total; only the first 60 listed)`)
+  let queued = 0
   if (mark && matches.length > 0) {
     const found = patternMarks(matches, MAX_REDACTION_REGIONS - deps.redactionCount())
     if (found.marks.length > 0) deps.addRedactions(found.marks)
+    queued = found.marks.length
     lines.push(
       `Queued ${found.hits} hit(s) as pending redaction marks. Ask the user to review them and click Apply redactions.`,
     )
@@ -1454,6 +1473,8 @@ async function findSensitiveInfo(
         `The redaction limit (${MAX_REDACTION_REGIONS} areas) was reached; remaining hits were not marked.`,
       )
   }
+  if (wanted && !mark)
+    lines.push('Nothing was marked: redaction marks are not available here. Only list the hits.')
   // Redaction areas need the saved file's exact boxes, which unsaved text does not have yet
   const unscanned =
     pendingEdits(deps).length + deps.textInserts().length > 0
@@ -1462,6 +1483,7 @@ async function findSensitiveInfo(
   return {
     output: (lines.join('\n') || 'No matches found') + unscanned,
     summary: t('aiToolFindSensitive', { count: matches.length }),
+    mutated: queued > 0,
   }
 }
 
@@ -2010,10 +2032,10 @@ const reloadedNote = (pageCount: number): string =>
 /** Gate shared by the file-level tools: null = confirmed, otherwise the output to return */
 async function fileOpGate(
   deps: PdfAiDeps,
-  req: FileOpConfirm,
+  req: Omit<FileOpConfirm, 'name'>,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  if (await deps.confirmFileOp(req, signal)) return null
+  if (await deps.confirmFileOp({ ...req, name: deps.fileName() }, signal)) return null
   return signal?.aborted ? STOPPED_OUTPUT : DECLINED_OUTPUT
 }
 
@@ -2111,7 +2133,7 @@ async function setPageSizeTool(
   }
   const summary = t('aiToolSetPageSize', { size: label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary }, signal)
+  const denied = await fileOpGate(deps, { summary, file: deps.fileName(), inPlace: true }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.setPageSize(size.w, size.h)
   if (!r.ok) return err(r.error, summary)
@@ -2146,7 +2168,7 @@ async function cropPagesTool(
   const pct = (v: number) => Math.round(v * 100)
   const summary = t('aiToolCropPages', { pages: range.label, w: pct(rt - l), h: pct(b - tp) })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary }, signal)
+  const denied = await fileOpGate(deps, { summary, file: deps.fileName(), inPlace: true }, signal)
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }
@@ -2169,7 +2191,12 @@ async function extractPagesTool(
   if ('bad' in range) return err(range.bad, t('aiToolExtractPages', { pages: '?' }))
   const summary = t('aiToolExtractPages', { pages: range.label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpNewFile') }, signal)
+  // the name the save dialog suggests
+  const first = range.vis[0]! + 1
+  const last = range.vis.at(-1)! + 1
+  const pages = first === last ? `p${first}` : `p${first}-${last}`
+  const file = `${deps.fileName().replace(/\.pdf$/i, '')}-${pages}.pdf`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpNewFile') }, signal)
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }
@@ -2198,7 +2225,9 @@ async function splitPdfTool(
     )
   }
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpPickFolder') }, signal)
+  const base = deps.fileName().replace(/\.pdf$/i, '')
+  const file = `${base}-1.pdf, ${base}-2.pdf, …`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpPickFolder') }, signal)
   if (denied) return { output: denied, summary }
   if (deps.pageOrder().length !== total) return { output: LAYOUT_CHANGED_OUTPUT, summary }
   const r = await deps.splitPdf(n)
@@ -2220,7 +2249,8 @@ async function splitPagesTool(
   const summary = t('aiToolSplitPages', { n: Number.isFinite(n) ? n : '?' })
   if (n !== 2 && n !== 4 && n !== 9) return err('per_page must be 2, 4, or 9', summary)
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpNewFile') }, signal)
+  const file = `${deps.fileName().replace(/\.pdf$/i, '')}-split.pdf`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpNewFile') }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.splitPages(n)
   if (!r.ok) return err(r.error, summary)
@@ -2246,7 +2276,8 @@ async function mergePagesTool(
     return err('direction must be horizontal or vertical', summary)
   }
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpNewFile') }, signal)
+  const file = `${deps.fileName().replace(/\.pdf$/i, '')}-${n}in1.pdf`
+  const denied = await fileOpGate(deps, { summary, file, detail: t('aiFileOpNewFile') }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.mergePages(n, direction, input.separator === true)
   if (!r.ok) return err(r.error, summary)
@@ -2267,7 +2298,11 @@ async function replacePagesTool(
   if ('bad' in range) return err(range.bad, t('aiToolReplacePages', { pages: '?' }))
   const summary = t('aiToolReplacePages', { pages: range.label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, detail: t('aiFileOpPickFile') }, signal)
+  const denied = await fileOpGate(
+    deps,
+    { summary, file: deps.fileName(), detail: t('aiFileOpPickFile'), inPlace: true },
+    signal,
+  )
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }
@@ -3269,8 +3304,9 @@ async function insertImageTool(
   const r = resolvePage(deps, input.page)
   if ('bad' in r) return err(r.bad, summary)
   const url = String(input.url ?? '')
-  // file:// = a generated image in the local store (the main process only resolves its own files)
-  if (!/^(https?|file):\/\//.test(url))
+  // file:// = a generated image in the local store (the main process only resolves its own files),
+  // data: = a picture of a Mind turn, whose bytes stand where its address was
+  if (!/^(https?|file):\/\//.test(url) && !dataPicture(url))
     return err('invalid url; pass an imageUrl from image_search or generate_image', summary)
   const refusal = deps.imageUrls?.check(url)
   if (refusal) return err(refusal, summary)
@@ -3460,7 +3496,8 @@ async function replaceImageTool(
   const ref = await resolveImageRef(deps, r.origIdx, geom, input.image_number)
   if (typeof ref === 'string') return err(ref, summary)
   const url = String(input.url ?? '')
-  if (!/^https?:\/\//.test(url)) return err('url must be a direct http(s) image link', summary)
+  if (!/^https?:\/\//.test(url) && !dataPicture(url))
+    return err('url must be a direct http(s) image link', summary)
   const refusal = deps.imageUrls?.check(url)
   if (refusal) return err(refusal, summary)
   const fetched = await deps.fetchImage(url)

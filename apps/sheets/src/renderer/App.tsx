@@ -3564,6 +3564,10 @@ export function App({
         setPendingEdits(journalSize(state.editJournal))
         refreshCellImages()
       },
+      refuse: (message) => {
+        setMessage(message)
+        showToast(message, 'error')
+      },
     })
     // Excel-compatible TSV plain text (TRUE/FALSE, quoted newlines).
     const tsvClipboardDisposable = installTsvClipboardFix(runtime)
@@ -6314,19 +6318,27 @@ export function App({
           columns: (fileSheet?.columnCount ?? 0) + netAxisDelta(ops, 'column'),
         },
         `page-break-${pageBreakIdRef.current}`,
-        (patch, removed) => {
-          const current = lazyWorkbookRef.current
-          if (!current) return
-          recordPageSetup(current.editJournal, sheetId, patch)
-          setPendingEdits(journalSize(current.editJournal))
-          const note =
-            patch.scale !== undefined
-              ? t('appPrintScaleNote', { scale: patch.scale })
-              : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
-          setMessage(t('appPageSetupRecorded', { note }))
-          // The dragged line is one of the layers this replaces.
-          setTimeout(() => installPageBreakLayers(sheetId), 0)
-        },
+        // view-only: the lines are drawn, without handles to drag them
+        state.file.readOnly || isViewOnly()
+          ? undefined
+          : (patch, removed) => {
+              const current = lazyWorkbookRef.current
+              if (!current) return
+              // the lock may have come while the line was dragged
+              if (current.file.readOnly || isViewOnly()) {
+                setMessage(t('appWebViewOnly'))
+                return
+              }
+              recordPageSetup(current.editJournal, sheetId, patch)
+              setPendingEdits(journalSize(current.editJournal))
+              const note =
+                patch.scale !== undefined
+                  ? t('appPrintScaleNote', { scale: patch.scale })
+                  : t(removed ? 'appBreakRemoved' : 'appBreakInserted')
+              setMessage(t('appPageSetupRecorded', { note }))
+              // The dragged line is one of the layers this replaces.
+              setTimeout(() => installPageBreakLayers(sheetId), 0)
+            },
       ),
     )
   }
@@ -6875,6 +6887,14 @@ export function App({
     const recalcOnLoad =
       selected.fullCalcOnLoad === true &&
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
+    // The words left in the Ask box are about this document: a save that only
+    // swaps its session keeps them (another account clears them, useAccountCut).
+    if (
+      !opts?.continueChat ||
+      documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path)
+    ) {
+      aiAskDraftRef.current = ''
+    }
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
     let initialViewportReady = false
@@ -6890,7 +6910,6 @@ export function App({
       mind.stop()
     }
     setWorkbookFile(selected)
-    aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
     resetCalculationMode(univerRef.current)
@@ -7904,7 +7923,11 @@ export function App({
         key={picturePaneTarget.id}
         visual={picturePaneTarget}
         frame={visualFrameInfo(lazyWorkbookRef.current, picturePaneTarget.id)}
-        disabled={selectedVisual?.id !== picturePaneTarget.id}
+        disabled={
+          selectedVisual?.id !== picturePaneTarget.id ||
+          workbookFile?.readOnly === true ||
+          isViewOnly()
+        }
         onSize={(result) => applySizeResult(picturePaneTarget, result)}
         onEdit={(changes) => shapeEditRef.current(picturePaneTarget.id, changes)}
         onClose={() => setPicturePaneId(null)}

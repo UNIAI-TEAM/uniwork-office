@@ -1556,6 +1556,7 @@ export const he = {
   appObjectNotOpened: 'לא ניתן לפתוח אובייקט זה כאן',
   appCtxFloatCellPicture: 'המר לתמונה צפה',
   appCellPictureFloatFailed: 'לא ניתן היה להמיר את תמונת התא לתמונה צפה.',
+  appCutCellPicture: 'לא ניתן לגזור תא שיש בו תמונה. המירו תחילה את התמונה לתמונה צפה.',
   appSpellChange: 'שנה',
   appSpellSuggestions: 'הצעות',
   appSpellChangeTo: 'שנה ל',

@@ -1676,6 +1676,8 @@ export const ja = {
   appObjectNotOpened: 'このオブジェクトはここでは開けません',
   appCtxFloatCellPicture: 'フローティング画像に変換',
   appCellPictureFloatFailed: 'このセル内の画像をフローティング画像に変換できませんでした。',
+  appCutCellPicture:
+    '画像のあるセルは切り取れません。先に画像をフローティング画像に変換してください。',
   appSpellChange: '修正',
   appSpellSuggestions: '候補一覧',
   appSpellChangeTo: '修正候補',

@@ -1,9 +1,17 @@
+import { ICommandService, IUniverInstanceService } from '@univerjs/core'
+import {
+  IAutoFillService,
+  SheetInterceptorService,
+  SheetsSelectionsService,
+} from '@univerjs/sheets'
+import { COPY_TYPE, ISheetClipboardService } from '@univerjs/sheets-ui'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   applyCellImageClear,
   cellImageClearMutations,
   cellValueCover,
+  installCellImageClear,
   rangesCover,
   type CellImageClearHost,
   type CellImageClearParams,
@@ -24,7 +32,11 @@ import {
   type EditJournal,
 } from '../src/renderer/edit-journal'
 import { CELL_IMAGE_CLEAR_MUTATION, carriableSuffix } from '../src/renderer/undo-carry'
-import { journalSuppression, type LazyWorkbookState } from '../src/renderer/univer-state'
+import {
+  journalSuppression,
+  type LazyWorkbookState,
+  type UniverRuntime,
+} from '../src/renderer/univer-state'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 const FILE_IMAGES = [
@@ -183,6 +195,7 @@ describe('cell picture clear mutation', () => {
       changed: () => {
         changes += 1
       },
+      refuse: () => {},
     }
     return { host, journal, changes: () => changes }
   }
@@ -271,5 +284,87 @@ describe('cell picture clear mutation', () => {
       redoMutations: [{ id: 'sheet.mutation.set-range-values' }],
     }
     expect(carriableSuffix([step, later])).toEqual([later])
+  })
+})
+
+describe('cutting a cell that holds a picture', () => {
+  type PasteHook = Parameters<ISheetClipboardService['addClipboardHook']>[0]
+
+  /** cut and paste as Univer runs them: its cut, then every paste hook with the cut's source */
+  function makeGrid(selected: { startColumn: number; endColumn: number }) {
+    const journal = createEditJournal()
+    const state = {
+      file: { sha256: 'abc', sheets: [{ id: 's1', cellImages: FILE_IMAGES }] },
+      editJournal: journal,
+    } as unknown as LazyWorkbookState
+    const refusals: string[] = []
+    let hook: PasteHook | undefined
+    const cuts: number[] = []
+    const clipboard = {
+      cut: async () => {
+        cuts.push(1)
+        return true
+      },
+      addClipboardHook: (added: PasteHook) => {
+        hook = added
+        return { dispose() {} }
+      },
+    }
+    const services = new Map<unknown, unknown>([
+      [IUniverInstanceService, {}],
+      [
+        SheetsSelectionsService,
+        {
+          getCurrentLastSelection: () => ({ range: { startRow: 2, endRow: 2, ...selected } }),
+        },
+      ],
+      [ICommandService, { registerCommand: () => ({ dispose() {} }) }],
+      [SheetInterceptorService, { interceptCommand: () => ({ dispose() {} }) }],
+      [ISheetClipboardService, clipboard],
+      [IAutoFillService, { addHook: () => ({ dispose() {} }) }],
+    ])
+    const runtime = {
+      univer: { __getInjector: () => ({ get: (token: unknown) => services.get(token) }) },
+      univerAPI: {
+        getActiveWorkbook: () => ({ getActiveSheet: () => ({ getSheetId: () => 's1' }) }),
+      },
+    } as unknown as UniverRuntime
+    const host: CellImageClearHost = {
+      state: () => state,
+      changed: () => {},
+      refuse: (message) => refusals.push(message),
+    }
+    const installed = installCellImageClear(runtime, host)
+    const cutAndPaste = async (): Promise<void> => {
+      if (!(await clipboard.cut())) return
+      const source = { unitId: 'file-abc', subUnitId: 's1' }
+      const row = { rows: [2], cols: [0, 1] }
+      const { redos } = hook!.onPasteCells!(
+        { ...source, range: row },
+        { ...source, range: { rows: [8], cols: [0, 1] } },
+        undefined as never,
+        { copyType: COPY_TYPE.CUT, pasteType: 'default-paste' },
+      )
+      for (const mutation of redos) {
+        applyCellImageClear(host, mutation.params as CellImageClearParams)
+      }
+    }
+    return { journal, refusals, cuts, cutAndPaste, installed, clipboard }
+  }
+
+  it('is refused, so the paste cannot lose the picture', async () => {
+    // B3 holds a picture, A3 beside it does not
+    const grid = makeGrid({ startColumn: 0, endColumn: 1 })
+    await grid.cutAndPaste()
+    expect(toSaveCellImageRemovals(grid.journal)).toEqual([])
+    expect(grid.cuts).toEqual([])
+    expect(grid.refusals).toHaveLength(1)
+  })
+
+  it('still cuts cells without a picture', async () => {
+    const grid = makeGrid({ startColumn: 0, endColumn: 0 })
+    await expect(grid.clipboard.cut()).resolves.toBe(true)
+    expect(grid.refusals).toEqual([])
+    grid.installed.dispose()
   })
 })

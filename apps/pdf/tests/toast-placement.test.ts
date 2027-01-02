@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(join(__dirname, '../src/renderer/styles.css'), 'utf8')
-const panel = readFileSync(join(__dirname, '../src/renderer/ai/AiPanel.tsx'), 'utf8')
+// both panels of the AI dock take their width from this hook
+const panel = readFileSync(join(__dirname, '../src/renderer/ai/use-panel-width.ts'), 'utf8')
 
 function rule(selector: string): string {
   const start = css.indexOf(`${selector} {`)

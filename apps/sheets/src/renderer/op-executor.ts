@@ -180,8 +180,9 @@ export interface ApplyPlanOptions {
   verifyBeforeApply?: () => ApplyOutcome | null
   /** Plans that can only be built once the ones before them have applied (a
    * sheet they write to is added there); they apply in the same undo step.
-   * `ops` are theirs as far as known ahead: what does not depend on the
-   * workbook is checked on them before anything applies. */
+   * `ops` are the whole batch as far as known ahead, the first plan's among
+   * them: what does not depend on the workbook is checked on it before
+   * anything applies. */
   then?: { ops: readonly WorkbookOperation[]; plans: ReadonlyArray<() => ChangePlan> }
   /** Status-bar text on success; null keeps the status bar as is. */
   successMessage?: string | null
@@ -221,6 +222,35 @@ const MOVING_OPS = new Set([
   'move_sheet',
   'rename_sheet',
 ])
+
+/**
+ * A WebP drawn again as PNG, as much of the web's pictures are WebP and the xlsx holds PNG, JPEG or
+ * GIF. Anything else, and a WebP that cannot be drawn, is returned as it came.
+ */
+async function webpAsPng(base64: string): Promise<string> {
+  try {
+    const head = atob(base64.slice(0, 16))
+    if (!head.startsWith('RIFF') || head.slice(8, 12) !== 'WEBP') return base64
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      const png = await canvas.convertToBlob({ type: 'image/png' })
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(png)
+      })
+      return url.slice(url.indexOf(',') + 1)
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    return base64
+  }
+}
 
 /**
  * A WebP drawn again as PNG, as much of the web's pictures are WebP and the xlsx holds PNG, JPEG or
@@ -420,7 +450,7 @@ async function applyChangePlanNow(
       }
     }
   }
-  const known = [...opsOf(plan), ...(options.then?.ops ?? [])]
+  const known = options.then?.ops.length ? [...options.then.ops] : opsOf(plan)
   if (
     known.some((op) => op.op === 'move_range') &&
     (known.length !== 1 ||

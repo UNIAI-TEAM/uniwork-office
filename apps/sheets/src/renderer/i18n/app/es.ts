@@ -1672,6 +1672,8 @@ export const es = {
   appObjectNotOpened: 'Este objeto no se puede abrir aquí',
   appCtxFloatCellPicture: 'Convertir en imagen flotante',
   appCellPictureFloatFailed: 'No se pudo convertir esta imagen de celda en una imagen flotante.',
+  appCutCellPicture:
+    'No se puede cortar una celda con una imagen. Convierta primero la imagen en una imagen flotante.',
   appSpellChange: 'Cambiar',
   appSpellSuggestions: 'Sugerencias',
   appSpellChangeTo: 'Cambiar a',

@@ -1638,6 +1638,8 @@ export const ru = {
   appObjectNotOpened: 'Этот объект нельзя открыть здесь',
   appCtxFloatCellPicture: 'Преобразовать в плавающее изображение',
   appCellPictureFloatFailed: 'Не удалось преобразовать это изображение в ячейке в плавающее.',
+  appCutCellPicture:
+    'Ячейку с изображением нельзя вырезать. Сначала преобразуйте изображение в плавающее.',
   appSpellChange: 'Заменить',
   appSpellSuggestions: 'Варианты',
   appSpellChangeTo: 'Заменить на',
