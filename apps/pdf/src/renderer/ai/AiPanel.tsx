@@ -132,7 +132,7 @@ type Phase = 'thinking' | 'replying' | 'working'
 const openDesktopModelSettings = () =>
   (window.pdfApi?.openAiModelSettings?.() ?? Promise.resolve()).catch(() => {})
 
-const MODEL_BRIDGE: AiModelPickerBridge = {
+export const MODEL_BRIDGE: AiModelPickerBridge = {
   getSettings: () => window.pdfApi?.getAiSettings?.() ?? Promise.resolve({} as AiSettings),
   onSettingsChanged: (handler) => window.pdfApi?.onAiSettingsChanged?.(handler) ?? (() => {}),
   // the chip's "Details" opens the desktop account settings; a web frame has none to open

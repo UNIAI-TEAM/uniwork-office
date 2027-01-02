@@ -22,7 +22,7 @@ import type { AiSettings } from '@genoffice/ai-provider/browser'
 import { cap, platform } from '../capabilities'
 import { useI18n } from '../i18n/locale'
 import { createPdfAiDeps } from './ai-deps'
-import type { AiPanelProps } from './AiPanel'
+import { MODEL_BRIDGE, type AiPanelProps } from './AiPanel'
 import { FileOpConfirmCard, useFileOpConfirm } from './file-op-confirm'
 import { createPdfMindPort, type PdfMindHost, type PdfMindPort } from './mind-port'
 import { createPdfSkill } from './pdf-skill'
@@ -260,6 +260,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         session={session}
         documentName={api.fileName()}
         editsDirectly={!readOnly}
+        modelBridge={MODEL_BRIDGE}
         headerExtra={
           <>
             <AiPanelSideButton
