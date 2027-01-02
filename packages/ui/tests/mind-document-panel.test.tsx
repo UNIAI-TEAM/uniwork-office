@@ -97,6 +97,43 @@ describe('mind document panel', () => {
     expect(panel.button(vt('undo'))).toBeNull()
   })
 
+  it('offers the undo only as long as the editor can take the turn back', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    let onTop = true
+    panel = await mountPanel({ host, editor: { ...editor(true), undoable: () => onTop } })
+    await panel.say('Thêm cột tháng 12')
+    expect(panel.button(vt('undo'))).not.toBeNull()
+    expect(panel.text()).not.toContain(vt('noUndo'))
+
+    // the person edits the file, which draws the panel again
+    onTop = false
+    await panel.render()
+    expect(panel.button(vt('undo'))).toBeNull()
+    expect(panel.text()).toContain(vt('noUndo'))
+  })
+
+  it.each([
+    ['says no undo of a turn stopped before its tool told what it changed', false],
+    ['says nothing of an undo when the tool that was stopped changed nothing', undefined],
+  ])('%s', async (_, undoable) => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    const port = { ...editor(true), undoable: () => undoable }
+    port.skill = { ...port.skill, executeTool: () => new Promise<never>(() => {}) }
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+    // Stop takes no press in its first moments
+    await panel.settle(500)
+    await panel.press('Dừng')
+
+    expect(panel.button(vt('undo'))).toBeNull()
+    expect(panel.text().includes(vt('noUndo'))).toBe(undoable === false)
+  })
+
   it('offers the chat the person is in elsewhere', async () => {
     const onGoBack = vi.fn()
     const { host } = fakeHost()

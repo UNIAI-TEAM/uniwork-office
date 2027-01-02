@@ -62,6 +62,7 @@ import {
 } from './plan-operations'
 import {
   beginUndoBatch,
+  changeRunning,
   inBatchTurn,
   provenUndo,
   whileBatchWaits,
@@ -301,6 +302,24 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
   return sheets
 }
 
+/** What points at a row, a column or a table by its place. */
+const PLACE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
+  'insert_rows',
+  'delete_rows',
+  'insert_cols',
+  'delete_cols',
+  'set_row_height',
+  'set_col_width',
+  'set_rows_hidden',
+  'set_cols_hidden',
+  'add_table',
+  'delete_table',
+  'add_table_row',
+  'delete_table_row',
+  'add_table_column',
+  'delete_table_column',
+])
+
 /**
  * Applies a plan: prechecks, then every operation inside one undo batch —
  * range/structural ops first (so inserts establish the final coordinate
@@ -311,9 +330,20 @@ export function applyChangePlan(
   ctx: OpExecutorContext,
   options: ApplyPlanOptions = {},
 ): Promise<ApplyOutcome> {
-  // The async prechecks yield — a ribbon click landing during an AI apply (or
-  // a second click during a delete precheck) must wait its turn.
-  return inBatchTurn(() => applyChangePlanNow(plan, ctx, options), ctx.setMessage)
+  if (
+    options.userFacing &&
+    changeRunning() &&
+    [...plan.structuralChanges.map((change) => change.op), ...(options.then?.ops ?? [])].some(
+      ({ op }) => PLACE_OPS.has(op),
+    )
+  ) {
+    const reason = t('appChangeRunning')
+    ctx.setMessage(reason)
+    return Promise.resolve({ ok: false, reason })
+  }
+  // The async prechecks yield — a ribbon click landing during an AI apply must
+  // wait its turn.
+  return inBatchTurn(() => applyChangePlanNow(plan, ctx, options))
 }
 
 async function applyChangePlanNow(
@@ -360,7 +390,7 @@ async function applyChangePlanNow(
     setMessage(reason)
     return { ok: false, reason }
   }
-  /** the ops that are done: one that left no undo entry counts as written too */
+  /** the ops that are done */
   const ran = new Set<WorkbookOperation['op']>()
   try {
     // Structural and layout changes go through the same facade commands as
@@ -507,7 +537,7 @@ async function applyChangePlanNow(
       setMessage(options.successMessage ?? t('appAppliedJournaled'))
     }
     if (undoBatch.dropped) notices.push('this change is too large for the undo history')
-    const undoEntry = provenUndo(undoBatch, ran, true)
+    const undoEntry = provenUndo(undoBatch, ran)
     return {
       ok: true,
       ...(notices.length > 0 ? { notices } : {}),
@@ -516,9 +546,7 @@ async function applyChangePlanNow(
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')
     setMessage(reason)
-    return undoBatch.wrote || ran.size > 0
-      ? { ok: false, reason, partiallyApplied: true }
-      : { ok: false, reason }
+    return undoBatch.wrote ? { ok: false, reason, partiallyApplied: true } : { ok: false, reason }
   } finally {
     undoBatch.settle()
   }

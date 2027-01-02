@@ -345,8 +345,8 @@ async function runCall<TSnapshot>(
     )
   }
   const toolCall = ready.call
-  events?.onToolStart?.(toolCall)
   const snapshot = effects.mutated ? undefined : editor.captureSnapshot?.()
+  events?.onToolStart?.(toolCall, snapshot)
   // after the snapshot, which may take its time: the write is next
   if (card) {
     card.refusal = fallen(run, card)

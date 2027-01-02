@@ -850,8 +850,7 @@ describe('executeWorkbookTool: propose_operations', () => {
       }),
       fakeDeps({ proposeOperations }),
     )
-    // nothing proved an undo
-    expect(result.output).toContain('do not tell the user it can be undone')
+    expect(result.output).toContain('do not promise it')
     expect(proposeOperations).toHaveBeenCalledWith(
       [{ op: 'set_cell', sheetId: 'sheet-1', address: 'A1', value: 'new' }],
       'Update A1',

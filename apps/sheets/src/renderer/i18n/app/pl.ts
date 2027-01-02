@@ -341,7 +341,7 @@ export const pl = {
   appLargeFilterApplying: 'Stosowanie filtru do pliku…',
   appLargeFilterSelectValues:
     'Wyczyść zaznaczenie, a następnie zaznacz wartości, które chcesz zachować. Wyszukiwanie obejmuje całą kolumnę.',
-  appWaitsForChange: 'Trwa jeszcze inna zmiana. Twoja zostanie wykonana zaraz po niej.',
+  appChangeRunning: 'Trwa jeszcze inna zmiana. Spróbuj ponownie, gdy się zakończy.',
   appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie Mind.',
   appAiThinking: 'Mind myśli…',
   appAiDone: 'Mind zakończył pracę',

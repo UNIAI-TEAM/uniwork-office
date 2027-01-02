@@ -39,6 +39,7 @@ import { INDENT_STEP_PX } from './selection-format'
 import { mapAreasToScreen, mapTitleRowsToScreen } from './print-settings'
 import type { SharedFormulaResolver } from './shared-formula-journal'
 import type { SheetProtectionInfo } from './sheet-protection'
+import { markBatchWrite } from './undo-batch'
 import { fileToScreen } from './view-transform'
 
 /// Tracks the user's cell edits on a streamed external workbook. Streaming
@@ -411,10 +412,12 @@ export function createEditJournal(): EditJournal {
 }
 
 export function recordNoteChange(journal: EditJournal, sheetId: string): void {
+  markBatchWrite()
   journal.noteDirty.add(sheetId)
 }
 
 export function recordPivotCacheRefresh(journal: EditJournal, cachePath: string): void {
+  markBatchWrite()
   journal.pivotCacheRefresh.add(cachePath)
 }
 
@@ -428,6 +431,7 @@ export function recordPivotRefreshUpdate(
   newOutputRef: string,
   relayout?: WorkbookPivotAdd,
 ): void {
+  markBatchWrite()
   journal.pivotRefreshUpdates.set(cachePath, {
     sheetId,
     newOutputRef,
@@ -441,6 +445,7 @@ export function recordPageSetup(
   patch: PageSetupJournalState,
 ): void {
   const state = journal.pageSetup.get(sheetId) ?? {}
+  markBatchWrite()
   journal.pageSetup.set(sheetId, { ...state, ...patch })
 }
 
@@ -454,6 +459,7 @@ export function toSavePageSetupStates(
 }
 
 export function recordDefinedNamesChange(journal: EditJournal): void {
+  markBatchWrite()
   journal.definedNames.dirty = true
 }
 
@@ -492,15 +498,18 @@ export function recordSheetProtection(
   desired: SheetProtectionInfo,
   original: SheetProtectionInfo | undefined,
 ): void {
+  markBatchWrite()
   if (!desired.protected && !(original?.protected ?? false)) journal.sheetProtection.delete(sheetId)
   else journal.sheetProtection.set(sheetId, desired)
 }
 
 export function recordCfChange(journal: EditJournal, sheetId: string): void {
+  markBatchWrite()
   journal.cfDirty.add(sheetId)
 }
 
 export function recordDvChange(journal: EditJournal, sheetId: string): void {
+  markBatchWrite()
   journal.dvDirty.add(sheetId)
 }
 
@@ -512,6 +521,7 @@ export function recordHyperlinkEdit(
   target: string | null,
 ): void {
   const links = journal.hyperlinks.get(sheetId) ?? new Map<string, string | null>()
+  markBatchWrite()
   links.set(`${row}:${column}`, target)
   journal.hyperlinks.set(sheetId, links)
 }
@@ -539,6 +549,7 @@ export function toSaveHyperlinkEdits(journal: EditJournal): WorkbookHyperlinkEdi
 }
 
 export function recordFilterChange(journal: EditJournal, sheetId: string): void {
+  markBatchWrite()
   journal.filterDirty.add(sheetId)
 }
 
@@ -556,11 +567,13 @@ export function recordTableFilterChange(
 export function recordSheetInsert(journal: EditJournal, sheetId: string, name: string): void {
   // A re-insert of a previously removed sheet (undo of the removal) just
   // clears the mark; its journal entries were kept and stay valid.
+  markBatchWrite()
   if (journal.sheets.removed.delete(sheetId)) return
   journal.sheets.added.set(sheetId, { name })
 }
 
 export function recordSheetRemove(journal: EditJournal, sheetId: string): void {
+  markBatchWrite()
   journal.sheets.removed.add(sheetId)
 }
 
@@ -573,6 +586,7 @@ export function recordSheetDuplicate(
   name: string,
   sourceSheetId: string,
 ): void {
+  markBatchWrite()
   if (journal.sheets.removed.delete(sheetId)) return
   journal.sheets.added.set(sheetId, { name, sourceSheetId })
   const sourceCells = journal.cells.get(sourceSheetId)
@@ -628,6 +642,7 @@ export function recordSheetRename(
 ): void {
   const added = journal.sheets.added.get(sheetId)
   const previousName = added?.name ?? journal.sheets.renamed.get(sheetId) ?? originalName
+  markBatchWrite()
   if (previousName !== undefined) renameLinkTargets(journal, previousName, name)
   if (added) {
     // Keep the duplicate provenance: dropping sourceSheetId here made a
@@ -667,6 +682,7 @@ export function isSheetRemoved(journal: EditJournal, sheetId: string): boolean {
 }
 
 export function recordSheetOrderChange(journal: EditJournal): void {
+  markBatchWrite()
   journal.sheets.orderDirty = true
 }
 
@@ -676,6 +692,7 @@ export function recordSheetHidden(
   hidden: boolean,
   originallyHidden: boolean,
 ): void {
+  markBatchWrite()
   if (hidden === originallyHidden) journal.sheets.hidden.delete(sheetId)
   else journal.sheets.hidden.set(sheetId, hidden)
 }
@@ -757,6 +774,7 @@ export function recordChartEdit(
     } = previous
     previous = rest
   }
+  markBatchWrite()
   journal.chartEdits.set(chartPath, {
     ...previous,
     ...edit,
@@ -806,6 +824,7 @@ function mergeSeriesEdits(
 }
 
 export function recordTableAdd(journal: EditJournal, table: WorkbookTableAdd): void {
+  markBatchWrite()
   journal.tableAdds.push(table)
 }
 
@@ -828,6 +847,7 @@ export function updateTableAdd(
     ;(next as Record<string, unknown>)[key] =
       key === 'columnNames' ? [...(value as readonly string[])] : value
   }
+  markBatchWrite()
   journal.tableAdds[index] = next
   return true
 }
@@ -842,6 +862,7 @@ function tableEditKey(sheetId: string, tableName: string): string {
 /// removal collapses everything recorded before it.
 export function recordTableEdit(journal: EditJournal, edit: WorkbookTableEdit): void {
   const key = tableEditKey(edit.sheetId, edit.tableName)
+  markBatchWrite()
   if (edit.area || edit.remove) recordTableResize(journal, key, edit)
   if (edit.remove) {
     journal.tableEdits.set(key, { sheetId: edit.sheetId, tableName: edit.tableName, remove: true })
@@ -885,7 +906,7 @@ function recordTableResize(journal: EditJournal, key: string, edit: WorkbookTabl
   journal.tableResizes.set(key, [...resizes, resize])
 }
 
-export function rowColumnOpCount(ops: readonly StructuralJournalOp[]): number {
+function rowColumnOpCount(ops: readonly StructuralJournalOp[]): number {
   return ops.filter((op) => 'index' in op).length
 }
 
@@ -976,6 +997,7 @@ export function toSaveTableEdits(journal: EditJournal): WorkbookTableEdit[] {
 }
 
 export function recordPivotAdd(journal: EditJournal, pivot: WorkbookPivotAdd): void {
+  markBatchWrite()
   journal.pivotAdds.push(pivot)
 }
 
@@ -988,6 +1010,7 @@ export interface SparklineAddEntry {
 }
 
 export function recordSparklineAdd(journal: EditJournal, entry: SparklineAddEntry): void {
+  markBatchWrite()
   journal.sparklineAdds.push(entry)
 }
 
@@ -1021,6 +1044,7 @@ export function removeTableAdd(journal: EditJournal, sheetId: string, name: stri
     (table) => table.sheetId === sheetId && table.name.toLowerCase() === name.toLowerCase(),
   )
   if (index < 0) return false
+  markBatchWrite()
   journal.tableAdds.splice(index, 1)
   return true
 }
@@ -1052,6 +1076,7 @@ export function toSavePivotAdds(journal: EditJournal): WorkbookPivotAdd[] {
 }
 
 export function recordVisualAdd(journal: EditJournal, visual: WorkbookVisualObject): void {
+  markBatchWrite()
   journal.visualAdds.push(visual)
 }
 
@@ -1062,6 +1087,7 @@ export function recordCellImageAdd(
   journal: EditJournal,
   entry: CellImageAdd,
 ): CellImageAdd | undefined {
+  markBatchWrite()
   const displaced = removeCellImageAdd(journal, entry.sheetId, entry.row, entry.column)
   journal.cellImageAdds.push(entry)
   return displaced
@@ -1356,6 +1382,7 @@ export function recordVisualEdit(
   const fillColor = changes.fillColor ?? previous?.fillColor
   const lineColor = changes.lineColor ?? previous?.lineColor
   const zIndex = changes.zIndex ?? previous?.zIndex
+  markBatchWrite()
   journal.visualEdits.set(visual.id, {
     sheetId: visual.sheetId,
     drawingPath: visual.drawingPath,
@@ -1379,6 +1406,7 @@ export function recordVisualEdit(
 export function removeVisualAdd(journal: EditJournal, visualId: string): boolean {
   const index = journal.visualAdds.findIndex((visual) => visual.id === visualId)
   if (index < 0) return false
+  markBatchWrite()
   journal.visualAdds.splice(index, 1)
   return true
 }
@@ -1416,6 +1444,7 @@ export function updateVisualAdd(
     ...(changes.editAs === undefined ? {} : { editAs: changes.editAs }),
     ...(changes.hyperlink === undefined ? {} : { hyperlink: changes.hyperlink }),
   }
+  markBatchWrite()
   journal.visualAdds[index] = next
   return true
 }
@@ -2085,6 +2114,7 @@ export function recordStructuralOp(
     : null
   const cancels = inverse && resized !== null
   const undone = cancels ? last : null
+  markBatchWrite()
   if (cancels) {
     for (const [key, resizes] of resized) journal.tableResizes.set(key, resizes)
     restoreTableAdds(journal, sheetId, last)
@@ -2710,6 +2740,7 @@ export function recordBulkConstantFill(
       ? (fill as JournalBulkConstantFill)
       : { ...fill, journalId: ++bulkConstantFillSequence }
   const fills = journal.bulkConstantFills.get(fill.sheetId) ?? []
+  markBatchWrite()
   fills.push(entry)
   journal.bulkConstantFills.set(fill.sheetId, fills)
   // Earlier per-cell value entries under the fill (a clear_range that emptied
@@ -2999,6 +3030,7 @@ function mergeIntoJournal(
     sheetEntries = new Map()
     journal.cells.set(sheetId, sheetEntries)
   }
+  markBatchWrite()
   sheetEntries.set(`${row}:${column}`, entry)
   return entry
 }

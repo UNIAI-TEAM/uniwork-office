@@ -333,8 +333,7 @@ export const hu = {
   appLargeFilterApplying: 'A szűrő alkalmazása a fájlon…',
   appLargeFilterSelectValues:
     'Törölje az összes kijelölést, majd jelölje be a megtartandó értékeket. A keresés a teljes oszlopra kiterjed.',
-  appWaitsForChange:
-    'Egy másik módosítás még folyamatban van. Az Öné közvetlenül utána következik.',
+  appChangeRunning: 'Egy másik módosítás még folyamatban van. Próbálja újra, ha befejeződött.',
   appReadyInitial: 'Kész a helyi, determinisztikus Mind-parancs fogadására.',
   appAiThinking: 'A Mind gondolkodik…',
   appAiDone: 'A Mind kész',

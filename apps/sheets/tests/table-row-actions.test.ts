@@ -86,8 +86,9 @@ const undo = () => runtime.univerAPI.executeCommand('univer.command.undo')
 
 describe('deleting every data row of a table', () => {
   it('leaves one blank row, spares cells beside the table, and undoes in one step', async () => {
-    const rows = { start: 1, end: 6 }
-    await runRowDelete(context(), sheet('a'), rows, () => planTableRowDelete([TABLE], rows))
+    const plan = planTableRowDelete([TABLE], { start: 1, end: 6 })
+    if (plan.kind !== 'steps') throw new Error(plan.kind)
+    await runRowDelete(context(), sheet('a'), plan)
     expect(column(0, 4)).toEqual(['r1c0', null, 'r8c0', 'r9c0'])
     expect(column(2, 3)).toEqual(['r1c2', 'r2c2', 'r8c2'])
     expect(sheet('a').getMaxRows()).toBe(35)
@@ -99,12 +100,12 @@ describe('deleting every data row of a table', () => {
   })
 
   it('refuses when only a blank row is left', async () => {
-    const rows = { start: 1, end: 1 }
-    const plan = () => planTableRowDelete([{ ...TABLE, endRow: 1 }], rows)
-    await runRowDelete(context(), sheet('a'), rows, plan)
+    const plan = planTableRowDelete([{ ...TABLE, endRow: 1 }], { start: 1, end: 1 })
+    if (plan.kind !== 'steps') throw new Error(plan.kind)
+    await runRowDelete(context(), sheet('a'), plan)
     expect(refuse).not.toHaveBeenCalled()
     expect(column(0, 2)).toEqual(['r1c0', null])
-    await runRowDelete(context(), sheet('a'), rows, plan)
+    await runRowDelete(context(), sheet('a'), plan)
     expect(refuse).toHaveBeenCalledWith('appTableLastRow')
     expect(sheet('a').getMaxRows()).toBe(40)
   })
@@ -134,7 +135,7 @@ describe('moving rows', () => {
     const found = rowMoveOf(params, sheet('a'))
     expect(found).toEqual({ index, count, before })
     const fixes = found && rowMoveFixes(state, workbook, 'a', found)
-    if (fixes) await runRowMove(context(), workbook, params, () => fixes)
+    if (fixes) await runRowMove(context(), workbook, params, fixes)
   }
 
   it('leaves ranges as desktop Excel does, for every move around them', async () => {

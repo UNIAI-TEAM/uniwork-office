@@ -513,6 +513,16 @@ describe('undo of an earlier turn', () => {
     return { port, host, server, answers, options }
   }
 
+  it('drops the button of an earlier turn once the editor cannot go back to it', async () => {
+    const { port } = await twoEdits()
+    expect(panel.button(vt('rollBack'))).not.toBeNull()
+    // a later turn changed what the editor cannot take back
+    port.undoable = (snapshot) => snapshot !== 'before 1'
+    await panel.render()
+    expect(panel.button(vt('rollBack'))).toBeNull()
+    expect(panel.button(vt('undo'))).not.toBeNull()
+  })
+
   it('leaves a button drawn before an earlier undo with nothing to put back', async () => {
     const { port } = await twoEdits()
     const second = panel.session().work.undo!

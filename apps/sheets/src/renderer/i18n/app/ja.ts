@@ -343,7 +343,7 @@ export const ja = {
   appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
   appLargeFilterSelectValues:
     'すべての選択を解除し、残す値にチェックを入れてください。列全体を検索できます。',
-  appWaitsForChange: '別の変更を実行中です。完了後すぐに実行します。',
+  appChangeRunning: '別の変更を実行中です。完了してからもう一度お試しください。',
   appReadyInitial: '準備完了 — ローカルの決定論的 Mind コマンドを使用できます。',
   appAiThinking: 'Mind が考えています…',
   appAiDone: 'Mind が完了しました',

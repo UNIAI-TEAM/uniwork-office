@@ -348,7 +348,7 @@ export const de = {
   appLargeFilterApplying: 'Filter wird auf die Datei angewendet …',
   appLargeFilterSelectValues:
     'Heben Sie die Auswahl auf und wählen Sie die gewünschten Werte. Die Suche umfasst die gesamte Spalte.',
-  appWaitsForChange: 'Eine andere Änderung läuft noch. Ihre folgt direkt danach.',
+  appChangeRunning: 'Eine andere Änderung läuft noch. Versuchen Sie es danach erneut.',
   appReadyInitial: 'Bereit für einen lokalen, deterministischen Mind-Befehl.',
   appAiThinking: 'Mind denkt nach…',
   appAiDone: 'Mind ist fertig',

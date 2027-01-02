@@ -7,7 +7,6 @@ import { SetSheetTableMutation, TableManager } from '@univerjs/preset-sheets-tab
 import { moveFormulaRows } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 
 import { MOVE_ROWS_COMMAND, SET_RANGE_VALUES_COMMAND } from './app-constants'
-import { rowColumnOpCount } from './edit-journal'
 import { t, type StringKey } from './i18n/locale'
 import { referenceRewrite } from './sheet-protection'
 import { areasIntersect } from './table-design'
@@ -20,7 +19,13 @@ import {
   type RowSpan,
   type TableRowDeletePlan,
 } from './table-row-guard'
-import { beginUndoBatch, inBatchTurn, whileBatchWaits } from './undo-batch'
+import {
+  beginUndoBatch,
+  changeRunning,
+  inBatchTurn,
+  insideBatch,
+  whileBatchWaits,
+} from './undo-batch'
 import {
   lazySheetMeta,
   type ActiveWorkbook,
@@ -116,43 +121,44 @@ export async function deletePlannedRows(
   return null
 }
 
-/// Runs a row action as one undo step once the batches before it are over.
-/// Refuses when its rows are elsewhere by then.
-function inRowTurn(
-  ctx: RowActionContext,
-  sheetId: string,
-  action: () => Promise<void>,
-): Promise<void> {
-  const state = ctx.lazyWorkbookRef.current
-  const edits = () => rowColumnOpCount(state?.editJournal.structuralOps.get(sheetId) ?? [])
-  const asked = edits()
-  return inBatchTurn(async () => {
-    if (ctx.lazyWorkbookRef.current !== state || edits() !== asked) {
-      ctx.refuse('appSheetStillIndexing')
-      return
-    }
+const ROW_COLUMN_COMMAND = /^sheet\.command\.((table-)?(insert|remove)-(row|col)|move-rows$)/
+
+/// Cancels a grid command of the person's that inserts, deletes or moves rows
+/// or columns while another change is being made: the rows that change is about
+/// to write, and those the command names, would not be where they were.
+export function refusedDuringChange(
+  event: { readonly id: string; cancel?: boolean },
+  refuse: RowActionContext['refuse'],
+): boolean {
+  if (!ROW_COLUMN_COMMAND.test(event.id) || !changeRunning() || insideBatch()) return false
+  event.cancel = true
+  refuse('appChangeRunning')
+  return true
+}
+
+/// Runs a row action as one undo step, at once or not at all.
+async function runRowAction(ctx: RowActionContext, action: () => Promise<void>): Promise<void> {
+  if (changeRunning()) {
+    ctx.refuse('appChangeRunning')
+    return
+  }
+  await inBatchTurn(async () => {
     const batch = beginUndoBatch(ctx.runtime)
     try {
       await action()
     } finally {
       batch.settle()
     }
-  }, ctx.setMessage)
+  })
 }
 
-/// `plan` is made when the delete runs: a table may have changed while it waited.
 export function runRowDelete(
   ctx: RowActionContext,
   worksheet: UniverWorksheet,
-  rows: RowSpan,
-  plan: () => TableRowDeletePlan,
+  plan: DeleteSteps,
 ): Promise<void> {
-  return inRowTurn(ctx, worksheet.getSheetId(), async () => {
-    const now = plan()
-    const steps: TableRowDeletePlan =
-      now.kind === 'plain' ? { kind: 'steps', deletes: [rows], blank: null, lastRow: false } : now
-    const refusal =
-      steps.kind === 'steps' ? await deletePlannedRows(ctx, worksheet, steps) : steps.messageKey
+  return runRowAction(ctx, async () => {
+    const refusal = await deletePlannedRows(ctx, worksheet, plan)
     if (refusal !== null) ctx.refuse(refusal)
   })
 }
@@ -252,20 +258,17 @@ export function rowMoveFixes(
 
 /// Moves the rows and puts right what the grid left different from Excel, in
 /// one undo step.
-/// `fixes` are worked out when the move runs: formulas may have changed while it waited.
 export function runRowMove(
   ctx: RowActionContext,
   workbook: ActiveWorkbook,
   params: object & { readonly subUnitId?: string },
-  fixes: () => RowMoveFixes | null,
+  fixes: RowMoveFixes,
 ): Promise<void> {
   const worksheet =
     params.subUnitId === undefined
       ? workbook.getActiveSheet()
       : workbook.getSheetBySheetId(params.subUnitId)
-  return inRowTurn(ctx, worksheet?.getSheetId() ?? '', () =>
-    moveRows(ctx, workbook, worksheet, params, fixes()),
-  )
+  return runRowAction(ctx, () => moveRows(ctx, workbook, worksheet, params, fixes))
 }
 
 async function moveRows(
@@ -273,9 +276,8 @@ async function moveRows(
   workbook: ActiveWorkbook,
   worksheet: UniverWorksheet | null,
   params: object,
-  fixes: RowMoveFixes | null,
+  { formulas, merges }: RowMoveFixes,
 ): Promise<void> {
-  const { formulas, merges } = fixes ?? { formulas: new Map() as MovedFormulas, merges: [] }
   running = true
   try {
     if (worksheet) for (const merge of merges) rangeOf(worksheet, merge).breakApart()

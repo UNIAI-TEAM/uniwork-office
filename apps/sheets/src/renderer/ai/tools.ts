@@ -29,7 +29,6 @@ import type { AttachmentMeta } from '../../shared/desktop-api'
 import { cap } from '../capabilities'
 import { planWrite, type PlanWrite } from './apply-footprint'
 import { t } from '../i18n/locale'
-import { sheetsHint } from '../sheets-keymap'
 import { formatRangeAggregate, type RangeAggregate } from './aggregate'
 import type { CellRead } from './cell-read'
 import type { RangeRowsOutcome } from './range-rows'
@@ -331,6 +330,10 @@ const FORMULA_RECALC_DELAY_MS = 300
 const MAX_READ_FORMAT_CELLS = 200
 const MAX_FIND_RESULTS = 200
 const DEFAULT_FIND_RESULTS = 50
+
+/** What the model hears of undo. It is no promise: what the person does next, even before this
+ * answer is written, decides whether the undo shortcut still takes back the Mind's change. */
+const UNDO_IS_SHOWN = 'the panel shows the user whether it can be undone; do not promise it'
 
 export const WORKBOOK_TOOLS: AgentToolDef[] = [
   {
@@ -712,7 +715,7 @@ export const WORKBOOK_TOOLS: AgentToolDef[] = [
   {
     name: 'propose_operations',
     description:
-      'Submit a batch of change operations, applied to the workbook immediately (the result says whether the user can undo it). Basic operations: ' +
+      `Submit a batch of change operations, applied to the workbook immediately (${UNDO_IS_SHOWN}). Basic operations: ` +
       '{op:"set_cell",sheetId,address,value} | {op:"set_formula",sheetId,address,formula(starts with =)} | ' +
       '{op:"clear_cell",sheetId,address} | {op:"rename_sheet",sheetId,name}. ' +
       'Field definitions for the remaining operations live in the guides — load_guide before using them: ' +
@@ -2396,11 +2399,8 @@ export function executeWorkbookTool(
           outcome.plan.sheetRenames.length +
           outcome.plan.structuralChanges.length
         const write = planWrite(outcome.plan, operations, deps.getActiveSheetInfo())
-        const undo = undoEntry
-          ? `one undo step, ${sheetsHint('sheets-07')}`
-          : 'NOT known to be one undo step: do not tell the user it can be undone'
         const proven = undoEntry ? { undoEntry } : {}
-        const base = `Auto-applied ${opCount} change(s) (${undo}): ${formatPlanSummary(outcome.plan)}${warnings}`
+        const base = `Auto-applied ${opCount} change(s) (${UNDO_IS_SHOWN}): ${formatPlanSummary(outcome.plan)}${warnings}`
         // Read-back after write (write → verify): formula cells fetch their
         // computed values after the async recalc, so the AI sees real results and
         // errors like #REF!/#DIV/0! instead of just what it wrote.

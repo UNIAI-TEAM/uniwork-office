@@ -1,12 +1,12 @@
 /**
  * One undo step for a whole batch of commands: who owns it, what it wrote, and whether its undo
- * is proven to take it back. One batch is open at a time; everything that needs one takes its turn
- * in `inBatchTurn`.
+ * is proven to take it back. One batch is open at a time, and only while its change is being made:
+ * an apply waits for those before it in `inBatchTurn`, an action on rows, columns or tables is
+ * refused while `changeRunning`.
  */
 import { IUndoRedoService } from '@univerjs/core'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 
-import { t } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'
 
 /** the parts of Univer's service a batch works with */
@@ -27,7 +27,7 @@ export interface UndoBatch {
   cells: number
   /** past the cell budget: the batch keeps no undo entry */
   dropped: boolean
-  /** a command of the batch has changed the workbook, kept in the history or not */
+  /** the batch has changed the grid or the edit journal, kept in the history or not */
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
@@ -109,25 +109,32 @@ export function whileBatchWrites(write: () => void): void {
   }
 }
 
+/** The edit journal changed. Said where it changes, so that a failure right after it is known to
+ * have left something behind. */
+export function markBatchWrite(): void {
+  if (open && !open.waiting) open.wrote = true
+}
+
 let turns: Promise<unknown> = Promise.resolve()
 let taken = 0
 
-/** Runs `work`, which opens a batch, once those before it are over; says so when it has to wait. */
-export function inBatchTurn<T>(
-  work: () => Promise<T>,
-  setMessage: (message: string) => void,
-): Promise<T> {
-  const waits = taken > 0
-  if (waits) setMessage(t('appWaitsForChange'))
+/** A change is being made, or is next: what points at a row, a column or a table now may point
+ * elsewhere once it is over, so such an action of the person's is refused, never kept for later. */
+export function changeRunning(): boolean {
+  return open !== null || taken > 0
+}
+
+/** what runs at this moment is the batch's own, not the person's while it waits */
+export function insideBatch(): boolean {
+  return open !== null && !open.waiting
+}
+
+/** Runs `work`, which opens a batch, once those before it are over. */
+export function inBatchTurn<T>(work: () => Promise<T>): Promise<T> {
   taken += 1
-  const run = turns
-    .then(() => {
-      if (waits) setMessage(t('appReadyInitial'))
-      return work()
-    })
-    .finally(() => {
-      taken -= 1
-    })
+  const run = turns.then(work).finally(() => {
+    taken -= 1
+  })
   // without what it came to: that would keep the last apply's undo entry alive
   turns = run.then(
     () => undefined,
@@ -137,81 +144,29 @@ export function inBatchTurn<T>(
 }
 
 /**
- * Where each op leaves what it changes. `stack`: every change is in the undo entry, which puts
- * back what the edit journal keeps of it too. `journal`: nothing is on the stack. `both`: a part
- * is not. An op is `stack` only with a test that takes it back whole.
+ * The ops whose undo is offered: those that write values, formulas and formats, and move nothing.
+ * Rows, columns, sheets and tables carry what the undo stack does not put back (the anchors of
+ * server comments, links, the journal's own records). An op is added only with a test in the
+ * running app where undo gives the same file again, server comments included.
  */
-export const OP_STORAGE: Record<WorkbookOperation['op'], 'stack' | 'journal' | 'both'> = {
-  set_cell: 'stack',
-  set_formula: 'stack',
-  clear_cell: 'stack',
-  set_range: 'stack',
-  clear_range: 'stack',
-  fill_range: 'stack',
-  copy_range: 'stack',
-  convert_to_values: 'stack',
-  find_replace: 'stack',
-  sort_range: 'stack',
-  format_range: 'stack',
-  merge_cells: 'stack',
-  unmerge_cells: 'stack',
-  insert_rows: 'stack',
-  delete_rows: 'stack',
-  insert_cols: 'stack',
-  delete_cols: 'stack',
-  set_row_height: 'stack',
-  set_col_width: 'stack',
-  set_rows_hidden: 'stack',
-  set_cols_hidden: 'stack',
-  set_freeze: 'stack',
-  add_sheet: 'stack',
-  rename_sheet: 'stack',
-  duplicate_sheet: 'stack',
-  move_sheet: 'stack',
-  set_sheet_hidden: 'stack',
-  set_filter: 'stack',
-  clear_filter: 'stack',
-  set_filter_criteria: 'stack',
-  add_conditional_format: 'stack',
-  clear_conditional_formats: 'stack',
-  set_data_validation: 'stack',
-  add_defined_name: 'stack',
-  delete_defined_name: 'stack',
-  add_chart: 'stack',
-  edit_chart: 'stack',
-  add_shape: 'stack',
-  add_image: 'stack',
-  delete_visual: 'stack',
-  // what is not put back: the sheet's comment threads, and those a move lands on
-  delete_sheet: 'both',
-  move_range: 'both',
-  // the link's address is the journal's alone; the stack holds how the cell looks
-  set_hyperlink: 'both',
-  // the table and the pivot are the journal's; the stack holds the cells
-  add_table: 'both',
-  add_table_row: 'both',
-  add_table_column: 'both',
-  delete_table_row: 'both',
-  delete_table_column: 'both',
-  add_pivot: 'both',
-  refresh_pivot: 'both',
-  delete_table: 'journal',
-  edit_shape: 'journal',
-  add_sparkline: 'journal',
-  protect_sheet: 'journal',
-  set_page_setup: 'journal',
-  // changes the grid's notes by a bare mutation, which leaves no undo entry
-  set_note: 'journal',
-}
+export const UNDOABLE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
+  'set_cell',
+  'set_formula',
+  'clear_cell',
+  'set_range',
+  'clear_range',
+  'fill_range',
+  'copy_range',
+  'convert_to_values',
+  'find_replace',
+  'sort_range',
+  'format_range',
+])
 
-/**
- * The one answer to whether an apply can be taken back: the undo entry that does it, or nothing.
- * `ops` are those it ran, `whole` that it ran all it had to.
- */
+/** The undo entry that takes back an apply which ran `ops` to the end, or nothing. */
 export function provenUndo(
   batch: UndoBatch,
   ops: Iterable<WorkbookOperation['op']>,
-  whole: boolean,
 ): object | undefined {
-  return whole && [...ops].every((op) => OP_STORAGE[op] === 'stack') ? batch.soleEntry() : undefined
+  return [...ops].every((op) => UNDOABLE_OPS.has(op)) ? batch.soleEntry() : undefined
 }

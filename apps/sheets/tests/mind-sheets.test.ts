@@ -191,7 +191,7 @@ describe('the sheet as the Mind sees it', () => {
     /** a call of the Mind's that changed the workbook; `undoEntry` when its undo is proven */
     const call = (result: { mutated?: boolean; undoEntry?: object }) =>
       port.skill.executeTool(
-        { id: 'c', name: 'write', input: result },
+        { id: 'c', name: 'propose_operations', input: result },
         new AbortController().signal,
       )
     const apply = async () => {
@@ -224,7 +224,7 @@ describe('the sheet as the Mind sees it', () => {
     await between.apply()
     between.type()
     await between.apply()
-    await expect(between.port.undo!(first)).rejects.toThrow('by hand')
+    await expect(between.port.undo!(first)).rejects.toThrow()
 
     const after = sheet()
     const point = after.port.captureSnapshot!()
@@ -232,7 +232,7 @@ describe('the sheet as the Mind sees it', () => {
     // taken back by hand, and something else typed in its place: the depth is the same again
     after.stack.pop()
     after.type()
-    await expect(after.port.undo!(point)).rejects.toThrow('by hand')
+    await expect(after.port.undo!(point)).rejects.toThrow()
     expect([...between.undone, ...after.undone]).toEqual([])
   })
 
@@ -260,6 +260,20 @@ describe('the sheet as the Mind sees it', () => {
     expect(s.port.undoable!(point)).toBe(false)
     await expect(s.port.undo!(point)).rejects.toThrow()
     expect(s.undone).toEqual([])
+  })
+
+  it('takes a tool that only reads for no change, also while it is at work', async () => {
+    const s = sheet()
+    const point = s.port.captureSnapshot!()
+    const reading = s.port.skill.executeTool({ id: 'r', name: 'web_search', input: {} })
+    expect(s.port.undoable!(point)).toBeUndefined()
+    await reading
+    expect(s.port.undoable!(point)).toBeUndefined()
+
+    const writing = s.call({})
+    expect(s.port.undoable!(point)).toBe(false)
+    await writing
+    expect(s.port.undoable!(point)).toBeUndefined()
   })
 
   it('does not keep the cells of a step the stack let go of', async () => {

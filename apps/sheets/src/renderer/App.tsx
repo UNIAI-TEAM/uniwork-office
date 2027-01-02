@@ -744,6 +744,7 @@ import { showToast } from './toast-bus'
 import {
   planSheetRowDelete,
   rowMoveFixes,
+  refusedDuringChange,
   refuseWith,
   rowActionRunning,
   rowMoveOf,
@@ -4613,6 +4614,7 @@ export function App({
       (event) => {
         const state = lazyWorkbookRef.current
         if (event.cancel || journalSuppression.active || !state) return
+        if (refusedDuringChange(event, refuse)) return
         if (event.id === SET_NUMFMT_MUTATION || event.id === REMOVE_NUMFMT_MUTATION) {
           if (!numfmtMutationWithinBudget(event.params)) {
             event.cancel = true
@@ -4713,9 +4715,10 @@ export function App({
           if (!gridSheet || !commandRange || !event.id.startsWith('sheet.command.remove-row')) {
             return
           }
-          const rows = { start: commandRange.startRow, end: commandRange.endRow }
-          const planDelete = () => planSheetRowDelete(state, gridSheet, rows)
-          const plan = planDelete()
+          const plan = planSheetRowDelete(state, gridSheet, {
+            start: commandRange.startRow,
+            end: commandRange.endRow,
+          })
           if (plan.kind === 'refuse') {
             event.cancel = true
             refuse(plan.messageKey)
@@ -4724,7 +4727,7 @@ export function App({
           // The confirm command only asks; the delete it runs comes back here.
           if (plan.kind === 'steps' && !event.id.endsWith('-confirm')) {
             event.cancel = true
-            void runRowDelete(rowActionContext, gridSheet, rows, planDelete)
+            void runRowDelete(rowActionContext, gridSheet, plan)
           }
           return
         }
@@ -4920,8 +4923,8 @@ export function App({
                 refuse('appArrayMoveRows')
                 return
               }
-              const fixes = () => rowMoveFixes(state, workbook, subUnitId, move)
-              if (fixes()) {
+              const fixes = rowMoveFixes(state, workbook, subUnitId, move)
+              if (fixes) {
                 event.cancel = true
                 void runRowMove(rowActionContext, workbook, event.params ?? {}, fixes)
                 return
@@ -7770,7 +7773,7 @@ export function App({
         onDataTable={(input) => {
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
-          return applyDataTable(runtime, input, setMessage)
+          return applyDataTable(runtime, input)
         }}
         onGetDataTableRange={() => {
           // Excel's flow starts from the selected table region; a single-cell

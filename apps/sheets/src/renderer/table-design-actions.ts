@@ -43,7 +43,7 @@ import {
   builtinTablePalette,
   isBuiltinTableStyle,
 } from './table-styles'
-import { beginUndoBatch, inBatchTurn } from './undo-batch'
+import { beginUndoBatch, changeRunning, inBatchTurn } from './undo-batch'
 import { ensureLazyRangeLoaded, loadVisibleRange } from './univer-sync'
 import {
   lazySheetScreenExtent,
@@ -289,6 +289,7 @@ function runGuarded(
 ): void {
   void (async () => {
     try {
+      if (changeRunning()) throw new Error(t('appChangeRunning'))
       const message = await action()
       const state = ctx.lazyWorkbookRef.current
       if (state) ctx.setPendingEdits(journalSize(state.editJournal))
@@ -772,19 +773,9 @@ function resizeAgain(ctx: TableDesignContext, step: TableResizeStep): void {
 }
 
 async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<string | void> {
-  const asked = selectedRef(ctx)
-  if (!asked) return
-  return inBatchTurn(async () => {
-    // the table as it is now: it may have changed while the resize waited
-    const ref =
-      ctx.lazyWorkbookRef.current === asked.state
-        ? tablesOnSheet(asked.state, asked.sheetId).find(
-            (candidate) => refName(candidate) === refName(asked.ref),
-          )
-        : undefined
-    if (!ref) throw new Error(t('appSheetStillIndexing'))
-    return resizeTableNow(ctx, { ...asked, ref }, rawRef)
-  }, ctx.setMessage)
+  const selected = selectedRef(ctx)
+  if (!selected) return
+  return inBatchTurn(() => resizeTableNow(ctx, selected, rawRef))
 }
 
 async function resizeTableNow(

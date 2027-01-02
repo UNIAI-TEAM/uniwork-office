@@ -351,7 +351,7 @@ export const it = {
   appLargeFilterApplying: 'Applicazione del filtro sul file…',
   appLargeFilterSelectValues:
     'Deseleziona tutto, quindi seleziona i valori da mantenere. La ricerca interessa tutta la colonna.',
-  appWaitsForChange: 'Un’altra modifica è ancora in corso. La tua seguirà subito dopo.',
+  appChangeRunning: 'Un’altra modifica è ancora in corso. Riprova quando è finita.',
   appReadyInitial: 'Pronto per un comando Mind locale e deterministico.',
   appAiThinking: 'Mind sta pensando…',
   appAiDone: 'Mind ha terminato',

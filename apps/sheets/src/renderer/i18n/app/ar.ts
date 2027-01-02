@@ -319,7 +319,7 @@ export const ar = {
   appLargeFilterApplying: 'جارٍ تطبيق التصفية على الملف…',
   appLargeFilterSelectValues:
     'ألغِ تحديد الكل، ثم حدد القيم التي تريد الاحتفاظ بها. يشمل البحث العمود بأكمله.',
-  appWaitsForChange: 'لا يزال تغيير آخر قيد التنفيذ. سيُنفَّذ تغييرك بعده مباشرةً.',
+  appChangeRunning: 'لا يزال تغيير آخر قيد التنفيذ. أعد المحاولة بعد انتهائه.',
   appReadyInitial: 'جاهز لأوامر Mind المحلية الحتمية.',
   appAiThinking: 'Mind يفكّر…',
   appAiDone: 'انتهى Mind',
