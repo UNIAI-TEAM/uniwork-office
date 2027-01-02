@@ -227,6 +227,58 @@ describe('what stays allowed', () => {
   })
 })
 
+describe('the later ops of a batch are checked against the places after the ones before', () => {
+  const set = (address: string, sheet = 'sh1') => ({
+    ...{ op: 'set_cell', sheetId: sheet, address, value: 'x' },
+  })
+  const row = { op: 'delete_rows', sheetId: 'sh1', row: 1, count: 1 }
+  const column = { op: 'delete_cols', sheetId: 'sh1', column: 'A', count: 1 }
+
+  it('deleted rows and columns take the hidden cell to another address', () => {
+    for (const [ops, hidden] of [
+      [[row], 'B1'],
+      [[column], 'A2'],
+      [[row, column], 'A1'],
+    ] as const) {
+      expect(guard([...ops, set(hidden)])?.where, hidden).toBe(`Customers!${hidden}`)
+      expect(guard([...ops, set('B2')]), hidden).toBeNull()
+      // another sheet stays as it is
+      expect(guard([...ops, { ...set('A1', 'sh2') }])).toBeNull()
+    }
+  })
+
+  it('a formula, a copy and a second delete are checked there too', () => {
+    const formula = (text: string) => ({ ...set('D9', 'sh2'), op: 'set_formula', formula: text })
+    expect(guard([row, formula('=Customers!B1')])).not.toBeNull()
+    expect(guard([row, formula('=Customers!B2')])).toBeNull()
+    const copy = { op: 'copy_range', sheetId: 'sh1', target: 'D9' }
+    expect(guard([row, { ...copy, source: 'B1' }])).not.toBeNull()
+    expect(guard([row, { ...copy, source: 'B2' }])).toBeNull()
+    expect(guard([row, row])).not.toBeNull()
+    expect(guard([{ ...row, row: 3 }, set('B1')])).toBeNull()
+  })
+
+  it('rows put into a hidden area make it longer', () => {
+    const marks = [{ startRow: 0, endRow: 2, startColumn: 0, endColumn: 0, label: 'pay' }]
+    const index = buildRedactionIndex([{ sheetName: 'Customers', marks }], SHEETS)
+    const insert = { op: 'insert_rows', sheetId: 'sh1', row: 2, count: 2 }
+    expect(guard([insert, set('A5')], index)).not.toBeNull()
+    expect(guard([insert, set('A6')], index)).toBeNull()
+    expect(guard([set('A5')], index)).toBeNull()
+  })
+
+  it('a renamed sheet is found by its new name', () => {
+    const rename = { op: 'rename_sheet', sheetId: 'sh1', name: 'Clients' }
+    const formula = { ...set('D9', 'sh2'), op: 'set_formula', formula: '=clients!B2' }
+    expect(guard([rename, formula])).not.toBeNull()
+    expect(guard([rename, { ...formula, formula: '=clients!B3' }])).toBeNull()
+    // MCP: the name stands for the id until the rename has applied
+    expect(guard([rename, set('B2', 'Clients')])).not.toBeNull()
+    expect(guard([rename, { ...row, sheetId: 'Clients' }, set('B1', 'Clients')])).not.toBeNull()
+    expect(guard([rename, { ...row, sheetId: 'Clients' }, set('B2', 'Clients')])).toBeNull()
+  })
+})
+
 describe('propose_operations refuses the batch before anything is applied', () => {
   const info = {
     mode: 'demo' as const,
