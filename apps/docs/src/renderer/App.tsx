@@ -64,7 +64,7 @@ import {
   useAiSidebarEnabled,
   useAccountCut,
 } from '@genoffice/ui'
-import { onSelectedParagraphs } from './editor/multi-select'
+import { onSelectedParagraphs, onSelectedText } from './editor/multi-select'
 import { isModalOpen } from './modal-open'
 import {
   commentAnchors,
@@ -8254,7 +8254,7 @@ export function App() {
         'all-caps': () => toggleStyle('caps', 'all'),
         'small-caps': () => toggleStyle('caps', 'small'),
         'hidden-text': () => onTarget(toggleHiddenText),
-        'clear-formatting': () => onTarget((ed) => ed.chain().focus().unsetAllMarks().run()),
+        'clear-formatting': () => onTarget((ed) => onSelectedText(ed, (c) => c.unsetAllMarks())),
         'align-left': () => onTarget((ed) => alignSelectionOrTable(ed, 'left')),
         'align-center': () => onTarget((ed) => alignSelectionOrTable(ed, 'center')),
         'align-right': () => onTarget((ed) => alignSelectionOrTable(ed, 'right')),
