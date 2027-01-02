@@ -3,7 +3,10 @@
  * asks the main process whether there is unsaved work, so it has to know of them,
  * and its Save has to take them along. Real close guard, real save, real editor.
  */
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -12,10 +15,11 @@ import type { ShapeRenderNode } from '@genoffice/pptx-render'
 const main = vi.hoisted(() => ({
   on: new Map<string, (event: unknown, ...args: unknown[]) => void>(),
   ask: vi.fn(),
+  userData: '',
 }))
 vi.mock('electron', () => ({
   app: {
-    getPath: () => tmpdir(),
+    getPath: () => main.userData,
     getName: () => 'slides-test',
     getVersion: () => '0',
     whenReady: () => Promise.resolve(),
@@ -70,6 +74,7 @@ const editing = { current: false }
 const order: string[] = []
 
 beforeEach(async () => {
+  main.userData = mkdtempSync(join(tmpdir(), 'slides-close-'))
   session = {
     path: '/test/deck.pptx',
     fitWidthPx: 1280,
@@ -132,9 +137,20 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   sessions.clear()
+  rmSync(main.userData, { recursive: true, force: true })
   main.ask.mockReset()
   document.querySelectorAll('input').forEach((input) => input.remove())
 })
+
+/** The recovery copy of the open deck, on disk. */
+function recoveryCopy(): string {
+  const dir = join(main.userData, 'slides-autosave')
+  mkdirSync(dir, { recursive: true })
+  const name = createHash('sha1').update(session.path!).digest('hex').slice(0, 16)
+  const path = join(dir, `${name}.pptx`)
+  writeFileSync(path, 'the work of both')
+  return path
+}
 
 const observed = () => new Promise((resolve) => setTimeout(resolve))
 const type = async (text: string) => {
@@ -183,6 +199,27 @@ describe('closing with words in an open text box', () => {
     await expect(closeWindow()).resolves.toBe(false)
     expect(editor.textContent).toBe('still here')
     expect(slidesIsDirty(WC)).toBe(true)
+  })
+
+  it("Don't save closes without writing them, and the recovery copy goes", async () => {
+    const copy = recoveryCopy()
+    await type('not wanted')
+    main.ask.mockResolvedValue({ response: 1 })
+    await expect(closeWindow()).resolves.toBe(true)
+    expect(order).toEqual([])
+    expect(existsSync(copy)).toBe(false)
+  })
+
+  it("Don't save leaves the recovery copy to the other window that has the deck", async () => {
+    sessions.set(WC + 1, session)
+    const copy = recoveryCopy()
+    session.metaDirty = true
+    await type('only here')
+    main.ask.mockResolvedValue({ response: 1 })
+    await expect(closeWindow()).resolves.toBe(true)
+    expect(main.ask).toHaveBeenCalledTimes(1)
+    expect(order).toEqual([])
+    expect([existsSync(copy), slidesIsDirty(WC + 1)]).toEqual([true, true])
   })
 
   it('does not ask when nothing was typed, or it was taken back', async () => {
