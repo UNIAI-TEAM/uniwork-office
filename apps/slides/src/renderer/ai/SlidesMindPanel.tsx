@@ -13,6 +13,7 @@ import {
   ClarifyCard,
   formatAttachmentSize,
   MindPanel,
+  reportMindRun,
   truncateCardName,
   UniAiMark,
   useCloudSignedIn,
@@ -162,7 +163,7 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       typedRef.current = false
       setRunning(true)
       setProgress(null)
-      window.slidesApi.mindRun?.(true, () => stopRef.current())
+      reportMindRun(window.slidesApi, true, () => stopRef.current())
     },
     turnNamed(turnId) {
       turnRef.current = turnId
@@ -179,7 +180,7 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       void closed.then(() => {
         // a turn asked since has the deck now: this one's late close releases nothing of it
         if (run !== runsRef.current) return
-        window.slidesApi.mindRun?.(false)
+        reportMindRun(window.slidesApi, false)
         setRunning(false)
         live.current.onDeckProgress?.(null)
       })
@@ -305,8 +306,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.slidesApi.mindRun?.(true, () => stopRef.current())
-    return () => window.slidesApi.mindRun?.(false)
+    reportMindRun(window.slidesApi, true, () => stopRef.current())
+    return () => reportMindRun(window.slidesApi, false)
   }, [session.joined])
 
   // what one chat read and made is not another's

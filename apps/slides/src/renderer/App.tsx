@@ -721,8 +721,6 @@ export function App() {
   // view-only document opens in Reading view with Save disabled. Re-queried per path
   // (open, Save As, rename); the stored AutoSave preference itself is left untouched.
   const uniwork = useSlidesUniworkState(window.slidesApi as SlidesUniworkSeam, path)
-  // the document's Mind, where this frame has it; else the AI dock keeps the earlier panel
-  const mindHost = useMindHost(path)
   const uniworkRef = useRef(uniwork)
   uniworkRef.current = uniwork
   const [commentsContext, setCommentsContext] = useState<SlidesCommentsContext | null>(null)
@@ -783,6 +781,8 @@ export function App() {
   useHandedFor(aiHanded, { path, instance: slides.length > 0 ? aiPanelKey : undefined })
   // false while the window still loads its deck: no question is taken before that
   const [booted, setBooted] = useState(false)
+  // the document's Mind, where this editor has it; else the AI dock keeps the earlier panel
+  const mindHost = useMindHost(path, booted)
   const startAskedRef = useRef<Promise<typeof aiPreset> | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const consumePendingRef = useRef<ReturnType<typeof window.slidesApi.consumePendingOpen> | null>(

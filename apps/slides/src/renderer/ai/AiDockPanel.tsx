@@ -1,6 +1,6 @@
 /** What the AI dock holds: the document's Mind where this frame has it, else the earlier panel. */
 import { lazy, Suspense, type ComponentType } from 'react'
-import type { MindDocumentHost } from '@genoffice/ui'
+import { mindHostKey, type MindDocumentHost } from '@genoffice/ui'
 
 import { AiPanel, type AiPanelProps } from './AiPanel'
 import type { SlidesMindPanelProps } from './SlidesMindPanel'
@@ -30,6 +30,7 @@ export function AiDockPanel({
   return mind ? (
     <Suspense fallback={null}>
       <SlidesMindPanel
+        key={mindHostKey(mind)}
         {...props}
         host={mind}
         documentName={documentName}
