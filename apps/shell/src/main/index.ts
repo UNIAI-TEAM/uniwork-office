@@ -302,6 +302,7 @@ import {
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
   setSlidesExtraFileMenuItems,
+  setSlidesFileMovedHook,
   setSlidesOpenedHook,
   setSlidesLegacyOpenHook,
   setSlidesHostWindowHook,
@@ -4708,6 +4709,8 @@ function createShellWindow(): void {
     recordRecentFile(path)
     applyPendingProject(wc.id, applyPendingDir(wc.id, path))
   })
+  // File > Rename / Move inside a deck: recents, stars, project history and tabs follow
+  setSlidesFileMovedHook(afterFileMoved)
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)

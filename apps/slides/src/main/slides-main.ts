@@ -343,6 +343,14 @@ export function setSlidesOpenedHook(fn: ((wc: WebContents, path: string) => void
   slidesOpenedHook = fn
 }
 
+/** Shell hook: the deck's file took a new name or folder; everything keyed on the path follows */
+let slidesFileMovedHook: ((oldPath: string, newPath: string) => void) | null = null
+export function setSlidesFileMovedHook(
+  fn: ((oldPath: string, newPath: string) => void) | null,
+): void {
+  slidesFileMovedHook = fn
+}
+
 let legacyOpenHook: ((path: string) => boolean) | null = null
 export function setSlidesLegacyOpenHook(fn: ((path: string) => boolean) | null): void {
   legacyOpenHook = fn
@@ -1265,7 +1273,8 @@ export function registerSlidesIpc(): void {
     adoptEmbeddedFonts,
     fileMoved: async (session, from, to) => {
       autosaveBackoff.delete(from)
-      await replaceSlidesRecentFile(from, to)
+      if (slidesFileMovedHook) slidesFileMovedHook(from, to)
+      else await replaceSlidesRecentFile(from, to)
       syncAttachedPaths(session, to)
     },
   })
