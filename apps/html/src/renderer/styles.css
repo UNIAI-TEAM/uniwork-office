@@ -3132,6 +3132,15 @@ html.genoffice-popover-open .ribbon-tabs {
   outline-offset: 1px;
 }
 
+/* the sites of a blocked file (UNI-3062): every one is named, however many */
+.web-block-sites {
+  display: block;
+  max-height: 4.2em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
 .ai-sr-status {
   position: absolute;
   width: 1px;
