@@ -4,13 +4,16 @@
  * Position.
  *
  * Upstream drives some of these through its menu commands, which we do not
- * have: the same functions are called here. Its AI picture tools are left out.
+ * have: the same functions are called here.
  */
 import { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { parseDocx, saveDocx, type Run } from '@genoffice/docx-engine'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
+import { executeOps } from '../src/renderer/ai/ops'
+import { buildDocumentContext } from '../src/renderer/ai/protocol'
+import { blockPictureSource } from '../src/renderer/ai/tools'
 import { initialCropRect } from '../src/renderer/components/PictureDialogs'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { positionSelectedPicture } from '../src/renderer/editor/arrange-target'
@@ -29,6 +32,18 @@ const drawing = (docPr: string, srcRect = '') =>
   '</a:graphicData></a:graphic></wp:inline></w:drawing>'
 
 const PLAIN = '<wp:docPr id="1" name="Picture 1"/>'
+/** the same picture floating over the text, which is a picture block */
+const floating = drawing(PLAIN)
+  .replace(
+    '<wp:inline distT="0" distB="0" distL="0" distR="0">',
+    '<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" ' +
+      'relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
+      '<wp:simplePos x="0" y="0"/>' +
+      '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+      '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',
+  )
+  .replace(PLAIN, `<wp:wrapTopAndBottom/>${PLAIN}`)
+  .replace('</wp:inline>', '</wp:anchor>')
 const text = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`
 const amongText = (picture: string) =>
   `<w:p>${text('Before ')}<w:r>${picture}</w:r>${text(' after.')}</w:p>`
@@ -339,5 +354,125 @@ describe('a Position preset on a picture in a line of text', () => {
       positionSelectedPicture(editor, null, 'center', 'center')
       expect(editor.state.doc.child(0).attrs.imageAlt).toBe(kept)
     }
+  })
+})
+
+describe('the AI picture tools on pictures in a line of text', () => {
+  const body =
+    alone(floating) +
+    `<w:p>${text('Logo ')}<w:r>${drawing(PLAIN)}</w:r>${text(' and seal ')}<w:r>${drawing(PLAIN)}</w:r></w:p>`
+
+  // 0 picture block | 1 Text | 2 two pictures in text | 3 picture alone, as a paragraph
+  async function openWithPictureParagraph() {
+    const opened = await open(body)
+    const { editor } = opened
+    const run = editor.state.doc.child(2).child(1)
+    const end = editor.state.doc.content.size
+    editor.view.dispatch(
+      editor.state.tr.insert(end, editor.schema.nodes.docParagraph.create(null, run)),
+    )
+    return opened
+  }
+
+  it('lists them with the way to see them', async () => {
+    const { editor } = await openWithPictureParagraph()
+    const context = buildDocumentContext(editor)
+    expect(context).toMatch(/^0\|[^|]+\|\(picture, no text — use analyze_media with blockIndex 0/m)
+    expect(context).toContain(
+      '2|p|Logo and seal (2 pictures — use analyze_media with blockIndex 2 and pictureIndex 0-1 to see them)',
+    )
+    expect(context).toContain(
+      '3|p|(1 picture, no text — use analyze_media with blockIndex 3 to see it)',
+    )
+    expect(context).toContain('1|p|Text\n')
+  })
+
+  it('hands analyze_media the picture a block index and a picture index name', async () => {
+    const { editor } = await openWithPictureParagraph()
+    const src = editor.state.doc.child(2).child(1).attrs.dataUrl
+    expect(src).toMatch(/^data:image\/png/)
+    expect(blockPictureSource(editor, 0)).toBe(editor.state.doc.child(0).attrs.imageDataUrl)
+    expect(blockPictureSource(editor, 0, 1)).toBeNull()
+    expect(blockPictureSource(editor, 1)).toBeNull()
+    expect(blockPictureSource(editor, 2)).toBe(src)
+    expect(blockPictureSource(editor, 2, 1)).toBe(src)
+    expect(blockPictureSource(editor, 2, 2)).toBeNull()
+    expect(blockPictureSource(editor, 3)).toBe(src)
+    expect(blockPictureSource(editor, 9)).toBeNull()
+    expect(blockPictureSource(editor, 2, 'x')).toBeNull()
+  })
+
+  it('nodeType image matches a paragraph that holds only a picture, not one with text around it', async () => {
+    const { editor } = await openWithPictureParagraph()
+    const outcome = executeOps(editor, [
+      { op: 'setImageProperties', target: { nodeType: 'image' }, widthPx: 50, align: 'center' },
+    ])
+    expect(outcome.ok).toBe(true)
+    expect(outcome.results[0]).toMatchObject({ matched: 2, changed: 2 })
+    const { doc } = editor.state
+    expect(doc.child(0).attrs).toMatchObject({
+      imageWidthPx: 50,
+      imageHeightPx: 25,
+      imageAlign: 'center',
+    })
+    expect(doc.child(3).attrs.align).toBe('center')
+    expect(doc.child(3).child(0).attrs).toMatchObject({ widthPx: 50, heightPx: 25 })
+    expect(doc.child(2).attrs.align).toBeNull()
+    expect(doc.child(2).child(1).attrs.widthPx).toBe(100)
+  })
+
+  it('sizes, describes and aligns the pictures of a block named by its index', async () => {
+    const { editor, parsed } = await openWithPictureParagraph()
+    const outcome = executeOps(editor, [
+      {
+        op: 'setImageProperties',
+        target: { blockIndexes: [2] },
+        pictureIndex: 1,
+        heightPx: 100,
+        altText: 'Company seal',
+        align: 'right',
+      },
+      { op: 'setImageProperties', target: { blockIndexes: [0] }, altText: 'Cover' },
+    ])
+    expect(outcome.ok).toBe(true)
+    expect(outcome.results[0]).toMatchObject({ matched: 1, changed: 1 })
+    const para = editor.state.doc.child(2)
+    expect(para.attrs.align).toBe('right')
+    expect(para.child(1).attrs).toMatchObject({ widthPx: 100, altText: null })
+    expect(para.child(3).attrs).toMatchObject({
+      widthPx: 200,
+      heightPx: 100,
+      altText: 'Company seal',
+    })
+    expect(editor.state.doc.child(0).attrs.imageAlt).toBe('Cover')
+
+    const { reparsed } = await saved(editor, parsed)
+    const pictures = reparsed.blocks[2].runs!.filter((r) => r.image)
+    expect(pictures[1].image!.xml).toContain('descr="Company seal"')
+    expect(pictures[1].image).toMatchObject({ widthPx: 200, heightPx: 100 })
+    expect(pictures[0].image!.xml).not.toContain('descr=')
+
+    editor.commands.undo()
+    expect(editor.state.doc.child(2).child(3).attrs.widthPx).toBe(100)
+  })
+
+  it('a selection or a text match reaches pictures in text without moving their paragraph', async () => {
+    const { editor } = await openWithPictureParagraph()
+    const outcome = executeOps(editor, [
+      { op: 'setImageProperties', target: { containsText: 'Logo' }, widthPx: 40, align: 'center' },
+    ])
+    expect(outcome.results[0]).toMatchObject({ matched: 1, changed: 2 })
+    const para = editor.state.doc.child(2)
+    expect(para.attrs.align).toBeNull()
+    expect([para.child(1).attrs.widthPx, para.child(3).attrs.widthPx]).toEqual([40, 40])
+  })
+
+  it('rejects a picture index or an alternative text of the wrong kind', async () => {
+    const { editor } = await openWithPictureParagraph()
+    const bad = (over: Record<string, unknown>) =>
+      executeOps(editor, [{ op: 'setImageProperties', target: { blockIndexes: [2] }, ...over }])
+    expect(bad({ pictureIndex: -1, widthPx: 10 }).ok).toBe(false)
+    expect(bad({ altText: 5 }).ok).toBe(false)
+    expect(bad({ pictureIndex: 0 }).error).toContain('give at least one of')
   })
 })
