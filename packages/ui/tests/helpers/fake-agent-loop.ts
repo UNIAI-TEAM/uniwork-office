@@ -17,9 +17,13 @@ let finish: (() => void) | null = null
 /** the answer of the turn in flight is complete */
 export const finishAgentRun = (): void => finish?.()
 
-let fail: (() => void) | null = null
+let fail: ((key?: string) => void) | null = null
 /** the turn in flight ends with an error */
-export const failAgentRun = (): void => fail?.()
+export const failAgentRun = (key?: string): void => fail?.(key)
+
+let tool: ((name: string, input: object) => unknown) | null = null
+/** the model of the turn in flight calls a tool */
+export const callAgentTool = (name: string, input: object): unknown => tool?.(name, input)
 
 export function fakeAgentCore(real: object): object {
   class FakeLoop {
@@ -28,7 +32,10 @@ export function fakeAgentCore(real: object): object {
     constructor(
       private readonly opts?: {
         skill?: Skill
-        events?: { onDone?: (result: unknown) => void; onError?: (error: string) => void }
+        events?: {
+          onDone?: (result: unknown) => void
+          onError?: (error: string, key?: string) => void
+        }
       },
     ) {}
     async run(instruction: string): Promise<void> {
@@ -41,14 +48,15 @@ export function fakeAgentCore(real: object): object {
           this.opts?.skill?.executeTool({ id: 'f', name: 'read_attachment', input: { index } }),
         ).then((found) => (agentFiles[mine] += `${found?.output ?? ''}\n`))
       this.busy = true
-      fail = () => {
-        fail = finish = null
+      tool = (name, input) => this.opts?.skill?.executeTool({ id: 't', name, input })
+      fail = (key) => {
+        fail = finish = tool = null
         this.busy = false
         this.history.pop()
-        this.opts?.events?.onError?.('no answer')
+        this.opts?.events?.onError?.('no answer', key)
       }
       finish = () => {
-        fail = finish = null
+        fail = finish = tool = null
         this.busy = false
         this.history.push('reply')
         this.opts?.events?.onDone?.({
@@ -60,7 +68,9 @@ export function fakeAgentCore(real: object): object {
       }
     }
     cancel(): void {}
+    /** as the real loop: what was going on ends without a word */
     reset(): void {
+      if (this.busy) fail = finish = tool = null
       this.history = []
       this.busy = false
     }

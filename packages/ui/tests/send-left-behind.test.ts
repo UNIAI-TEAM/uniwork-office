@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { StrictMode, act, createElement as h, useEffect, useRef } from 'react'
+import {
+  StrictMode,
+  act,
+  createElement as h,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -23,12 +31,25 @@ describe('a send still being prepared when its panel goes', () => {
   const signedOut = { signedIn: false, accountId: null, orgId: null }
 
   /** sends as soon as it knows for whom, as a panel does with a question handed to it */
-  function Panel({ queued = false }: { queued?: boolean }) {
+  function Panel({
+    queued = false,
+    atOnce,
+    onDrawn,
+  }: {
+    queued?: boolean
+    /** prepared from the first moment */
+    atOnce?: PendingSend
+    onDrawn?: (status: object | null) => void
+  }) {
     const gate = useUniworkSendGate()
     const notice = useUniworkNotice(api, 'C:/a.docx')
     gate.setPanelBlocked(notice.blocked, notice.subject)
     const sendRef = useRef<PendingSend | null>(null)
     sending = sendRef
+    useLayoutEffect(() => onDrawn?.(notice.status), [onDrawn, notice.status])
+    useEffect(() => {
+      if (atOnce) sendRef.current = atOnce
+    }, [atOnce])
     useSendLeftBehind(sendRef, gate, notice)
     useEffect(() => {
       if (notice.known)
@@ -68,9 +89,18 @@ describe('a send still being prepared when its panel goes', () => {
   })
 
   it('is neither kept nor ended by the double effect of StrictMode', async () => {
-    await show(h(StrictMode, null, h(Panel)))
+    const end = vi.fn()
+    const send: PendingSend = { end, permit: () => 'same', keep }
+    let starts = 0
+    const Counted = () => {
+      useEffect(() => void starts++, [])
+      return h(Panel, { atOnce: send })
+    }
+    await show(h(StrictMode, null, h(Counted)))
+    expect(starts, 'the effects ran twice').toBe(2)
     expect(keep).not.toHaveBeenCalled()
-    expect(sending.current).not.toBeNull()
+    expect(end).not.toHaveBeenCalled()
+    expect(sending.current).toBe(send)
     await show(null)
     expect(keep).toHaveBeenCalledTimes(1)
   })
@@ -95,6 +125,24 @@ describe('a send still being prepared when its panel goes', () => {
       })
       expect(keep).not.toHaveBeenCalled()
     })
+  })
+
+  it('goes when another account comes right behind a refresh of the first', async () => {
+    let refreshed: object | null = null
+    function Window() {
+      const [open, setOpen] = useState(true)
+      const drawn = useRef((status: object | null) => {
+        if (!status || status !== refreshed) return
+        // drawn, and its effects did not run yet
+        push({ ...signedIn, accountId: 'b' })
+        setOpen(false)
+      })
+      return open ? h(Panel, { onDrawn: drawn.current }) : null
+    }
+    await show(h(Window))
+    await act(async () => push((refreshed = { ...signedIn })))
+    expect(tell, 'the panel is gone').toEqual([])
+    expect(keep).not.toHaveBeenCalled()
   })
 
   it('is kept when the same person is named again in the same step', async () => {

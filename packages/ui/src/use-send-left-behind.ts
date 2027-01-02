@@ -32,12 +32,18 @@ export function useSendLeftBehind(
   drawn.current = notice
   /** pushed, and not drawn yet */
   const pushed = useRef<UniworkNoticeStatus | null | undefined>(undefined)
+  const pushes = useRef(0)
+  const seen = pushes.current
   useEffect(() => {
-    pushed.current = undefined
+    // another push can come between a drawing and its effect: that one is not drawn yet
+    if (pushes.current === seen) pushed.current = undefined
   }, [notice.status])
   useEffect(() => {
     const bridge = (window as unknown as { uniworkCloudStatus?: StatusPushes }).uniworkCloudStatus
-    const off = bridge?.onChange?.((status) => (pushed.current = status))
+    const off = bridge?.onChange?.((status) => {
+      pushes.current++
+      pushed.current = status
+    })
     return () => {
       if (typeof off === 'function') off()
     }
