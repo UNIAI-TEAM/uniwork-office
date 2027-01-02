@@ -30,8 +30,35 @@ function isUtf8(encoding: string | undefined): boolean {
   return !encoding || encoding === 'utf8' || encoding === 'utf-8'
 }
 
+/** where `value` (a byte, a string's UTF-8 bytes or a byte sequence) first or last starts; -1: nowhere */
+function search(
+  bytes: Uint8Array,
+  value: number | string | Uint8Array,
+  from: number,
+  step: 1 | -1,
+): number {
+  const needle =
+    typeof value === 'number'
+      ? Uint8Array.of(value & 0xff)
+      : typeof value === 'string'
+        ? UTF8_ENCODER.encode(value)
+        : value
+  const last = bytes.length - needle.length
+  let at = from < 0 ? bytes.length + from : from
+  at = step === 1 ? Math.max(0, at) : Math.min(last, at)
+  for (; at >= 0 && at <= last; at += step) {
+    let i = 0
+    while (i < needle.length && bytes[at + i] === needle[i]) i += 1
+    if (i === needle.length) return at
+  }
+  return -1
+}
+
 export class BrowserBuffer extends Uint8Array {
-  override toString(encoding?: string): string {
+  override toString(encoding?: string, start?: number, end?: number): string {
+    if (start !== undefined || end !== undefined) {
+      return (this.subarray(start ?? 0, end) as BrowserBuffer).toString(encoding)
+    }
     if (encoding === 'hex') {
       let out = ''
       for (const byte of this) out += byte.toString(16).padStart(2, '0')
@@ -61,6 +88,48 @@ export class BrowserBuffer extends Uint8Array {
     return n
   }
 
+  override indexOf(value: number | string | Uint8Array, from = 0): number {
+    return search(this, value, from, 1)
+  }
+
+  override lastIndexOf(value: number | string | Uint8Array, from = this.length - 1): number {
+    return search(this, value, from, -1)
+  }
+
+  override includes(value: number | string | Uint8Array, from = 0): boolean {
+    return search(this, value, from, 1) >= 0
+  }
+
+  readUInt16LE(offset = 0): number {
+    return this.at16(offset, true)
+  }
+
+  readUInt16BE(offset = 0): number {
+    return this.at16(offset, false)
+  }
+
+  readUInt32LE(offset = 0): number {
+    return this.at32(offset, true)
+  }
+
+  readUInt32BE(offset = 0): number {
+    return this.at32(offset, false)
+  }
+
+  private at16(offset: number, little: boolean): number {
+    return this.view(offset, 2).getUint16(0, little)
+  }
+
+  private at32(offset: number, little: boolean): number {
+    return this.view(offset, 4).getUint32(0, little)
+  }
+
+  /** `size` bytes at `offset`, refusing a read past the end as Node does */
+  private view(offset: number, size: number): DataView {
+    if (offset < 0 || offset + size > this.length) throw new RangeError('Buffer shim: out of range')
+    return new DataView(this.buffer, this.byteOffset + offset, size)
+  }
+
   writeUInt32BE(value: number, offset = 0): number {
     this[offset] = (value >>> 24) & 0xff
     this[offset + 1] = (value >>> 16) & 0xff
@@ -72,9 +141,11 @@ export class BrowserBuffer extends Uint8Array {
 
 function from(
   value: string | ArrayLike<number> | ArrayBuffer | Uint8Array,
-  encoding?: string,
+  encoding?: string | number,
+  length?: number,
 ): BrowserBuffer {
   if (typeof value === 'string') {
+    if (typeof encoding === 'number') throw new Error('Buffer shim: a string takes an encoding')
     if (encoding === 'base64' || encoding === 'base64url')
       return new BrowserBuffer(base64ToBytes(value))
     if (encoding === 'hex') return new BrowserBuffer(bytesFromHex(value))
@@ -84,7 +155,10 @@ function from(
     return new BrowserBuffer(UTF8_ENCODER.encode(value))
   }
   // Buffer.from(arrayBuffer | view) copies, like Node for views and arrays
-  if (value instanceof ArrayBuffer) return new BrowserBuffer(new Uint8Array(value).slice())
+  if (value instanceof ArrayBuffer) {
+    const offset = typeof encoding === 'number' ? encoding : 0
+    return new BrowserBuffer(new Uint8Array(value, offset, length).slice())
+  }
   if (ArrayBuffer.isView(value))
     return new BrowserBuffer(
       new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice(),

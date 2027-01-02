@@ -116,7 +116,7 @@ test('slides: small-window menus and remembered pencil strokes survive save and 
     await expect(menu).toHaveCount(0)
 
     await page.mouse.click(point.x, point.y, { button: 'right' })
-    await menu.getByRole('button', { name: 'Bring to Front', exact: true }).focus()
+    await menu.getByRole('button', { name: 'Bring to Front', exact: true }).first().focus()
     await page.keyboard.press('Enter')
     await expect(flyout).toBeVisible()
     await expectInsideViewport(flyout)
@@ -168,6 +168,7 @@ test('slides: small-window menus and remembered pencil strokes survive save and 
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     await page.mouse.click(r.x + r.width * 0.65, r.y + r.height * 0.675, { button: 'right' })
     const rotate = menu.getByRole('button', { name: 'Rotate', exact: true })
+    await rotate.scrollIntoViewIfNeeded()
     await rotate.hover()
     await expectInsideViewport(flyout)
     await flyout.getByRole('button', { name: 'Flip Horizontal', exact: true }).hover()

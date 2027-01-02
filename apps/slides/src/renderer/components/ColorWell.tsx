@@ -1,29 +1,21 @@
-/**
- * Compact color well for the format pane: a swatch trigger opening the shared
- * Word-style palette (@genoffice/ui ColorPicker), fixed + anchored below the
- * trigger so it escapes the pane's scroll clip and opens leftwards (the pane
- * hugs the window's right edge).
- *
- * Outside-click/Escape close only — no blur close, because the "More Colors"
- * native dialog blurs the window while it is open. Custom picks apply live
- * through onPick while that dialog stays open.
- */
 import { useEffect, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
-import { ColorPicker } from '@genoffice/ui'
+import { ColorPicker, type ThemeColorPick } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { armColorInput } from '../color-input'
 
+/** The shared colour list as the format panes use it: always a colour, never Automatic. */
 export function ColorWell({
   value,
   label,
   onPick,
   debounceCustom = false,
 }: {
-  /** current color (#rrggbb), painted on the trigger */
+  /** current color (#rrggbb) */
   readonly value: string
   readonly label: string
-  readonly onPick: (hex: string) => void
+  /** `theme` is set when a cell of the document's theme grid was picked */
+  readonly onPick: (hex: string, theme?: ThemeColorPick) => void
   /** For expensive edits, coalesce native picker previews but commit its final choice immediately. */
   readonly debounceCustom?: boolean
 }): React.JSX.Element {
@@ -115,8 +107,8 @@ export function ColorWell({
             standardColors: t('ribbonStandardColors'),
             moreColors: t('ribbonMoreColors'),
           }}
-          onPick={(hex) => {
-            if (hex) onPick(hex)
+          onPick={(hex, theme) => {
+            if (hex) onPick(hex, theme)
             setOpen(false)
           }}
           moreInputProps={{

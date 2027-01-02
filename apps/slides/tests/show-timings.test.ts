@@ -59,6 +59,7 @@ function makeApi() {
     getAnimations: vi.fn(async () => animations),
     getShapeKeys: vi.fn(async () => []),
     getSlideLinks: vi.fn(async () => []),
+    getSlideActions: vi.fn(async () => []),
     getRunLinks: vi.fn(async () => []),
     getMediaData: vi.fn(async () => null),
     setShowFullScreen: vi.fn(async () => {}),
@@ -153,7 +154,7 @@ describe('saved slide advance timings', () => {
     await advance(5000)
     expect(onExit).not.toHaveBeenCalled()
     click()
-    expect(onExit).toHaveBeenCalledExactlyOnceWith(2)
+    expect(onExit).toHaveBeenCalledExactlyOnceWith(2, undefined)
   })
 
   it.each(['rehearseMode', 'recordMode'] as const)('ignores saved timings in %s', async (mode) => {

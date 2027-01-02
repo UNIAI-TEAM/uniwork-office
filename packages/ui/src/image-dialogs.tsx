@@ -464,6 +464,8 @@ export function useCropPreview(
   image: string,
   mime: 'image/png' | 'image/jpeg',
   onApply: (dataUrl: string, crop: CropFractions) => void,
+  /** window width and height the dialog takes around the preview */
+  { w: chromeW, h: chromeH }: { w: number; h: number } = { w: 92, h: 220 },
   /** the box the preview opens with; the whole picture when left out */
   initial?: CropFractions,
 ) {
@@ -485,10 +487,10 @@ export function useCropPreview(
   const updateView = useCallback(() => {
     const img = imgRef.current
     if (!img) return
-    const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - 92))
-    const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - 220))
+    const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - chromeW))
+    const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - chromeH))
     setView(fitCropPreview(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight))
-  }, [])
+  }, [chromeW, chromeH])
 
   useEffect(() => {
     window.addEventListener('resize', updateView)

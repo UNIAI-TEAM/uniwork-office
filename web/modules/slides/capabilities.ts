@@ -29,6 +29,7 @@ export const SLIDES_WEB_CAPABILITIES: Readonly<Record<string, unknown>> = Object
   // the host's "Open in desktop app" flow (A7 contract, `app.open`): on with the host's grant; the
   // "use the app" notes show their action only then
   desktopOpen: false,
+  desktopFeatures: false,
   // the AI panel's inline error is a full, typed sentence on the web ("No AI key yet. ..."): no
   // "Error:" label before it
   errorLabel: false,
