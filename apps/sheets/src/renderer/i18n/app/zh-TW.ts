@@ -30,12 +30,12 @@ export const zhTW = {
     '沒有顯示任何儲存格：隱藏的儲存格之間新增的列或欄還沒存進檔案，也會一併顯示。請先存檔，再試一次。',
   redactShowAgain: '把選中的內容重新對 Mind 顯示',
   redactPlacesUnknown:
-    '隱藏的儲存格可能已移位，因此 Mind 在這裡什麼都看不到。檔案指向 {cells}。請先隱藏正確的儲存格，再把這些重新對 Mind 顯示。',
+    '隱藏的儲存格可能已移位，因此 Mind 暫時不讀取這個檔案。舊的隱藏標記在 {cells}。請先隱藏正確的儲存格，再選取 {cells} 並選擇「把選中的內容重新對 Mind 顯示」。你已隱藏的儲存格仍保持隱藏。',
   redactPlacesUnknownNowhere:
-    '隱藏的儲存格可能已移位，因此 Mind 在這裡什麼都看不到。請先隱藏正確的儲存格，再把任一儲存格重新對 Mind 顯示。',
+    '隱藏的儲存格可能已移位，因此 Mind 暫時不讀取這個檔案。請先隱藏正確的儲存格，再選取任一儲存格並選擇「把選中的內容重新對 Mind 顯示」。隱藏的儲存格仍保持隱藏。',
   redactPlacesKnownAgain: 'Mind 又能看到這個檔案了，隱藏的儲存格除外。',
   redactPlacesUnknownForMind:
-    'Mind 無法查看或變更這個檔案中的任何儲存格，因為對它隱藏的儲存格可能已移位。要對 Mind 開放檔案，請選取儲存格，按右鍵並選擇「把選中的內容重新對 Mind 顯示」。',
+    'Mind 無法查看或變更這個檔案，因為對它隱藏的儲存格可能已移位。請先隱藏正確的儲存格，然後選取帶有舊隱藏標記的儲存格，按右鍵並選擇「把選中的內容重新對 Mind 顯示」。',
   redactMergeLosesLabels:
     '沒有合併任何活頁簿：不清楚「{file}」中哪些儲存格對 Mind 隱藏，合併它會遺失目前活頁簿中隱藏儲存格的標籤。',
   redactRecoveredFromNames:

@@ -56,6 +56,12 @@ describe('what the person is told', () => {
     expect(placesNotice(many, t)).toContain('Data!A4:A5, Data!A7 (+2)')
   })
 
+  it('names them where the old marks are and again where the person selects them', () => {
+    const notice = placesNotice(DATA, t)
+    expect(notice.split('Data!A4:A5')).toHaveLength(3)
+    expect(notice).not.toContain('{cells}')
+  })
+
   it('is a notice and not an error, also when the file points at nothing', () => {
     const told = (states: SheetRedactionState[]) =>
       redactionSessionFor({ status: 'places-unknown', states } as WorkbookRedactionsResult, [], t)

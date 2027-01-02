@@ -31,12 +31,12 @@ export const cs = {
     'Nic se neodkrylo: nový řádek nebo sloupec mezi skrytými buňkami by se odkryl také. Nejprve uložte, pak to zkuste znovu.',
   redactShowAgain: 'Znovu ukázat výběr Mind',
   redactPlacesUnknown:
-    'Skryté buňky se možná přesunuly, proto zde Mind nic nevidí. Soubor ukazuje na {cells}. Skryjte správné buňky a tyto pak Mind znovu ukažte.',
+    'Skryté buňky se možná přesunuly, proto Mind tento soubor zatím nečte. Staré značky jsou na {cells}. Nejprve skryjte správné buňky, pak vyberte {cells} a zvolte „Znovu ukázat výběr Mind“. Buňky, které jste skryli, zůstanou skryté.',
   redactPlacesUnknownNowhere:
-    'Skryté buňky se možná přesunuly, proto zde Mind nic nevidí. Skryjte správné buňky a pak Mind znovu ukažte libovolnou buňku.',
+    'Skryté buňky se možná přesunuly, proto Mind tento soubor zatím nečte. Nejprve skryjte správné buňky, pak vyberte libovolnou buňku a zvolte „Znovu ukázat výběr Mind“. Skryté buňky zůstanou skryté.',
   redactPlacesKnownAgain: 'Mind tento soubor znovu vidí, kromě skrytých buněk.',
   redactPlacesUnknownForMind:
-    'Mind v tomto souboru nevidí ani nemůže změnit žádnou buňku, protože buňky před ním skryté se možná přesunuly. Chcete-li soubor Mind otevřít, vyberte buňky, klikněte pravým tlačítkem a zvolte „Znovu ukázat výběr Mind“.',
+    'Mind tento soubor nevidí ani nemůže změnit, protože buňky před ním skryté se možná přesunuly. Nejprve skryjte správné buňky. Pak vyberte buňky se starými značkami, klikněte pravým tlačítkem a zvolte „Znovu ukázat výběr Mind“.',
   redactMergeLosesLabels:
     'Žádný sešit nebyl sloučen: není jasné, které buňky souboru „{file}“ jsou před Mind skryté, a sloučením by se ztratily popisky buněk skrytých v tomto sešitu.',
   redactRecoveredFromNames:

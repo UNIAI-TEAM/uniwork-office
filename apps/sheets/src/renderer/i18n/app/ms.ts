@@ -32,12 +32,12 @@ export const ms = {
     'Tiada apa-apa dipaparkan: baris atau lajur baharu antara sel tersembunyi akan turut kelihatan. Simpan dahulu, cuba lagi.',
   redactShowAgain: 'Paparkan semula pilihan kepada Mind',
   redactPlacesUnknown:
-    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak nampak apa-apa di sini. Fail menunjuk ke {cells}. Sembunyikan sel yang betul, kemudian paparkan semula sel ini kepada Mind.',
+    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak membaca fail ini buat masa ini. Tanda lama berada di {cells}. Sembunyikan sel yang betul dahulu, kemudian pilih {cells} dan klik "Paparkan semula pilihan kepada Mind". Sel yang anda sembunyikan kekal tersembunyi.',
   redactPlacesUnknownNowhere:
-    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak nampak apa-apa di sini. Sembunyikan sel yang betul, kemudian paparkan semula mana-mana sel kepada Mind.',
+    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak membaca fail ini buat masa ini. Sembunyikan sel yang betul dahulu, kemudian pilih mana-mana sel dan klik "Paparkan semula pilihan kepada Mind". Sel tersembunyi kekal tersembunyi.',
   redactPlacesKnownAgain: 'Mind boleh melihat fail ini semula, kecuali sel tersembunyi.',
   redactPlacesUnknownForMind:
-    'Mind tidak dapat melihat atau mengubah mana-mana sel dalam fail ini, kerana sel yang disembunyikan daripadanya mungkin telah beralih. Untuk membuka fail kepada Mind, pilih sel, klik kanan dan pilih "Paparkan semula pilihan kepada Mind".',
+    'Mind tidak dapat melihat atau mengubah fail ini, kerana sel yang disembunyikan daripadanya mungkin telah beralih. Sembunyikan sel yang betul dahulu. Kemudian pilih sel yang mempunyai tanda lama, klik kanan dan pilih "Paparkan semula pilihan kepada Mind".',
   redactMergeLosesLabels:
     'Tiada buku kerja digabungkan: tidak jelas sel mana dalam "{file}" yang disembunyikan daripada Mind, dan menggabungkannya akan menghilangkan label sel tersembunyi dalam buku kerja ini.',
   redactRecoveredFromNames:

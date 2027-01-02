@@ -32,12 +32,12 @@ export const de = {
     'Nichts eingeblendet: Eine neue Zeile oder Spalte zwischen den verborgenen Zellen würde mit sichtbar. Zuerst speichern.',
   redactShowAgain: 'Auswahl für Mind wieder einblenden',
   redactPlacesUnknown:
-    'Verborgene Zellen sind vielleicht verschoben, daher sieht Mind hier nichts. Die Datei nennt {cells}. Richtige Zellen verbergen, dann diese für Mind wieder einblenden.',
+    'Verborgene Zellen sind vielleicht verschoben, daher liest Mind diese Datei vorerst nicht. Die alten Markierungen liegen auf {cells}. Zuerst die richtigen Zellen verbergen, dann {cells} auswählen und „Auswahl für Mind wieder einblenden“ wählen. Ihre verborgenen Zellen bleiben verborgen.',
   redactPlacesUnknownNowhere:
-    'Verborgene Zellen sind vielleicht verschoben, daher sieht Mind hier nichts. Richtige Zellen verbergen, dann eine beliebige Zelle für Mind wieder einblenden.',
+    'Verborgene Zellen sind vielleicht verschoben, daher liest Mind diese Datei vorerst nicht. Zuerst die richtigen Zellen verbergen, dann eine beliebige Zelle auswählen und „Auswahl für Mind wieder einblenden“ wählen. Verborgene Zellen bleiben verborgen.',
   redactPlacesKnownAgain: 'Mind sieht diese Datei wieder, außer den verborgenen Zellen.',
   redactPlacesUnknownForMind:
-    'Mind kann in dieser Datei keine Zelle sehen oder ändern, weil vor Mind verborgene Zellen vielleicht verschoben sind. Um die Datei für Mind zu öffnen, Zellen auswählen, rechts klicken und „Auswahl für Mind wieder einblenden“ wählen.',
+    'Mind kann diese Datei nicht sehen oder ändern, weil vor Mind verborgene Zellen vielleicht verschoben sind. Zuerst die richtigen Zellen verbergen. Dann die Zellen mit den alten Markierungen auswählen, rechts klicken und „Auswahl für Mind wieder einblenden“ wählen.',
   redactMergeLosesLabels:
     'Keine Arbeitsmappe wurde zusammengeführt: Es ist unklar, welche Zellen von „{file}“ vor Mind verborgen sind, und dabei gingen die Bezeichnungen der verborgenen Zellen dieser Arbeitsmappe verloren.',
   redactRecoveredFromNames:

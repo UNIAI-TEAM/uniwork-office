@@ -30,12 +30,12 @@ export const hu = {
     'Semmi sem jelent meg: a rejtett cellák közötti új sor vagy oszlop is láthatóvá válna. Előbb mentsen, majd próbálja újra.',
   redactShowAgain: 'Kijelölés megmutatása újra a Mindnak',
   redactPlacesUnknown:
-    'A rejtett cellák elmozdulhattak, ezért a Mind itt semmit sem lát. A fájl ide mutat: {cells}. Rejtse el a megfelelő cellákat, majd ezeket mutassa meg újra a Mindnak.',
+    'A rejtett cellák elmozdulhattak, ezért a Mind egyelőre nem olvassa ezt a fájlt. A régi jelölések helye: {cells}. Előbb rejtse el a megfelelő cellákat, majd jelölje ki ezt: {cells}, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget. Az Ön által elrejtett cellák rejtve maradnak.',
   redactPlacesUnknownNowhere:
-    'A rejtett cellák elmozdulhattak, ezért a Mind itt semmit sem lát. Rejtse el a megfelelő cellákat, majd mutasson meg újra egy tetszőleges cellát a Mindnak.',
+    'A rejtett cellák elmozdulhattak, ezért a Mind egyelőre nem olvassa ezt a fájlt. Előbb rejtse el a megfelelő cellákat, majd jelöljön ki egy tetszőleges cellát, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget. A rejtett cellák rejtve maradnak.',
   redactPlacesKnownAgain: 'A Mind újra látja ezt a fájlt, a rejtett cellák kivételével.',
   redactPlacesUnknownForMind:
-    'A Mind ebben a fájlban egyetlen cellát sem láthat és nem módosíthat, mert az előle rejtett cellák elmozdulhattak. Ha meg szeretné nyitni a fájlt a Mindnak, jelöljön ki cellákat, kattintson a jobb gombbal, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget.',
+    'A Mind nem láthatja és nem módosíthatja ezt a fájlt, mert az előle rejtett cellák elmozdulhattak. Előbb rejtse el a megfelelő cellákat. Ezután jelölje ki a régi jelölést viselő cellákat, kattintson a jobb gombbal, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget.',
   redactMergeLosesLabels:
     'Egyetlen munkafüzet sem lett egyesítve: nem egyértelmű, hogy a(z) „{file}” mely cellái vannak elrejtve a Mind elől, és az egyesítéssel elvesznének az ebben a munkafüzetben rejtett cellák címkéi.',
   redactRecoveredFromNames:
