@@ -150,6 +150,13 @@ export const nl = {
   uhSourceDownloaded: '{name} gedownload',
   uhSourceShowInFolder: 'Weergeven in map',
   uhSourceDownloadFailed: 'Kan het bestand niet downloaden. Probeer het opnieuw.',
+  uhSourceSave: 'Opslaan in map',
+  uhSourceSaveDescription:
+    'Maakt een kopie van {name} in Documenten. Het origineel blijft waar het is.',
+  uhSourceSaved: 'Kopie opgeslagen in Documenten.',
+  uhSourcePickerLabel: 'Kies een map',
+  uhSourceSaveFailed: 'Het bestand kon niet in de map worden opgeslagen. Probeer het opnieuw.',
+  uhSourceNotSaveable: 'Dit bestand kan niet naar Documenten worden gekopieerd.',
   uhSourceOpen: 'Openen (alleen bekijken)',
   uhSourceOpening: '{name} openen…',
   uhSourceOpenFailed: 'Kan het bestand niet openen. Probeer het opnieuw.',

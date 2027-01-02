@@ -13,12 +13,14 @@ import type {
   UniworkMoveResult,
   UniworkResult,
   UniworkSearchPage,
+  UniworkWriteOwner,
   UniworkSearchQuery,
   UniworkSharedQuery,
+  UniworkSaveSourceInput,
   UniworkSourceDownloadInput,
   UniworkTreeChangedEvent,
 } from '../../shared/home-api'
-import type { UniworkDocShelveResult } from '../../shared/home-api'
+import type { UniworkDocActionResult, UniworkDocShelveResult } from '../../shared/home-api'
 import type {
   OpenSourceInput,
   OpenSourceValue,
@@ -79,7 +81,7 @@ export type DocActionResult<T> =
       endpointMissing?: boolean
     }
 
-export interface CreateDocInput {
+export interface CreateDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   name: string
@@ -87,13 +89,13 @@ export interface CreateDocInput {
 }
 
 /** UNI-1953: a UniNote is a page, created through its own call and opened on the web */
-export interface CreatePageInput {
+export interface CreatePageInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   name: string
 }
 
-export interface UploadDocInput {
+export interface UploadDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   /** the file main's dialog returned */
@@ -128,7 +130,7 @@ interface ActionsBridge {
   uniworkRenameDocument?(
     documentId: string,
     name: string,
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<DocActionResult<UniworkDocSummary>>
   uniworkArchiveDocument?(documentId: string): Promise<DocActionResult<unknown>>
   uniworkArchiveImpact?(documentId: string): Promise<DocActionResult<UniworkArchiveImpact>>
@@ -143,6 +145,9 @@ interface ActionsBridge {
   uniworkDownloadSource?(
     input: UniworkSourceDownloadInput,
   ): Promise<UniworkResult<{ path: string | null }>>
+  uniworkSaveSource?(
+    input: UniworkSaveSourceInput,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   uniworkOpenSource?(input: OpenSourceInput): Promise<SourceViewResult<OpenSourceValue>>
   uniworkSourceViewState?(path: string): Promise<SourceViewState | null>
   onUniworkSourceViewHint?(cb: (payload: SourceViewHint) => void): () => void
@@ -182,14 +187,11 @@ export function onUploadProgress(cb: (event: UploadProgressEvent) => void): () =
 export function renameDocument(
   documentId: string,
   name: string,
-  options?: { shareWithWorkspace?: boolean },
+  options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
 ): Promise<DocActionResult<UniworkDocSummary>> {
   const api = actions()
   if (!api.uniworkRenameDocument) return Promise.resolve(unavailable)
-  // no third argument unless asked for: callers (and their mocks) of a plain rename see two
-  return options
-    ? api.uniworkRenameDocument(documentId, name, options)
-    : api.uniworkRenameDocument(documentId, name)
+  return api.uniworkRenameDocument(documentId, name, options)
 }
 
 export function archiveDocument(documentId: string): Promise<DocActionResult<unknown>> {
@@ -323,6 +325,20 @@ export function downloadSource(
   input: UniworkSourceDownloadInput,
 ): Promise<UniworkResult<{ path: string | null }>> {
   return settleRead(actions().uniworkDownloadSource?.(input))
+}
+
+/** whether this shell can copy a source file into a folder (an older preload cannot) */
+export function canSaveSource(): boolean {
+  return typeof actions().uniworkSaveSource === 'function'
+}
+
+/** UNI-3045: a copy of a source file in a folder of the workspace */
+export function saveSource(
+  input: UniworkSaveSourceInput,
+): Promise<UniworkDocActionResult<UniworkDocSummary>> {
+  const call = actions().uniworkSaveSource?.(input)
+  if (!call) return Promise.resolve(unavailable)
+  return call.catch(() => ({ ok: false, error: 'network' }))
 }
 
 /**

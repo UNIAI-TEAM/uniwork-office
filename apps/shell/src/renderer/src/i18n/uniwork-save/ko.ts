@@ -30,6 +30,8 @@ export const ko = {
     '"{title}"(ID {id})을(를) 만들었지만 이 탭에 연결하지 못했습니다. 문서는 휴지통으로 옮겨졌으며 복원할 수 있습니다.',
   usErrOrphaned:
     'UniWork에 "{title}"(ID {id})을(를) 만들었지만 이 탭에 연결하지 못했고 휴지통으로 옮기지도 못했습니다. UniWork에서 해당 문서를 삭제하거나 사용하세요.',
+  usErrMadeEarlier:
+    '이전 저장에서 이 문서가 이미 UniWork에 만들어졌습니다. UniWork에서 열거나 다른 이름으로 저장하여 새로 만드세요.',
   usErrAlreadyBound: '이 탭은 이미 UniWork 문서에 연결되어 있습니다. 평소처럼 저장하세요.',
   usErrNotFound:
     '저장할 파일이나 선택한 폴더를 찾을 수 없습니다. 저장 위치를 다시 선택한 뒤 다시 시도하세요.',

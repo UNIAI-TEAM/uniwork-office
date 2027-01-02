@@ -45,6 +45,7 @@ export const pt = {
   ufTrashImpactError:
     'Não foi possível contar o que há na pasta. Tente novamente antes de excluir.',
   ufFolderGone: 'Esta pasta não está mais aqui.',
+  ufFolderShelved: 'Esta pasta está arquivada e é somente leitura.',
   ufFolderNoAccess: 'Você não tem mais acesso a esta pasta.',
   ufNoPermission: 'Você não tem permissão para alterar esta pasta.',
   ufEmptyFolder: 'Esta pasta está vazia',

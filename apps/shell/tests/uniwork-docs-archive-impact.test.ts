@@ -8,6 +8,7 @@ import { UniworkDocError, isTerminalRefusal } from '../src/main/uniwork-docs/err
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
 import { UNIWORK_ERROR_KEYS } from '../src/renderer/src/uniwork-docs-model'
 import { uniworkFolderStrings } from '../src/renderer/src/i18n/strings-uniwork-folders'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * UNI-2066 WS-A: the main-process half of the workspace-folder rules. The
@@ -320,6 +321,7 @@ function serviceWith(options: {
     pushLaunch: () => undefined,
     reveal: () => undefined,
   })
+  asPressed(service)
   return { service, seen }
 }
 

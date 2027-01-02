@@ -361,24 +361,34 @@ describe('bulkActionsFor: Di chuyển (UNI-2078 slice 3)', () => {
 describe('bulkWorkFor("move") and its summary (UNI-2078 slice 3)', () => {
   const move = vi.mocked(moveDocument)
   const moved = (id = 'x') => ({ ok: true, value: { id, title: id, renamedTo: null } }) as never
+  const owner = { accountId: 'acc_1', organizationId: 'org_1' }
+  const to = (parentId: string | null) => ({ parentId, owner })
   const t: TFunc = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key)
 
   it('moves each row into the one chosen folder, null = the workspace root', async () => {
     move.mockReset()
     move.mockResolvedValue(moved())
-    expect(await bulkWorkFor('move', 'workspace', 'target-folder')(doc('d1'))).toEqual({ ok: true })
-    expect(move).toHaveBeenCalledWith({ documentId: 'd1', parentId: 'target-folder' })
-    await bulkWorkFor('move', 'workspace', null)(doc('d2'))
-    expect(move).toHaveBeenLastCalledWith({ documentId: 'd2', parentId: null })
+    expect(await bulkWorkFor('move', 'workspace', to('target-folder'))(doc('d1'))).toEqual({
+      ok: true,
+    })
+    expect(move).toHaveBeenCalledWith({ documentId: 'd1', parentId: 'target-folder', ...owner })
+    await bulkWorkFor('move', 'workspace', to(null))(doc('d2'))
+    expect(move).toHaveBeenLastCalledWith({ documentId: 'd2', parentId: null, ...owner })
     await bulkWorkFor('move', 'workspace')(doc('d3'))
-    expect(move).toHaveBeenLastCalledWith({ documentId: 'd3', parentId: null })
+    // no picker, so it names nobody, which main refuses
+    expect(move).toHaveBeenLastCalledWith({
+      documentId: 'd3',
+      parentId: null,
+      accountId: '',
+      organizationId: '',
+    })
   })
 
   it('passes the refusal on, with the throttle mark', async () => {
     move.mockReset()
     move.mockResolvedValueOnce({ ok: false, error: 'document_too_deep' } as never)
     move.mockResolvedValueOnce({ ok: false, error: 'server_error', retryable: true } as never)
-    const work = bulkWorkFor('move', 'workspace', 'f')
+    const work = bulkWorkFor('move', 'workspace', to('f'))
     expect(await work(doc('a'))).toEqual({ ok: false, error: 'document_too_deep' })
     expect(await work(doc('b'))).toEqual({ ok: false, error: 'server_error', retryable: true })
   })
@@ -392,7 +402,7 @@ describe('bulkWorkFor("move") and its summary (UNI-2078 slice 3)', () => {
     const refresh = vi.fn()
     const result = await runBulkAction({
       docs: docs(5),
-      work: bulkWorkFor('move', 'workspace', 'dest'),
+      work: bulkWorkFor('move', 'workspace', to('dest')),
       refresh,
       sleep: noSleep,
     })
@@ -408,7 +418,7 @@ describe('bulkWorkFor("move") and its summary (UNI-2078 slice 3)', () => {
     move
       .mockResolvedValueOnce({ ok: false, error: 'server_error', retryable: true } as never)
       .mockResolvedValueOnce(moved('d1'))
-    const result = await runBulk([doc('d1')], bulkWorkFor('move', 'workspace', 'dest'), {
+    const result = await runBulk([doc('d1')], bulkWorkFor('move', 'workspace', to('dest')), {
       sleep: noSleep,
     })
     expect(move).toHaveBeenCalledTimes(2)

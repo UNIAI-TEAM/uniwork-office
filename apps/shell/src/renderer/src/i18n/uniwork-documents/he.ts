@@ -30,6 +30,7 @@ export const he = {
   uwPickOpening: 'פותח את “{title}”…',
 
   uwErrNotSignedIn: 'יש להתחבר ל-UniWork כדי להמשיך.',
+  uwNotSent: 'לא נשלחו: {count}. עברת לחשבון או לארגון אחר.',
   uwErrSessionExpired: 'פג תוקף הכניסה שלך ל-UniWork. יש להתחבר שוב.',
   uwErrWrongDeployment: 'החשבון הזה שייך לשרת UniWork אחר.',
   uwErrForbidden: 'אין לך הרשאה לבצע פעולה זו.',

@@ -152,6 +152,13 @@ export const hu = {
   uhSourceDownloaded: '{name} letöltve',
   uhSourceShowInFolder: 'Megjelenítés a mappában',
   uhSourceDownloadFailed: 'A fájl letöltése nem sikerült. Próbálja újra.',
+  uhSourceSave: 'Mentés mappába',
+  uhSourceSaveDescription:
+    'Másolatot készít a(z) {name} fájlról a Dokumentumokban. Az eredeti a helyén marad.',
+  uhSourceSaved: 'A másolat a Dokumentumokba került.',
+  uhSourcePickerLabel: 'Mappa kiválasztása',
+  uhSourceSaveFailed: 'A fájlt nem sikerült a mappába menteni. Próbálja újra.',
+  uhSourceNotSaveable: 'Ez a fájl nem másolható a Dokumentumokba.',
   uhSourceOpen: 'Megnyitás megtekintésre',
   uhSourceOpening: '{name} megnyitása…',
   uhSourceOpenFailed: 'A fájlt nem sikerült megnyitni. Próbálja újra.',
