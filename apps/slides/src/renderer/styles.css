@@ -4065,6 +4065,60 @@ body.vib .slide-list {
   margin-top: 10px;
 }
 
+/* A pane's colour button and its list (ColorWell.tsx): the colour in a field like the
+   pane's others. The list is fixed and anchored, so the pane's scrolling does not clip it. */
+.fp-color-well-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  anchor-name: --fp-color-well;
+  anchor-scope: --fp-color-well;
+}
+
+.fp-color-well {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 74px;
+  height: var(--ctl-height, 26px);
+  padding: 0 5px 0 4px;
+  border: 0;
+  border-radius: var(--ctl-radius, 6px);
+  background: var(--dlg-field, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--dlg-field-edge, var(--border-strong));
+  cursor: pointer;
+}
+
+.fp-color-well:focus-visible {
+  outline: 2px solid var(--dlg-input-focus);
+}
+
+.fp-color-well-swatch {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 16px;
+  border: 1px solid var(--slides-swatch-ring);
+  border-radius: 3px;
+}
+
+.fp-color-well-caret {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--text-dim);
+}
+
+.fp-color-pop {
+  position: fixed;
+  position-anchor: --fp-color-well;
+  top: calc(anchor(bottom) + 4px);
+  right: anchor(right);
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  z-index: 80;
+}
+
 .fp-chart-series {
   font-size: 12px;
   font-weight: 600;
@@ -6978,6 +7032,13 @@ body.show-curtain::after {
 }
 
 /* Rehearsal-timing save confirmation body text */
+/* what a rehearsal or a recording came to (RecordingBar.tsx) */
+.rehearse-summary {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 /* ── Hidden slides (marked in thumbnails/slide sorter) ────────────── */
 
 .thumb.thumb-hidden canvas,
