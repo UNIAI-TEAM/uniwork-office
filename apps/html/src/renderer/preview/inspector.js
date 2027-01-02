@@ -1406,6 +1406,9 @@
         pressed = null
         break
       case 'gx:setMode':
+        // the app repeats the mode (it answers gx:ready with it), and that answer can arrive after
+        // the reader has begun typing: ending the edit then would drop every key that follows
+        if (msg.mode === mode) break
         if (editing) finishEdit(true)
         if (drag) endDrag(false)
         if (slide) endSlide(false)

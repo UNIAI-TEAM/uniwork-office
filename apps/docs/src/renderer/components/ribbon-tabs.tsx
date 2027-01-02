@@ -1,4 +1,6 @@
 import { closeHistory } from '@tiptap/pm/history'
+import type { HfAction } from './ribbon-hf-tab'
+import { getActiveSubEditor, textboxEditorsIn } from '../editor/active-editor'
 import { imageSizeOf } from '../editor/persistable-image'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
@@ -17,6 +19,7 @@ import {
 import {
   buildLineParagraphXml,
   buildShapeParagraphXml,
+  NEW_SHAPE_OUTLINE_EMU,
   buildTextboxParagraphXml,
   buildWordArtParagraphXml,
   LINE_KINDS,
@@ -29,10 +32,17 @@ import { runUiOps } from '../ai/ops'
 import { stepDocsZoom } from '../wheel-zoom'
 import { defaultParagraphStyleId, headingStyleId, type StyleMap } from '../style-gallery'
 import { tableModelToPmNode } from '../editor/convert'
+import {
+  allSelectedRanges,
+  selectedParagraphRanges,
+  type MultiSelectRange,
+} from '../editor/multi-select'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
 import { insertPageBreak } from '../editor/page-break'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import { currentDocGeneration } from '../file-actions'
+import { storablePicture } from '../editor/picture-decode'
+import { showToast } from './toast-bus'
 import { isStraightLineKind } from '../editor/shape-svg'
 import { HIGHLIGHTER_ALPHA, isPenKind, type InkPenKind, type InkTool } from '../editor/ink'
 import { defaultInkColor, newInkPreset } from '../editor/ink-presets'
@@ -130,16 +140,20 @@ export function toggleParaSpace(
 export function setParaAttrs(
   editor: Editor,
   attrs: Record<string, unknown>,
-  /// Explicit target range: blur-committed inputs capture the selection at
+  /// Explicit target ranges: blur-committed inputs capture the selection at
   /// focus time — by blur, a click may already have moved the live selection
   /// to another paragraph.
-  range?: { from: number; to: number },
+  ranges?: readonly MultiSelectRange[],
 ): void {
   const size = editor.state.doc.content.size
-  const target = range
-    ? { range: { from: Math.min(range.from, size), to: Math.min(range.to, size) } }
-    : { scope: 'selection' as const }
-  runUiOps(editor, [{ op: 'setParagraphAttrs', target, attrs }], { focus: !range })
+  const targets = ranges
+    ? ranges.map((r) => ({ range: { from: Math.min(r.from, size), to: Math.min(r.to, size) } }))
+    : [{ scope: 'selection' as const }]
+  runUiOps(
+    editor,
+    targets.map((target) => ({ op: 'setParagraphAttrs', target, attrs })),
+    { focus: !ranges },
+  )
 }
 
 /** direct paragraph formatting dropped by Word's Ctrl+Q (the style's own values then show through) */
@@ -177,21 +191,43 @@ export function clearParagraphFormatting(editor: Editor): void {
 /**
  * Word's Clear Formatting entry: direct character formatting off (a collapsed
  * caret takes its whole paragraph), then the paragraphs back to the default
- * style with their direct paragraph formatting dropped. A textbox sub-editor
- * only clears the runs.
+ * style with their direct paragraph formatting dropped, on every selected
+ * range and in one undo step. A textbox sub-editor only clears the runs.
  */
 export function clearAllFormatting(editor: Editor, sub: Editor | null, styles?: StyleMap): void {
   const ed = sub ?? editor
-  const { $from, empty } = ed.state.selection
-  const chain = ed.chain().focus()
-  if (empty && $from.parent.isTextblock)
-    chain.setTextSelection({ from: $from.start(), to: $from.end() })
-  chain.unsetAllMarks()
-  if (empty) chain.setTextSelection($from.pos)
-  chain.run()
-  if (sub) return
-  applyParagraphStyleId(editor, defaultParagraphStyleId(styles) ?? null, null)
-  clearParagraphFormatting(editor)
+  const text = allSelectedRanges(ed.state)
+  const paragraphs = selectedParagraphRanges(ed.state)
+  ed.chain()
+    .focus()
+    .command(({ tr }) => {
+      const { from, to, empty, $from, ranges } = tr.selection
+      if (empty && $from.parent.isTextblock) text.push({ from: $from.start(), to: $from.end() })
+      else if (text.length === 0)
+        text.push(...ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos })))
+      for (const r of text) tr.removeMark(r.from, r.to)
+      if (empty) tr.setStoredMarks(null)
+      if (sub) return true
+      if (paragraphs.length === 0) paragraphs.push({ from, to })
+      const styleId = defaultParagraphStyleId(styles) ?? null
+      for (const r of paragraphs) {
+        styleParagraphs(tr, r, styleId, null)
+        dropParagraphFormatting(tr, r)
+      }
+      return true
+    })
+    .run()
+}
+
+/** direct paragraph formatting off; a picture block only has its alignment */
+function dropParagraphFormatting(tr: Transaction, { from, to }: MultiSelectRange): void {
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (PARAGRAPH_NODES.has(node.type.name))
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...DIRECT_PARA_ATTRS })
+    else if (node.type.name === 'docProtected' && node.attrs.blockType === 'image')
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, imageAlign: null })
+    return !node.isTextblock
+  })
 }
 
 /** Word's Quick Style gallery keys on the shortcuts (Opt+Cmd+0..3) */
@@ -271,44 +307,56 @@ export function applyParagraphStyleId(
   editor: Editor,
   styleId: string | null,
   headingLevel: number | null,
+  /** defines the style in the same undo step */
+  define?: (tr: Transaction) => void,
 ): void {
   editor
     .chain()
     .focus()
-    .command(({ tr, state }) => {
-      const { from, to } = tr.selection
-      const schema = state.schema
-      const targets: Array<{ pos: number; node: PmNode }> = []
-      tr.doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isTextblock) return true
-        if (
-          node.type.name === 'docParagraph' ||
-          node.type.name === 'docHeading' ||
-          node.type.name === 'docListItem'
-        )
-          targets.push({ pos, node })
-        return false
-      })
-      for (const { pos, node } of targets) {
-        let type = headingLevel
-          ? schema.nodes.docHeading
-          : node.type.name === 'docHeading'
-            ? schema.nodes.docParagraph
-            : node.type
-        const $p = tr.doc.resolve(pos)
-        if (type !== node.type && !$p.parent.canReplaceWith($p.index(), $p.index() + 1, type))
-          type = node.type
-        const attrs: Record<string, unknown> = { ...node.attrs, styleId }
-        if (type === schema.nodes.docHeading) {
-          attrs.level = headingLevel ?? node.attrs.level
-          attrs.outlineOnly = null
-        }
-        tr.setNodeMarkup(pos, type === node.type ? undefined : type, attrs)
-        shedMajorityDirectFormatting(tr, pos)
-      }
-      return targets.length > 0
+    .command(({ tr }) => {
+      // the ranges added to the selection (Select All, Cmd+click) take the style too
+      const ranges = selectedParagraphRanges(editor.state)
+      if (ranges.length === 0) ranges.push(tr.selection)
+      const styled = ranges.filter((r) => styleParagraphs(tr, r, styleId, headingLevel))
+      if (styled.length > 0) define?.(tr)
+      return styled.length > 0
     })
     .run()
+}
+
+const PARAGRAPH_NODES = new Set(['docParagraph', 'docHeading', 'docListItem'])
+
+function styleParagraphs(
+  tr: Transaction,
+  { from, to }: MultiSelectRange,
+  styleId: string | null,
+  headingLevel: number | null,
+): boolean {
+  const { nodes } = tr.doc.type.schema
+  const targets: Array<{ pos: number; node: PmNode }> = []
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return true
+    if (PARAGRAPH_NODES.has(node.type.name)) targets.push({ pos, node })
+    return false
+  })
+  for (const { pos, node } of targets) {
+    let type = headingLevel
+      ? nodes.docHeading
+      : node.type.name === 'docHeading'
+        ? nodes.docParagraph
+        : node.type
+    const $p = tr.doc.resolve(pos)
+    if (type !== node.type && !$p.parent.canReplaceWith($p.index(), $p.index() + 1, type))
+      type = node.type
+    const attrs: Record<string, unknown> = { ...node.attrs, styleId }
+    if (type === nodes.docHeading) {
+      attrs.level = headingLevel ?? node.attrs.level
+      attrs.outlineOnly = null
+    }
+    tr.setNodeMarkup(pos, type === node.type ? undefined : type, attrs)
+    shedMajorityDirectFormatting(tr, pos)
+  }
+  return targets.length > 0
 }
 
 /**
@@ -322,16 +370,26 @@ export function applyGalleryStyle(
   info: StyleInfo,
   styles: StyleMap | undefined,
   activeCharStyleId: string | null,
+  /** defines a built-in style the document does not have yet, in the same undo step */
+  define?: (tr: Transaction) => void,
 ): void {
   if (info.type === 'character') {
     const ed = sub ?? editor
     if (activeCharStyleId === info.styleId) ed.chain().focus().unsetMark('docTextStyle').run()
-    else ed.chain().focus().setMark('docTextStyle', { styleId: info.styleId }).run()
+    else
+      ed.chain()
+        .focus()
+        .setMark('docTextStyle', { styleId: info.styleId })
+        .command(({ tr }) => {
+          define?.(tr)
+          return true
+        })
+        .run()
     return
   }
   if (sub) return
-  const styleId = styles?.has(info.styleId) ? info.styleId : null
-  applyParagraphStyleId(editor, styleId, info.headingLevel ?? null)
+  const styleId = define || styles?.has(info.styleId) ? info.styleId : null
+  applyParagraphStyleId(editor, styleId, info.headingLevel ?? null, define)
 }
 
 /** attrs of the paragraph-like node at the cursor */
@@ -421,47 +479,38 @@ export async function insertImageFromDataUrl(
   editor: Editor,
   dataUrl: string,
   label = t('ribbonPicture'),
+  /** Word's Link to File: the file the picture also names, as a file: URL */
+  linkTarget?: string,
+  /** the size to draw it at, when its pixels are denser than the page's (a 2x render) */
   displaySize?: { width: number; height: number },
+  /** leave the picture selected, as Insert > Picture does; a paste leaves the caret after it */
+  select = false,
 ): Promise<boolean> {
-  const m = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl)
-  if (!m) return false
-  const mime = m[1]
-  if (!/^image\/(png|jpeg|gif)$/.test(mime)) return false
   try {
     const generation = currentDocGeneration()
-    const natural = displaySize ?? (await imageSizeOf(dataUrl))
+    const stored = await storablePicture(dataUrl)
+    const m = stored && /^data:(image\/(?:png|jpeg|gif));base64,(.*)$/s.exec(stored.dataUrl)
+    if (!m) throw new Error('not a picture the document can hold')
+    const natural = displaySize ?? stored.shown ?? (await imageSizeOf(stored.dataUrl))
     if (editor.isDestroyed || !editor.isEditable || currentDocGeneration() !== generation)
       return false
     const scale = Math.min(1, MAX_IMAGE_WIDTH_PX / natural.width)
-    const inserted = insertPictureAtSelection(editor, {
-      dataUrl,
-      base64: m[2],
-      mime,
-      widthPx: Math.round(natural.width * scale),
-      heightPx: Math.round(natural.height * scale),
-      label,
-    })
-    if (!inserted) return false
-    // Pasting into an empty document leaves the image as the ONLY node with a
-    // node-selection on it: there is no text position to type at, and the
-    // next keystroke REPLACES the picture. Ensure a
-    // paragraph follows the image and put a text caret there — also what
-    // Word does after inserting a picture.
-    // A mid-paragraph insert already leaves the caret in the split-off rest
-    // of the paragraph; only a doc-level landing needs the paragraph check.
-    {
-      const { doc, selection, schema } = editor.state
-      const $after = doc.resolve(Math.min(selection.to, doc.content.size))
-      if (!$after.parent.isTextblock) {
-        const chain = editor.chain()
-        if ($after.nodeAfter?.isTextblock !== true && schema.nodes.docParagraph) {
-          chain.insertContentAt($after.pos, { type: 'docParagraph' })
-        }
-        chain.setTextSelection($after.pos + 1).run()
-      }
-    }
-    return true
+    return insertPictureAtSelection(
+      editor,
+      {
+        dataUrl: stored.dataUrl,
+        ...(stored.vectorUrl ? { vectorUrl: stored.vectorUrl } : {}),
+        base64: m[2],
+        mime: m[1],
+        widthPx: Math.round(natural.width * scale),
+        heightPx: Math.round(natural.height * scale),
+        label,
+        ...(linkTarget ? { linkTarget } : {}),
+      },
+      select,
+    )
   } catch {
+    showToast(t('ribbonImageLoadFail'), 'error')
     return false
   }
 }
@@ -469,11 +518,20 @@ export async function insertImageFromDataUrl(
 export async function insertImageViaDialog(editor: Editor): Promise<void> {
   const picked = await window.desktop.pickImage()
   if (!picked) return
-  await insertImageFromDataUrl(
-    editor,
+  if (!picked.mime) return showToast(t('ribbonImageLoadFail'), 'error')
+  // the caret may be in a header, footer or text box: the editor that holds it takes the picture
+  const sub = getActiveSubEditor()
+  const inserted = await insertImageFromDataUrl(
+    sub ?? editor,
     `data:${picked.mime};base64,${picked.base64}`,
     t('ribbonPictureLabel', { name: picked.name }),
+    undefined,
+    undefined,
+    true,
   )
+  // a text box hands its text to the document, so the picture is in the undo history at once
+  if (inserted && sub && !sub.schema.nodes.hfField)
+    window.dispatchEvent(new Event('ai-docs-commit-tables'))
 }
 
 /** 5 cm × 3 cm default textbox size in EMU (1 cm = 360000 EMU) */
@@ -530,8 +588,12 @@ export function focusTextboxEditorAt(editor: Editor, pos: number): void {
   const box = wrapper?.querySelector('.doc-textbox') as HTMLElement | null
   const sub = box?.querySelector('.doc-textbox-editor') as HTMLElement | null
   if (!box || !sub) return
+  // a caret already waiting in the selected box is let go, so that text mode starts clean
+  sub.blur()
   // a fresh box sits in object mode; the double-click path is what turns its editor on
   box.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  // after what was typed while the box was being placed
+  textboxEditorsIn(box)[0]?.editor.commands.setTextSelection(Number.MAX_SAFE_INTEGER)
   sub.focus()
 }
 
@@ -591,6 +653,7 @@ export function insertShapeAt(
   const textbox: TextboxDisplay = {
     fill: '4472C4',
     borderColor: '2F5496',
+    borderWidthPx: Math.round((NEW_SHAPE_OUTLINE_EMU / 9525) * 100) / 100,
     widthPx: Math.round(widthEmu / 9525),
     heightPx: Math.round(heightEmu / 9525),
     prst,
@@ -641,6 +704,8 @@ function insertLineAt(
   // stroke color on borderColor, zero insets.
   const textbox: TextboxDisplay = {
     borderColor: '000000',
+    // the 1 pt buildLineParagraphXml writes
+    borderWidthPx: 1.33,
     widthPx: Math.round(widthEmu / 9525),
     heightPx: Math.round(heightEmu / 9525),
     prst: kind,
@@ -782,6 +847,8 @@ export interface InsertTabProps extends TabProps {
   onInsertField: (instr: string) => void
   /** Header/Footer ▾ Edit: open the strip editor (the Different-page toggles live on the contextual tab) */
   onHfEdit: (kind: 'header' | 'footer') => void
+  /** Header/Footer ▾ Built-In: put a design on the strip */
+  onHfAction: (action: HfAction) => void
   /** a selection (or a caret in a word) to anchor a new comment on, as in the Review tab */
   canComment: boolean
   onNewComment: () => void
@@ -1451,6 +1518,8 @@ export interface ViewTabProps {
   onReadMode: (v: boolean) => void
   showGrid: boolean
   onShowGrid: (v: boolean) => void
+  /** opens Word's Drawing Grid dialog */
+  onDrawingGrid?: () => void
   splitView: boolean
   onSplitView: (v: boolean) => void
   onPagePreview: () => void
@@ -1477,6 +1546,7 @@ export function ViewTab({
   onReadMode,
   showGrid,
   onShowGrid,
+  onDrawingGrid,
   splitView,
   onSplitView,
   onPagePreview,
@@ -1747,6 +1817,14 @@ export function ViewTab({
             </span>
             <span>{t('ribbonGridlines')}</span>
           </button>
+          {onDrawingGrid && (
+            <button className="rb-big" disabled={!hasDoc} onClick={onDrawingGrid}>
+              <span className="rb-big-icon">
+                <IconGridlines size={BIG} />
+              </span>
+              <span>{t('ribbonDocGridDrawing')}</span>
+            </button>
+          )}
           <button
             className={`rb-big ${showNav ? 'active' : ''}`}
             disabled={!hasDoc}

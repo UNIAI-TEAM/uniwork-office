@@ -51,6 +51,7 @@ import {
   type HostChrome,
   type HostChromePart,
   type HostEvents,
+  type MindChatPayload,
   type HostRequests,
   type InitAck,
   type InitPayload,
@@ -209,6 +210,16 @@ export interface DocsFrameClient {
   reportError(error: ProtocolErrorShape | unknown, fatal?: boolean): void
   /** an AI turn started / ended (additive, X-02); a host before X-02 drops it silently */
   reportAiRun(payload: AiRunPayload): void
+  /**
+   * additive (UNI-3062): the frame's Mind panel is up or turned to another chat, started or
+   * stopped changing the file, or lost its chat to another place. Sent only where `mindDocument`
+   * is effective.
+   */
+  reportMindOpened(payload: MindChatPayload): void
+  reportMindBusy(busy: boolean): void
+  reportMindMoved(conversationId: string): void
+  /** the words that waited in the host's Mind panel, now this frame's to hold */
+  onMindPlace(listener: (payload: MindChatPayload) => void): () => void
   /** answer the host's `doc.download` request (additive, SIZE-F1) */
   handleDownload(handler: HostRequestHandler<'doc.download'>): () => void
   /** answer the host's `ai.start` request (additive, UNI-2264) */
@@ -334,6 +345,8 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     for (const k of CAPABILITY_KEYS) {
       capabilities[k] = p.capabilities[k] === true && options.capabilities[k] === true
     }
+    // the document Mind runs the file's waiting job itself: a job handed over would run twice
+    if (capabilities.mindDocument) capabilities.aiStart = false
     hasInitLimits = p.limits !== undefined
     initLimits = resolveDocumentSizeLimits(p.limits)
     const limits =
@@ -648,10 +661,32 @@ export function createDocsFrameClient(options: DocsFrameClientOptions): DocsFram
     // an empty run_id is omitted: the host validator (isNonEmptyStr) would reject the event
     reportAiRun: ({ state, run_id }) =>
       guarded(() => ep.emit('aiRun', run_id ? { state, run_id } : { state })),
+    reportMindOpened: (payload) => {
+      if (session?.capabilities.mindDocument !== true) return
+      guarded(() => ep.emit('mind.opened', { ...payload }))
+    },
+    reportMindBusy: (busy) => {
+      if (session?.capabilities.mindDocument !== true) return
+      guarded(() => ep.emit('mind.busy', { busy }))
+    },
+    reportMindMoved: (conversationId) => {
+      if (session?.capabilities.mindDocument !== true) return
+      guarded(() => ep.emit('mind.moved', { conversationId }))
+    },
+    onMindPlace: (l) =>
+      ep.on('mind.place', (p) => {
+        if (session?.capabilities.mindDocument === true) l(p as HostEvents['mind.place'])
+      }),
     handleDownload: (h) =>
       ep.handle('doc.download', (p, ctx) => h(p as HostRequests['doc.download']['payload'], ctx)),
     handleAiStart: (h) =>
-      ep.handle('ai.start', (p, ctx) => h(p as HostRequests['ai.start']['payload'], ctx)),
+      ep.handle('ai.start', (p, ctx) => {
+        // a host that sends one anyway must not reach the panel: the Mind runs the file's job itself
+        if (session?.capabilities.aiStart !== true) {
+          throw err('unsupported', 'ai.start was not granted')
+        }
+        return h(p as HostRequests['ai.start']['payload'], ctx)
+      }),
     reportSizeWarning: (payload) => guarded(() => ep.emit('size_warning', { ...payload })),
     reportSaveBlocked: (payload) => guarded(() => ep.emit('save_blocked', { ...payload })),
     reportOpenRefused: (payload) => guarded(() => ep.emit('open_refused', payload)),

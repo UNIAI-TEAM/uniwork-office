@@ -30,6 +30,7 @@ export const hi = {
   uwPickOpening: '“{title}” खोला जा रहा है…',
 
   uwErrNotSignedIn: 'जारी रखने के लिए UniWork में साइन इन करें।',
+  uwNotSent: 'नहीं भेजे गए: {count}। आपने खाता या संगठन बदल दिया है।',
   uwErrSessionExpired: 'आपका UniWork साइन-इन समाप्त हो गया है। फिर से साइन इन करें।',
   uwErrWrongDeployment: 'यह खाता किसी दूसरे UniWork सर्वर का है।',
   uwErrForbidden: 'आपको यह करने की अनुमति नहीं है।',

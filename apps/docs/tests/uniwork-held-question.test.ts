@@ -25,6 +25,9 @@ vi.mock('@genoffice/agent-core', async (orig) =>
   (await import('../../../packages/ui/tests/helpers/fake-agent-loop')).fakeAgentCore(await orig()),
 )
 
+// one test opens the whole editor several times: 20 seconds were too few on a busy machine
+vi.setConfig({ testTimeout: 90_000 })
+
 // the run waits for a document still streaming in: held here as the world says
 const opening = vi.hoisted(() => ({ wait: (): Promise<void> => Promise.resolve() }))
 vi.mock('../src/renderer/phased-content', async (orig) => ({

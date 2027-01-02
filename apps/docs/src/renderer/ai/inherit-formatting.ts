@@ -44,6 +44,7 @@ const INHERITED_PARA_ATTRS = [
   'contextualSpacing',
   'pageBreakBefore',
   'bidi',
+  'bidiOff',
   'autoSpace',
   'shadingFill',
   'borders',

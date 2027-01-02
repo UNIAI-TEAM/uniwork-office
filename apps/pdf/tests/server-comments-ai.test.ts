@@ -45,6 +45,7 @@ function deps(over: Partial<PdfAiDeps>): PdfAiDeps {
     pageOrder: () => [0],
     pageGeom: () => ({ pw: 600, ph: 800, rot: 0 }),
     searchIndex: () => Promise.resolve(INDEX),
+    textInserts: () => [],
     gotoPage: vi.fn(() => true),
     addNote: vi.fn(() => ({ key: 'Pn1' })),
     findNoteRoot: vi.fn(async () => FILE_NOTE),

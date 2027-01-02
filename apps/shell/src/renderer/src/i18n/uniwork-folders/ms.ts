@@ -45,6 +45,7 @@ export const ms = {
     'Folder mengandungi terlalu banyak item untuk dialihkan ke tong sampah sekali gus. Padam kandungannya secara berperingkat dahulu.',
   ufTrashImpactError: 'Kandungan folder tidak dapat dikira. Cuba lagi sebelum memadam.',
   ufFolderGone: 'Folder ini tiada lagi di sini.',
+  ufFolderShelved: 'Folder ini diarkibkan dan baca sahaja.',
   ufFolderNoAccess: 'Anda tidak lagi mempunyai akses kepada folder ini.',
   ufNoPermission: 'Anda tiada kebenaran untuk mengubah folder ini.',
   ufEmptyFolder: 'Folder ini kosong',

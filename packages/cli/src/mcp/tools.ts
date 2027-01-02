@@ -358,7 +358,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'read',
     readOnly: true,
     description:
-      'Structure of a .pptx: slides s_<n> with their elements e_* (kind, text preview, EMU geometry, chart data), tables and with full the whole text and speaker notes. The ids are what slides_apply ops target; ids of edited or created elements change, so read again before a second batch. layouts lists the master layouts for addSlideWithLayout. comments lists review comments (slide, slideId, authorId, idx for deleteComment, author, date, text), at most 1000 for the whole deck (the result says when it left some out) and all of one page with slide, texts clipped like element texts; each page carries commentCount.',
+      "Structure of a .pptx: slides s_<n> with their elements e_* (kind, text preview, EMU geometry, chart data, a shape's fill and line, a picture's source file, pixel size and crop), the page background, tables and with full the whole text, table cells by row and column and speaker notes. The ids are what slides_apply ops target; ids of edited or created elements change, so read again before a second batch. layouts lists the master layouts for addSlideWithLayout. comments lists review comments (slide, slideId, authorId, idx for deleteComment, author, date, text), at most 1000 for the whole deck (the result says when it left some out) and all of one page with slide, texts clipped like element texts; each page carries commentCount.",
     positionals: [{ key: 'file', description: 'path of the .pptx' }],
     options: [
       'slide',
@@ -401,7 +401,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'audit',
     readOnly: true,
     description:
-      'Layout audit of a .pptx: text overflow, out-of-bounds or fully off-slide elements, overlaps and stretched pictures (box aspect off the cropped source aspect by more than 5%) per slide, with the element ids and a suggested setTransform op for slides_apply. Heuristic glyph widths; confirm with slides_render.',
+      'Layout audit of a .pptx: text overflow, out-of-bounds or fully off-slide elements, overlaps and stretched pictures (box aspect off the cropped source aspect by more than 5%) per slide, with the element ids and a suggested setTransform op for slides_apply. Uninstalled fonts are estimated; check slides_render.',
     positionals: [{ key: 'file', description: 'path of the .pptx' }],
     options: ['slide'],
   },

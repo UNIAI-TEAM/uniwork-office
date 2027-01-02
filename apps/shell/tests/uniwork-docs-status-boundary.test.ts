@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UNIWORK_DOC_CHANNELS, type AccountStatus } from '../src/shared/home-api'
 import { TREE_CHANGED_WINDOW_MS } from '../src/main/uniwork-docs/tree-changed'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * FD-13 BE (carried from FD-11 r6: R6-01, R6-02):
@@ -137,6 +138,7 @@ async function createActivatedWiring(onTreeChanged: (payload: { workspaceId: str
     forgetAiHistory: () => undefined,
   })
   created.activate(() => undefined)
+  asPressed(created.service)
   return created
 }
 
@@ -208,7 +210,7 @@ describe('status-callback session boundaries for in-flight folder actions (R6-01
 
     postGate.release()
     const result = await createPromise
-    expect(result.ok).toBe(true)
+    expect(result).toEqual({ ok: false, error: 'not_signed_in' })
 
     await vi.advanceTimersByTimeAsync(TREE_CHANGED_WINDOW_MS)
     expect(treeChangedPushes).toEqual([])
@@ -311,7 +313,7 @@ describe('status-callback session boundaries for in-flight folder actions (R6-01
 
     postGate.release()
     const result = await createPromise
-    expect(result.ok).toBe(true)
+    expect(result).toEqual({ ok: false, error: 'not_signed_in' })
 
     await vi.advanceTimersByTimeAsync(TREE_CHANGED_WINDOW_MS)
     expect(treeChangedPushes).toEqual([])

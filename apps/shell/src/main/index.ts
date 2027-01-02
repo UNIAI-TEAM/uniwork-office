@@ -302,6 +302,7 @@ import {
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
   setSlidesExtraFileMenuItems,
+  setSlidesFileMovedHook,
   setSlidesOpenedHook,
   setSlidesLegacyOpenHook,
   setSlidesHostWindowHook,
@@ -321,6 +322,8 @@ import {
   setPdfRenamedHook,
   setPdfRedactionSavedHook,
   setPdfSaveAsInFlight,
+  setPdfSaveAsRequestedHook,
+  pdfCarriesOldVersions,
 } from '../../../pdf/src/main/pdf-main'
 import { PDF_CHANNELS, type PdfConvertFormat } from '../../../pdf/src/shared/ipc'
 import { pdfTextExportStrings } from '../../../pdf/src/renderer/i18n/strings-text-export'
@@ -4645,6 +4648,7 @@ function createShellWindow(): void {
     openTab: (openPath, options) => ensureTabManager().openDocsTab(openPath, options),
     openAiDocTab: (content) =>
       ensureTabManager().openDocsTab(undefined, { newBlank: true, aiContent: content }),
+    openResultDocTab: (doc) => ensureTabManager().openDocsTab(undefined, { resultDoc: doc }),
     listTabs: () =>
       (tabManager?.list() ?? [])
         .filter((t) => t.kind === 'docs')
@@ -4706,6 +4710,8 @@ function createShellWindow(): void {
     recordRecentFile(path)
     applyPendingProject(wc.id, applyPendingDir(wc.id, path))
   })
+  // File > Rename / Move inside a deck: recents, stars, project history and tabs follow
+  setSlidesFileMovedHook(afterFileMoved)
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
@@ -4754,6 +4760,12 @@ function createShellWindow(): void {
     applyPendingProject(wc.id, applyPendingDir(wc.id, path))
   })
   // pdf content-derived auto-rename: the file moved on disk, follow it everywhere
+  // the Save the reader pressed was refused by the file or its folder: the tab they are
+  // looking at goes on to Save As. A tab left since then does not
+  setPdfSaveAsRequestedHook((wc) => {
+    const tab = activePdfTarget()
+    if (tab?.webContents === wc) void savePdfAs(tab)
+  })
   setPdfRenamedHook((wc, oldPath, newPath) => {
     manager.setTabFileFor(wc.id, newPath)
     detachedSetFileFor(wc.id, newPath)
@@ -4991,8 +5003,8 @@ async function saveActiveTabToUniWork(): Promise<boolean> {
  * and route through the normal File > Open pipeline; detached editor windows
  * can host the drop target, so the shell must reveal itself after opening.
  */
-const droppedFilesDeps = () => ({
-  openDocumentPath: (path: string) => openDocumentPath(path, false, true),
+const droppedFilesDeps = (placement?: DocsDropPlacement) => ({
+  openDocumentPath: (path: string) => openDocumentPath(path, false, true, placement),
   revealShellWindow,
   showWarning: showAppWarning,
   unsupportedMessage: (exts: string[]) => tm('errUnsupportedExt', { ext: exts.join(', ') }),
@@ -5217,19 +5229,29 @@ function registerDroppedFilesIpc(): void {
   })
   // a new Docs view reports ready, and only then replaces the view on screen (#3457)
   guardedIpc.on('app:tab-ready', (event) => tabManager?.revealReadyTab(event.sender.id))
-  guardedIpc.on(DROP_OPEN_CHANNEL, (_event, raw: unknown) =>
-    handleDroppedFiles(raw, droppedFilesDeps()),
-  )
+  guardedIpc.on(DROP_OPEN_CHANNEL, (event, raw: unknown, afterTabId: unknown) => {
+    // only the shell window's own tab strip names a tab to open behind
+    const placement =
+      event.sender === shellWindow?.webContents && typeof afterTabId === 'string'
+        ? { afterTabId }
+        : undefined
+    handleDroppedFiles(raw, droppedFilesDeps(placement))
+  })
   guardedIpc.on(UNIWORK_DOC_CHANNELS.homeReady, (event) => {
     if (event.sender === shellWindow?.webContents) homeRequests.ready(event.sender)
   })
 }
 
 /** the single router: extension decides which module owns the file; false = nothing opened */
-function openDocumentPath(filePath: string, background = false, deferReveal = false): boolean {
+function openDocumentPath(
+  filePath: string,
+  background = false,
+  deferReveal = false,
+  placement?: DocsDropPlacement,
+): boolean {
   // UNI-3062: a blank document about to be moved to the trash stays once it is opened
   uniworkDocs?.service.openingPath(filePath)
-  return routeDocumentPath(filePath, background, deferReveal)
+  return routeDocumentPath(filePath, background, deferReveal, placement)
 }
 
 /**
@@ -5395,12 +5417,19 @@ const cloudLegacyConverter = createCloudLegacyConverter({
   t: (key, params) => tLegacyOpen(currentLang(), key, params),
 })
 
+/** Tracks the last insertion anchor for one drop of one or more Docs files. */
+interface DocsDropPlacement {
+  afterTabId: string
+}
+
 function routeDocumentPath(
   filePath: string,
   /** add the tab without showing it; an already open one stays where it is (#2990) */
   background = false,
   /** keep the current view on screen until a new Docs view is ready (OS drops, #3457) */
   deferReveal = false,
+  /** dropped on a Docs tab: new Docs tabs go behind it */
+  placement?: DocsDropPlacement,
 ): boolean {
   // G5-04g: every open route (File > Open, recents, argv, drag, MCP, a module
   // asking for another file) passes through here, so a working copy whose folder
@@ -5426,7 +5455,14 @@ function routeDocumentPath(
     if (existing) {
       if (!background) tabManager.activateTab(existing)
     } else if (background) tabManager.addBackgroundTab('docs', filePath)
-    else tabManager.openDocsTab(filePath, { deferReveal })
+    else {
+      const newTabId = tabManager.openDocsTab(filePath, {
+        deferReveal,
+        afterTabId: placement?.afterTabId,
+      })
+      // advance only for new tabs, so files already open keep their positions
+      if (placement) placement.afterTabId = newTabId
+    }
     return true
   }
   if (XLSX_RE.test(filePath)) {
@@ -5987,10 +6023,10 @@ function registerHomeIpc(): void {
   })
 
   guardedIpc.handle(HOME_CHANNELS.openPath, (event, path: unknown) => {
-    if (typeof path !== 'string' || !path || path.length > 4096) return
+    if (typeof path !== 'string' || !path || path.length > 4096) return 'refused'
     // an editor view (markdown wiki links) opens notes only; the shell keeps every document type
-    if (!isAbsolute(path) || isUniworkBoundPath(path)) return
-    if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return
+    if (!isAbsolute(path) || isUniworkBoundPath(path)) return 'refused'
+    if (event.sender !== shellWindow?.webContents && !editorMayOpenPath(path)) return 'refused'
     const ownDoc =
       tabManager?.describeWebContents(event.sender.id)?.filePath ??
       detachedFilePathFor(event.sender.id)
@@ -5998,15 +6034,18 @@ function registerHomeIpc(): void {
       !isUserVisibleFile(path, fileTargetSources()) &&
       !canReadAttachment(event.sender, path, ownDoc, isUniworkBoundPath)
     )
-      return
+      return 'refused'
     // "Stay on Home when opening a document" (#2990): a document opened from the
     // Home page while Home is on screen is added as a tab without switching to it
     const background =
       stayOnHomeEnabled() &&
       event.sender === shellWindow?.webContents &&
       tabManager?.homeIsActive() === true
-    openDocumentPath(path, background)
+    const opened = openDocumentPath(path, background)
     fileIndexer?.refresh()
+    if (opened) return undefined
+    // only a path the view may open is told apart as missing
+    return existsSync(path) ? 'refused' : 'missing'
   })
 
   guardedIpc.handle(HOME_CHANNELS.wbLoadAll, () =>
@@ -7849,9 +7888,10 @@ async function savePdfAs(tab = activePdfTarget()): Promise<void> {
     })
     const target = pdfSaveAsTarget(picked, tab.filePath)
     if (!target) return
-    if (pdfIsDirty(tab.webContents.id)) {
+    if (pdfIsDirty(tab.webContents.id) || pdfCarriesOldVersions(tab.filePath)) {
       // Renderer applies its pending edits onto the source bytes; the pdf main
-      // process writes the result to the picked path only
+      // process writes the result to the picked path only, without the versions
+      // that earlier saves replaced
       if (!(await requestPdfSaveAs(tab.webContents, target))) return
     } else {
       // No pending edits → a byte-identical copy

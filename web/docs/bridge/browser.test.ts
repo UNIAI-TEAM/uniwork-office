@@ -251,6 +251,11 @@ describe('clipboard', () => {
     const item = (write.mock.calls[0] as unknown as [FakeClipboardItem[]])[0][0]!
     expect(Object.keys(item.items).sort()).toEqual(['image/png', 'text/html'])
     expect(await item.items['text/html']!.text()).toContain('width="40"')
+    // a picture in a line of text carries its whole drawing, far past a plain size
+    const long = JSON.stringify({ imageWidthPx: 40, runPicture: { xml: 'x'.repeat(5000) } })
+    expect(await browser.copyImageToClipboard(png, long)).toBe(true)
+    const second = (write.mock.calls[1] as unknown as [FakeClipboardItem[]])[0][0]!
+    expect(await second.items['text/html']!.text()).toContain('data-image-meta="')
     vi.unstubAllGlobals()
   })
 })

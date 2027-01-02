@@ -543,13 +543,16 @@ describe('Docs sources', () => {
     const app = readFileSync(join(RENDERER, 'App.tsx'), 'utf8')
     const quick = app.slice(app.indexOf('const quickActions = useMemo('))
     const block = quick.slice(0, quick.indexOf('autoSaveToggleVisible('))
-    for (const [id, name] of [
-      ['save', 'appSave'],
-      ['undo', 'appUndo'],
-      ['redo', 'appRedo'],
+    // Undo and Redo name the step they would take, and fall back to the command's own name
+    for (const [id, label] of [
+      ['save', "{t('appSave')}"],
+      ['undo', '{undoLabel}'],
+      ['redo', '{redoLabel}'],
     ]) {
-      expect(block).toContain(`aria-label={t('${name}')}`)
+      expect(block).toContain(`aria-label=${label}`)
       expect(block).toContain(`aria-keyshortcuts={shortcutAria('${id}') || undefined}`)
     }
+    expect(app).toMatch(/const undoLabel = .*: t\('appUndo'\)/)
+    expect(app).toMatch(/const redoLabel = .*: t\('appRedo'\)/)
   })
 })

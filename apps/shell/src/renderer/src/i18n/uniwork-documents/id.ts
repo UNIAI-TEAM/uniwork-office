@@ -30,6 +30,7 @@ export const id = {
   uwPickOpening: 'Membuka “{title}”…',
 
   uwErrNotSignedIn: 'Masuk ke UniWork untuk melanjutkan.',
+  uwNotSent: 'Tidak terkirim: {count}. Anda beralih akun atau organisasi.',
   uwErrSessionExpired: 'Masuk UniWork Anda sudah kedaluwarsa. Silakan masuk lagi.',
   uwErrWrongDeployment: 'Akun ini milik server UniWork yang berbeda.',
   uwErrForbidden: 'Anda tidak memiliki izin untuk melakukan itu.',

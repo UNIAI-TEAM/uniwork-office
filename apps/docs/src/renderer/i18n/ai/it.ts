@@ -38,6 +38,9 @@ export const it = {
   aiAskSendNow: 'Invia ora',
   aiAskQueue: 'Aggiungi alla coda',
   aiAskUpdate: 'Aggiorna',
+  aiAskPolish: 'Migliora',
+  aiAskShorten: 'Accorcia',
+  aiAskExpand: 'Amplia',
   aiChipPolish: 'Rifinisci questo passaggio',
   aiChipShorten: 'Rendi questo passaggio più conciso',
   aiChipExpand: 'Espandi questo passaggio',
@@ -136,6 +139,7 @@ export const it = {
   aiImagesSendFailed:
     'Impossibile leggere le immagini allegate; questo messaggio è stato inviato senza immagini',
   aiImageReadFail: '{name}: lettura non riuscita',
+  aiMindNoPictures: 'Mind non può ancora leggere le immagini allegate a una domanda.',
   aiTooManyImages: 'Al massimo {max} immagini per messaggio; quelle in eccesso sono state ignorate',
   aiUnknownError: 'Errore sconosciuto',
   aiTimeoutError:

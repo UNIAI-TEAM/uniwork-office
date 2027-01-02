@@ -16,6 +16,8 @@ import {
   markDocsNewBlank,
   queueDocsAiContent,
   queueDocsAiPreset,
+  queueDocsResultDoc,
+  type ResultDoc,
   requestDocsClose,
   setActiveDocsResolver,
   teardownDocsRenderer,
@@ -725,8 +727,12 @@ export class TabManager {
       newBlank?: boolean
       aiContent?: AiDocContent
       aiPreset?: AiPresetPayload
+      /** a made document (a comparison result) this tab shows, untitled */
+      resultDoc?: ResultDoc
       /** hold the previous view on screen until this renderer is ready (OS file drops, #3457) */
       deferReveal?: boolean
+      /** the Docs tab to insert behind (a file dropped on it); the end when it is gone */
+      afterTabId?: string | undefined
     },
   ): string {
     const view = createDocsView(openPath)
@@ -734,11 +740,17 @@ export class TabManager {
     if (options?.newBlank) markDocsNewBlank(view.webContents.id)
     if (options?.aiContent) queueDocsAiContent(view.webContents.id, options.aiContent)
     if (options?.aiPreset) queueDocsAiPreset(view.webContents.id, options.aiPreset)
+    if (options?.resultDoc) queueDocsResultDoc(view.webContents.id, options.resultDoc)
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
-    this.tabs.push({
+    const afterTabId = options?.afterTabId
+    const targetIndex =
+      afterTabId === undefined
+        ? -1
+        : this.tabs.findIndex((tab) => tab.kind === 'docs' && tab.id === afterTabId)
+    this.tabs.splice(targetIndex < 0 ? this.tabs.length : targetIndex + 1, 0, {
       lastActiveAt: Date.now(),
       id,
       kind: 'docs',

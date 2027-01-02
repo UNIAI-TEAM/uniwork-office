@@ -81,6 +81,8 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
       : bounds
   },
   add_table: (op) => rangeOf(op.range),
+  // "Place in cell": the picture takes the place of what the cell holds
+  add_image: (op) => (op.placement === 'inCell' ? cellOf(op.anchorCell) : null),
   // Deleting rows/columns takes the withheld cells with them; the marks stay
   // where they are and would then describe whatever shifted into place.
   delete_rows: (op) => rowBand(op.row, op.count),

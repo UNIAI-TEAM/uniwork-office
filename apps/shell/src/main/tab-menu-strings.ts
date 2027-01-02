@@ -68,7 +68,7 @@ const tabMenuStrings = defineStrings({
   },
   vi: {
     menuTabSave: 'Lưu',
-    menuTabSaveAs: 'Lưu thành…',
+    menuTabSaveAs: 'Lưu dưới dạng…',
     menuTabPrint: 'In…',
     menuTabRename: 'Đổi tên',
     menuTabDuplicate: 'Nhân bản (sao chép file đã lưu)',

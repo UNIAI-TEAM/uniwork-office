@@ -104,6 +104,7 @@ import {
   runningUndoStep,
   undoneDeleteParamsOf,
   undoStackDepth,
+  undoStackItems,
 } from './undo-carry'
 import {
   noteFormulaCellEdits,
@@ -127,12 +128,12 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  isWriteRefused,
   leaveHanded,
   useHandedLine,
   useUniworkSendGate,
   belowDraft,
   useTimedNotice,
-  isWriteRefused,
 } from '@genoffice/ui'
 
 import {
@@ -209,6 +210,7 @@ import {
   composeSkills,
   createImageUrlRegistry,
   type AgentImage,
+  type AgentSkill,
 } from '@genoffice/agent-core'
 import { forThisConversation, startRun, storePasted } from './ai/conversation'
 import { createRunNotices } from './ai/run-notices'
@@ -292,6 +294,9 @@ import { rangeScreenRect } from './shape-draw'
 import { createAiDocument } from './ai/create-document'
 import { attachRunFootprint, createRunWriteLedger } from './ai/apply-footprint'
 import { createWorkbookSkill } from './ai/workbook-skill'
+import { useSheetsMind } from './ai/use-sheets-mind'
+import { previewCall } from './ai/mind-preview'
+import type { SheetsMindPanelProps } from './ai/SheetsMindPanel'
 import { findWorkbookCells, selectWorkbookRange } from './ai/workbook-search'
 import { ImportProgressCard } from './ImportProgressCard'
 import { useImportProgress } from './import-progress'
@@ -749,6 +754,7 @@ import { showToast } from './toast-bus'
 import {
   planSheetRowDelete,
   rowMoveFixes,
+  refusedDuringChange,
   refuseWith,
   rowActionRunning,
   rowMoveOf,
@@ -1299,12 +1305,10 @@ export function App({
     [anyWorkbookGate],
   )
   // another account signed in: the box about the selection goes with the words in it
+  const aiAskDraftRef = useRef('')
   useAccountCut(() => {
     setAiSelectionAskAnchor(null)
     setAiPreset(null)
-  })
-  const aiAskDraftRef = useRef('')
-  useAccountCut(() => {
     aiAskDraftRef.current = ''
   })
   const selectionDragRef = useRef<{
@@ -2467,41 +2471,107 @@ export function App({
   const preparingRef = useRef<{ readonly end: () => void } | null>(null)
   const sendGenerationRef = useRef(0)
 
+  const sheetsSkillRef = useRef<AgentSkill | null>(null)
+  function sheetsSkill(): AgentSkill {
+    return (sheetsSkillRef.current ??= composeSheetsSkill())
+  }
+
+  function composeSheetsSkill(): AgentSkill {
+    return composeSkills(
+      'sheets+files',
+      '',
+      [
+        createWorkbookSkill(sheetsSkillDeps()),
+        gateSkill(createFilesSkill(sentFiles), () => cap('attachments')),
+        // the web frame offers only what the host grants (ai/skill-gate.ts): no workbook merge
+        // (C11), web search / image search / generation per grant
+        gateSkill(
+          createMergeSkill({
+            getAttachments: sentFiles,
+            mergePaths: mergePathsWithUndo((paths) => {
+              const runtime = univerRef.current
+              if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
+              const left = workbookLeft()
+              return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage, left }, paths)
+            }, patchLastAssistant),
+          }),
+          () => cap('mergeWorkbooks'),
+        ),
+        gateSkill(createSearchSkill(), () => cap('webSearch')),
+        createImageSkill(
+          () =>
+            cap('imageGeneration') &&
+            imageGenerationAvailable(aiSettingsRef.current, gskLoggedInRef.current),
+          () => cap('imageSearch'),
+          imageUrlsRef.current,
+        ),
+      ].map((skill) => restrictToReading(skill, () => aiViewOnlyRef.current)),
+    )
+  }
+
   const agentLoopRef = useRef<AgentLoop | null>(null)
+  /** what a workbook's Mind is known by: a rename keeps it; null where there is none */
+  const documentKey = (path: string | undefined): string | null => {
+    const key = path === undefined ? null : window.desktopApi.mindKey?.(path)
+    return typeof key === 'string' ? key : null
+  }
+  // web frames whose host grants it run the document's Mind in the AI dock instead of this loop
+  const mind = useSheetsMind({
+    skill: sheetsSkill,
+    prompt,
+    setPrompt,
+    documentName: workbookFile?.name ?? '',
+    path: workbookFile?.path,
+    host: {
+      undoSteps: () => undoStackItems(univerRef.current),
+      undo: async (steps) => {
+        const api = univerRef.current?.univerAPI
+        if (!api) throw new Error('the workbook is closed')
+        for (let step = 0; step < steps; step += 1) await api.undo()
+      },
+      preview: (call) =>
+        previewCall(
+          call,
+          {
+            ...sheetsSkillDeps(),
+            proposeOperations: (operations, summary) =>
+              proposeOperationsImpl(
+                {
+                  ...planContext(),
+                  setPreview: () => {},
+                  lazyPreviewRef: { current: null },
+                  autoApplySafePlan: async () => ({ ok: false, reason: 'preview' }),
+                },
+                operations,
+                summary,
+              ),
+          },
+          t,
+        ),
+      revision: () => `${editRevisionRef.current}:${undoStackDepth(univerRef.current)}`,
+      ready: async () => {
+        while (openingWorkbookRef.current) await new Promise((done) => setTimeout(done, 200))
+      },
+      runStarted: () => {
+        setAiRunScope(aiScopeDismissed ? null : aiScope)
+        aiApplyPromisesRef.current = []
+        runWriteLedgerRef.current.reset()
+        mind.wrote(null)
+        setAiBusy(true)
+      },
+      runEnded: () => {
+        settleClarify({ answers: '', cancelled: true })
+        setAiRunScope(undefined)
+        void autoSaveCompletedAiRun().finally(() => setAiBusy(false))
+      },
+      wrote: (write) => mind.wrote(runWriteLedgerRef.current.record(write)),
+    },
+  })
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
       transport: createElectronTransport(() => aiSettingsRef.current!),
       systemSuffix: aiLangDirective,
-      skill: composeSkills(
-        'sheets+files',
-        '',
-        [
-          createWorkbookSkill(sheetsSkillDeps()),
-          gateSkill(createFilesSkill(sentFiles), () => cap('attachments')),
-          // the web frame offers only what the host grants (ai/skill-gate.ts): no workbook merge
-          // (C11), web search / image search / generation per grant
-          gateSkill(
-            createMergeSkill({
-              getAttachments: sentFiles,
-              mergePaths: mergePathsWithUndo((paths) => {
-                const runtime = univerRef.current
-                if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
-                const left = workbookLeft()
-                return mergeAttachedWorkbooks({ runtime, lazyWorkbookRef, setMessage, left }, paths)
-              }, patchLastAssistant),
-            }),
-            () => cap('mergeWorkbooks'),
-          ),
-          gateSkill(createSearchSkill(), () => cap('webSearch')),
-          createImageSkill(
-            () =>
-              cap('imageGeneration') &&
-              imageGenerationAvailable(aiSettingsRef.current, gskLoggedInRef.current),
-            () => cap('imageSearch'),
-            imageUrlsRef.current,
-          ),
-        ].map((skill) => restrictToReading(skill, () => aiViewOnlyRef.current)),
-      ),
+      skill: sheetsSkill(),
       events: {
         onText: (text) => {
           // Status bar (and the ribbon-row status span) show a short state only;
@@ -2893,6 +2963,8 @@ export function App({
     aiApplyPromisesRef.current = []
     endPreparing()
     endConversation()
+    // the first workbook takes nobody's place: the frame's own turn may be waiting for it
+    if (lazyWorkbookRef.current) mind.stop()
   }
 
   /// A citation link in an AI answer ([B12](sheetnav://B12)): jump the grid to
@@ -3011,7 +3083,21 @@ export function App({
       marksChanged()
       return
     }
-    setRedactDialog(intent.dialog)
+    // A single cell shows its own text too, for the reader only: the label is
+    // made without it (RedactDialog in @genoffice/ui).
+    let selection = intent.dialog.rangeLabel
+    if (request.isSingleCell) {
+      try {
+        const value = workbook
+          ?.getSheetBySheetId(request.sheetId)
+          ?.getRange(intent.dialog.rangeLabel)
+          .getValue()
+        if (value !== null && value !== undefined && value !== '') selection += `: ${value}`
+      } catch {
+        // An unreadable cell just shows its address.
+      }
+    }
+    setRedactDialog({ ...intent.dialog, selection })
   }
 
   /** Commit the label the reader typed. */
@@ -4776,6 +4862,7 @@ export function App({
       (event) => {
         const state = lazyWorkbookRef.current
         if (event.cancel || journalSuppression.active || !state) return
+        if (refusedDuringChange(event, refuse)) return
         if (event.id === SET_NUMFMT_MUTATION || event.id === REMOVE_NUMFMT_MUTATION) {
           if (!numfmtMutationWithinBudget(event.params)) {
             event.cancel = true
@@ -4873,25 +4960,22 @@ export function App({
               return
             }
           }
-          const rowDelete =
-            gridSheet && commandRange && event.id.startsWith('sheet.command.remove-row')
-              ? {
-                  sheet: gridSheet,
-                  plan: planSheetRowDelete(state, gridSheet, {
-                    start: commandRange.startRow,
-                    end: commandRange.endRow,
-                  }),
-                }
-              : null
-          if (rowDelete?.plan.kind === 'refuse') {
+          if (!gridSheet || !commandRange || !event.id.startsWith('sheet.command.remove-row')) {
+            return
+          }
+          const plan = planSheetRowDelete(state, gridSheet, {
+            start: commandRange.startRow,
+            end: commandRange.endRow,
+          })
+          if (plan.kind === 'refuse') {
             event.cancel = true
-            refuse(rowDelete.plan.messageKey)
+            refuse(plan.messageKey)
             return
           }
           // The confirm command only asks; the delete it runs comes back here.
-          if (rowDelete?.plan.kind === 'steps' && !event.id.endsWith('-confirm')) {
+          if (plan.kind === 'steps' && !event.id.endsWith('-confirm')) {
             event.cancel = true
-            void runRowDelete(rowActionContext, rowDelete.sheet, rowDelete.plan)
+            void runRowDelete(rowActionContext, gridSheet, plan)
           }
           return
         }
@@ -5654,6 +5738,12 @@ export function App({
     boxFiles?: readonly AttachmentMeta[],
   ): boolean {
     const instruction = (overrideInstruction ?? prompt).trim()
+    // the document's Mind holds its own queue and box: it takes every question there is
+    if (mind.panel !== undefined) {
+      if (!instruction || !mind.ask(instruction)) return false
+      if (overrideInstruction === undefined) setPrompt('')
+      return true
+    }
     if (!instruction || aiBusy) return false
     // nothing can run before the AI settings are read (the regex planner would answer a question
     // meant for the model), nor while the loop is busy or a run is still starting: the caller keeps
@@ -5853,7 +5943,7 @@ export function App({
    *
    * All plans (content, format, and structural) commit immediately for a
    * smoother, Google-Sheets-like flow — AI edits share the ribbon's command
-   * channel + edit journal, so undo (⌘Z / the reply's roll-back) covers everything.
+   * channel + edit journal; undo is offered where the apply proves it (undo-batch.ts).
    *
    * The CAS/planStillMatches guards inside plan()/handleLazyApply are preserved
    * — auto-apply never bypasses the "workbook changed since preview" check.
@@ -5873,19 +5963,22 @@ export function App({
       plan.structuralChanges.length
     const state = lazyWorkbookRef.current
     if (state) {
-      const undoDepthBefore = undoStackDepth(univerRef.current)
       // Lazy path reads lazyPreviewRef (a ref, already set by the caller) —
       // safe to invoke synchronously right after propose.
       const apply = handleLazyApply(state).then((outcome) => {
         if (left()) return outcome
         if (outcome.ok || outcome.partiallyApplied) {
-          const undoSteps = Math.max(0, undoStackDepth(univerRef.current) - undoDepthBefore)
-          // Patch last assistant message with inline undo button.
+          const proven = outcome.undoEntry !== undefined
+          // Patch last assistant message with inline undo button: 0 steps, and so
+          // no button, once one apply of the reply cannot be taken back.
           patchLastAssistant((entry) => ({
             ...entry,
             autoApplied: {
               opCount: (entry.autoApplied?.opCount ?? 0) + opCount,
-              undoSteps: (entry.autoApplied?.undoSteps ?? 0) + undoSteps,
+              undoSteps:
+                proven && entry.autoApplied?.undoSteps !== 0
+                  ? (entry.autoApplied?.undoSteps ?? 0) + 1
+                  : 0,
             },
           }))
         }
@@ -6778,9 +6871,18 @@ export function App({
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
+    let initialViewportReady = false
     // from here on nothing keeps the new one from taking the place
     if (!opts?.continueChat) stopForOtherWorkbook()
-    let initialViewportReady = false
+    else if (documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path)) {
+      // saved as another document: work begun in the old one ends, the chat goes on
+      workbookTurnRef.current++
+      handleStopAgent()
+      // a run that waits to be saved ends here: its save is not done in the other document
+      setAiRunScope(undefined)
+      setAiBusy(false)
+      mind.stop()
+    }
     setWorkbookFile(selected)
     aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
@@ -7813,6 +7915,16 @@ export function App({
     ) : null
 
   const aiScopeChip = resolveScopeChip(aiRunScope, aiScope, aiScopeDismissed)
+  const aiClarifyCard: SheetsMindPanelProps['clarify'] = aiClarify
+    ? {
+        questions: aiClarify,
+        onSubmit: (answers, qa) => {
+          setChat((previous) => withReceipt(previous, qa))
+          settleClarify({ answers })
+        },
+        onSkip: () => settleClarify({ answers: '', cancelled: true }),
+      }
+    : null
 
   return (
     <>
@@ -7946,6 +8058,25 @@ export function App({
         onRemoveAttachment={handleRemoveAttachment}
         onPromptChange={setPrompt}
         onSend={handleSend}
+        mind={
+          mind.panel && {
+            ...mind.panel,
+            scopeRange: aiScopeChip.range,
+            scopeColumns: aiScopeChip.columns ?? null,
+            scopeLocked: aiScopeChip.locked,
+            onScopeDismiss: () => {
+              setAiScopeDismissed(true)
+              setAiSelectionAskAnchor(null)
+            },
+            holdScope: () => {
+              const scope = aiScopeDismissed ? null : aiScope
+              // what the chip would say of the selection as it is now, not of a running turn's
+              const { range, columns } = resolveScopeChip(undefined, aiScope, aiScopeDismissed)
+              return { range, columns: columns ?? null, apply: () => setAiRunScope(scope) }
+            },
+            clarify: aiClarifyCard,
+          }
+        }
         onStop={handleStopAgent}
         onNewChat={handleNewChat}
         onUndo={handleUndo}
@@ -7983,18 +8114,7 @@ export function App({
         onAutoSaveChange={setAutoSave}
         autoSaveHidden={autoSaveLocked}
         aiViewOnly={aiViewOnly}
-        aiClarify={
-          aiClarify
-            ? {
-                questions: aiClarify,
-                onSubmit: (answers, qa) => {
-                  setChat((previous) => withReceipt(previous, qa))
-                  settleClarify({ answers })
-                },
-                onSkip: () => settleClarify({ answers: '', cancelled: true }),
-              }
-            : null
-        }
+        aiClarify={aiClarifyCard}
         selectedChart={selectedChart}
         selectedShape={selectedShape}
         selectedVisualKind={
@@ -8137,7 +8257,7 @@ export function App({
         <RedactDialog
           // the dialog makes its default from these names, never from a cell's value
           usedLabels={marksRef.current.labels()}
-          rangeLabel={redactDialog.rangeLabel}
+          selection={redactDialog.selection}
           onSubmit={onRedactConfirm}
           onCancel={() => {
             setRedactDialog(null)

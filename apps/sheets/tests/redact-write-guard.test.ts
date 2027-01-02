@@ -76,6 +76,7 @@ describe('a write that reaches a withheld cell is refused', () => {
       { op: 'find_replace', sheetId: 'sh1', range: 'B1:B5', find: 'a', replace: 'b' },
       { op: 'merge_cells', sheetId: 'sh1', range: 'B1:B5' },
       { op: 'add_table', sheetId: 'sh1', range: 'A1:B5' },
+      { op: 'add_image', sheetId: 'sh1', path: 'x', anchorCell: 'B2', placement: 'inCell' },
     ]
     for (const op of ops) {
       expect(guard([op]), `${op.op} should be refused`).not.toBeNull()

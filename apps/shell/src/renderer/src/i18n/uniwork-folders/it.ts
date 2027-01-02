@@ -46,6 +46,7 @@ export const it = {
   ufTrashImpactError:
     'Impossibile contare il contenuto della cartella. Riprova prima di eliminarla.',
   ufFolderGone: 'Questa cartella non è più qui.',
+  ufFolderShelved: 'Questa cartella è archiviata e di sola lettura.',
   ufFolderNoAccess: 'Non hai più accesso a questa cartella.',
   ufNoPermission: 'Non hai l’autorizzazione per modificare questa cartella.',
   ufEmptyFolder: 'Questa cartella è vuota',

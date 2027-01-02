@@ -38,8 +38,9 @@ export interface AgentRunResult {
 export interface AgentLoopEvents<TSnapshot> {
   /** cumulative assistant text of the current turn (call per delta) */
   onText?(text: string): void
-  /** a tool is about to execute (UI shows a live "running" indicator; onToolExecuted always follows) */
-  onToolStart?(call: AgentToolCall): void
+  /** a tool is about to execute (UI shows a live "running" indicator; onToolExecuted always follows).
+   * The document Mind adds the snapshot until the run has changed something. */
+  onToolStart?(call: AgentToolCall, snapshotBefore?: TSnapshot): void
   onToolExecuted?(event: ToolExecutedEvent<TSnapshot>): void
   /** a turn requested tools and they ran; the loop is going back to the model */
   onTurnEnd?(): void

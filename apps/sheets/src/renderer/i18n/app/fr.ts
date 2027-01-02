@@ -378,6 +378,7 @@ export const fr = {
   appLargeFilterApplying: 'Application du filtre sur le fichier…',
   appLargeFilterSelectValues:
     'Désélectionnez tout, puis cochez les valeurs à conserver. La recherche porte sur toute la colonne.',
+  appChangeRunning: 'Une autre modification est en cours. Réessayez quand elle sera terminée.',
   appReadyInitial: 'Prêt pour une commande Mind locale et déterministe.',
   appAiThinking: 'Mind réfléchit…',
   appAiDone: 'Mind a terminé',

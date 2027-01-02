@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { Editor } from '@tiptap/core'
 import {
   DocParagraph,
   DocProtected,
   anchorLineSpec,
+  editorExtensions,
   ruleOverlaySpec,
 } from '../src/renderer/editor/extensions'
 
@@ -56,6 +58,33 @@ describe('floating textbox anchor line', () => {
     expect(line?.[1].style).toContain('margin-bottom')
   })
 
+  it('draws the line as its own strut under a side-wrapped first box', () => {
+    const out = DocProtected.config.renderHTML!.call(
+      DocProtected as never,
+      {
+        node: {
+          attrs: {
+            blockType: 'passthrough',
+            docxIndex: 3,
+            label: 'Text box',
+            imageWrap: 'square-right',
+            textboxes: [
+              { paras: [], floating: true, wrapSides: true, widthPx: 83, heightPx: 62 },
+              { paras: [], floating: true, wrapSides: true, widthPx: 83, heightPx: 62 },
+            ],
+            anchorLine: { styleId: 'Caption', spaceAfter: 160 },
+          },
+        },
+        HTMLAttributes: {},
+      } as never,
+    ) as unknown as [string, Record<string, string>, ...unknown[]]
+    expect(out[1]['data-line-style']).toBe('Caption')
+    const line = out.slice(2).find((c) => Array.isArray(c) && c[0] === 'p') as
+      [string, Record<string, string>] | undefined
+    expect(line?.[1].class).toContain('doc-anchor-strut')
+    expect(line?.[1].style).toContain('margin-bottom')
+  })
+
   it('lifts stray runs by their own face and puts the space-after on the wrapper', () => {
     const out = DocProtected.config.renderHTML!.call(
       DocProtected as never,
@@ -91,6 +120,93 @@ describe('floating textbox anchor line', () => {
     expect(poppins[1].class).toContain('doc-run-lf')
     expect(poppins[1].style).toMatch(/--doc-line-factor:1\.[0-9]+$/)
     expect(plain[1].class ?? '').not.toContain('doc-run-lf')
+  })
+
+  it('adds no empty line after a side-wrapped box whose paragraph has text', () => {
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'docProtected',
+            attrs: {
+              blockType: 'passthrough',
+              docxIndex: 0,
+              label: 'Text box',
+              imageWrap: 'square-left',
+              textboxes: [
+                { paras: [], floating: true, wrapSides: true, widthPx: 83, heightPx: 62 },
+              ],
+              anchorLine: { styleId: null },
+              strayRuns: [{ text: 'question text' }],
+            },
+          },
+          {
+            type: 'docProtected',
+            attrs: {
+              blockType: 'image',
+              docxIndex: 1,
+              label: 'Image',
+              imageDataUrl: 'data:image/png;base64,AAAA',
+              imageWrap: 'square-left',
+              anchorLine: { styleId: null },
+            },
+          },
+        ],
+      },
+    })
+    const lines = editor.view.dom.querySelectorAll(':scope > .doc-anchor-line')
+    expect(lines).toHaveLength(1)
+    expect(lines[0].previousElementSibling?.getAttribute('data-doc-protected')).toBe('image')
+    editor.destroy()
+  })
+
+  const strayOf = (attrs: Record<string, unknown>) => {
+    const out = DocProtected.config.renderHTML!.call(
+      DocProtected as never,
+      {
+        node: {
+          attrs: {
+            blockType: 'passthrough',
+            docxIndex: 3,
+            label: 'Text box',
+            textboxes: [{ paras: [], floating: true, widthPx: 37, heightPx: 33 }],
+            strayRuns: [{ text: 'Heading', rtl: true }],
+            strayIndent: { leftTwips: 400, rightTwips: 200, firstLineTwips: 720 },
+            ...attrs,
+          },
+        },
+        HTMLAttributes: {},
+      } as never,
+    ) as unknown as unknown[]
+    return out
+      .slice(2)
+      .find(
+        (c) => Array.isArray(c) && (c[1] as Record<string, string>).class === 'doc-textbox-stray',
+      ) as [string, Record<string, string>, ...unknown[]]
+  }
+
+  it('lays the stray line of a bidi anchor paragraph out right to left', () => {
+    const style = strayOf({ strayBidi: true })[1].style
+    expect(style).toContain('direction:rtl')
+    expect(style).toContain('margin-right:20pt')
+    expect(style).toContain('margin-left:10pt')
+    expect(style).toContain('text-indent:36pt')
+    expect(strayOf({ strayBidi: true, strayAlign: 'left' })[1].style).toContain('text-align:left')
+  })
+
+  it('isolates runs without w:rtl inside the bidi stray line', () => {
+    const stray = strayOf({ strayBidi: true, strayRuns: [{ text: 'Heading' }] })
+    expect((stray[2] as [string, Record<string, string>])[1].class).toBe('doc-ltr-runs')
+  })
+
+  it('keeps the left-to-right stray line as it was', () => {
+    const style = strayOf({})[1].style
+    expect(style).not.toContain('direction')
+    expect(style).toContain('margin-left:20pt')
+    expect(style).toContain('margin-right:10pt')
   })
 
   it('falls back to the bare strut without a format', () => {
@@ -247,5 +363,33 @@ describe('ruleOverlays attribute', () => {
     ] as { keepOnSplit?: boolean; rendered?: boolean }
     expect(attr.keepOnSplit).toBe(false)
     expect(attr.rendered).toBe(false)
+  })
+})
+
+describe('anchor paragraph style on the wrapper', () => {
+  const attrsOf = (extra: Record<string, unknown>) =>
+    (
+      DocProtected.config.renderHTML!.call(
+        DocProtected as never,
+        {
+          node: {
+            attrs: {
+              blockType: 'image',
+              docxIndex: 1,
+              anchorLine: { styleId: 'ListParagraph' },
+              ...extra,
+            },
+          },
+          HTMLAttributes: {},
+        } as never,
+      ) as unknown as [string, Record<string, string>]
+    )[1]
+
+  it('names the style when the wrapper holds the line', () => {
+    expect(attrsOf({ invisibleMarker: true })['data-line-style']).toBe('ListParagraph')
+  })
+
+  it('leaves it off when the line sits beside a side-wrapped picture as its own sibling', () => {
+    expect(attrsOf({ imageWrap: 'square-left' })['data-line-style']).toBeUndefined()
   })
 })

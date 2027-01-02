@@ -150,6 +150,13 @@ export const cs = {
   uhSourceDownloaded: 'Staženo: {name}',
   uhSourceShowInFolder: 'Zobrazit ve složce',
   uhSourceDownloadFailed: 'Soubor se nepodařilo stáhnout. Zkuste to znovu.',
+  uhSourceSave: 'Uložit do složky',
+  uhSourceSaveDescription:
+    'Vytvoří v Dokumentech kopii souboru {name}. Původní soubor zůstane na místě.',
+  uhSourceSaved: 'Kopie byla uložena do Dokumentů.',
+  uhSourcePickerLabel: 'Vyberte složku',
+  uhSourceSaveFailed: 'Soubor se nepodařilo uložit do složky. Zkuste to znovu.',
+  uhSourceNotSaveable: 'Tento soubor nelze zkopírovat do Dokumentů.',
   uhSourceOpen: 'Otevřít (pouze pro čtení)',
   uhSourceOpening: 'Otevírá se {name}…',
   uhSourceOpenFailed: 'Soubor se nepodařilo otevřít. Zkuste to znovu.',

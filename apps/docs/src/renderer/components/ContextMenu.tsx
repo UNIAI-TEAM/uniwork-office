@@ -17,15 +17,21 @@ import type { TextboxDisplay } from '@genoffice/docx-engine'
 
 import { useI18n, type StringKey } from '../i18n/locale'
 import { shortcutAria, shortcutHint } from '../shortcuts'
-import { wordRangeAtCaret } from '../editor/comments'
+import { canCommentAt, wordRangeAtCaret } from '../editor/comments'
 import {
   bringForward,
   bringToFront,
   sendBackward,
   sendToBack,
-  setFloatingWrap,
   shapeWrapOf,
 } from '../editor/floating-z-order'
+import { pickWrap, wrapModeOf } from '../editor/arrange-target'
+import {
+  canGroupObjects,
+  canUngroupObjects,
+  groupSelectedObjects,
+  ungroupSelectedObjects,
+} from '../editor/object-group'
 import { pasteFromClipboard } from '../editor/paste-actions'
 import { setTableAutoFit } from '../editor/table-properties'
 import { distributeSelectedColumns } from '../editor/table-sizing'
@@ -51,6 +57,7 @@ import { spellcheckEnabled } from '../spellcheck-pref'
 import { applySpellingSuggestion } from '../editor/spell-replace'
 import { requestRespellKick } from '../editor/respell-kick-gate'
 import { linkRangeAt, linkTarget, removeLink } from '../editor/link-actions'
+import { linkSubject, setPictureLink } from '../editor/picture-link'
 import {
   fieldRangeAt,
   toggleFieldCodes,
@@ -91,6 +98,8 @@ export interface ContextMenuState {
   commentId?: string | null
   /** opened from a margin balloon: `pos` is that item's anchor, not a pointer hit */
   balloon?: boolean
+  /** the click landed on a picture of the header or footer strip, not one of an editor */
+  stripPicture?: boolean
 }
 
 interface EditorContextMenuProps {
@@ -104,6 +113,7 @@ interface EditorContextMenuProps {
   onViewImage: (src: string) => void
   onSaveImageAs: (src: string) => void
   replacePicture?: (source: 'file' | 'icon' | 'clipboard') => void
+  onFormatPicture?: () => void
   onAiPreset: (instruction: string) => void
   /** List items: restart numbering / continue numbering (shown when the cursor is on a docListItem) */
   onRestartNumbering?: () => void
@@ -131,6 +141,8 @@ interface EditorContextMenuProps {
   onRespell?: () => void
   /** whether adding comments is allowed when the document body is read-only */
   commentsAllowed?: boolean
+  /** comments are the server's: they are anchored on words alone */
+  serverComments?: boolean
   /** tracked changes under the pointer; null while protection disables accept/reject */
   revisions?: {
     at: RevisionRange[]
@@ -226,6 +238,7 @@ export function EditorContextMenu({
   onViewImage,
   onSaveImageAs,
   replacePicture,
+  onFormatPicture,
   onAiPreset,
   onRestartNumbering,
   onContinueNumbering,
@@ -242,6 +255,7 @@ export function EditorContextMenu({
   sectionContentWidthPx = 624,
   onRespell,
   commentsAllowed = false,
+  serverComments = false,
   revisions,
   comment,
   trackChanges,
@@ -330,7 +344,9 @@ export function EditorContextMenu({
     if (linkHref) void navigator.clipboard.writeText(linkHref)
   }
   const field = fieldRangeAt(editor.state, clickPos)
-  const canComment = hasSelection || wordRangeAtCaret(editor) !== null
+  const canComment = serverComments
+    ? hasSelection || wordRangeAtCaret(editor) !== null
+    : canCommentAt(editor)
   const canEdit = editor.isEditable
   // Whether stopping the withholding is an option here. Decided from the live
   // selection rather than from a list kept alongside the document, so it cannot
@@ -396,6 +412,8 @@ export function EditorContextMenu({
     }
   }, [onClose])
 
+  const canGroup = canEdit && canGroupObjects(editor.state)
+  const canUngroup = canEdit && canUngroupObjects(editor.state)
   const run = (action: () => void) => () => {
     onClose()
     action()
@@ -444,7 +462,11 @@ export function EditorContextMenu({
       ? editor.state.selection.node
       : null
   // Word's picture menu: clipboard, the picture, wrap / arrange, link, comment
-  const onPicture = !!menu.imageSrc || !!runPicture || isImage
+  const onPicture = !!menu.imageSrc || !!runPicture || isImage || !!menu.stripPicture
+  // the link of a picture is the picture's own: the menu acts on it, not on text around it
+  const pictureSubject = onPicture ? linkSubject(editor) : null
+  const pictureLink = pictureSubject?.kind === 'picture' ? pictureSubject.target : null
+  const pictureHref = pictureLink?.link?.href ?? null
   const currentWrap = runPicture
     ? ((runPicture.attrs.wrap as string | null) ?? null)
     : boxes?.length
@@ -493,6 +515,71 @@ export function EditorContextMenu({
       </button>
     )
   }
+
+  const linkItems = pictureHref ? (
+    <>
+      {item(t('appEditHyperlink'), { disabled: !canEdit, onClick: run(onLink) })}
+      {item(t('appOpenHyperlink'), {
+        disabled: !onOpenLink || !linkTarget(pictureHref),
+        onClick: run(() => onOpenLink?.(pictureHref)),
+      })}
+      {item(t('appCopyHyperlink'), {
+        onClick: run(() => void navigator.clipboard.writeText(pictureHref)),
+      })}
+      {item(t('appRemoveHyperlink'), {
+        disabled: !canEdit,
+        onClick: run(() => pictureLink && setPictureLink(pictureLink, null)),
+      })}
+    </>
+  ) : onPicture ? (
+    item(t('appHyperlinkMenu'), {
+      shortcut: 'link',
+      // a picture that can hold no link takes none: the link's text would replace it
+      disabled: !canEdit || !pictureLink,
+      onClick: run(onLink),
+    })
+  ) : onLinkRun ? (
+    <>
+      {item(t('appEditHyperlink'), { disabled: !linkEditable, onClick: run(editLink) })}
+      {item(t('appOpenHyperlink'), {
+        disabled: !onOpenLink || !(linkTarget(linkHref) || menu.link?.toc),
+        onClick: run(() => onOpenLink?.(linkHref)),
+      })}
+      {item(t('appCopyHyperlink'), { onClick: run(copyLink) })}
+      {item(t('appRemoveHyperlink'), {
+        disabled: !linkEditable,
+        onClick: run(() => linkRange && removeLink(editor, linkRange)),
+      })}
+    </>
+  ) : (
+    item(t('appHyperlinkMenu'), {
+      shortcut: 'link',
+      disabled: !canEdit,
+      onClick: run(onLink),
+    })
+  )
+
+  // a picture of the strip itself is no selection of an editor: what the menu
+  // offers is what acts on it, its link and the picture as a file
+  if (menu.stripPicture)
+    return (
+      <div
+        ref={ref}
+        data-esc-local=""
+        className="ctx-menu"
+        style={{ left: pos.left, top: pos.top, minWidth: MENU_WIDTH }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {linkItems}
+        <div className="ctx-sep" />
+        {item(t('appSaveImageAs'), {
+          disabled: !menu.imageSrc,
+          onClick: run(() => menu.imageSrc && onSaveImageAs(menu.imageSrc)),
+        })}
+        {menu.imageSrc &&
+          item(t('appViewImage'), { onClick: run(() => onViewImage(menu.imageSrc!)) })}
+      </div>
+    )
 
   return (
     <div
@@ -589,6 +676,10 @@ export function EditorContextMenu({
             )}
           </div>
         </>
+      )}
+      {onPicture && !menu.stripPicture && onFormatPicture && (
+        // command-exempt: opens the pane on the picture under the pointer
+        <>{item(t('appFormatPicture'), { onClick: run(onFormatPicture) })}</>
       )}
       {!onPicture && (
         <>
@@ -948,10 +1039,11 @@ export function EditorContextMenu({
                   <button
                     key={String(opt.value)}
                     className="ctx-item"
-                    onClick={run(() => setFloatingWrap(editor, opt.value))}
+                    disabled={!!opt.picturesOnly && !!boxes?.length}
+                    onClick={run(() => pickWrap(editor, opt.value))}
                   >
                     <span className="ctx-label">
-                      {currentWrap === opt.value ? '✓ ' : ''}
+                      {wrapModeOf(currentWrap) === opt.value ? '✓ ' : ''}
                       {t(opt.labelKey)}
                     </span>
                   </button>
@@ -983,27 +1075,31 @@ export function EditorContextMenu({
           )}
         </>
       )}
-      <div className="ctx-sep" />
-      {onLinkRun ? (
-        <>
-          {item(t('appEditHyperlink'), { disabled: !linkEditable, onClick: run(editLink) })}
-          {item(t('appOpenHyperlink'), {
-            disabled: !onOpenLink || !(linkTarget(linkHref) || menu.link?.toc),
-            onClick: run(() => onOpenLink?.(linkHref)),
-          })}
-          {item(t('appCopyHyperlink'), { onClick: run(copyLink) })}
-          {item(t('appRemoveHyperlink'), {
-            disabled: !linkEditable,
-            onClick: run(() => linkRange && removeLink(editor, linkRange)),
-          })}
-        </>
-      ) : (
-        item(t('appHyperlinkMenu'), {
-          shortcut: 'link',
-          disabled: !canEdit,
-          onClick: run(onLink),
-        })
+      {(canGroup || canUngroup) && (
+        <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
+          {item(t('appGroupMenu'), { submenuKey: 'group' })}
+          {submenu === 'group' && (
+            <CtxSubmenu>
+              <button
+                className="ctx-item"
+                disabled={!canGroup}
+                onClick={run(() => groupSelectedObjects(editor))}
+              >
+                <span className="ctx-label">{t('appGroupMenu')}</span>
+              </button>
+              <button
+                className="ctx-item"
+                disabled={!canUngroup}
+                onClick={run(() => ungroupSelectedObjects(editor))}
+              >
+                <span className="ctx-label">{t('ribbonArrangeUngroup')}</span>
+              </button>
+            </CtxSubmenu>
+          )}
+        </div>
       )}
+      <div className="ctx-sep" />
+      {linkItems}
       {item(t('appNewComment'), {
         shortcut: 'comment',
         disabled: !canComment || (!canEdit && !commentsAllowed),
@@ -1057,10 +1153,19 @@ export function EditorContextMenu({
 }
 
 /** Wrap options from Word's image context menu (inline/square/top-bottom/behind text/in front of text); shared with the Picture Format tab */
-export const WRAP_OPTIONS: Array<{ labelKey: StringKey; value: string | null }> = [
+export interface WrapOption {
+  labelKey: StringKey
+  value: string | null
+  /** a shape's box has no outline to wrap along: Word's Tight and Through stay with pictures */
+  picturesOnly?: boolean
+}
+
+/** Wrap options in the order of Word's Wrap Text menu; shared with the Picture Format tab */
+export const WRAP_OPTIONS: WrapOption[] = [
   { labelKey: 'appWrapInline', value: null },
-  { labelKey: 'appWrapSquareLeft', value: 'square-left' },
-  { labelKey: 'appWrapSquareRight', value: 'square-right' },
+  { labelKey: 'appWrapSquare', value: 'square' },
+  { labelKey: 'appWrapTight', value: 'tight', picturesOnly: true },
+  { labelKey: 'appWrapThrough', value: 'through', picturesOnly: true },
   { labelKey: 'appWrapTopBottom', value: 'topBottom' },
   { labelKey: 'appWrapBehind', value: 'behind' },
   { labelKey: 'appWrapFront', value: 'front' },

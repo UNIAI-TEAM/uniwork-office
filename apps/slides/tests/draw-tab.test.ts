@@ -29,6 +29,8 @@ function Gallery({ hasDoc = true }: { hasDoc?: boolean }) {
       setPanel,
       inkCount: 0,
       onClearAll: vi.fn(),
+      eraser: 'stroke',
+      onCommand: vi.fn(),
       closePanels: vi.fn(),
     }),
   })

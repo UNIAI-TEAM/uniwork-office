@@ -757,6 +757,8 @@ describe('RV-17: with no root row, the sidebar "+" creates at the workspace root
     })
     await click(document.querySelector('.modal button[type="submit"]'))
     expect(createFolder).toHaveBeenLastCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       parentId: null,
       title: 'Hợp đồng',
@@ -806,6 +808,8 @@ describe('RV-17: with no root row, the sidebar "+" creates at the workspace root
     await click(entries[0])
     await submitNewFolder('Hợp đồng')
     expect(createFolder).toHaveBeenLastCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       parentId: null,
       title: 'Hợp đồng',
@@ -843,6 +847,8 @@ describe('RV-17: with no root row, the sidebar "+" creates at the workspace root
     )
     await submitNewFolder('Hợp đồng')
     expect(createFolder).toHaveBeenLastCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       parentId: null,
       title: 'Hợp đồng',

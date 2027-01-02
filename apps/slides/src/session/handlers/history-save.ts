@@ -1,4 +1,5 @@
 /** Session handlers: History batches, AI rollback points, undo/redo, dirty state, save and save-as. */
+import { keepView } from '../view'
 import { commitSaved } from '@genoffice/pptx-engine'
 import type { HandlerContext } from '../host-io'
 import { baseName } from '../../shared/base-name'
@@ -110,6 +111,7 @@ export const historySaveHandlers = {
     const session = sessions.get(ctx.clientId)
     if (!session || session.masterEdit || session.historyBatch) return null
     if (!restoreAiSnapshot(session, id)) return null
+    keepView(session)
     scheduleDeckBroadcast(session)
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
   },
@@ -122,6 +124,7 @@ export const historySaveHandlers = {
     if (session.undoStack.length === 0) return null
     session.redoStack.push(takeSnapshot(session))
     restoreSnapshot(session, session.undoStack.pop()!)
+    keepView(session)
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
@@ -134,6 +137,7 @@ export const historySaveHandlers = {
     if (session.redoStack.length === 0) return null
     session.undoStack.push(takeSnapshot(session))
     restoreSnapshot(session, session.redoStack.pop()!)
+    keepView(session)
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
     return buildAllRenderSlides(session.opened, session.fitWidthPx)

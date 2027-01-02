@@ -17,6 +17,12 @@ import {
   type PasteMode,
 } from './paste-options'
 import { isForeignPasteHtml } from './paste-web-html'
+import {
+  imageFileUrl,
+  REDRAWN_PICTURE_MIMES,
+  storablePicture,
+  type StorablePicture,
+} from './picture-decode'
 
 export type ClipboardPayload = { html: string; text: string; image: Blob | null }
 
@@ -44,6 +50,38 @@ export async function readClipboardPayload(): Promise<ClipboardPayload> {
     }
   }
   return payload
+}
+
+// what Change Picture can put in a picture's place: the bitmaps the save writes as they
+// are, then those drawn again as PNG
+const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', ...REDRAWN_PICTURE_MIMES]
+
+async function clipboardPictureBlob(): Promise<Blob | null> {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = PICTURE_TYPES.find((candidate) => item.types.includes(candidate))
+      if (type) return await item.getType(type)
+    }
+  } catch {
+    /* clipboard unavailable or denied */
+  }
+  return null
+}
+
+export async function clipboardHasPicture(): Promise<boolean> {
+  try {
+    const items = await navigator.clipboard.read()
+    return items.some((item) => PICTURE_TYPES.some((type) => item.types.includes(type)))
+  } catch {
+    return false
+  }
+}
+
+/** the picture on the clipboard in a form the save can write; null when it holds none */
+export async function readClipboardPicture(): Promise<StorablePicture | null> {
+  const image = await clipboardPictureBlob()
+  const url = image && (await imageFileUrl(image))
+  return url ? storablePicture(url) : null
 }
 
 function clipboardEvent(html: string | null, text: string): ClipboardEvent {
@@ -88,7 +126,7 @@ export async function pastePayload(
       ? { dataUrl: await readImageDataUrl(image), size: undefined }
       : await clipboardPicture(html, text)
     return picture?.dataUrl && canPaste(editor, generation)
-      ? insertImageFromDataUrl(editor, picture.dataUrl, 'Image (pasted)', picture.size)
+      ? insertImageFromDataUrl(editor, picture.dataUrl, 'Image (pasted)', undefined, picture.size)
       : false
   }
   if (html) {

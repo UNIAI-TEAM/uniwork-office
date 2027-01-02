@@ -365,6 +365,7 @@ export const es = {
   appLargeFilterApplying: 'Aplicando el filtro sobre el archivo…',
   appLargeFilterSelectValues:
     'Desmarca todo y selecciona los valores que quieras conservar. La búsqueda abarca toda la columna.',
+  appChangeRunning: 'Aún se está haciendo otro cambio. Inténtelo de nuevo cuando termine.',
   appReadyInitial: 'Listo para un comando de Mind local y determinista.',
   appAiThinking: 'Mind está pensando…',
   appAiDone: 'Mind ha terminado',

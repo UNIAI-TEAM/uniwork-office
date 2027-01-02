@@ -43,6 +43,7 @@ export const en = {
     "The folder holds too many items, so it can't go to the trash in one go. Delete what's inside in parts first.",
   ufTrashImpactError: "Couldn't count what's in the folder. Try again before deleting.",
   ufFolderGone: 'This folder is no longer here.',
+  ufFolderShelved: 'This folder is archived and read-only.',
   ufFolderNoAccess: 'You no longer have access to this folder.',
   ufNoPermission: "You don't have permission to change this folder.",
   ufEmptyFolder: 'This folder is empty',

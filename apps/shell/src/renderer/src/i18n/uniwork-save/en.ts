@@ -29,6 +29,8 @@ export const en = {
     'Created “{title}” (ID {id}) but couldn’t link it to this tab. The document was moved to the trash and can be restored.',
   usErrOrphaned:
     'Created “{title}” (ID {id}) in UniWork but couldn’t link it to this tab or move it to the trash. Delete or use that document in UniWork.',
+  usErrMadeEarlier:
+    'An earlier save already created this document in UniWork. Open it from UniWork, or save under another name to create a new one.',
   usErrAlreadyBound: 'This tab is already linked to a UniWork document. Save as usual.',
   usErrNotFound:
     'The file to save or the chosen folder can’t be found. Choose where to save again and retry.',

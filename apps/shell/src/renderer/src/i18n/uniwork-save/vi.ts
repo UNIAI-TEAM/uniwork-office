@@ -4,7 +4,7 @@ export const vi = {
   usMyFolder: 'Thư mục của tôi',
   usPrivateTag: 'Riêng tư',
   usDialogTitle: 'Đặt tên tài liệu',
-  usHint: 'Lần lưu đầu tiên. Các lần lưu sau giữ nguyên tên; dùng “Lưu thành” nếu muốn đổi.',
+  usHint: 'Lần lưu đầu tiên. Các lần lưu sau giữ nguyên tên; dùng “Lưu dưới dạng” nếu muốn đổi.',
   usName: 'Tên',
   usLocation: 'Nơi lưu',
   usSavingIn: 'Đang lưu trong: {folder}',
@@ -28,6 +28,8 @@ export const vi = {
     'Đã tạo “{title}” (mã {id}) nhưng không gắn được vào thẻ này. Tài liệu đã được chuyển vào thùng rác và có thể khôi phục.',
   usErrOrphaned:
     'Đã tạo “{title}” (mã {id}) trên UniWork nhưng không gắn được vào thẻ này và cũng không chuyển được vào thùng rác. Hãy xóa hoặc dùng tài liệu đó trên UniWork.',
+  usErrMadeEarlier:
+    'Lần lưu trước đã tạo tài liệu này trong UniWork. Hãy mở nó từ UniWork, hoặc lưu với tên khác để tạo tài liệu mới.',
   usErrAlreadyBound: 'Thẻ này đã gắn với một tài liệu UniWork. Hãy lưu như bình thường.',
   usErrNotFound:
     'Không tìm thấy tệp cần lưu hoặc thư mục đã chọn. Hãy chọn lại nơi lưu rồi thử lại.',

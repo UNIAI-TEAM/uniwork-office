@@ -59,6 +59,7 @@ import {
   readChartGrid,
   readChartGridValues,
 } from './univer-sync'
+import { whileBatchWaits } from './undo-batch'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import {
   clearVisualSelection,
@@ -684,6 +685,8 @@ export async function insertAiChartVisual(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   op: AddChartOperation,
+  /** throws once another workbook took this one's place */
+  ifStillHere: () => void,
 ): Promise<void> {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(op.sheetId)
@@ -691,7 +694,12 @@ export async function insertAiChartVisual(
   const reads = chartReadPlan(op.dataRange, op.columns)
   const grids: ChartGridValue[][][] = []
   for (const { range } of reads)
-    grids.push(await readChartValuesOnceComputed(state, runtime, op.sheetId, range))
+    grids.push(
+      await whileBatchWaits(readChartValuesOnceComputed(state, runtime, op.sheetId, range)),
+    )
+  // before the undo step, which Univer files under the workbook on screen
+  ifStillHere()
+  // opened anew by a save: the chart would go into the journal of before
   if (ctx.lazyWorkbookRef.current !== state) throw new Error(t('appWorkbookNotReady'))
   const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({

@@ -34,7 +34,7 @@ export interface FirstSaveRecord {
   /** the attempt body: workspace, title, destination and the bytes' sha256 */
   fingerprint: string
   state: FirstSaveState
-  /** set once `bound` */
+  /** set once `bound`; on a `pending` one (UNI-3045) the document it made and could not bind yet */
   documentId?: string
   workingCopyPath?: string
   at: string

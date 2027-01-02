@@ -347,6 +347,7 @@ export const hi = {
   appLargeFilterApplying: 'फ़ाइल पर फ़िल्टर लागू किया जा रहा है…',
   appLargeFilterSelectValues:
     'पहले सभी मानों का चयन हटाएँ, फिर वे मान चुनें जिन्हें रखना है। खोज पूरे कॉलम में होती है।',
+  appChangeRunning: 'एक और बदलाव अभी चल रहा है। उसके पूरा होने पर फिर से कोशिश करें।',
   appReadyInitial: 'स्थानीय, नियतात्मक Mind कमांड के लिए तैयार।',
   appAiThinking: 'Mind सोच रहा है…',
   appAiDone: 'Mind पूर्ण हुआ',

@@ -44,7 +44,15 @@ export const bridge = installModuleBridge({
   // the editor panel owns anchored ids and shows its own S15 line on a miss
   discussionRevealMissing: 'silent',
   // what this frame build supports (effective = frame ∩ host grant)
-  frameCapabilities: { save: true, saveAs: true, filePick: true, print: true, exportPdf: true },
+  frameCapabilities: {
+    save: true,
+    saveAs: true,
+    filePick: true,
+    print: true,
+    exportPdf: true,
+    // the sheets renderer has the Mind panel
+    mindDocument: true,
+  },
   capabilities: { defaults: sheetsWebCapabilities(transport), grants: sheetsHostGrants },
   globals: {
     desktopApi: (ctx) => {
