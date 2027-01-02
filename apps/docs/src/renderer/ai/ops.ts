@@ -1794,7 +1794,7 @@ export function walkOps(
   editor: Editor,
   ops: readonly unknown[],
   selection: OpContext['selection'],
-  visit: (op: unknown, doc: PmDocNode) => void,
+  visit: (op: unknown, doc: PmDocNode, matched: number[] | undefined) => void,
 ): boolean {
   const tr = editor.state.tr
   const ctx: OpContext = { selection, source: 'ai' }
@@ -1805,8 +1805,13 @@ export function walkOps(
       const op = structuredClone(raw) as Op
       const def = REGISTRY.get(op.op)
       if (!def || def.hidden || def.validate(op, op.op)) return false
-      visit(op, tr.doc)
       const sel = { from: tr.mapping.map(frozen.from), to: tr.mapping.map(frozen.to) }
+      // the blocks its target takes, as the op itself resolves them
+      visit(
+        op,
+        tr.doc,
+        op.target && matchTarget(tr.doc, op.target, sel).map((block) => block.index),
+      )
       def.apply(op, { tr, schema: editor.schema, sel, ctx, editor })
     }
   } catch {

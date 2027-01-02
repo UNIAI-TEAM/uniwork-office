@@ -212,8 +212,22 @@ function tableLines(doc: Node, name: string, op: object): string[] {
   return lines.length > 0 ? lines : general
 }
 
+/**
+ * One line per block of a deletion that takes a table: the card says the table goes, not only what
+ * is written in it. Null for a deletion of no table.
+ */
+function tablesGone(doc: Node, blocks: readonly number[]): string[] | null {
+  const isTable = (i: number): boolean => doc.maybeChild(i)?.type.name === 'docTable'
+  if (!blocks.some(isTable)) return null
+  return blocks.map((i) => {
+    const text = quote(doc, i)
+    if (!text) return say(isTable(i) ? 'willDeleteEmptyTable' : 'willDelete')
+    return placed(doc, say(isTable(i) ? 'willDeleteTable' : 'willDeleteText', { text }), i)
+  })
+}
+
 /** what one op of `apply_ops` does, and to which words where it names its blocks */
-function opLines(doc: Node, op: unknown): string[] {
+function opLines(doc: Node, op: unknown, matched?: readonly number[]): string[] {
   if (!op || typeof op !== 'object' || !('op' in op) || typeof op.op !== 'string') {
     return [say('willFormat')]
   }
@@ -232,19 +246,17 @@ function opLines(doc: Node, op: unknown): string[] {
   const target = 'target' in op ? op.target : undefined
   const named =
     target && typeof target === 'object' && 'blockIndexes' in target ? target.blockIndexes : []
-  const blocks = (Array.isArray(named) ? named : []).filter((i) => quote(doc, i) !== '')
+  // what a deletion takes is what its target matches, whatever it is named by
+  const taken = key === 'willDelete' && matched ? matched : Array.isArray(named) ? named : []
+  if (key === 'willDelete') {
+    const gone = tablesGone(doc, taken as number[])
+    if (gone) return gone
+  }
+  const blocks = taken.filter((i) => quote(doc, i) !== '')
   if (blocks.length === 0) return [say(key)]
   const first = blocks[0] as number
   const text = quote(doc, first)
   if (key === 'willDelete') {
-    const table = (i: unknown): boolean => doc.child(i as number).type.name === 'docTable'
-    if (blocks.some(table)) {
-      return blocks.map((i) => {
-        const words = { text: quote(doc, i) }
-        const what = say(table(i) ? 'willDeleteTable' : 'willDeleteText', words)
-        return placed(doc, what, i)
-      })
-    }
     const run = blocks.every((i, at) => i === first + at)
     if (blocks.length > 1 && run) {
       const to = quote(doc, blocks.at(-1))
@@ -355,8 +367,8 @@ function describeEdit(
         const found: string[] = []
         let at = 0
         // each op is read against what the ones before it leave, as it will run
-        const runs = walkOps(editor, [...before, ...ops], scope, (op, now) => {
-          if (at++ >= before.length) found.push(...opLines(now, op))
+        const runs = walkOps(editor, [...before, ...ops], scope, (op, now, matched) => {
+          if (at++ >= before.length) found.push(...opLines(now, op, matched))
         })
         return runs ? found : ops.flatMap((op) => opLines(doc, op))
       }

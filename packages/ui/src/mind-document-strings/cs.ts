@@ -105,6 +105,7 @@ export const cs = {
   willAddColumn: 'Přidat sloupec tabulky vedle sloupce „{text}“',
   willDeleteColumn: 'Odstranit sloupec tabulky „{text}“',
   willDeleteTable: 'Odstranit celou tabulku „{text}“',
+  willDeleteEmptyTable: 'Smazat celou prázdnou tabulku',
   nthPlace: '{what} (místo {number})',
   readOnly: 'Vaše organizace dovoluje Mind jen číst a odpovídat.',
   waitingYou: 'Mind čeká na váš souhlas.',

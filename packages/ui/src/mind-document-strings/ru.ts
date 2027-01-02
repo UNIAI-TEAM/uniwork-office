@@ -105,6 +105,7 @@ export const ru = {
   willAddColumn: 'Добавить столбец таблицы рядом со столбцом «{text}»',
   willDeleteColumn: 'Удалить столбец таблицы «{text}»',
   willDeleteTable: 'Удалить всю таблицу «{text}»',
+  willDeleteEmptyTable: 'Удалить пустую таблицу',
   nthPlace: '{what} (место {number})',
   readOnly: 'Ваша организация разрешает Mind только читать и отвечать.',
   waitingYou: 'Mind ждёт вашего согласия.',

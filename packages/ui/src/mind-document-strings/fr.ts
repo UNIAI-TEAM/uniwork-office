@@ -106,6 +106,7 @@ export const fr = {
   willAddColumn: 'Ajouter une colonne au tableau, près de la colonne « {text} »',
   willDeleteColumn: 'Supprimer la colonne « {text} » du tableau',
   willDeleteTable: 'Supprimer tout le tableau « {text} »',
+  willDeleteEmptyTable: 'Supprimer un tableau vide',
   nthPlace: '{what} (emplacement {number})',
   readOnly: 'Votre organisation n’autorise Mind qu’à lire et répondre.',
   waitingYou: 'Mind attend votre accord.',

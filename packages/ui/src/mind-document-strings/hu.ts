@@ -108,6 +108,7 @@ export const hu = {
   willAddColumn: 'Táblázatoszlop hozzáadása ez oszlop mellé: „{text}”',
   willDeleteColumn: 'Táblázatoszlop törlése: „{text}”',
   willDeleteTable: 'A teljes táblázat törlése: „{text}”',
+  willDeleteEmptyTable: 'Üres táblázat törlése',
   nthPlace: '{what} ({number}. hely)',
   readOnly: 'A szervezete szerint a Mind csak olvashat és válaszolhat.',
   waitingYou: 'A Mind a jóváhagyására vár.',

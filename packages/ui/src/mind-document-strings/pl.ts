@@ -105,6 +105,7 @@ export const pl = {
   willAddColumn: 'Dodaj kolumnę tabeli obok kolumny „{text}”',
   willDeleteColumn: 'Usuń kolumnę tabeli „{text}”',
   willDeleteTable: 'Usuń całą tabelę „{text}”',
+  willDeleteEmptyTable: 'Usuń pustą tabelę',
   nthPlace: '{what} (miejsce {number})',
   readOnly: 'Twoja organizacja pozwala Mind tylko czytać i odpowiadać.',
   waitingYou: 'Mind czeka na Twoją zgodę.',

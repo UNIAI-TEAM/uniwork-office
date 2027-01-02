@@ -103,6 +103,7 @@ export const ko = {
   willAddColumn: '표의 “{text}” 열 옆에 열 추가',
   willDeleteColumn: '표의 “{text}” 열 삭제',
   willDeleteTable: '표 “{text}” 전체 삭제',
+  willDeleteEmptyTable: '빈 표 삭제',
   nthPlace: '{what} ({number}번째 위치)',
   readOnly: '조직 설정에 따라 Mind는 읽고 답하기만 할 수 있습니다.',
   waitingYou: 'Mind가 승인을 기다리고 있습니다.',

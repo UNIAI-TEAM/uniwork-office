@@ -103,6 +103,7 @@ export const en = {
   willAddColumn: 'Add a table column next to the column “{text}”',
   willDeleteColumn: 'Delete the table column “{text}”',
   willDeleteTable: 'Delete the whole table “{text}”',
+  willDeleteEmptyTable: 'Delete an empty table',
   nthPlace: '{what} (place {number})',
   readOnly: 'Your organization lets Mind only read and answer.',
   waitingYou: 'Mind is waiting for your approval.',

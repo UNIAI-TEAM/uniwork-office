@@ -103,6 +103,7 @@ export const vi = {
   willAddColumn: 'Thêm cột vào bảng, cạnh cột “{text}”',
   willDeleteColumn: 'Xóa cột “{text}” của bảng',
   willDeleteTable: 'Xóa cả bảng “{text}”',
+  willDeleteEmptyTable: 'Xóa cả bảng trống',
   nthPlace: '{what} (chỗ thứ {number})',
   readOnly: 'Tổ chức chỉ cho Mind đọc và trả lời.',
   waitingYou: 'Mind đang chờ bạn duyệt.',

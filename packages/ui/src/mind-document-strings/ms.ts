@@ -104,6 +104,7 @@ export const ms = {
   willAddColumn: 'Tambah lajur jadual di sebelah lajur “{text}”',
   willDeleteColumn: 'Padam lajur jadual “{text}”',
   willDeleteTable: 'Padam seluruh jadual “{text}”',
+  willDeleteEmptyTable: 'Padam jadual kosong',
   nthPlace: '{what} (tempat ke-{number})',
   readOnly: 'Organisasi anda hanya membenarkan Mind membaca dan menjawab.',
   waitingYou: 'Mind sedang menunggu kelulusan anda.',

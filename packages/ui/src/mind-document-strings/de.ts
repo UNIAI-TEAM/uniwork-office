@@ -105,6 +105,7 @@ export const de = {
   willAddColumn: 'Tabellenspalte neben der Spalte „{text}“ hinzufügen',
   willDeleteColumn: 'Tabellenspalte „{text}“ löschen',
   willDeleteTable: 'Die ganze Tabelle „{text}“ löschen',
+  willDeleteEmptyTable: 'Leere Tabelle löschen',
   nthPlace: '{what} ({number}. Stelle)',
   readOnly: 'Ihre Organisation erlaubt Mind nur zu lesen und zu antworten.',
   waitingYou: 'Mind wartet auf Ihre Zustimmung.',
