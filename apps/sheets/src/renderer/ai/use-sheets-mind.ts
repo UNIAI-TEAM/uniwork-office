@@ -87,6 +87,16 @@ export type SheetsMindShared = Pick<
   'host' | 'port' | 'documentName' | 'draft' | 'onDraftTaken' | 'footprint' | 'askRef' | 'stopRef'
 >
 
+/**
+ * When the workbook's own list of picture addresses holds: for the earlier panel alone. A Mind
+ * turn's search and picture maker run on the server, which refuses an address it did not pass,
+ * and the list never hears of them.
+ */
+export const chatImageRule =
+  (mindPanel: () => unknown): (() => boolean) =>
+  () =>
+    mindPanel() === undefined
+
 /** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
 export function withoutUndoButton(port: SheetsMindPort): SheetsMindPort {
   // `undo` stays: the panel says a turn cannot be taken back only of an editor that has one
