@@ -6328,7 +6328,9 @@ export default function App() {
       metadata !== null ||
       (pendingOutline?.edited ?? false) ||
       addedAttachments.length > 0 ||
-      removedAttachments.size > 0
+      removedAttachments.size > 0 ||
+      // text recognized by hand: the redaction copy is written without it
+      (ocrKeep && ocrBakeInserts.length > 0)
     if (otherPending) {
       showNotice(t('redactSaveFirst'))
       return
