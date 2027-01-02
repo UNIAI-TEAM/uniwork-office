@@ -49,6 +49,7 @@ import { createFilesSkill } from './files-skill'
 import { createDocumentSkill } from './html-skill'
 import { createIntentSkill, type PageIntent } from './intent'
 import { IntentBar } from './IntentBar'
+import { describeWrite } from './mind-describe'
 import { createHtmlMindPort, type HtmlMindHost, type HtmlMindPort } from './mind-port'
 import { PartialPageCard } from './PartialPageCard'
 import { buildProjection } from './redact'
@@ -66,6 +67,8 @@ export interface HtmlMindPage {
   flush(): void
   /** one press of the editor's undo */
   undo(): void
+  /** the last time a save rewrote the source by itself, such as a picture moved beside the file */
+  savedRewrite?(): { from: string; to: string } | null
 }
 
 export interface HtmlMindPanelProps {
@@ -239,6 +242,16 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
       },
     },
     undo: () => live.current.page.undo(),
+    savedRewrite: () => live.current.page.savedRewrite?.() ?? null,
+    describe(call) {
+      const { access } = live.current.deps
+      return describeWrite(call, {
+        text: access.getText(),
+        map: access.getMap(),
+        selectedSid: scopeRef.current.queueRun ? null : access.getSelectedSid(),
+        lang: langRef.current,
+      })
+    },
     async ready() {
       settingsRef.current = await window.htmlApi.getAiSettings()
     },

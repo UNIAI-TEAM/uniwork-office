@@ -49,6 +49,8 @@ function page(source: string) {
   let run: string | null = null
   return {
     text,
+    /** the person writes at the head of the source while the turn is at work */
+    type: (insert: string) => dispatch(state.update({ changes: { from: 0, insert } })),
     deps: {
       access: {
         getText: text,
@@ -301,6 +303,38 @@ describe('HTML’s Mind dock', () => {
     expect(editor.text()).toBe(source)
   })
 
+  it.each([
+    ['Sửa', 'apply', false],
+    ['Không', 'refuse', false],
+    ['the file changed while the card waited', 'apply', true],
+  ] as const)('asks before a write: %s', async (_, press, typed) => {
+    const editor = page(PAGE)
+    const call = { ...ADD[0]!, needs_person: true }
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [call])] }])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Add words')
+
+    // the card says what and where, and nothing is written yet
+    expect(el.querySelector('.mind-doc-review')?.textContent).toContain(
+      `${mindText(lang, 'willReplace')}: “Before”`,
+    )
+    expect(editor.text()).toBe(PAGE)
+
+    if (typed) await act(async () => editor.type('<!-- mine -->'))
+    await act(async () => button(mindText(lang, press))!.click())
+    await settle()
+    await settle()
+
+    const runs = press === 'apply' && !typed
+    expect(editor.text().includes('Before and added')).toBe(runs)
+    expect(editor.text()).toBe(
+      runs ? PAGE.replace('Before', 'Before and added') : typed ? `<!-- mine -->${PAGE}` : PAGE,
+    )
+    // the server hears the outcome either way
+    expect(made.server.sent).toHaveLength(1)
+  })
+
   // a document closed over a page that waits for "keep or discard": the app asks for a stop, and
   // asks again when the person closes a second time
   it('leaves a half page to the person at the first stop and discards it at the second', async () => {
@@ -334,6 +368,38 @@ describe('HTML’s Mind dock', () => {
     expect(el.querySelector('.ai-partial-card')).toBeNull()
     expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
     expect(editor.text()).toBe('')
+  })
+
+  it('keeps what was typed while an agreed page was being written', async () => {
+    const requests: string[] = []
+    let heard: (chunk: Record<string, unknown>) => void = () => {}
+    Object.assign((window as unknown as { htmlApi: object }).htmlApi, {
+      onAiStream: (listener: typeof heard) => {
+        heard = listener
+        return () => {}
+      },
+      aiStream: async (request: { requestId: string }) => void requests.push(request.requestId),
+      aiStreamCancel: async () => {},
+    })
+    const editor = page(PAGE)
+    const call = { id: 'a', name: 'write_document', input: { plan: 'A memo' }, needs_person: true }
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [call])] }])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Write a memo')
+    await act(async () => button(mindText(lang, 'apply'))!.click())
+    await settle()
+    expect(requests).toHaveLength(1)
+
+    await act(async () => editor.type('<!-- mine -->'))
+    const text = '<!doctype html>\n<html><body><p>A memo</p></body></html>'
+    await act(async () => heard({ requestId: requests[0], type: 'delta', text }))
+    await act(async () => heard({ requestId: requests[0], type: 'done' }))
+    await settle()
+    await settle()
+
+    expect(editor.text()).toBe(`<!-- mine -->${PAGE}`)
+    expect(JSON.stringify(made.server.sent)).toContain('was not written')
   })
 
   it('tells the page view what the conversation has read', async () => {
