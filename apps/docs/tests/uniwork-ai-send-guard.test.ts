@@ -150,6 +150,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     if (opts.queue) addQueueAnchor(editor, 'q1', 1, 6)
     const settings = defaultAiSettings()
     const expand = vi.fn()
+    const onQueueClear = vi.fn()
+    const onQueueConsume = vi.fn((ids: string[]) => removeQueueAnchors(editor!, ids))
     // the model chip (and so the need hint) reads the saved settings through the preload bridge
     const stubs: Record<string, unknown> = { capabilities: { platform: 'desktop' } }
     ;(window as any).desktop = new Proxy(stubs, {
@@ -176,7 +178,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
             open: opts2.open ?? true,
             onExpand: expand,
             editQueue,
-            onQueueConsume: (ids: string[]) => removeQueueAnchors(editor!, ids),
+            onQueueClear,
+            onQueueConsume,
             ...(opts2.filePath ? { filePath: opts2.filePath } : {}),
             ...(opts2.nonce === undefined
               ? {}
@@ -192,6 +195,8 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     await flush()
     return {
       expand,
+      onQueueClear,
+      onQueueConsume,
       /** a fresh ribbon preset (a new nonce) */
       firePreset: async (nonce: number, open = true) => {
         render({ nonce, open })
@@ -214,6 +219,26 @@ describe('docs panel send entry while UniWork AI cannot send', () => {
     expect(harness.runs).toHaveLength(1)
     expect(harness.runs[0]).toContain('target text: "Saved"')
     expect(queueAnchorRange(editor!.state, 'q1')).toBeNull()
+  })
+
+  it('a queue whose passages are all gone posts nothing, keeps its entries and says why', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true, queue: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const send = container!.querySelector<HTMLButtonElement>('.ai-queue-foot .ai-queue-send')!
+    expect(send.disabled).toBe(false)
+    // the passage goes before the panel is drawn again
+    act(() => {
+      editor!.view.dispatch(editor!.state.tr.delete(1, 6))
+      send.click()
+    })
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(container!.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    expect(panel.onQueueClear).not.toHaveBeenCalled()
+    expect(panel.onQueueConsume).not.toHaveBeenCalled()
+    // "The target text was deleted", in the language this panel starts with
+    expect(container!.querySelector('.ai-attach-notice')?.textContent).toBe('原文已被删除')
   })
 
   it('not offered: a preset starts no turn and leaves no bubble', async () => {

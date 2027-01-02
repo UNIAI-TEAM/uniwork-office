@@ -1472,8 +1472,10 @@ export function AiPanel({
     const loop = loopRef.current
     if (!loop || loop.busy || editQueue.length === 0) return
     const entries = liveItems(resolveQueue(editorRef.current, editQueue))
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear?.()
+      setAttachNotice(t('aiQueueOrphan'))
+      window.setTimeout(() => setAttachNotice(null), 5000)
       return
     }
     const instruction = buildQueueInstruction(entries)
