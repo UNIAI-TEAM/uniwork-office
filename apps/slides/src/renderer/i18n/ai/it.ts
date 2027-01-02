@@ -52,7 +52,8 @@ export const it = {
   aiScopeSelection: '{count} elementi selezionati',
   aiScopeSlide: 'Diapositiva {n}',
   aiScopeClearTitle: "Rimuovi l'ambito della selezione",
-  aiEditsPaused: 'Mind sta lavorando a questo documento. Le tue modifiche sono in pausa; ferma Mind per continuare.',
+  aiEditsPaused:
+    'Mind sta lavorando a questo documento. Le tue modifiche sono in pausa; ferma Mind per continuare.',
   aiMindNoPictures: 'Mind non può ancora leggere le immagini allegate a una domanda.',
   aiAskBtn: 'Chiedi a Mind',
   aiAskTitle: 'Che cosa cambiare in questo/a {label}?',

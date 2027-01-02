@@ -133,6 +133,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
     [],
   )
 
+  /** how many turns have started: which one may give the deck back */
+  const runsRef = useRef(0)
   const hostRef = useRef<SlidesMindHost>(null!)
   hostRef.current = {
     async ready() {
@@ -156,6 +158,7 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       }
     },
     runStarted() {
+      runsRef.current++
       typedRef.current = false
       setRunning(true)
       setProgress(null)
@@ -172,7 +175,10 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       // a question the server never took leaves nothing of its files to be read
       stagedRef.current = []
       settleClarify({ answers: '', cancelled: true })
+      const run = runsRef.current
       void closed.then(() => {
+        // a turn asked since has the deck now: this one's late close releases nothing of it
+        if (run !== runsRef.current) return
         window.slidesApi.mindRun?.(false)
         setRunning(false)
         live.current.onDeckProgress?.(null)

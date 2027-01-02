@@ -53,7 +53,8 @@ export const de = {
   aiScopeSelection: '{count} Elemente ausgewählt',
   aiScopeSlide: 'Folie {n}',
   aiScopeClearTitle: 'Auswahlbereich aufheben',
-  aiEditsPaused: 'Mind arbeitet an diesem Dokument. Ihre Änderungen sind pausiert; beenden Sie Mind, um fortzufahren.',
+  aiEditsPaused:
+    'Mind arbeitet an diesem Dokument. Ihre Änderungen sind pausiert; beenden Sie Mind, um fortzufahren.',
   aiMindNoPictures: 'Mind kann an eine Frage angehängte Bilder noch nicht lesen.',
   aiAskBtn: 'Mind fragen',
   aiAskTitle: 'Was soll an diesem Element ({label}) geändert werden?',

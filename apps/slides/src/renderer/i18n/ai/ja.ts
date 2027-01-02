@@ -51,7 +51,8 @@ export const ja = {
   aiScopeSelection: '{count} 個の要素を選択中',
   aiScopeSlide: 'スライド {n}',
   aiScopeClearTitle: '選択範囲を解除',
-  aiEditsPaused: 'Mind がこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるには Mind を停止してください。',
+  aiEditsPaused:
+    'Mind がこのドキュメントを処理中です。あなたの編集は一時停止されています。続けるには Mind を停止してください。',
   aiMindNoPictures: 'Mind は質問に添付された画像をまだ読み取れません。',
   aiAskBtn: 'Mind に修正依頼',
   aiAskTitle: 'この{label}をどう変更しますか?',

@@ -285,6 +285,8 @@ beforeEach(async () => {
   })
   ack({ account: 'a', org: 'o' })
   el = document.createElement('div')
+  // as App holds the panel: what stands outside it is the deck's
+  el.className = 'ai-dock'
   document.body.append(el)
   root = createRoot(el)
 })
@@ -643,7 +645,6 @@ describe('PowerPoint’s Mind dock', () => {
     stage.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
     thumb.dispatchEvent(new Event('click', { bubbles: true }))
     const box = el.querySelector('textarea.mind-box-field')!
-    el.parentElement!.classList.add('ai-dock')
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
     expect(heard).toEqual(['keydown', 'click', 'keydown'])
 

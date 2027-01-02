@@ -295,7 +295,7 @@ import {
 import { ToastHost } from './components/toast'
 import { toastBottomPx } from './toast-offset'
 import { showToast } from './components/toast-bus'
-import { refusedEdit, refusedWhileHeld } from './ai/mind-lock'
+import { refusedEdit, refusedWhileHeld, whenPersonDone } from './ai/mind-lock'
 import { t, useI18n } from './i18n/locale'
 import { canExportVideo, cap, isViewOnly, isWeb } from './capabilities'
 import { transitionPlay, type TransitionPlay } from './transition-options'
@@ -1140,9 +1140,14 @@ export function App() {
     if (notesLoadedRef.current?.index === pending.index) setNotesMaths(maths)
   }, [])
 
-  /** what a person was still typing is in the deck before a turn of Mind's takes its step */
+  /** what the person began is in the deck before a turn of Mind's takes its step */
   const flushTyped = useCallback(async () => {
+    await whenPersonDone()
     await flushActiveEdit(ctxRef.current)
+    // a field still focused writes as it is left: a section name, notes, a line of SmartArt text
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && !focused.closest('.ai-dock')) focused.blur()
+    await new Promise((resolve) => setTimeout(resolve, 50))
     await flushNotes()
   }, [flushNotes])
 
@@ -2488,6 +2493,8 @@ export function App() {
           : choice === 'other'
             ? await window.slidesApi.pickSoundFile(t('ribbonTransSoundOther').replace(/…$/, ''))
             : choice
+      // picked while a turn of Mind's began: not into its step
+      if (choice === 'other' && refusedEdit()) return
       const op = typeof choice === 'object' ? choice : sound ? { sound } : null
       if (!op || !(await window.slidesApi.setTransitionSound({ slideIndex, ...op }))) return
       setDirty(true)
@@ -5517,6 +5524,7 @@ export function App() {
               ...(source ? { source } : {}),
             })
             if (r) applySlide(current, r)
+            else refusedEdit()
           })()
         })}
         contextShapeFill={
@@ -6646,7 +6654,7 @@ export function App() {
                           targets: [{ sourceId: id }],
                           mode: 'stretch',
                         })
-                        .then((r) => r && applySlide(current, r))
+                        .then((r) => (r ? applySlide(current, r) : void refusedEdit()))
                     }
                     onTextAnchor={(id, anchor) => {
                       const groupId = groupIdOf(id)
