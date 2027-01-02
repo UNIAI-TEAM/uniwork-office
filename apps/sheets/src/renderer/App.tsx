@@ -17,7 +17,6 @@ import {
   loadSnapshotIntoUniver,
   loadVisibleRange,
   getScrollAnchor,
-  loadWorkbookSkeleton,
   matrixBounds,
   modelCellValue,
   navigateToAnchor,
@@ -676,14 +675,8 @@ import {
   type SaveContext,
   type SaveOutcome,
 } from './save-actions'
-import {
-  captureWorkbookView,
-  viewOfWrittenSheets,
-  installScrollStates,
-  reannounceSelections,
-  scrollsBeforeRendered,
-  type WorkbookView,
-} from './save-view-carry'
+import { captureWorkbookView, type WorkbookView } from './save-view-carry'
+import { loadSkeletonWithView, showCarriedView } from './reopen-view'
 import { workbookViewFromFile } from './sheet-view-position'
 import { cellEditorInPlace } from './cell-edit-commit'
 import {
@@ -7066,19 +7059,19 @@ export function App({
     // A save's reopen carries the view as it is now, not as it was when the
     // save began. A workbook still being indexed opens at its start: the rows
     // it was left at may not be readable yet.
-    const carriedView = viewRestoreRef.current
+    const viewBefore = viewRestoreRef.current
       ? (captureWorkbookView(univerRef.current) ?? viewRestoreRef.current)
       : progressive
         ? null
         : workbookViewFromFile(selected)
     viewRestoreRef.current = null
+    let carriedView: WorkbookView | null
     try {
-      loadWorkbookSkeleton(
+      carriedView = loadSkeletonWithView(
         univerRef.current,
         selected,
-        carriedView && previousSheetNames
-          ? viewOfWrittenSheets(carriedView, previousSheetNames, selected.sheets)
-          : carriedView,
+        viewBefore,
+        previousSheetNames,
       )
     } finally {
       installingFileSkeleton.current = false
@@ -7140,46 +7133,13 @@ export function App({
           chartVectorRef,
           shapeEditRef,
         )
-        // A post-save reinstall is already on the sheet and selection the
-        // reader had, and a file that kept its place opens there; anything
-        // else starts at the active sheet's origin.
-        const restored = carriedView?.sheets.get(worksheet.getSheetId())
-        try {
-          if (restored) {
-            // announce the carried selection: the name box, formula bar and
-            // status bar only follow selection events
-            reannounceSelections(runtime, workbook.getId(), worksheet.getSheetId())
-            // scrollToCell puts its target at the viewport's top-left, so
-            // scroll to the captured viewport origin — not the selection —
-            // to reproduce the exact pre-save view.
-            worksheet.scrollToCell(restored.anchor.row, restored.anchor.column)
-          } else {
-            worksheet.scrollToCell(0, 0)
-          }
-        } catch {
-          // A workbook opened during startup (the shell's queued-open nudge)
-          // can land before Univer's Rendered lifecycle registers the scroll
-          // render controller, and the facade then throws a redi
-          // QuantityCheckError. The fresh view is already at the origin, so
-          // skipping the reset is harmless.
-        }
-        if (carriedView) {
-          scrollsBeforeRendered(runtime, () => {
-            if (lazyWorkbookRef.current !== state) return
-            installScrollStates(runtime, workbook.getId(), carriedView, (sheetId) => {
-              const sheet = workbook.getSheetBySheetId(sheetId)
-              return sheet ? { rows: sheet.getMaxRows(), columns: sheet.getMaxColumns() } : null
-            })
-            const shown = workbook.getActiveSheet()
-            const leftAt = shown && carriedView.sheets.get(shown.getSheetId())
-            if (!shown || !leftAt) return
-            try {
-              shown.scrollToCell(leftAt.anchor.row, leftAt.anchor.column)
-            } catch {
-              // the sheet stays at its origin
-            }
-          })
-        }
+        const restored = showCarriedView(
+          runtime,
+          workbook,
+          worksheet,
+          carriedView,
+          () => lazyWorkbookRef.current === state,
+        )
         // getVisibleRange lags the jump by a frame (same as name-box goto) —
         // anchor the first stream at the restored cell, not the stale origin.
         const initialRange = loadVisibleRange(
