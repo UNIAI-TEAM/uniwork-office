@@ -302,6 +302,16 @@ describe('a mind map in Word’s Mind dock', () => {
     expect(editor.state.doc.textContent).toBe('Before')
   })
 
+  it('puts the map after a selected passage, which stays', async () => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [map('a', 'Plan')])
+    // what a jump from the card leaves: the cited paragraph selected
+    act(() => void editor.commands.setTextSelection({ from: 1, to: 7 }))
+    await press()
+    expect(editor.state.doc.textContent).toBe('Before')
+    expect(pictures(editor)).toHaveLength(1)
+  })
+
   it('records the picture as a revision while the panel tracks its edits', async () => {
     localStorage.setItem(TRACK_CHANGES_KEY, '1')
     const editor = createEditor('Before')
