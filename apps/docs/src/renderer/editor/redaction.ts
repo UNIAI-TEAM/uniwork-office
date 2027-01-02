@@ -1,7 +1,7 @@
 import { Mark, type Editor } from '@tiptap/core'
-import { REDACT_EL } from '@genoffice/docx-engine'
+import type { Transaction } from '@tiptap/pm/state'
 import { REDACT_MARK } from '../ai/redact'
-import { REDACT_RPR_RE, redactLabelIn } from './redact-rpr'
+import { REDACT_BDR, REDACT_RPR_RE, redactLabelIn, redactRPrOf } from './redact-rpr'
 import { modelAttrs } from './pasted-values'
 
 declare module '@tiptap/core' {
@@ -15,9 +15,7 @@ declare module '@tiptap/core' {
   }
 }
 
-/** 0.75pt solid line, the same weight the docs border UI offers */
-export const REDACT_BDR = { val: 'single', sz: 6, color: '6B4FC0' } as const
-const BDR = REDACT_BDR
+export { REDACT_BDR }
 
 /**
  * A mark over the real words, so the reader keeps their data and only the
@@ -92,7 +90,7 @@ export const DocRedaction = Mark.create({
               this.type.create({
                 label: clean,
                 // the label has to live in the file, not only in the editor
-                rawRPr: `<w:rPr><w:bdr w:val="${BDR.val}" w:sz="${BDR.sz}" w:color="${BDR.color}"/><${REDACT_EL} w:label="${escapeXmlAttr(clean)}"/></w:rPr>`,
+                rawRPr: redactRPrOf(clean),
               }),
             )
             dispatch(tr)
@@ -175,12 +173,4 @@ export function redactLabelsInFile(...parts: unknown[]): string[] {
   }
   parts.forEach(visit)
   return [...labels]
-}
-
-function escapeXmlAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
