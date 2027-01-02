@@ -3238,6 +3238,7 @@ interface ImageBlockPatch {
   zOrder?: number
   /** posOffset in EMU for free-position floating images; undefined = keep */
   posOffsetX?: number
+  posXFromMargin?: boolean
   posOffsetY?: number
   /** margin-relative align pair (Word position-gallery presets); undefined = keep */
   posH?: 'left' | 'center' | 'right'
@@ -3277,6 +3278,8 @@ function imagePatchOf(node: PmNode, original: Block): ImageBlockPatch | null {
     node.attrs?.imageOffsetYEmu != null ? Number(node.attrs.imageOffsetYEmu) : undefined
   if (posOffsetX !== undefined && posOffsetX !== (original.imageOffsetXEmu ?? undefined)) {
     patch.posOffsetX = posOffsetX
+    // a side-margin strip picture is read restated from the text area's left edge
+    if (original.imageRelH === 'margin') patch.posXFromMargin = true
   }
   if (posOffsetY !== undefined && posOffsetY !== (original.imageOffsetYEmu ?? undefined)) {
     patch.posOffsetY = posOffsetY
@@ -3534,7 +3537,7 @@ function textboxParasPatch(node: PmNode, original: Block): TextboxParasPatchSet 
   const orig = original.textboxes
   if (!current || !orig || current.length !== orig.length) return null
   const byIndex: (TextboxParaPatch | null)[][] = []
-  const inject: Array<{ shapeId: string; paras: TextboxParaPatch[] }> = []
+  const inject: NonNullable<TextboxParasPatchSet['inject']>[number][] = []
   current.forEach((box, i) => {
     const origBox = orig[i]
     const origParas = origBox.paras
@@ -3567,9 +3570,11 @@ function textboxParasPatch(node: PmNode, original: Block): TextboxParasPatchSet 
           ...(p.pPrResolved && origParas[j]?.pPrChangeInfo ? { pPrResolution: p.pPrResolved } : {}),
         }
       })
-    } else if (origBox.shapeId) {
+    } else if (origBox.shapeId || origBox.drawingDocPrId) {
       inject.push({
-        shapeId: origBox.shapeId,
+        ...(origBox.shapeId
+          ? { shapeId: origBox.shapeId }
+          : { drawingDocPrId: origBox.drawingDocPrId! }),
         paras: box.paras.map((p) => ({
           runs: mergeRuns(p.runs),
           align: p.align ?? null,

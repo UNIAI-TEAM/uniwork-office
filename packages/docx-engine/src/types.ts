@@ -2315,6 +2315,8 @@ export interface TextboxDisplay {
    * injects a fresh wps:txbx into the shape addressed by this id.
    */
   shapeId?: string
+  /** wp:docPr id of the drawing of a shape without a cNvPr id: its first text is addressed by it */
+  drawingDocPrId?: string
   /**
    * Content holds tables / content controls flattened into display lines, so
    * paras do not map 1:1 onto the w:txbxContent w:p children the patch-save

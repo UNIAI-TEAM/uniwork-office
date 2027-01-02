@@ -480,6 +480,8 @@ export function handleRevisionRange(
     (r) =>
       r.kind === target.kind &&
       r.author === target.author &&
+      // a protected block lists each record over the whole block
+      r.recordId === target.recordId &&
       r.from < target.to &&
       r.to > target.from,
   )

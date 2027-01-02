@@ -412,11 +412,11 @@ const drawingParagraph = (shapes: string[]): string =>
   '<w:p><w:r>' +
   shapes
     .map(
-      (wsp) =>
+      (wsp, i) =>
         '<w:drawing>' +
         '<wp:anchor behindDoc="0" simplePos="0" locked="0" layoutInCell="1" allowOverlap="1">' +
         '<wp:simplePos x="0" y="0"/><wp:extent cx="1800000" cy="1080000"/>' +
-        '<wp:wrapSquare wrapText="bothSides"/>' +
+        `<wp:wrapSquare wrapText="bothSides"/><wp:docPr id="${i + 1}" name="Drawing ${i + 1}"/>` +
         '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
         wsp +
         '</a:graphicData></a:graphic></wp:anchor></w:drawing>',
@@ -450,9 +450,67 @@ describe('textbox patch addressing', () => {
     expect(boxes[1].readOnly).toBeUndefined()
   })
 
-  it('a textless shape without a cNvPr id stays read-only', async () => {
-    const doc = await parseDocx(await buildDocx({ bodyXml: drawingParagraph([wspShape({})]) }))
+  it('a textless shape without a cNvPr id or a drawing id stays read-only', async () => {
+    const bodyXml = drawingParagraph([wspShape({})]).replace(/<wp:docPr [^>]*\/>/, '')
+    const doc = await parseDocx(await buildDocx({ bodyXml }))
     expect(doc.blocks[0].textboxes?.[0].readOnly).toBe(true)
+  })
+
+  it('a textless shape without a cNvPr id takes its first text by its drawing', async () => {
+    const source = drawingParagraph([wspShape({}), wspShape({ fill: '111111' })])
+    const doc = await parseDocx(await buildDocx({ bodyXml: source }))
+    const boxes = doc.blocks[0].textboxes ?? []
+    expect(boxes.map((b) => [b.readOnly, b.drawingDocPrId])).toEqual([
+      [undefined, '1'],
+      [undefined, '2'],
+    ])
+    const out = patchTextboxParas(source, {
+      inject: [
+        { drawingDocPrId: boxes[1]!.drawingDocPrId!, paras: [{ runs: [{ text: 'typed' }] }] },
+      ],
+    })
+    const again = await parseDocx(await buildDocx({ bodyXml: out }))
+    expect(again.blocks[0].textboxes?.map((b) => b.paras[0]?.runs[0].text)).toEqual([
+      undefined,
+      'typed',
+    ])
+  })
+
+  it('shows a shape read-only when its drawing id does not tell it apart', async () => {
+    const source = drawingParagraph([wspShape({}), wspShape({})]).replace(
+      /<wp:docPr id="2"/,
+      '<wp:docPr id="1"',
+    )
+    const doc = await parseDocx(await buildDocx({ bodyXml: source }))
+    expect(doc.blocks[0].textboxes?.map((b) => b.readOnly)).toEqual([true, true])
+  })
+
+  it('leaves a linked continuation box read-only and writes no text into it', async () => {
+    const linked = '<wps:linkedTxbx id="1" seq="1"/>'
+    const source = drawingParagraph([
+      wspShape({ txbx: linked }),
+      wspShape({ id: '9', txbx: linked }),
+    ])
+    const doc = await parseDocx(await buildDocx({ bodyXml: source }))
+    expect(doc.blocks[0].textboxes?.map((b) => b.readOnly)).toEqual([true, true])
+    const paras = [{ runs: [{ text: 'typed' }] }]
+    expect(
+      patchTextboxParas(source, {
+        inject: [
+          { drawingDocPrId: '1', paras },
+          { shapeId: '9', paras },
+        ],
+      }),
+    ).toBe(source)
+  })
+
+  it('leaves a drawing of several shapes without ids alone', () => {
+    const source = drawingParagraph([wspShape({}) + wspShape({})])
+    expect(
+      patchTextboxParas(source, {
+        inject: [{ drawingDocPrId: '1', paras: [{ runs: [{ text: 'typed' }] }] }],
+      }),
+    ).toBe(source)
   })
 
   it('empty w:txbxContent segments still consume an ordinal on both sides', async () => {

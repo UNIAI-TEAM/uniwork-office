@@ -11,7 +11,7 @@ import { isMetafileMime, MAX_METAFILE_RASTER_PX, metafileToDataUrl } from './met
 import { isTiffMime, tiffToDataUrlAsync } from './tiff'
 import { ommlEndsWithBreak, ommlFragmentsOf, ommlToLatex, ommlToMathML } from './math'
 import { isMathTypeProgId, oleBytesToOmml } from './mtef'
-import { splitXmlChildren } from './generate'
+import { drawingByDocPrId, splitXmlChildren } from './generate'
 import { HF_BLOCK_NAMES, type HfPartPlaces } from './hf-source'
 import {
   dropStoryOwnedRecords,
@@ -170,6 +170,8 @@ import {
   solidFillAlpha,
   composeGroupCtm,
   drawingAnchorMeta,
+  sideMarginXEmu,
+  sideStripOf,
   gradFillApproxHex,
   lineBoxOf,
   resolveAnchorPagePos,
@@ -188,6 +190,7 @@ import {
   JC_ALIGN,
   MERGEFIELD_INSTR_RE,
   SIMPLE_INLINE_FIELD_RE,
+  FORMULA_FIELD_RE,
   HF_REFERENCE_FIELD_RE,
   hfFieldsEditable,
   ZOTERO_INLINE_FIELD_RE,
@@ -1895,6 +1898,7 @@ async function buildBlockOf(
         if (!hasWsp && anchoredDrawings <= 1) {
           const meta = imageMeta(detect, ctx)
           const sect = ctx.sectionAt?.(el.start)
+          resolveSideMarginPicture(meta, detect, sect)
           if (
             (ctx.floatTableAhead &&
               pictureBesideFloatTable(meta, detect, ctx.floatTableAhead, sect)) ||
@@ -2617,6 +2621,29 @@ function pictureColumnGeom(
   }
 }
 
+/**
+ * A picture anchored to a side-margin strip (relativeFrom leftMargin /
+ * rightMargin) restated from the text area's left edge, the origin the
+ * renderer places block pictures from; it hugs the side its strip is on.
+ */
+function resolveSideMarginPicture(
+  meta: ImageMeta,
+  xml: string,
+  sect: SectionSettings | undefined,
+): void {
+  const anchor = drawingAnchorMeta(xml)
+  const x = sideMarginXEmu(anchor, sect)
+  if (x === undefined) return
+  meta.imageOffsetXEmu = x
+  meta.imageRelH = 'margin'
+  delete meta.imagePosH
+  // the text goes on the far side of the strip the picture sits in
+  meta.imageWrap = meta.imageWrap?.replace(
+    /-(left|right)$/,
+    `-${sideStripOf(anchor)}`,
+  ) as ImageMeta['imageWrap']
+}
+
 /** column-relative X (EMU) of a `wp:align` positioned anchor (no posOffset):
  *  left/center/right (inside/outside read as left/right) within the column,
  *  margin box or paper */
@@ -3307,6 +3334,7 @@ function extractTextboxes(
     groupFill?: string,
     nested?: boolean,
     ctm?: GroupCtm | null,
+    ownDocPrId?: string,
   ): TextboxDisplay | null => {
     // a grouped shape's xfrm lives in the group's child space (chOff/chExt):
     // sizes are measured in drawing EMU, before any rounding to px
@@ -3495,10 +3523,17 @@ function extractTextboxes(
       if (!box.fill && !box.borderColor && !box.fillImageDataUrl) return null
       // no w:txbxContent to patch — editable only when the cNvPr id gives the
       // save path a shape to inject a fresh wps:txbx into
-      if (!box.shapeId) box.readOnly = true
+      // a linked box continues another's text: it may hold none of its own
+      if (findChild(shape, 'wps:linkedTxbx')) box.readOnly = true
+      // Word writes no cNvPr id on a drawing that is one shape: its wp:docPr id addresses it
+      else if (!box.shapeId) {
+        if (nested || ownDocPrId === undefined) box.readOnly = true
+        else box.drawingDocPrId = ownDocPrId
+      }
       // Word centers shape text: without an explicit anchor the live preview
       // and the anchor="ctr" the inject path writes agree
-      else if (!box.vAlign && !(bodyPr && attrsOf(bodyPr)['anchor'])) box.vAlign = 'center'
+      if (!box.readOnly && !box.vAlign && !(bodyPr && attrsOf(bodyPr)['anchor']))
+        box.vAlign = 'center'
       return box
     }
     if (box.paras.some(txbxParaVisible)) return box
@@ -3795,6 +3830,8 @@ function extractTextboxes(
   }
 
   for (const [fragIndex, frag] of frags.entries()) {
+    const docPr = frag.match(/<wps:wsp[\s>]/g)?.length === 1 ? drawingDocPr(frag) : undefined
+    const loneDocPrId = docPr !== undefined && drawingByDocPrId(xml, docPr) ? docPr : undefined
     let parsedFrag: XNode[]
     try {
       parsedFrag = xmlParser.parse(frag) as XNode[]
@@ -3852,7 +3889,7 @@ function extractTextboxes(
       nested?: boolean,
     ): void => {
       wspCount++
-      const box = buildWpsBox(shape, groupFill, nested, ctm)
+      const box = buildWpsBox(shape, groupFill, nested, ctm, ctm ? undefined : loneDocPrId)
       if (!box) return
       if (ctm) {
         const xfrm = findChild(findChild(shape, 'wps:spPr') ?? {}, 'a:xfrm')
@@ -4869,6 +4906,7 @@ function extractRuns(
   let fieldDepth = zoteroField && zoteroField.part !== 'begin' ? 1 : 0
   let fieldInstr = zoteroField?.instruction ?? ''
   let fieldSeparated = zoteroField !== undefined && zoteroField.part !== 'begin'
+  let fieldNested = false
   let fieldCached = ''
   let fieldCachedRuns: Run[] = []
   let fieldBeginRun: XNode | null = null
@@ -4937,7 +4975,9 @@ function extractRuns(
       const type = attrsOf(fldChar)['w:fldCharType']
       if (type === 'begin') {
         fieldDepth++
+        if (fieldDepth > 1) fieldNested = true
         if (fieldDepth === 1) {
+          fieldNested = false
           fieldInstr = ''
           fieldSeparated = false
           fieldCached = ''
@@ -5026,6 +5066,8 @@ function extractRuns(
             )
           } else if (
             SIMPLE_INLINE_FIELD_RE.test(fieldInstr) ||
+            // a formula built from other fields keeps its runs as they are
+            (!fieldNested && FORMULA_FIELD_RE.test(fieldInstr)) ||
             (ctx.hfFields && HF_REFERENCE_FIELD_RE.test(fieldInstr))
           ) {
             // an unformatted result run would drop to the paragraph default size

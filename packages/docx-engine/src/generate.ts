@@ -64,6 +64,8 @@ export interface ImagePatch {
    */
   posOffsetX?: number
   posOffsetY?: number
+  /** posOffsetX counts from the text area's left edge though the anchor names a side-margin strip */
+  posXFromMargin?: boolean
   /** rotation in degrees clockwise; 0 removes the rot attribute; undefined keeps */
   rotDeg?: number
   /** mirror flips; false removes the attribute; undefined keeps */
@@ -157,27 +159,25 @@ export function patchImageParagraphXml(xml: string, patch: ImagePatch): string {
       }
     }
   }
-  // Rewrite posOffset values inside positionH / positionV (surgical). Non-finite
+  // Rewrite the offsets inside positionH / positionV (surgical). Non-finite
   // offsets would land verbatim (posOffset>NaN<) — skip and keep the original.
-  const finiteOffset = (v: number): number | null => (Number.isFinite(v) ? Math.round(v) : null)
-  if (patch.posOffsetX !== undefined) {
-    const x = finiteOffset(patch.posOffsetX)
-    if (x !== null) {
-      out = out.replace(
-        /(<wp:positionH[^>]*>[\s\S]*?)<wp:posOffset>-?\d+<\/wp:posOffset>([\s\S]*?<\/wp:positionH>)/,
-        `$1<wp:posOffset>${x}</wp:posOffset>$2`,
-      )
-    }
+  // an offset takes the place of the wp:align keyword the axis may have had
+  const setOffset = (axis: 'H' | 'V', value: number | undefined): void => {
+    if (value === undefined || !Number.isFinite(value)) return
+    out = out.replace(
+      new RegExp(
+        `(<wp:position${axis}[^>]*>[\\s\\S]*?)<wp:(posOffset|align)>[^<]*<\\/wp:\\2>([\\s\\S]*?<\\/wp:position${axis}>)`,
+      ),
+      `$1<wp:posOffset>${Math.round(value)}</wp:posOffset>$3`,
+    )
   }
-  if (patch.posOffsetY !== undefined) {
-    const y = finiteOffset(patch.posOffsetY)
-    if (y !== null) {
-      out = out.replace(
-        /(<wp:positionV[^>]*>[\s\S]*?)<wp:posOffset>-?\d+<\/wp:posOffset>([\s\S]*?<\/wp:positionV>)/,
-        `$1<wp:posOffset>${y}</wp:posOffset>$2`,
-      )
-    }
-  }
+  setOffset('H', patch.posOffsetX)
+  setOffset('V', patch.posOffsetY)
+  if (patch.posXFromMargin && patch.posOffsetX !== undefined && Number.isFinite(patch.posOffsetX))
+    out = out.replace(
+      /(<wp:positionH\b[^>]*\brelativeFrom=")(?:leftMargin|rightMargin)(")/,
+      '$1margin$2',
+    )
   return out
 }
 
@@ -279,6 +279,25 @@ export function applyImageWrap(
   // wrap element sits between extent/effectExtent and docPr in CT_Anchor order
   if (/<wp:docPr/.test(out)) return out.replace(/<wp:docPr/, `${wrapElement}<wp:docPr`)
   return out.replace(/<a:graphic[\s>]/, (m) => `${wrapElement}${m}`)
+}
+
+/**
+ * The drawing of a shape without a cNvPr id: the one drawing outside mc:Fallback with
+ * this wp:docPr id. Null when none or several have it. The reader asks too, so a shape
+ * the save cannot address is never typed into.
+ */
+export function drawingByDocPrId(
+  paragraphXml: string,
+  docPrId: string,
+): { start: number; end: number } | null {
+  // blanked, not cut: the segment offsets stay those of the paragraph
+  const xml = paragraphXml.replace(/<mc:Fallback[^>]*>[\s\S]*?<\/mc:Fallback>/g, (m) =>
+    ' '.repeat(m.length),
+  )
+  const named = xmlSegments(xml, 'w:drawing', 0, xml.length).filter(
+    (seg) => /<wp:docPr\s[^>]*\bid="([^"]+)"/.exec(xml.slice(seg.start, seg.end))?.[1] === docPrId,
+  )
+  return named.length === 1 ? named[0]! : null
 }
 
 /** The box drawings (wps shapes/textboxes) in a paragraph, in document order — same walk patchShapeStyles uses. */
@@ -1028,11 +1047,18 @@ function patchTxbxContent(
  * w:txbxContent among all non-fallback segments, empty ones included, so the
  * mapping survives paragraphs that mix text-bearing boxes with ink-only
  * shapes. `inject` carries the first text of shapes that have no
- * w:txbxContent at all, addressed by their wps:cNvPr id.
+ * w:txbxContent at all, addressed by their wps:cNvPr id, or by the wp:docPr id of
+ * their drawing (TextboxDisplay.drawingDocPrId) when they have none.
  */
 export interface TextboxParasPatchSet {
   byIndex?: ReadonlyArray<ReadonlyArray<TextboxParaPatch | null | undefined> | null | undefined>
-  inject?: ReadonlyArray<{ shapeId: string; paras: TextboxParaPatch[] }>
+  inject?: ReadonlyArray<ShapeTextInject>
+}
+
+export interface ShapeTextInject {
+  shapeId?: string
+  drawingDocPrId?: string
+  paras: TextboxParaPatch[]
 }
 
 /**
@@ -1156,14 +1182,30 @@ export function textboxParaTexts(paragraphXml: string): string[][] {
  * rewritten instead. The VML fallback twin is left alone: only pre-2010 Word
  * builds read it, and pairing it up is not worth corrupting on a miss.
  */
-function injectShapeText(
-  paragraphXml: string,
-  entry: { shapeId: string; paras: TextboxParaPatch[] },
-): string {
-  for (const seg of xmlSegments(paragraphXml, 'wps:wsp', 0, paragraphXml.length)) {
+function injectShapeText(paragraphXml: string, entry: ShapeTextInject): string {
+  let own: { start: number; end: number } | undefined
+  if (entry.shapeId === undefined) {
+    const named =
+      entry.drawingDocPrId === undefined
+        ? null
+        : drawingByDocPrId(paragraphXml, entry.drawingDocPrId)
+    if (!named) return paragraphXml
+    own = named
+  }
+  const shapes = xmlSegments(
+    paragraphXml,
+    'wps:wsp',
+    own?.start ?? 0,
+    own?.end ?? paragraphXml.length,
+  )
+  // nor does a drawing of several shapes
+  if (own && shapes.length !== 1) return paragraphXml
+  for (const seg of shapes) {
     let shapeXml = paragraphXml.slice(seg.start, seg.end)
     const id = /<wps:cNvPr\b[^>]*\bid="([^"]+)"/.exec(shapeXml)?.[1]
-    if (id !== entry.shapeId) continue
+    if (!own && id !== entry.shapeId) continue
+    // a linked box continues another's text: it may hold no text of its own
+    if (/<wps:linkedTxbx[\s/>]/.test(shapeXml)) continue
     if (shapeXml.includes('<wps:txbx')) {
       const content = xmlSegments(shapeXml, 'w:txbxContent', 0, shapeXml.length)[0]
       if (!content) return paragraphXml

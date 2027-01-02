@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   BUILT_IN_TABLE_STYLES,
+  styledCell,
   type BuiltInTableStyleGroup,
   type CellBorder,
   type StyleInfo,
@@ -63,10 +64,19 @@ export function TableStyleThumb({
       bold: !!(cond?.bold ?? display?.wholeTable?.bold),
     }
   }
+  const at = (row: number, col: number) => ({ row, rows: ROWS, col, span: 1, cols: COLS })
+  const drawn = (line: CellBorder | undefined) =>
+    line && line.style !== 'none' && line.style !== 'nil' ? line : undefined
+  const own = (row: number, col: number, side: 'top' | 'right' | 'bottom' | 'left') =>
+    row < 0 || col < 0 ? undefined : drawn(styledCell(display, look, at(row, col)).borders?.[side])
+  const weight = (line: CellBorder) => (line.style === 'double' ? 1000 : 0) + (line.szEighths ?? 4)
+  // both cells of a shared edge may be given a line there (a header's underline,
+  // a total row's double top): the heavier shows, as in the collapsed table
+  const shared = (before: CellBorder | undefined, after: CellBorder | undefined) =>
+    before && after ? (weight(after) > weight(before) ? after : before) : (before ?? after)
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
-      const at = { row, rows: ROWS, col, span: 1, cols: COLS }
-      const { fill, borders } = styledCellWithLines(display, look, at)
+      const { fill, borders } = styledCellWithLines(display, look, at(row, col))
       const x = col * CELL_W
       const y = row * CELL_H
       const key = `${row}-${col}`
@@ -100,8 +110,13 @@ export function TableStyleThumb({
       if (row === ROWS - 1) edges.push(['bottom', x, y + CELL_H, x + CELL_W, y + CELL_H])
       if (col === COLS - 1) edges.push(['right', x + CELL_W, y, x + CELL_W, y + CELL_H])
       for (const [side, x1, y1, x2, y2] of edges) {
-        const line = borders?.[side]
-        if (!line || line.style === 'none' || line.style === 'nil') continue
+        const line =
+          (side === 'top'
+            ? shared(own(row - 1, col, 'bottom'), own(row, col, 'top'))
+            : side === 'left'
+              ? shared(own(row, col - 1, 'right'), own(row, col, 'left'))
+              : undefined) ?? drawn(borders?.[side])
+        if (!line) continue
         const stroke = lineStroke(line)
         const color = hex(line.color, INK)
         const offsets = stroke.double ? [-0.9, 0.9] : [0]
