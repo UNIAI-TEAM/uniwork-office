@@ -9,7 +9,7 @@ held a change of our own in it. `theirs` means the file is now GenOffice's, `bot
 - `apps/sheets/docs/compatibility.md` — both: our notes kept; upstream rows added.
 - `apps/sheets/electron.vite.config.ts` — both: our build settings; upstream plugin added.
 - `apps/sheets/src/ai/deterministic-planner.ts` — both: our planner; upstream operations added.
-- `apps/sheets/src/main/sheets-main.ts` — both: open/save/recovery handlers, encrypted-open guard, UniWork document flows, Hide from AI, automation and CLI entry points; upstream handlers added around them. None of our lines replaced.
+- `apps/sheets/src/main/sheets-main.ts` — both: open/save/recovery handlers, encrypted-open guard, UniWork document flows, Hide from AI, automation and CLI entry points; upstream handlers added around them. Replaced: our ask-to-save before File > Open replaces a workbook, by upstream's one call, which also keeps the recovery copy until the new file is in.
 - `apps/sheets/src/preload/index.ts` — both: our bridge methods; upstream methods added. None replaced.
 - `apps/sheets/src/renderer/AdvancedFilterDialog.tsx` — both: ours kept ("Move protected worksheet ranges safely and retain regional numbers and CSV precision").
 - `apps/sheets/src/renderer/AllowEditRangesDialog.tsx` — theirs: our rule that spaces stay part of a range password moved to `allow-edit-ranges.ts` (ours).
