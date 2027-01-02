@@ -54,7 +54,7 @@ describe('limits in cells', () => {
     expect(applyStructuralOps(sheet('$H$20', 'MAX($H$19:$H$25)'), ops, 'Data')).toBe(
       sheet('#REF!', 'MAX($H$19:$H$23)'),
     )
-    expect(shiftCrossSheetFormulas(sheet('Data!$H$20'), 'Data', ops)).toBe(sheet('Data!#REF!'))
+    expect(shiftCrossSheetFormulas(sheet('Data!$H$20'), 'Data', ops)).toBe(sheet('#REF!'))
   })
 
   it('follow a row that is moved out of them, as formulas do', () => {

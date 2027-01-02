@@ -858,7 +858,7 @@ describe('executeWorkbookTool: propose_operations', () => {
     expect(result.isError).toBeFalsy()
     expect(result.output).toContain('old → new')
     expect(result.output).toContain('Auto-applied')
-    expect(result.output).toContain('Undo')
+    expect(result.output).toContain('[Undo]')
   })
 
   it('surfaces apply-time notices from the applied outcome', async () => {

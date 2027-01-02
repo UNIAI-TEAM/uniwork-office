@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactElement } from 'react'
-import { ColorPicker, type ColorPickerStrings } from './color-picker'
+import { ColorPicker, type ColorPickerStrings, type ThemeColorPick } from './color-picker'
 import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
 
 /** A colour list in a dialog: the field shows the colour, or Automatic, and opens the palette.
@@ -24,7 +24,8 @@ export function ColorDropdown({
   /** the palette's words in the app's language */
   strings: Omit<ColorPickerStrings, 'auto'>
   paletteClassName?: string | undefined
-  onPick: (hex: string | null) => void
+  /** a cell of the document's theme grid also gives its theme link */
+  onPick: (hex: string | null, theme?: ThemeColorPick) => void
 }): ReactElement {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLSpanElement>(null)
@@ -99,8 +100,10 @@ export function ColorDropdown({
             className={paletteClassName}
             value={value ? `#${value}` : null}
             strings={{ ...strings, auto: autoLabel }}
-            onPick={(hex) => {
-              onPick(hex ? hex.slice(1) : null)
+            onPick={(hex, theme) => {
+              const picked = hex ? hex.slice(1) : null
+              if (theme) onPick(picked, theme)
+              else onPick(picked)
               close()
               trigger.current?.focus()
             }}

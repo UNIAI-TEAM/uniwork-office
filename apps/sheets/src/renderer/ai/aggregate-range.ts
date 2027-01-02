@@ -13,6 +13,7 @@ import {
 import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { isSheetRemoved, journalEntriesInRange } from '../edit-journal'
 import type { LazyWorkbookState } from '../univer-state'
+import { withCanonicalNumbers } from '../number-separators'
 import { createRangeAggregator, type RangeAggregate } from './aggregate'
 import { sessionHasInputEdits } from './cell-read'
 import { redactionsOf, rowVisibilityProbe, type WorkbookReadContext } from './workbook-readers'
@@ -330,8 +331,10 @@ export function prepareLazyRange(
     if (entry.formula && value === null && worksheet) {
       try {
         value =
-          (worksheet.getRange(formatAddress(entry.row, entry.column)).getValue() as CellScalar) ??
-          null
+          withCanonicalNumbers(
+            () =>
+              worksheet.getRange(formatAddress(entry.row, entry.column)).getValue() as CellScalar,
+          ) ?? null
       } catch {
         /* fail-open: count the cell as empty */
       }
@@ -434,7 +437,8 @@ export async function aggregateWorkbookRange(
       // value lives in Univer's formula engine — backfill like find_cells.
       if (cell.formula && value === null && worksheet) {
         try {
-          value = (worksheet.getRange(address).getValue() as CellScalar) ?? null
+          value =
+            withCanonicalNumbers(() => worksheet.getRange(address).getValue() as CellScalar) ?? null
         } catch {
           /* fail-open: count the cell as empty */
         }

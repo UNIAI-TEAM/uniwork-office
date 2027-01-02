@@ -213,4 +213,11 @@ export { tileWindows } from './window-tiles'
 
 export { createEditorAttachments, ATTACHMENT_IMAGE_MAX_BYTES } from './editor-attachments'
 
+export {
+  captureScreenSource,
+  listScreenSources,
+  type ScreenCapture,
+  type ScreenSource,
+  type ScreenSourcesList,
+} from './screen-capture'
 export { paintThemeSurfaceWhileLoading, themeSurface } from './view-background'

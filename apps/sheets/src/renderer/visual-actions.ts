@@ -32,10 +32,13 @@ import type { WorkbookVisualObject } from '../shared/desktop-api'
 import {
   isSheetRemoved,
   journalSize,
+  recordCellImageAdd,
   recordVisualAdd,
+  removeCellImageAdd,
   removeVisualAdd,
   updateVisualAdd,
 } from './edit-journal'
+import { readSettledChartGrid } from './chart-sync-pending'
 import { t } from './i18n/locale'
 import { filePivotAtSelection, type PivotActionContext } from './pivot-actions'
 import {
@@ -52,6 +55,7 @@ import {
   absRangeRef,
   pushVisualUndo,
   queueVisualInstall,
+  readChartGrid,
   readChartGridValues,
 } from './univer-sync'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
@@ -79,6 +83,7 @@ export interface VisualActionContext {
   pivotContext: () => PivotActionContext
   queueDemoVisualInstall: (runtime: UniverRuntime) => void
   refreshLazyVisuals: (state: LazyWorkbookState) => void
+  refreshCellImages: (state: LazyWorkbookState) => void
 }
 
 function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime): void {
@@ -91,6 +96,20 @@ function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime)
     ctx.chartVectorRef,
     ctx.shapeEditRef,
   )
+}
+
+/// What an AI chart op reads: the batch that adds or edits the chart may have
+/// written formulas into its range a moment ago. Streamed workbooks keep
+/// formula results out of the grid, so there is nothing to wait for there.
+function readChartValuesOnceComputed(
+  state: LazyWorkbookState,
+  runtime: UniverRuntime,
+  sheetId: string,
+  range: string,
+): Promise<ChartGridValue[][]> {
+  return state.formulaMode
+    ? readSettledChartGrid(() => readChartGrid(state, runtime, sheetId, range))
+    : readChartGridValues(state, runtime, sheetId, range)
 }
 
 function pushVisualAddUndo(
@@ -511,7 +530,7 @@ export async function buildAiChartEdit(
     const vector = async (
       range: string,
     ): Promise<(string | number | boolean | null | undefined)[]> =>
-      (await readChartGridValues(state, runtime, sheetId, range)).flat()
+      (await readChartValuesOnceComputed(state, runtime, sheetId, range)).flat()
     series.push({
       index: entry.index,
       ...(entry.name === undefined ? {} : { name: entry.name }),
@@ -552,6 +571,10 @@ export function insertAiImageVisual(
   const columns = Math.min(16, Math.max(2, Math.round((image.width * scale) / 80)))
   const rows = Math.min(40, Math.max(2, Math.round((image.height * scale) / 22)))
   const base = parseAddress(op.anchorCell)
+  if (op.placement === 'inCell') {
+    placeAiImageInCell(ctx, runtime, state, op.sheetId, base.row, base.column, image)
+    return
+  }
   const visual: WorkbookVisualObject = {
     id: `added-image-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,
     sheetId: op.sheetId,
@@ -572,6 +595,46 @@ export function insertAiImageVisual(
   }
   pushVisualAddUndo(ctx, runtime, state, visual)
   queueCtxVisualInstall(ctx, runtime)
+}
+
+function placeAiImageInCell(
+  ctx: VisualActionContext,
+  runtime: UniverRuntime,
+  state: LazyWorkbookState,
+  sheetId: string,
+  row: number,
+  column: number,
+  image: { dataUrl: string; mediaType: string },
+): void {
+  const mediaType = (['image/png', 'image/jpeg', 'image/gif'] as const).find(
+    (type) => type === image.mediaType,
+  )
+  if (!mediaType) throw new Error(t('appVisualEmbedFailed'))
+  const journal = state.editJournal
+  // the picture replaces the cell's value, as Excel's Place in Cell does
+  runtime.univerAPI
+    .getActiveWorkbook()
+    ?.getSheetBySheetId(sheetId)
+    ?.getRange(row, column)
+    .clearContent()
+  const entry = { sheetId, row, column, mediaType, dataUrl: image.dataUrl }
+  const displaced = recordCellImageAdd(journal, entry)
+  const refresh = (): void => {
+    ctx.setPendingEdits(journalSize(journal))
+    ctx.refreshCellImages(state)
+  }
+  pushVisualUndo(runtime, {
+    undo: () => {
+      removeCellImageAdd(journal, sheetId, row, column)
+      if (displaced) recordCellImageAdd(journal, displaced)
+      refresh()
+    },
+    redo: () => {
+      recordCellImageAdd(journal, entry)
+      refresh()
+    },
+  })
+  refresh()
 }
 
 /// AI edit_shape: in-place journal update of a session-added shape,
@@ -620,7 +683,7 @@ export async function insertAiChartVisual(
   const reads = chartReadPlan(op.dataRange, op.columns)
   const grids: ChartGridValue[][][] = []
   for (const { range } of reads)
-    grids.push(await readChartGridValues(state, runtime, op.sheetId, range))
+    grids.push(await readChartValuesOnceComputed(state, runtime, op.sheetId, range))
   const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,

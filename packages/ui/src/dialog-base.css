@@ -66,7 +66,7 @@
   background: var(--surface);
 }
 
-/* Genspark DS modal footer buttons: secondary = outlined, primary = black */
+/* Suite modal footer buttons: secondary = outlined, primary = black */
 .modal-actions button {
   display: inline-flex;
   align-items: center;
@@ -124,7 +124,7 @@
   margin-top: 18px;
 }
 
-/* ---- Genspark DS form dialogs (password prompts + Protect Document) ---- */
+/* ---- Suite form dialogs (password prompts + Protect Document) ---- */
 
 .modal.gs-form {
   padding: 24px;

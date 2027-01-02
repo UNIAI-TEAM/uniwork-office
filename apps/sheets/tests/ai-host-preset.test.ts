@@ -53,6 +53,7 @@ const baseProps = {
   aiScopeLocked: false,
   aiSelectionAskAnchor: null,
   onAiSelectionAskDismiss: noop,
+  aiAskDraft: { current: '' },
   onAiScopeDismiss: noop,
   onAiCitation: noop,
   onCommand: noop,
