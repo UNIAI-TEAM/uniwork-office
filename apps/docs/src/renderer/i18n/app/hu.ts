@@ -278,7 +278,7 @@ export const hu = {
   appRemoveSplit: 'Felosztás megszüntetése',
   appExitReadMode: 'Kilépés az olvasómódból (Esc)',
   appExitReadModeName: 'Kilépés az olvasómódból',
-  appExpandAiPanel: 'A Mind-szerkesztőpanel kibontása',
+  appExpandAiPanel: 'Mind megnyitása',
   appAiRail: 'Mind',
   appPageOf: 'Oldal: {current}/{total}',
   appWordCountTitle: 'Szavak száma',
@@ -804,4 +804,13 @@ export const hu = {
   appSampleSentence: 'A gyors barna róka átugrik a lusta kutya felett.',
   appFontColorUnderline: 'Szín és aláhúzás',
   appParaAsianCharSpacing: 'Betűköz',
+  appAutoCrop: 'Automatikus körülvágás',
+  appCropMenu: 'Körülvágás',
+  appFormatPicture: 'Kép formázása…',
+  appGroupMenu: 'Csoportosítás',
+  appCompareNoDifference: 'Ezekkel a beállításokkal a két dokumentum nem tér el.',
+  appCompareOpened:
+    'Az összehasonlítás új dokumentumban nyílt meg: {ins} beszúrás, {del} törlés, {fmt} formázási változás, {moves} áthelyezés, {author} változásaiként jelölve.',
+  appCombineMoved: 'Áthelyezések: {n}.',
+  appPrefsStyleArea: 'Stílusterület szélessége Vázlat nézetben',
 } satisfies Record<keyof typeof zh, string>

@@ -124,6 +124,7 @@ export const zh = {
   aiTruncatedNote: '（回复因长度限制被截断,内容可能不完整。）',
   aiImagesSendFailed: '图片附件读取失败,本条消息已按无图发送',
   aiImageReadFail: '{name}: 读取失败',
+  aiMindNoPictures: 'Mind 暂时无法读取随问题附带的图片。',
   aiTooManyImages: '图片最多随消息发送 {max} 张,多余的已忽略',
   aiUnknownError: '未知错误',
   aiTimeoutError: 'Mind 请求超时：网络长时间无响应，已停止。请检查网络后重试',

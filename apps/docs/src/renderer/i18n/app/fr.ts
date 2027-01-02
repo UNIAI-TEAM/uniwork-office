@@ -287,7 +287,7 @@ export const fr = {
   appRemoveSplit: 'Annuler le fractionnement',
   appExitReadMode: 'Quitter le mode Lecture (Échap)',
   appExitReadModeName: 'Quitter le mode Lecture',
-  appExpandAiPanel: "Développer le volet d'édition Mind",
+  appExpandAiPanel: 'Ouvrir Mind',
   appAiRail: 'Mind',
   appPageOf: 'Page {current} sur {total}',
   appWordCountTitle: 'Statistiques',
@@ -818,4 +818,13 @@ export const fr = {
   appSampleSentence: 'Le rapide renard brun saute par-dessus le chien paresseux.',
   appFontColorUnderline: 'Couleur et soulignement',
   appParaAsianCharSpacing: 'Espacement des caractères',
+  appAutoCrop: 'Rognage automatique',
+  appCropMenu: 'Rogner',
+  appFormatPicture: 'Format de l’image…',
+  appGroupMenu: 'Grouper',
+  appCompareNoDifference: 'Les deux documents ne présentent aucune différence avec ces paramètres.',
+  appCompareOpened:
+    'Comparaison ouverte dans un nouveau document : {ins} insertions, {del} suppressions, {fmt} modifications de mise en forme, {moves} déplacements, marqués comme modifications de {author}.',
+  appCombineMoved: 'Déplacements : {n}.',
+  appPrefsStyleArea: 'Largeur de la zone de style en mode Plan',
 } satisfies Record<keyof typeof zh, string>

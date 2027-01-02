@@ -3,7 +3,6 @@
  * tables (journal tableAdds, rendered by Univer's table plugin) and tables
  * that came with the file (banding baked at load time, journal tableEdits).
  */
-import { IUndoRedoService } from '@univerjs/core'
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
@@ -44,6 +43,7 @@ import {
   builtinTablePalette,
   isBuiltinTableStyle,
 } from './table-styles'
+import { beginUndoBatch, changeRunning, inBatchTurn } from './undo-batch'
 import { ensureLazyRangeLoaded, loadVisibleRange } from './univer-sync'
 import {
   lazySheetScreenExtent,
@@ -289,6 +289,7 @@ function runGuarded(
 ): void {
   void (async () => {
     try {
+      if (changeRunning()) throw new Error(t('appChangeRunning'))
       const message = await action()
       const state = ctx.lazyWorkbookRef.current
       if (state) ctx.setPendingEdits(journalSize(state.editJournal))
@@ -774,6 +775,14 @@ function resizeAgain(ctx: TableDesignContext, step: TableResizeStep): void {
 async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<string | void> {
   const selected = selectedRef(ctx)
   if (!selected) return
+  return inBatchTurn(() => resizeTableNow(ctx, selected, rawRef))
+}
+
+async function resizeTableNow(
+  ctx: TableDesignContext,
+  selected: ActiveTarget & { ref: TableRef },
+  rawRef: string,
+): Promise<string | void> {
   const { ref, state, worksheet } = selected
   const current = refArea(ref)
   const next = parseA1(rawRef)
@@ -810,10 +819,7 @@ async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<str
   // Every refusal happens before the first cell write.
   if (options.totalsRow) assertTotalsRowCanMove(worksheet, current, next)
   // The headers, the totals row and the size are taken back in one undo.
-  const undoBatch = selected.runtime.univer
-    .__getInjector()
-    .get(IUndoRedoService)
-    .__tempBatchingUndoRedo(selected.runtime.univerAPI.getActiveWorkbook()!.getId())
+  const undoBatch = beginUndoBatch(selected.runtime)
   try {
     const width = next.endColumn - next.startColumn + 1
     let columnNames: string[]
@@ -854,7 +860,7 @@ async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<str
       resizeAgain(ctx, step),
     )
   } finally {
-    undoBatch.dispose()
+    undoBatch.settle()
   }
   return t('appTableResized')
 }

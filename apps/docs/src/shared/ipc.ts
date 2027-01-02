@@ -11,6 +11,8 @@ export interface OpenFileResult {
   hash: string
   /** the on-disk file is password protected (opened via decrypt; saves re-encrypt) */
   encrypted?: boolean
+  /** a document the app made (a comparison result): nothing holds it until it is saved */
+  unsaved?: boolean
   /** content came from a newer crash-recovery copy and still needs an explicit save */
   recovered?: boolean
   /**
@@ -42,6 +44,23 @@ export interface TemplatePreviewRect {
   width: number
   height: number
 }
+
+export type PickDocxResult =
+  { name: string; path: string; dataUrl: string } | { needsPassword: true } | null
+/** a local file picked as a hyperlink target: its file: URL and its name */
+export type PickLinkFileResult = { url: string; name: string; path: string } | null
+
+/** the source of a link read again: a document's bytes or a picture's, or why it could not be read */
+export type LinkSourceResult =
+  | { ok: true; kind: 'document'; name: string; dataUrl: string }
+  | {
+      ok: true
+      kind: 'picture'
+      name: string
+      base64: string
+      mime: PictureFileMime
+    }
+  | { ok: false; reason: 'missing' | 'tooLarge' | 'unsupported' | 'password' | 'failed' }
 
 /** result of an openDocxDecrypt attempt; wrong-password keeps the prompt open */
 export type DecryptOpenResult =
@@ -244,6 +263,7 @@ export type MenuCommand =
   | 'insert-equation'
   | 'insert-comment'
   | 'font-dialog'
+  | 'text-effects-dialog'
   | 'paragraph-dialog'
   | 'bold'
   | 'italic'
@@ -258,6 +278,7 @@ export type MenuCommand =
   | 'goto'
   | 'print'
   | 'export-pdf'
+  | 'edit-links'
   | 'export-html'
   | 'export-markdown'
   | 'export-images'
@@ -429,6 +450,10 @@ export interface DesktopCapabilities {
   platform?: 'desktop' | 'web'
   /** References > Zotero group (local Zotero connector) */
   zotero?: boolean
+  /** Edit > Links: reading, opening and changing the files links name (local files) */
+  linkSources?: boolean
+  /** a document made here can open in a tab of its own (Compare into a new document) */
+  resultTabs?: boolean
   /** open-password fields of the Protect dialog (main-process crypto) */
   docPassword?: boolean
   /** Mailings tab: merge a local data source into the document (local file dialog + folder writes) */
@@ -439,6 +464,8 @@ export interface DesktopCapabilities {
   autoSaveToDisk?: boolean
   /** every AI entry: panel, ribbon actions, ask popover, context-menu actions */
   ai?: boolean
+  /** web only: the AI dock is the document's Mind; granted by the host beside `ai` */
+  mindDocument?: boolean
   /** AI tool web_search */
   webSearch?: boolean
   /** AI tool image_search */
@@ -797,6 +824,16 @@ export interface DesktopApi {
   signalTabReady?(): void
   getRecentFiles(): Promise<string[]>
   pickImage(): Promise<PickImageResult | null>
+  /** a Word document picked for its content (a link's new source); it is not opened */
+  pickDocx(): Promise<PickDocxResult>
+  /** show a document made here (a comparison result) in a new tab, untitled and unsaved */
+  openResultTab(data: Uint8Array): Promise<void>
+  /** a local file picked as a link's target; `pictures` narrows the dialog to pictures */
+  pickLinkFile(pictures?: boolean): Promise<PickLinkFileResult>
+  /** Edit > Links: the file a link names, read again when the user asks for it */
+  readLinkSource(source: string, kind: 'document' | 'picture'): Promise<LinkSourceResult>
+  /** opens the file a link names, or shows it in its folder */
+  openLinkSource(source: string): Promise<boolean>
   /** Mailings tab: pick a local .xlsx or .csv and read it as a recipient list */
   pickMergeDataSource(): Promise<MergeDataSourceResponse>
   /** Mailings tab: write the merged documents (one file, or one per record) */
@@ -887,6 +924,13 @@ export interface DesktopApi {
   saveImageAs(src: string): Promise<{ ok: boolean; path?: string; error?: string }>
   /** Native context menu "View Image" on a chrome surface such as the AI panel */
   onViewImage(handler: (src: string) => void): () => void
+  /** web only: the document's Mind for the file at `path`; resolves null where this frame keeps
+   *  the earlier panel for it */
+  mindHost?(path: string | null): Promise<unknown>
+  /** web only: which file `path` is, whatever it is named now */
+  mindKey?(path: string): string | null
+  /** web only: a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
+  mindRun?(running: boolean, stop?: () => void): void
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>
@@ -989,6 +1033,8 @@ export interface DesktopApi {
   /** Close guard chose "Save": main process asks the renderer to run the full save flow */
   onCloseSaveRequest(handler: () => void): () => void
   reportCloseSaveResult(ok: boolean): void
+  /** name the steps the native Edit menu's Undo and Redo would take */
+  reportHistoryNames?(names: { undo: string | null; redo: string | null }): void
   /** keep the native View menu's checkbox items in sync with renderer state */
   reportViewMenuState(state: { aiSidebar: boolean; darkCanvas: boolean }): void
   /** web frame only (SIZE-F1): notify the host that the document was refused on open */

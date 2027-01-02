@@ -99,6 +99,9 @@ import { stepParagraphIndent } from '../editor/indent'
 import { pasteFromClipboard, type PasteChoice } from '../editor/paste-actions'
 import { formatNumber } from '../editor/numbering'
 import { getActiveSubEditor } from '../editor/active-editor'
+import { setPictureAspectLock, usePictureAspectLock } from '../editor/picture-aspect-lock'
+import { applyTextFxPreset } from '../editor/text-fx'
+import { RbTextEffects } from './ribbon-text-effects'
 import {
   BULLET_LIBRARY,
   MULTILEVEL_LIBRARY,
@@ -302,11 +305,14 @@ import {
 const NO_STYLES: ReadonlyMap<string, StyleInfo> = new Map()
 
 interface RibbonProps extends ReviewControls, ViewTabProps {
+  /** the Format Picture / Format Text Effects pane, turned to a part of it */
+  onOpenFormatPane?: (section?: string) => void
   /** App keyboard shortcuts reuse ribbon closures through here (font-size stepping keeps its coalescing) */
   actionsRef?: React.MutableRefObject<{
     stepFontSize?: (dir: 1 | -1) => void
     nudgeFontSize?: (dir: 1 | -1) => void
     toggleList?: (kind: 'bullet' | 'ordered') => void
+    openPictureDialog?: (kind: 'crop' | 'cutout') => void
   }>
   /** Quick-access area on the tab row's left (save/undo-redo/autosave), matching the WPS/Office QAT */
   quickActions?: React.ReactNode
@@ -705,6 +711,7 @@ function keyedButton(name: string, tip: string, command: string): ButtonLabel {
 
 function RibbonInner({
   actionsRef,
+  onOpenFormatPane,
   quickActions,
   trailingActions,
   editor,
@@ -858,6 +865,7 @@ function RibbonInner({
   onReadMode,
   showGrid,
   onShowGrid,
+  onDrawingGrid,
   splitView,
   onSplitView,
   onPagePreview,
@@ -936,8 +944,8 @@ function RibbonInner({
   /** Picture Format → remove background / crop dialogs */
   const [pictureDialog, setPictureDialog] = useState<'cutout' | 'crop' | null>(null)
   // Word's Lock aspect ratio is per picture: a newly selected picture starts locked
-  const [lockAspect, setLockAspect] = useState(true)
-  useEffect(() => setLockAspect(true), [fs.imageKey])
+  const lockAspect = usePictureAspectLock()
+  useEffect(() => setPictureAspectLock(true), [fs.imageKey])
 
   useEffect(() => {
     if (!tabRequest) return
@@ -1982,6 +1990,7 @@ function RibbonInner({
     actionsRef.current.stepFontSize = stepFontSize
     actionsRef.current.nudgeFontSize = nudgeFontSize
     actionsRef.current.toggleList = toggleList
+    actionsRef.current.openPictureDialog = setPictureDialog
   })
 
   const toggleVertAlign = (kind: 'superscript' | 'subscript') => {
@@ -3028,13 +3037,14 @@ function RibbonInner({
                   <input
                     type="checkbox"
                     checked={lockAspect}
-                    onChange={(e) => setLockAspect(e.target.checked)}
+                    onChange={(e) => setPictureAspectLock(e.target.checked)}
                   />
                   {t('ribbonLockAspectRatio')}
                 </label>
                 <button data-tip={t('ribbonResetSizeTip')} onClick={() => void resetPictureSize()}>
                   {t('ribbonResetSize')}
                 </button>
+                <button onClick={() => onOpenFormatPane?.()}>{t('appFormatPicture')}</button>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupSize')}</div>
             </div>
@@ -4184,6 +4194,19 @@ function RibbonInner({
                     <IconSuperscript />
                   </button>
                   <span className="rb-mini-sep" />
+                  <RbTextEffects
+                    open={dropdown === 'textFx'}
+                    disabled={!canEdit}
+                    onToggle={() => setDropdown((v) => (v === 'textFx' ? null : 'textFx'))}
+                    onPreset={(id) => {
+                      if (ed?.isEditable) applyTextFxPreset(ed, id)
+                      setDropdown(null)
+                    }}
+                    onPane={(section) => {
+                      onOpenFormatPane?.(section)
+                      setDropdown(null)
+                    }}
+                  />
                   {/* highlight: main button applies pen color, caret opens palette */}
                   <div className="rb-split-wrap">
                     <button
@@ -4981,6 +5004,7 @@ function RibbonInner({
             onReadMode={onReadMode}
             showGrid={showGrid}
             onShowGrid={onShowGrid}
+            onDrawingGrid={onDrawingGrid}
             splitView={splitView}
             onSplitView={onSplitView}
             onPagePreview={onPagePreview}

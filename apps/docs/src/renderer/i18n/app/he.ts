@@ -263,7 +263,7 @@ export const he = {
   appRemoveSplit: 'הסרת פיצול',
   appExitReadMode: 'יציאה ממצב קריאה (Esc)',
   appExitReadModeName: 'יציאה ממצב קריאה',
-  appExpandAiPanel: 'הרחבת חלונית עריכת Mind',
+  appExpandAiPanel: 'פתיחת Mind',
   appAiRail: 'Mind',
   appPageOf: 'עמוד {current} מתוך {total}',
   appWordCountTitle: 'ספירת מילים',
@@ -778,4 +778,13 @@ export const he = {
   appSampleSentence: 'השועל החום המהיר קופץ מעל הכלב העצלן.',
   appFontColorUnderline: 'צבע וקו תחתון',
   appParaAsianCharSpacing: 'מרווח בין תווים',
+  appAutoCrop: 'חיתוך אוטומטי',
+  appCropMenu: 'חיתוך',
+  appFormatPicture: 'עיצוב תמונה…',
+  appGroupMenu: 'קיבוץ',
+  appCompareNoDifference: 'אין הבדל בין שני המסמכים בהגדרות אלה.',
+  appCompareOpened:
+    'ההשוואה נפתחה במסמך חדש: {ins} הוספות, {del} מחיקות, {fmt} שינויי עיצוב, {moves} העברות, מסומנות כשינויים של {author}.',
+  appCombineMoved: 'העברות: {n}.',
+  appPrefsStyleArea: 'רוחב אזור הסגנונות בתצוגת חלוקה לרמות',
 } satisfies Record<keyof typeof zh, string>

@@ -135,6 +135,7 @@ export const id = {
   aiTruncatedNote: '(Balasan terpotong karena batas panjang dan mungkin tidak lengkap.)',
   aiImagesSendFailed: 'Lampiran gambar tidak dapat dibaca; pesan ini dikirim tanpa gambar',
   aiImageReadFail: '{name}: gagal dibaca',
+  aiMindNoPictures: 'Mind belum bisa membaca gambar yang dilampirkan pada pertanyaan.',
   aiTooManyImages: 'Maksimal {max} gambar per pesan; kelebihannya diabaikan',
   aiUnknownError: 'Kesalahan tidak dikenal',
   aiTimeoutError:

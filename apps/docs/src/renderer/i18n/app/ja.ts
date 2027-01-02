@@ -289,7 +289,7 @@ export const ja = {
   appRemoveSplit: '分割の解除',
   appExitReadMode: '閲覧モードを終了 (Esc)',
   appExitReadModeName: '閲覧モードを終了',
-  appExpandAiPanel: 'Mind 編集パネルを展開',
+  appExpandAiPanel: 'Mind を開く',
   appAiRail: 'Mind',
   // Status bar / word count
   appPageOf: '{current} / {total} ページ',
@@ -825,4 +825,13 @@ export const ja = {
   appSampleSentence: '素早い茶色の狐がのろまな犬を飛び越える。',
   appFontColorUnderline: '色と下線',
   appParaAsianCharSpacing: '文字幅と間隔',
+  appAutoCrop: '自動トリミング',
+  appCropMenu: 'トリミング',
+  appFormatPicture: '図の書式設定…',
+  appGroupMenu: 'グループ化',
+  appCompareNoDifference: 'この設定では 2 つの文書に相違点はありません。',
+  appCompareOpened:
+    '比較結果を新規文書で開きました: 挿入 {ins} 件、削除 {del} 件、書式変更 {fmt} 件、移動 {moves} 件を {author} の変更履歴として記録しました。',
+  appCombineMoved: '移動: {n} か所。',
+  appPrefsStyleArea: 'アウトライン表示のスタイル エリアの幅',
 } satisfies Record<keyof typeof zh, string>

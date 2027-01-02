@@ -10,7 +10,7 @@ import { fileFlips, shapeArrowsOf, takesArrows } from './shape-style'
 import { typedFieldCode } from './field-codes'
 import { inlineDrawingRun, pictureParagraphAttrs } from './inline-drawing-run'
 import { parseOtfAttr } from './run-typography'
-import { newPictureBytes, embeddedPictureToken } from './persistable-image'
+import { newPictureBytes, embeddedPictureToken, type NewPictureBytes } from './persistable-image'
 import {
   mergePPrFormat,
   parseLazyMediaUrl,
@@ -58,6 +58,7 @@ import {
   setPictureHyperlink,
   type PictureHyperlink,
   type RunPictureGeometry,
+  NEW_PICTURE_SVG_SUFFIX,
   NEW_PICTURE_TOKEN_PREFIX,
   symbolGlyph,
   symbolPuaChar,
@@ -72,6 +73,8 @@ import {
   type ImageEffects,
   type ImageWrap,
   type NewChart,
+  type DrawingGroup,
+  type GroupMember,
   type NewImage,
   type ParaFormat,
   type PropChangeInfo,
@@ -111,9 +114,20 @@ import { isStraightLineKind } from './shape-svg'
 import { borderDrawnPx, collapsedEdgePx } from './border-metrics'
 import { parseRunBorderAttr } from './run-border'
 import { parseTextOutlineAttr } from './text-outline'
-import { charScaleXAttr, charScaleXFits, parseGlowAttr, parseTextEffectAttr } from './text-effects'
+import {
+  charScaleXAttr,
+  charScaleXFits,
+  liveTextFill,
+  parseFxOwnAttr,
+  parseGlowAttr,
+  parseReflectionAttr,
+  textFillAttr,
+  parseTextShadowAttr,
+  parseTextEffectAttr,
+} from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { redactRPr } from './redaction'
+import type { GroupMemberSource } from './object-multi-select'
 import { textEditedInPlace, type RunIdentity } from './text-in-place'
 import { holdsDeclaredWidth, resolveTableWidth } from './table-geometry'
 import {
@@ -138,8 +152,9 @@ export {
   type TableWidthBudget,
 } from '../table-layout'
 import type { PictureLayer } from './image-rotation'
-import { tableFloatSideRoom } from './anchor-geometry'
+import { EMU_PER_PX, tableFloatSideRoom } from './anchor-geometry'
 import { frameTextSide } from './para-frame'
+import { pictureVectorAltOf, pictureVectorAttr, pictureVectorOf } from './picture-vectors'
 
 export { holdsDeclaredWidth }
 
@@ -554,6 +569,7 @@ function blockToPmNode(
           withheld: withheldInXml(block.originalXml),
           imageDataUrl: block.imageDataUrl ?? null,
           vmlExtraPictures: block.vmlExtraPictures ?? null,
+          imageVector: pictureVectorAttr(block.imageDataUrl, block.imageVectorUrl),
           imageDrawingRun:
             block.type === 'image' && block.originalXml
               ? inlineDrawingRun(
@@ -1797,6 +1813,7 @@ export function runsToInline(runs: Run[]): PmNode[] {
         ...(imgMarks.length > 0 ? { marks: imgMarks } : {}),
         attrs: {
           dataUrl: run.image.dataUrl,
+          vector: pictureVectorAttr(run.image.dataUrl, run.image.vectorUrl),
           widthPx: run.image.widthPx ?? null,
           heightPx: run.image.heightPx ?? null,
           xml: run.image.xml,
@@ -1849,7 +1866,18 @@ export function runsToInline(runs: Run[]): PmNode[] {
       })
     }
     if (run.xeTerm !== undefined) {
-      nodes.push({ type: 'docXeMark', ...atomMarks, attrs: { term: run.xeTerm } })
+      nodes.push({
+        type: 'docXeMark',
+        ...atomMarks,
+        attrs: {
+          term: run.xeTerm,
+          ...(run.linkBegin !== undefined
+            ? { linkBegin: run.linkBegin, locked: run.fldLock === true }
+            : run.linkEnd
+              ? { linkEnd: true }
+              : {}),
+        },
+      })
     }
   }
   markLeadRule(nodes)
@@ -2022,6 +2050,10 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
     run.textEffect ||
     run.dstrike ||
     run.glow ||
+    run.textShadow ||
+    run.textReflection ||
+    run.textFill ||
+    run.fxOwn !== undefined ||
     run.positionHalfPoints ||
     run.bdr ||
     run.vertAlign ||
@@ -2094,6 +2126,10 @@ function runMarks(run: Run, allowScaleX = true): PmMark[] {
         textEffect: run.textEffect ?? null,
         dstrike: run.dstrike ?? null,
         glow: run.glow ? JSON.stringify(run.glow) : null,
+        textShadow: run.textShadow ? JSON.stringify(run.textShadow) : null,
+        textReflection: run.textReflection ? JSON.stringify(run.textReflection) : null,
+        textFill: run.textFill ? textFillAttr(run.textFill, run.color) : null,
+        fxOwn: run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
         positionHalfPoints: run.positionHalfPoints ?? null,
         bdr: styleBdr ? JSON.stringify(styleBdr) : null,
         vertAlign: run.vertAlign ?? null,
@@ -2155,7 +2191,11 @@ export interface SavePlan {
   deletedCount: number
   totalOriginal: number
   /** cell pictures inserted by the editor, for SaveOptions.newPictures */
-  newPictures: Record<string, { base64: string; mime: NewImage['mime'] }>
+  newPictures: Record<string, NewPictureBytes>
+  /** objects grouped in the editor: each group's drawings save as one, by saveBlocks index */
+  groups: DrawingGroup[]
+  /** blocks that stand for drawings of the paragraph before them, by saveBlocks index */
+  carried: number[]
   /** the trailing sectPr's tracked change was accepted / rejected in the editor */
   trailingSectPrChange?: 'accept' | 'reject'
 }
@@ -2414,6 +2454,41 @@ export function pmDocToSavePlan(
 
   /** blocks that are their original's own XML with text edited: its content-control shell is still on them */
   const textInPlace = new WeakSet<SaveBlock>()
+  const groupMembers = new Map<string, GroupMember[]>()
+  const carried: number[] = []
+  const groupNoted = new Set<PmNode>()
+  /** the node's drawings that belong to a group (or are carried), as the block about to be pushed holds them */
+  const noteGroupedDrawings = (node: PmNode, at: number) => {
+    if (groupNoted.has(node)) return
+    groupNoted.add(node)
+    const member = (attrs: PmNode['attrs'], drawing: number) => {
+      const id = attrs?.groupId as string | null | undefined
+      const box = attrs?.groupBox as { x: number; y: number; w: number; h: number } | null
+      if (!id || !box) return
+      const list = groupMembers.get(id) ?? []
+      list.push({
+        block: at,
+        drawing,
+        xEmu: Math.round(box.x * EMU_PER_PX),
+        yEmu: Math.round(box.y * EMU_PER_PX),
+        widthEmu: Math.round(box.w * EMU_PER_PX),
+        heightEmu: Math.round(box.h * EMU_PER_PX),
+      })
+      groupMembers.set(id, list)
+    }
+    if (node.type === 'docProtected') {
+      member(node.attrs, 0)
+      if (node.attrs?.carried) carried.push(at)
+      return
+    }
+    // a paragraph's floating pictures are its anchored drawings, in run order
+    let drawing = 0
+    for (const child of node.content ?? []) {
+      if (child.type !== 'docInlineImage' || !child.attrs?.wrap || child.attrs?.rule) continue
+      member(child.attrs, drawing++)
+    }
+  }
+
   const recordSdtEmit = (node: PmNode, sb: SaveBlock, at: number) => {
     const idx = validDocxIndex(node.attrs, expectedEpoch)
     if (idx === null) return
@@ -2549,6 +2624,7 @@ export function pmDocToSavePlan(
     } | null
     const pushBlock = (block: SaveBlock) => {
       recordSdtEmit(node, block, saveBlocks.length)
+      noteGroupedDrawings(node, saveBlocks.length)
       saveBlocks.push(revision ? { ...block, revision } : block)
     }
     if (node.type === 'docTable') {
@@ -2605,22 +2681,26 @@ export function pmDocToSavePlan(
     }
     if (node.type === 'docProtected') {
       const idx = validDocxIndex(node.attrs, expectedEpoch)
+      const member = memberOriginal(node)
       const fromFile = idx !== null && originalByIndex.has(idx) && !usedIndexes.has(idx)
       const copied =
-        !fromFile && idx !== null
+        !member && !fromFile && idx !== null
           ? pictureCopySource(
               node,
               originalByIndex.get(idx),
               COPY_DOCPR_ID_BASE + saveBlocks.length,
             )
           : null
-      if (fromFile || copied) {
-        const fromFileBlock = copied ?? originalByIndex.get(idx!)!
+      if (member || fromFile || copied) {
+        const fromFileBlock = member ?? copied ?? originalByIndex.get(idx!)!
+        // a link field of the block was locked, renamed or broken: its XML as it stands now
+        const linkXml = typeof node.attrs?.linkXml === 'string' ? node.attrs.linkXml : null
+        const baseXml = linkXml ?? fromFileBlock.originalXml
         // Apply the equation edit to the paragraph after accepting its tracked insertion.
         const editedBase =
-          fromFileBlock.blockRevision && !revision && fromFileBlock.originalXml
-            ? unwrapBlockRevisionXml(fromFileBlock.originalXml, fromFileBlock.blockRevision.kind)
-            : null
+          fromFileBlock.blockRevision && !revision && baseXml
+            ? unwrapBlockRevisionXml(baseXml, fromFileBlock.blockRevision.kind)
+            : linkXml
         let original =
           editedBase != null ? { ...fromFileBlock, originalXml: editedBase } : fromFileBlock
         const seqRenumber = node.attrs?.seqRenumber as SeqRenumber | null
@@ -2804,6 +2884,9 @@ export function pmDocToSavePlan(
                   replaceImage: {
                     base64: imageReplace.base64,
                     mime: imageReplace.mime as NewImage['mime'],
+                    ...(pictureVectorOf(imageReplace.base64)
+                      ? { svgBase64: pictureVectorOf(imageReplace.base64) }
+                      : {}),
                   },
                 }
               : {}),
@@ -2862,10 +2945,19 @@ export function pmDocToSavePlan(
                 : node.attrs?.imageZOrder != null
                   ? Number(node.attrs.imageZOrder)
                   : undefined
+            // a shape moved from where it is drawn keeps the frame those offsets measure from
+            const frame = node.attrs?.imageOffsetFrame as {
+              h: 'page' | 'margin' | 'column'
+              v: 'page' | 'margin' | 'paragraph'
+            } | null
             xml = applyImageWrap(
               xml,
               wrap,
-              { x: textboxOffsetX!, y: textboxOffsetY! },
+              {
+                x: textboxOffsetX!,
+                y: textboxOffsetY!,
+                ...(frame ? { relH: frame.h, relV: frame.v } : {}),
+              },
               undefined,
               rank,
             )
@@ -2900,7 +2992,13 @@ export function pmDocToSavePlan(
             kind: 'xml',
             xml: applyImageZOrder(stepBase, original.imageZOrder),
           })
-        } else if (copied || editedBase != null || resolvedBase != null || seqRenumber != null) {
+        } else if (
+          member ||
+          copied ||
+          editedBase != null ||
+          resolvedBase != null ||
+          seqRenumber != null
+        ) {
           changedCount++
           pushBlock({ kind: 'xml', xml: stepBase! })
         } else {
@@ -3027,6 +3125,8 @@ export function pmDocToSavePlan(
       } else if (node.attrs?.genImage) {
         changedCount++
         const image = { ...(node.attrs.genImage as NewImage) }
+        const svgBase64 = pictureVectorOf(image.base64)
+        if (svgBase64) image.svgBase64 = svgBase64
         if (node.attrs.imageWidthPx) image.widthPx = Number(node.attrs.imageWidthPx)
         if (node.attrs.imageHeightPx) image.heightPx = Number(node.attrs.imageHeightPx)
         const align = node.attrs.imageAlign as NewImage['align'] | null
@@ -3252,6 +3352,11 @@ export function pmDocToSavePlan(
     chartPatches,
     saveBlockIndexByDocx,
     newPictures: Object.fromEntries(newPictures),
+    // a group needs two members that are still in the document
+    groups: Array.from(groupMembers.values())
+      .filter((members) => members.length > 1)
+      .map((members) => ({ members })),
+    carried,
     changedCount,
     deletedCount,
     totalOriginal: originalByIndex.size,
@@ -3317,8 +3422,12 @@ function imageFromProtectedAttrs(node: PmNode): NewImage | null {
   const image: NewImage = lazy
     ? { base64: '', mime: 'image/png', sourcePart: lazy.partPath, widthPx, heightPx }
     : { base64: m![2], mime: m![1] as NewImage['mime'], widthPx, heightPx }
+  const svgBase64 = pictureVectorOf(image.base64)
+  if (svgBase64) image.svgBase64 = svgBase64
   const align = node.attrs?.imageAlign as NewImage['align'] | null
   if (align) image.align = align
+  const vectorAlt = pictureVectorAltOf(image.base64)
+  if (vectorAlt) image.altText = vectorAlt
   if (node.attrs?.imageAlt) image.altText = String(node.attrs.imageAlt)
   applyImageFloatAttrs(image, node.attrs)
   if (node.attrs?.imageZOrder != null) image.zOrder = Number(node.attrs.imageZOrder)
@@ -3426,6 +3535,68 @@ function blockWrapDistOf(attrs: Record<string, unknown> | undefined): AnchorWrap
     bottomEmu: side('imageWrapDistBottomEmu'),
     leftEmu: side('imageWrapDistLeftEmu'),
     rightEmu: side('imageWrapDistRightEmu'),
+  }
+}
+
+/**
+ * A save reads the file back, where the children of a group taken apart are
+ * drawings of one paragraph, hence one node. `next` (the file as read) with
+ * them kept as the separate nodes `prev` (the editor) had; where the two do
+ * not line up, `next` as read.
+ */
+export function keepGroupMembersApart(prev: PmNode, next: PmNode): PmNode {
+  const before = prev.content ?? []
+  const after = next.content ?? []
+  if (!before.some((node) => node.attrs?.carried)) return next
+  if (before.filter((node) => !node.attrs?.carried).length !== after.length) return next
+  const boxCount = (node: PmNode): number =>
+    (node.attrs?.textboxes as unknown[] | null | undefined)?.length ?? 0
+  const content: PmNode[] = []
+  let at = 0
+  for (let i = 0; i < before.length; i++) {
+    if (before[i].attrs?.carried) return next
+    const read = after[at++]
+    let end = i + 1
+    while (end < before.length && before[end].attrs?.carried) end++
+    const members = before.slice(i, end)
+    const same =
+      members.length > 1 &&
+      !!before[i].attrs?.member &&
+      read.type === 'docProtected' &&
+      boxCount(read) === members.reduce((sum, node) => sum + boxCount(node), 0)
+    if (same) {
+      const [host, ...carried] = members
+      content.push(
+        {
+          ...host,
+          attrs: {
+            ...host.attrs,
+            docxIndex: read.attrs?.docxIndex,
+            ...(read.attrs && 'docxEpoch' in read.attrs ? { docxEpoch: read.attrs.docxEpoch } : {}),
+          },
+        },
+        ...carried,
+      )
+    } else {
+      content.push(read)
+    }
+    i = end - 1
+  }
+  return { ...next, content }
+}
+
+/** A child of a group taken apart as a block of the file: its edits are told from, and patched into, its own paragraph. */
+function memberOriginal(node: PmNode): Block | null {
+  const member = node.attrs?.member as GroupMemberSource | null | undefined
+  if (!member) return null
+  return {
+    id: 'group-member',
+    type: 'passthrough',
+    docxIndex: null,
+    originalXml: member.xml,
+    textboxes: member.boxes,
+    imageOffsetXEmu: member.xEmu,
+    imageOffsetYEmu: member.yEmu,
   }
 }
 
@@ -4556,7 +4727,7 @@ function nodeBookmarks(
 }
 
 /** pictures the editor placed in cells this save: placeholder token -> bytes (see SaveOptions.newPictures) */
-const newPictures = new Map<string, { base64: string; mime: NewImage['mime'] }>()
+const newPictures = new Map<string, NewPictureBytes>()
 let newPictureSeq = 0
 // the same node is converted more than once per save (signatures, text, save)
 let newPictureTokenOf = new WeakMap<PmNode, string>()
@@ -4608,10 +4779,11 @@ export function heldPictureXml(picture: {
   const token = heldPictureToken()
   return inlinePictureDrawingXml({
     rId: token,
+    svgRId: bytes.svgBase64 ? token + NEW_PICTURE_SVG_SUFFIX : undefined,
     docPrId: token,
     widthPx: picture.widthPx,
     heightPx: picture.heightPx,
-    altText: picture.altText,
+    altText: picture.altText ?? pictureVectorAltOf(bytes.base64),
   })
 }
 
@@ -4636,9 +4808,11 @@ function newPictureXml(node: PmNode): string {
   newPictures.set(token, bytes)
   return inlinePictureDrawingXml({
     rId: token,
+    svgRId: bytes.svgBase64 ? token + NEW_PICTURE_SVG_SUFFIX : undefined,
     docPrId: token,
     widthPx,
     heightPx,
+    altText: pictureVectorAltOf(bytes.base64),
     rotDeg: node.attrs?.rotDeg ? Number(node.attrs.rotDeg) : undefined,
     flipH: !!node.attrs?.flipH,
     flipV: !!node.attrs?.flipV,
@@ -4739,7 +4913,16 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
       continue
     }
     if (node.type === 'docXeMark') {
-      runs.push({ ...atomBase(node), text: '', xeTerm: String(node.attrs?.term ?? '') })
+      runs.push({
+        ...atomBase(node),
+        text: '',
+        xeTerm: String(node.attrs?.term ?? ''),
+        ...(typeof node.attrs?.linkBegin === 'string'
+          ? { linkBegin: node.attrs.linkBegin, ...(node.attrs.locked ? { fldLock: true } : {}) }
+          : node.attrs?.linkEnd
+            ? { linkEnd: true }
+            : {}),
+      })
       continue
     }
     if (node.type === 'docInlineMath') {
@@ -5053,6 +5236,25 @@ function runFromMarks(text: string, marks: PmMark[]): Run {
         const glow = parseGlowAttr(String(mark.attrs.glow))
         if (glow) run.glow = glow
       }
+      if (mark.attrs?.textShadow) {
+        const shadow = parseTextShadowAttr(String(mark.attrs.textShadow))
+        if (shadow) run.textShadow = shadow
+      }
+      if (mark.attrs?.textReflection) {
+        const reflection = parseReflectionAttr(String(mark.attrs.textReflection))
+        if (reflection) run.textReflection = reflection
+      }
+      const textFill = liveTextFill(mark.attrs?.textFill, mark.attrs?.color)
+      if (textFill) run.textFill = textFill
+      const fxOwn = parseFxOwnAttr(mark.attrs?.fxOwn)
+      // a colour picked over a fill set here replaces it: the fill goes back to following the colour
+      if (fxOwn?.textFill && !textFill)
+        run.fxOwn = {
+          ...fxOwn,
+          textFill: null,
+          fill: mark.attrs?.color ? String(mark.attrs.color) : null,
+        }
+      else if (fxOwn) run.fxOwn = fxOwn
       if (mark.attrs?.positionHalfPoints)
         run.positionHalfPoints = Number(mark.attrs.positionHalfPoints)
       const rawRPrAttr = typeof mark.attrs?.rawRPr === 'string' ? mark.attrs.rawRPr : undefined
@@ -5154,6 +5356,8 @@ function charFormatKey(run: Run): unknown[] {
     run.dstrike ?? null,
     run.vanishOwn ?? null,
     run.snapToGridOwn ?? null,
+    run.textShadow === undefined ? null : JSON.stringify(run.textShadow),
+    run.fxOwn === undefined ? null : JSON.stringify(run.fxOwn),
     run.underline ? (run.underlineStyle ?? 'single') : null,
     run.underline ? (run.underlineColor ?? 'auto') : null,
     run.em ?? null,
@@ -5189,6 +5393,8 @@ function runStyleKey(run: Run): string {
     revisionKey(run),
     run.noteRef ? [run.noteRef.kind, run.noteRef.id, run.noteRef.mark ?? null] : null,
     run.xeTerm ?? null,
+    run.linkBegin ?? null,
+    run.linkEnd ?? null,
     run.refField ?? null,
     run.instrField ?? null,
     run.fldBeginXml ?? null,
@@ -5251,6 +5457,8 @@ function normalizedRuns(runs: Run[]): unknown[] {
             revisionKey(r),
             r.noteRef ? [r.noteRef.kind, r.noteRef.id, r.noteRef.mark ?? null] : null,
             r.xeTerm ?? null,
+            r.linkBegin ?? null,
+            r.linkEnd ?? null,
             r.refField ?? null,
             r.instrField ?? null,
             r.zoteroFieldPart ?? null,

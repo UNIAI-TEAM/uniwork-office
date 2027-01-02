@@ -161,9 +161,14 @@ export function planStoryNumbering(
         apply: (candidate: Transaction) => {
           const next = rewriteSeqResultsXml(base, results)
           const display = top.attrs.fieldDisplay as FieldDisplay | null
+          // as the display has it: the hyphen of "Figure 2-1" is an element, not text
           const textOf = (part: string) =>
-            [...part.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)]
-              .map((m) => m[1])
+            [
+              ...part.matchAll(
+                /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(noBreakHyphen|softHyphen)\s*\/>/g,
+              ),
+            ]
+              .map((m) => (m[2] ? (m[2] === 'noBreakHyphen' ? '\u2011' : '\u00ad') : m[1]))
               .join('')
               .replace(/&lt;/g, '<')
               .replace(/&gt;/g, '>')

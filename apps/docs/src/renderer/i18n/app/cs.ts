@@ -274,7 +274,7 @@ export const cs = {
   appRemoveSplit: 'Odebrat rozdělení',
   appExitReadMode: 'Ukončit režim čtení (Esc)',
   appExitReadModeName: 'Ukončit režim čtení',
-  appExpandAiPanel: 'Rozbalit panel úprav Mind',
+  appExpandAiPanel: 'Otevřít Mind',
   appAiRail: 'Mind',
   appPageOf: 'Stránka {current} z {total}',
   appWordCountTitle: 'Počet slov',
@@ -797,4 +797,13 @@ export const cs = {
   appSampleSentence: 'Rychlá hnědá liška skáče přes líného psa.',
   appFontColorUnderline: 'Barva a podtržení',
   appParaAsianCharSpacing: 'Mezery mezi znaky',
+  appAutoCrop: 'Automaticky oříznout',
+  appCropMenu: 'Oříznout',
+  appFormatPicture: 'Formát obrázku…',
+  appGroupMenu: 'Seskupit',
+  appCompareNoDifference: 'Při tomto nastavení se dokumenty neliší.',
+  appCompareOpened:
+    'Porovnání otevřeno v novém dokumentu: vloženo {ins}, odstraněno {del}, změn formátování {fmt}, přesunuto {moves}; označeno jako změny autora {author}.',
+  appCombineMoved: 'Přesuny: {n}.',
+  appPrefsStyleArea: 'Šířka oblasti stylů v zobrazení Osnova',
 } satisfies Record<keyof typeof zh, string>

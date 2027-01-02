@@ -317,6 +317,7 @@ export const th = {
   appLargeFilterApplying: 'กำลังใช้ตัวกรองกับไฟล์…',
   appLargeFilterSelectValues:
     'ยกเลิกการเลือกทั้งหมด แล้วเลือกค่าที่ต้องการเก็บไว้ การค้นหาครอบคลุมทั้งคอลัมน์',
+  appChangeRunning: 'กำลังทำการเปลี่ยนแปลงอื่นอยู่ ลองอีกครั้งเมื่อเสร็จแล้ว',
   appReadyInitial: 'พร้อมสำหรับคำสั่ง Mind แบบระบุแน่นอนที่ทำงานในเครื่อง',
   appAiThinking: 'Mind กำลังคิด…',
   appAiDone: 'Mind เสร็จสิ้นแล้ว',

@@ -352,6 +352,7 @@ function cellOpeningPaths(styleSel: string, cell = ':is(td, th)'): string[] {
  *  geometry the print preview clones (a page gap must not break contextual
  *  spacing; styles.css carries the twins of its static rules) */
 const PAGE_WIDGET = ':is(.page-gap, .page-gap-cut, .page-float-host, .page-float-carry)'
+const ANCHOR_HOLDER = '.doc-protected'
 const acrossWidget = (prefix: string, next: string): string =>
   `${prefix} + ${PAGE_WIDGET} + ${next}`
 
@@ -1308,6 +1309,18 @@ export function docStyleCss(
         `.doc-page ${s}${beforeTableOpening(s)}:not(.ctx-sp-off) { margin-bottom:0 !important }`,
         `.doc-page ${s}${beforeTableOpening(s, true)}:not(.ctx-sp-off) { margin-bottom:0 !important }`,
       )
+      // a paragraph holding only an anchored drawing is still a paragraph of its style
+      const held = `${ANCHOR_HOLDER} > .doc-anchor-line${s}:not(.ctx-sp-off)`
+      const holder = `${ANCHOR_HOLDER}[data-line-style="${CSS.escape(info.styleId)}"]`
+      const either = `:is(${s}, ${holder})`
+      for (const next of [(sel: string) => `+ ${sel}`, (sel: string) => acrossWidget('', sel)]) {
+        rules.push(
+          `.doc-page ${s}:has(${next(holder)}):not(.ctx-sp-off) { margin-bottom:0 !important }`,
+          `.doc-page ${ANCHOR_HOLDER}:has(${next(either)}) > .doc-anchor-line${s}:not(.ctx-sp-off) { margin-bottom:0 !important }`,
+          `.doc-page ${holder} ${next(`${s}:not(.ctx-sp-off)`)} { ${SB}:0 !important }`,
+          `.doc-page ${either} ${next(held)} { ${SB}:0 !important }`,
+        )
+      }
       rules.push(`${cellClosingBefore(s, `${s}:not(.ctx-sp-off)`)} { margin-bottom:0 !important }`)
       if (info.isDefault) {
         rules.push(`${rowClosing(`${s}:not(.ctx-sp-off)`)} { margin-bottom:0 !important }`)

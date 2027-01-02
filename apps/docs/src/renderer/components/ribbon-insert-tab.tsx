@@ -1232,6 +1232,17 @@ export function InsertTab({
             <button
               className="rb-small"
               disabled={!hasDoc}
+              data-tip={t('ribbonEditLinks')}
+              onClick={() => onHfAction({ type: 'pictureLinks' })}
+            >
+              <IconLink size={14} /> {t('ribbonEditLinks')}
+            </button>
+          </div>
+          {/* two columns: a small-button column holds three rows at most */}
+          <div className="rb-col">
+            <button
+              className="rb-small"
+              disabled={!hasDoc}
               data-tip={t('ribbonBookmarkTip')}
               onClick={() => setBookmarkOpen(true)}
             >

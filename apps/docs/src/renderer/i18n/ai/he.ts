@@ -130,6 +130,7 @@ export const he = {
   aiTruncatedNote: '(התשובה נחתכה בגלל מגבלת האורך וייתכן שאינה שלמה.)',
   aiImagesSendFailed: 'לא ניתן היה לקרוא את התמונות המצורפות; הודעה זו נשלחה ללא תמונות',
   aiImageReadFail: '{name}: הקריאה נכשלה',
+  aiMindNoPictures: 'Mind עדיין לא יכול לקרוא תמונות שצורפו לשאלה.',
   aiTooManyImages: 'עד {max} תמונות בהודעה; הנוספות לא נכללו',
   aiUnknownError: 'שגיאה לא ידועה',
   aiTimeoutError: 'תם הזמן לבקשת Mind: אין תגובה מהרשת וההרצה הופסקה. בדוק את החיבור ונסה שוב',

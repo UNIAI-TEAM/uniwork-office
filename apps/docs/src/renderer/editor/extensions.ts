@@ -1,4 +1,5 @@
 import { PICTURE_PANE_FOCUSED } from './picture-pane-focus'
+import { pictureDisplaySrc, type PictureVector } from './picture-vectors'
 import { isEastAsianLeadingFont } from '../text-layout/script-rules'
 import { selectionHighlightOverlay } from './selection-highlight'
 import { SEGOE_SYMBOL_CSS } from '../text-layout/font-rules/face-classes'
@@ -38,7 +39,13 @@ import {
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { typeIntoShapePlugin } from './type-into-shape'
-import { objectMultiSelectPlugin, type ObjectUnit } from './object-multi-select'
+import {
+  objectMultiSelectPlugin,
+  type GroupBox,
+  type GroupMemberSource,
+  type ObjectUnit,
+  type OffsetFrame,
+} from './object-multi-select'
 import { StreamingTailGuardExtension } from './streaming-tail-guard'
 import { PermRegionsExtension } from './perm-regions'
 import { AiScopeGuardExtension } from './ai-scope-guard'
@@ -309,8 +316,9 @@ import { FrameMoveExtension } from './frame-move'
 import { AutoDirectionExtension, firstStrongDir } from './direction'
 import { AutoCorrectExtension } from './autocorrect'
 import { autoTextListId, autoTextNoteAttrs } from './autotext-paste'
-import { resizeDragOf, sizesAboutCentre, snappedResize } from './drawing-grid'
+import { resizeDragOf, sizesAboutCentre, snappedDragPointer, snappedResize } from './drawing-grid'
 import { holdsNoMarkup, htmlAlign, htmlSpan, htmlVAlign, modelAttrs } from './pasted-values'
+import { linkMarkPairing } from './link-mark-pairing'
 import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -612,12 +620,52 @@ export const DocXeMark = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return modelAttrs({ term: { default: '' } })
+    return modelAttrs({
+      // read back from the data attributes renderHTML writes, so a copy keeps its entry
+      term: {
+        default: '',
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-xe-term') ?? '',
+        rendered: false,
+      },
+      // where a link field (INCLUDETEXT, INCLUDEPICTURE, LINK) opens: its instruction
+      linkBegin: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-link-begin'),
+        rendered: false,
+      },
+      // where the link field opened before it closes
+      linkEnd: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute('data-link-end'),
+        rendered: false,
+      },
+      locked: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute('data-link-locked'),
+        rendered: false,
+      },
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-xe-term]' }]
   },
+  addProseMirrorPlugins() {
+    return [linkMarkPairing()]
+  },
   renderHTML({ node }) {
+    const linkBegin = node.attrs.linkBegin as string | null
+    if (linkBegin !== null || node.attrs.linkEnd)
+      return [
+        'span',
+        {
+          'data-xe-term': '',
+          ...(linkBegin !== null
+            ? { 'data-link-begin': linkBegin, 'data-link-code': `{ ${linkBegin.trim()}` }
+            : { 'data-link-end': '', 'data-link-code': '}' }),
+          ...(node.attrs.locked ? { 'data-link-locked': '' } : {}),
+          class: 'doc-xe-mark doc-link-mark',
+        },
+      ]
     return [
       'span',
       {
@@ -710,6 +758,8 @@ export const DocInlineImage = Node.create({
   addAttributes() {
     return modelAttrs({
       dataUrl: { default: '' },
+      /** the picture as an SVG, drawn instead of the bitmap (see PictureVector) */
+      vector: { default: null as PictureVector | null, rendered: false },
       widthPx: { default: null as number | null },
       heightPx: { default: null as number | null },
       xml: { default: '' },
@@ -722,6 +772,8 @@ export const DocInlineImage = Node.create({
       hlinkWas: { default: null as PictureHyperlink | null, rendered: false },
       /** floating (wp:anchor) picture: wrap kind + anchor offsets (display only) */
       wrap: { default: null as string | null },
+      groupId: { default: null as string | null, rendered: false },
+      groupBox: { default: null as GroupBox | null, rendered: false },
       offsetXEmu: { default: null as number | null },
       offsetYEmu: { default: null as number | null },
       relV: { default: null as string | null },
@@ -799,7 +851,7 @@ export const DocInlineImage = Node.create({
     const attrs: Record<string, string> = {
       'data-inline-image': '1',
       class: 'doc-inline-img',
-      src: String(node.attrs.dataUrl),
+      src: pictureDisplaySrc(node.attrs.dataUrl, node.attrs.vector),
     }
     const w = Number(node.attrs.widthPx)
     const h = Number(node.attrs.heightPx)
@@ -4476,6 +4528,8 @@ export const DocProtected = Node.create({
       withheld: { default: null as WithheldPart | null, rendered: false },
       imageDataUrl: { default: null as string | null },
       vmlExtraPictures: { default: null as Block['vmlExtraPictures'] | null },
+      /** the picture as an SVG, drawn instead of the bitmap (see PictureVector) */
+      imageVector: { default: null as PictureVector | null, rendered: false },
       /** a file's in-line picture paragraph: its picture run, for a drop into a line of text */
       imageDrawingRun: {
         default: null as InlineDrawingRun | null,
@@ -4534,6 +4588,22 @@ export const DocProtected = Node.create({
        * or is inline.
        */
       imageOffsetXEmu: { default: null as number | null },
+      /**
+       * What the offsets measure from, for a shape moved from where it is
+       * drawn: a shape pinned to the paper is drawn at page offsets, and the
+       * save must say so. Null: the column and the paragraph.
+       */
+      imageOffsetFrame: { default: null as OffsetFrame | null, rendered: false },
+      /** the group this object belongs to: its members select and move as one and save as one wpg group */
+      groupId: { default: null as string | null, rendered: false },
+      /** this member's box inside its group, px; measured when grouped and again before a save */
+      groupBox: { default: null as GroupBox | null, rendered: false },
+      /** a child of a group taken apart: the paragraph it saves from, in place of the file's */
+      member: { default: null as GroupMemberSource | null, rendered: false },
+      /** stands for a drawing of the paragraph before it (where Word keeps an ungrouped group's children): no line of its own, saved inside that paragraph */
+      carried: { default: false, rendered: false },
+      /** how far below that paragraph's top it stands: its boxes are drawn that much higher, px */
+      carriedDy: { default: null as number | null, rendered: false },
       /** wp:anchor locked="1": keep the anchor paragraph fixed while dragging */
       imageAnchorLocked: { default: false },
       /** relativeFrom of each axis as the file spells it, which may be a frame only read here */
@@ -5106,6 +5176,11 @@ function protectedDomSpec(node: PmNode): DomSpec {
   // field/TOC paragraphs keep their paragraph style so document CSS
   // (TOC1 spacing etc.) reaches the wrapper like any styled paragraph
   if (node.attrs.styleId) attrs['data-style'] = String(node.attrs.styleId)
+  // the anchor paragraph's style, for the sibling rules that pair same-style neighbours
+  // (a side-wrapped picture's line is a sibling widget with its own data-style)
+  const lineStyle = (node.attrs.anchorLine as { styleId?: unknown } | null)?.styleId
+  const lineBeside = anchorLineBeside(node.attrs)
+  if (lineStyle && !node.attrs.styleId && !lineBeside) attrs['data-line-style'] = String(lineStyle)
   if (node.attrs.pageBreakBefore) {
     attrs.class += ' page-break-before'
     attrs['data-page-break-label'] = t('editorPageBreak')
@@ -5245,9 +5320,10 @@ function protectedDomSpec(node: PmNode): DomSpec {
           `${attrs.style ? `${attrs.style};` : ''}` +
           'line-height:calc(var(--doc-line-factor,1.2) * 1em * var(--doc-line-mult,1))'
       }
+      if (node.attrs.carried) attrs.class += ' doc-protected-carried'
       // stray text keeps the anchor paragraph's flow line in Word, so the
       // wrapper must not collapse to height 0 (next block would overlap it)
-      if (strayRuns?.length) attrs.class += ' doc-protected-floating-stray'
+      else if (strayRuns?.length) attrs.class += ' doc-protected-floating-stray'
       // Word reserves the anchor paragraph's own (empty) line even when its
       // runs carry only anchored drawings — page-pinned ones too (JP flowchart
       // docs anchor paragraph-relative labels below runs of pinned shapes;
@@ -5713,7 +5789,7 @@ function protectedDomSpec(node: PmNode): DomSpec {
       }
     }
     const imgAttrs: Record<string, string> = {
-      src: String(imageDataUrl),
+      src: pictureDisplaySrc(imageDataUrl, node.attrs.imageVector),
       class: 'doc-protected-img',
     }
     const filterCss = pictureFilterCss(node.attrs.imageEffects as ImageEffects | null)
@@ -7236,6 +7312,7 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
   view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
   // preventDefault suppressed the native focus: keyboard follow-ups need it
   view.focus()
+  const follow = objectDragFollower?.(view, pos)
 
   const zoom = canvasZoomOf(img)
   const startX = event.clientX
@@ -7246,10 +7323,18 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
   const baseTransform = img.style.transform
   const ghost = copyGhost(img, startRect, zoom)
   let dragging = false
+  const pointer = (e: MouseEvent) => snappedDragPointer(img, { x: startX, y: startY }, startRect, e)
   const onMove = (e: MouseEvent) => {
-    const dx = (e.clientX - startX) / zoom
-    const dy = (e.clientY - startY) / zoom
-    if (!dragging && Math.abs(dx) < 3 && Math.abs(dy) < 3) return
+    // the click threshold is the pointer's own travel, before any snapping
+    if (
+      !dragging &&
+      Math.abs(e.clientX - startX) < 3 * zoom &&
+      Math.abs(e.clientY - startY) < 3 * zoom
+    )
+      return
+    const at = pointer(e)
+    const dx = (at.x - startX) / zoom
+    const dy = (at.y - startY) / zoom
     dragging = true
     const copies = copyHeld(e)
     ghost.show(copies ? { dx, dy } : null)
@@ -7257,6 +7342,7 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
     img.style.transform = copies
       ? baseTransform
       : `translate(${dx}px, ${dy}px)${baseTransform ? ` ${baseTransform}` : ''}`
+    follow?.move(copies ? 0 : dx, copies ? 0 : dy)
   }
   const rest = () => {
     ghost.show(null)
@@ -7266,12 +7352,16 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
   const onUp = (e: MouseEvent) => {
     rest()
     const current = view.state.doc.nodeAt(pos)
-    if (!dragging || current?.type.name !== 'docInlineImage' || !current.attrs.wrap) return
+    if (!dragging || current?.type.name !== 'docInlineImage' || !current.attrs.wrap) {
+      follow?.drop(pos)
+      return
+    }
     const attrs = current.attrs
-    const dx = (e.clientX - startX) / zoom
-    const dy = (e.clientY - startY) / zoom
-    const dropLeft = startRect.left + (e.clientX - startX)
-    const dropTop = startRect.top + (e.clientY - startY)
+    const at = pointer(e)
+    const dx = (at.x - startX) / zoom
+    const dy = (at.y - startY) / zoom
+    const dropLeft = startRect.left + (at.x - startX)
+    const dropTop = startRect.top + (at.y - startY)
     const wrap = String(attrs.wrap)
     const overlay = wrap === 'front' || wrap === 'behind'
     // a float cannot rise to a page position: once moved it measures from its anchor line
@@ -7305,6 +7395,7 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
       lineCenterV: false,
     }
     if (copyHeld(e)) {
+      follow?.drop(pos)
       // beside the original, so its offsets measure from the same paragraph
       void copyPictureInto(view, current, pos + current.nodeSize, moved).then(
         (at) => at !== null && settleDroppedImage(view, at, dropLeft, dropTop, zoom),
@@ -7314,11 +7405,15 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
     const tr = view.state.tr.setNodeMarkup(pos, undefined, moved)
     view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
     settleDroppedImage(view, pos, dropLeft, dropTop, zoom)
+    follow?.drop(pos)
   }
   trackPointerDrag({
     move: onMove,
     drop: onUp,
-    cancel: rest,
+    cancel: () => {
+      rest()
+      follow?.drop(pos)
+    },
   })
   return true
 }
@@ -7880,6 +7975,28 @@ export function findBehindBoxAt(x: number, y: number): HTMLElement | null {
     }
   }
   return null
+}
+
+/**
+ * Called when a press lands on a floating object. What it returns hears every
+ * move of the drag and, once the press is over (a drop, or a plain click), the
+ * object's position. The other selected objects follow a drag through it.
+ */
+export interface ObjectDragFollow {
+  /** the pointer is (dx, dy) document px from where the press landed */
+  move: (dx: number, dy: number) => void
+  drop: (droppedAt: number) => void
+}
+type ObjectDragFollower = (view: EditorView, pos: number) => ObjectDragFollow
+let objectDragFollower: ObjectDragFollower | null = null
+export function setObjectDragFollower(follower: ObjectDragFollower | null): void {
+  objectDragFollower = follower
+}
+
+type SharedDrawingDrag = (view: EditorView, event: MouseEvent) => boolean
+let sharedDrawingDrag: SharedDrawingDrag | null = null
+export function setSharedDrawingDrag(drag: SharedDrawingDrag | null): void {
+  sharedDrawingDrag = drag
 }
 
 /**
@@ -8613,6 +8730,8 @@ function floatingObjectDragPlugin(): Plugin {
           // in a multi-drawing paragraph every box positions by its own anchor
           // offset; the paragraph-level drag below would only rewrite the
           // paragraph offsets without moving the photo: select only
+          // pressed among objects selected with it, a drawing of a shared paragraph moves with them
+          if (sharedDrawingDrag?.(view, event)) return true
           if (isPictureBox && boxes.length > 1) return true
           // an in-line picture is a character of its paragraph (Word: In Line with
           // Text): a drag moves it to another place in the text, never off the text
@@ -8620,6 +8739,7 @@ function floatingObjectDragPlugin(): Plugin {
             startInlinePictureMove(view, pos, event, 'block', imgBody.querySelector('img'))
             return true
           }
+          const follow = objectDragFollower?.(view, pos)
 
           const zoomEl = document.querySelector('.doc-zoom') as HTMLElement | null
           const zoom = zoomEl ? parseFloat(getComputedStyle(zoomEl).zoom || '1') || 1 : 1
@@ -8665,8 +8785,9 @@ function floatingObjectDragPlugin(): Plugin {
               (parseFloat(pcs.paddingLeft) || 0) -
               (parseFloat(pcs.paddingRight) || 0)
           }
-          const attrX = node.attrs.imageOffsetXEmu
-          const attrY = node.attrs.imageOffsetYEmu
+          const drawn = isTextbox && boxes[0]?.floating ? boxes[0] : undefined
+          const attrX = node.attrs.imageOffsetXEmu ?? drawn?.offsetXEmu
+          const attrY = node.attrs.imageOffsetYEmu ?? drawn?.offsetYEmu
           let startPxX: number
           if (attrX != null) {
             startPxX = Number(attrX) / EMU_PER_PX
@@ -8719,10 +8840,22 @@ function floatingObjectDragPlugin(): Plugin {
           // 3px threshold keeps plain clicks (select, first click of a
           // double-click-to-edit) from nudging the object
           let dragging = false
+          const snapCorner =
+            (isTextbox ? wrapper.querySelector('.doc-textbox') : null)?.getBoundingClientRect() ??
+            startVisualRect
+          const pointer = (e: MouseEvent) =>
+            snappedDragPointer(wrapper, { x: startX, y: startY }, snapCorner, e)
           const onMove = (e: MouseEvent) => {
-            const dx = (e.clientX - startX) / zoom
-            const dy = (e.clientY - startY) / zoom
-            if (!dragging && Math.abs(dx) < 3 && Math.abs(dy) < 3) return
+            // the click threshold is the pointer's own travel, before any snapping
+            if (
+              !dragging &&
+              Math.abs(e.clientX - startX) < 3 * zoom &&
+              Math.abs(e.clientY - startY) < 3 * zoom
+            )
+              return
+            const at = pointer(e)
+            const dx = (at.x - startX) / zoom
+            const dy = (at.y - startY) / zoom
             // measure before the drag transform below touches the layout
             const copy = copies(e)
             if (copy) still()
@@ -8733,9 +8866,10 @@ function floatingObjectDragPlugin(): Plugin {
               visual.style.transform =
                 `translate(${dx}px, ${dy}px)` + (baseTransform ? ` ${baseTransform}` : '')
             }
+            follow?.move(copy ? 0 : dx, copy ? 0 : dy)
             if (isImage) {
-              const clientDx = e.clientX - startX
-              const clientDy = e.clientY - startY
+              const clientDx = at.x - startX
+              const clientDy = at.y - startY
               paragraphAnchor = placeAt(
                 startVisualRect.left + clientDx,
                 startVisualRect.top + clientDy,
@@ -8766,17 +8900,21 @@ function floatingObjectDragPlugin(): Plugin {
           const onUp = (e: MouseEvent) => {
             rest()
 
-            const dx = (e.clientX - startX) / zoom
-            const dy = (e.clientY - startY) / zoom
+            const at = pointer(e)
+            const dx = (at.x - startX) / zoom
+            const dy = (at.y - startY) / zoom
             // Only commit a real drag (past the threshold)
-            if (!dragging) return
+            if (!dragging) {
+              follow?.drop(pos)
+              return
+            }
 
             // Word allows negative offsets (into the page margin / above the
             // anchor paragraph): no clamping
             const newX = Math.round((startPxX + dx) * EMU_PER_PX)
             // where the picture was let go (client px)
-            const dropLeft = startVisualRect.left + (e.clientX - startX)
-            let dropTop = startVisualRect.top + (e.clientY - startY)
+            const dropLeft = startVisualRect.left + (at.x - startX)
+            let dropTop = startVisualRect.top + (at.y - startY)
             let restDy = dy
             if (isImage) {
               const placed = placeAt(dropLeft, dropTop, copies(e))
@@ -8790,11 +8928,27 @@ function floatingObjectDragPlugin(): Plugin {
             )
 
             const currentNode = view.state.doc.nodeAt(pos)
-            if (!currentNode) return
+            if (!currentNode) {
+              follow?.drop(pos)
+              return
+            }
             if (isTextbox) {
+              // a floating box is drawn at its own offsets
+              const shown = currentNode.attrs.textboxes as TextboxDisplay[]
+              const byX = newX - Math.round(startPxX * EMU_PER_PX)
+              const byY = newY - Math.round(startPxY * EMU_PER_PX)
               view.dispatch(
                 view.state.tr.setNodeMarkup(pos, undefined, {
                   ...currentNode.attrs,
+                  textboxes: shown.map((box) =>
+                    box.floating
+                      ? {
+                          ...box,
+                          offsetXEmu: (box.offsetXEmu ?? 0) + byX,
+                          offsetYEmu: (box.offsetYEmu ?? 0) + byY,
+                        }
+                      : box,
+                  ),
                   imageWrap:
                     currentNode.attrs.imageWrap && currentNode.attrs.imageWrap !== SHAPE_INLINE_WRAP
                       ? currentNode.attrs.imageWrap
@@ -8805,6 +8959,7 @@ function floatingObjectDragPlugin(): Plugin {
                   imagePosV: null,
                 }),
               )
+              follow?.drop(pos)
             } else {
               // pictures keep their wrap kind, but square/tight/through (and
               // fresh inline conversions) re-pick the wrap side from the drop
@@ -8846,6 +9001,7 @@ function floatingObjectDragPlugin(): Plugin {
                 })
                 const tr = closeHistory(view.state.tr).insert(at, copy)
                 tr.setSelection(NodeSelection.create(tr.doc, at))
+                follow?.drop(pos)
                 view.dispatch(tr)
                 settleDroppedImage(view, at, dropLeft, dropTop, zoom)
                 return
@@ -8870,9 +9026,11 @@ function floatingObjectDragPlugin(): Plugin {
                 tr.setSelection(NodeSelection.create(tr.doc, insertPos))
                 view.dispatch(tr)
                 settleDroppedImage(view, insertPos, dropLeft, dropTop, zoom)
+                follow?.drop(insertPos)
               } else {
                 view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, attrs))
                 settleDroppedImage(view, pos, dropLeft, dropTop, zoom)
+                follow?.drop(pos)
               }
             }
           }
@@ -8880,7 +9038,10 @@ function floatingObjectDragPlugin(): Plugin {
           trackPointerDrag({
             move: onMove,
             drop: onUp,
-            cancel: rest,
+            cancel: () => {
+              rest()
+              follow?.drop(pos)
+            },
           })
           return true
         },

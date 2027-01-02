@@ -279,7 +279,7 @@ export const ms = {
   appRemoveSplit: 'Buang Pemisahan',
   appExitReadMode: 'Keluar Mod Baca (Esc)',
   appExitReadModeName: 'Keluar Mod Baca',
-  appExpandAiPanel: 'Kembangkan panel penyuntingan Mind',
+  appExpandAiPanel: 'Buka Mind',
   appAiRail: 'Mind',
   appPageOf: 'Halaman {current} daripada {total}',
   appWordCountTitle: 'Kiraan Perkataan',
@@ -803,4 +803,13 @@ export const ms = {
   appSampleSentence: 'Musang perang yang pantas melompati anjing yang malas.',
   appFontColorUnderline: 'Warna & garis bawah',
   appParaAsianCharSpacing: 'Jarak Aksara',
+  appAutoCrop: 'Pangkas Automatik',
+  appCropMenu: 'Pangkas',
+  appFormatPicture: 'Format Gambar…',
+  appGroupMenu: 'Kumpulkan',
+  appCompareNoDifference: 'Kedua-dua dokumen tidak berbeza dengan tetapan ini.',
+  appCompareOpened:
+    'Perbandingan dibuka dalam dokumen baharu: {ins} disisipkan, {del} dipadam, {fmt} perubahan format, {moves} dipindahkan, ditandakan sebagai perubahan oleh {author}.',
+  appCombineMoved: 'Dipindahkan: {n}.',
+  appPrefsStyleArea: 'Lebar kawasan gaya dalam paparan Rangka',
 } satisfies Record<keyof typeof zh, string>

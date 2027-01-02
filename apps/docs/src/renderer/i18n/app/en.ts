@@ -271,7 +271,7 @@ export const en = {
   appRemoveSplit: 'Remove Split',
   appExitReadMode: 'Exit Read Mode (Esc)',
   appExitReadModeName: 'Exit Read Mode',
-  appExpandAiPanel: 'Expand the Mind pane',
+  appExpandAiPanel: 'Open Mind',
   appAiRail: 'Mind',
   appPageOf: 'Page {current} of {total}',
   appWordCountTitle: 'Word Count',
@@ -794,4 +794,13 @@ export const en = {
   appSampleSentence: 'The quick brown fox jumps over the lazy dog.',
   appFontColorUnderline: 'Color & Underline',
   appParaAsianCharSpacing: 'Character Spacing',
+  appAutoCrop: 'Auto Crop',
+  appCropMenu: 'Crop',
+  appFormatPicture: 'Format Picture…',
+  appGroupMenu: 'Group',
+  appCompareNoDifference: 'The two documents have no difference under these settings.',
+  appCompareOpened:
+    'Comparison opened in a new document: {ins} inserted, {del} deleted, {fmt} formatting changes, {moves} moved, marked as changes by {author}.',
+  appCombineMoved: 'Moved: {n}.',
+  appPrefsStyleArea: 'Style area width in Outline view',
 } satisfies Record<keyof typeof zh, string>

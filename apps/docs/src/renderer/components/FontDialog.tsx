@@ -332,11 +332,14 @@ export function fontSampleText(editor: Editor): string {
 export function FontDialog({
   editor,
   onDefault = saveFontDefault,
+  onTextEffects,
   onClose,
 }: {
   editor: Editor
   /** Default…: the dialog's font becomes what new blank documents start with */
   onDefault?: (font: FontDefault) => void
+  /** Text Effects, after what this dialog holds is applied */
+  onTextEffects?: () => void
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
@@ -952,6 +955,18 @@ export function FontDialog({
           <button type="button" name="default" className="font-default-btn" onClick={keepAsDefault}>
             {t('ribbonDocDefault')}
           </button>
+          {onTextEffects && (
+            <button
+              type="button"
+              className="font-effects-btn"
+              onClick={() => {
+                apply()
+                onTextEffects()
+              }}
+            >
+              {t('ribbonTextEffects')}…
+            </button>
+          )}
           <button className="btn-ghost" onClick={onClose}>
             {t('appCancel')}
           </button>

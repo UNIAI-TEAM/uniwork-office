@@ -271,7 +271,7 @@ export const vi = {
   appRemoveSplit: 'Hủy chia ngăn',
   appExitReadMode: 'Thoát chế độ đọc (Esc)',
   appExitReadModeName: 'Thoát chế độ đọc',
-  appExpandAiPanel: 'Mở rộng ngăn chỉnh sửa Mind',
+  appExpandAiPanel: 'Mở Mind',
   appAiRail: 'Mind',
   appPageOf: 'Trang {current} / {total}',
   appWordCountTitle: 'Thống kê từ',
@@ -792,4 +792,13 @@ export const vi = {
   appSampleSentence: 'Con cáo nâu nhanh nhẹn nhảy qua con chó lười.',
   appFontColorUnderline: 'Màu và gạch dưới',
   appParaAsianCharSpacing: 'Giãn cách ký tự',
+  appAutoCrop: 'Tự động cắt xén',
+  appCropMenu: 'Cắt xén',
+  appFormatPicture: 'Định dạng ảnh…',
+  appGroupMenu: 'Nhóm',
+  appCompareNoDifference: 'Hai tài liệu không khác nhau với các thiết đặt này.',
+  appCompareOpened:
+    'Đã mở kết quả so sánh trong tài liệu mới: chèn {ins}, xóa {del}, {fmt} thay đổi định dạng, di chuyển {moves}, đánh dấu là thay đổi của {author}.',
+  appCombineMoved: 'Đã di chuyển: {n}.',
+  appPrefsStyleArea: 'Độ rộng vùng kiểu trong dạng xem Dàn bài',
 } satisfies Record<keyof typeof zh, string>

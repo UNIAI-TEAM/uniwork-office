@@ -137,6 +137,7 @@ export const es = {
   aiImagesSendFailed:
     'No se pudieron leer las imágenes adjuntas; este mensaje se envió sin imágenes',
   aiImageReadFail: '{name}: error de lectura',
+  aiMindNoPictures: 'Mind todavía no puede leer las imágenes adjuntas a una pregunta.',
   aiTooManyImages: 'Como máximo {max} imágenes por mensaje; las sobrantes se ignoraron',
   aiUnknownError: 'Error desconocido',
   aiTimeoutError:

@@ -163,8 +163,9 @@ describe('inserting a picture', () => {
     expect(await insertImageFromDataUrl(editor, SVG_URL)).toBe(true)
     const [picture] = pictures(editor)
     expect(picture.attrs.dataUrl).toBe(PNG_URL)
+    expect(picture.attrs.vector).toEqual({ for: PNG_URL, url: SVG_URL })
     expect([picture.attrs.widthPx, picture.attrs.heightPx]).toEqual([200, 100])
-    expect(savedBytes(editor)).toEqual([{ base64: PNG, mime: 'image/png' }])
+    expect(savedBytes(editor)).toEqual([{ base64: PNG, mime: 'image/png', svgBase64: btoa(SVG) }])
     editor.destroy()
   })
 

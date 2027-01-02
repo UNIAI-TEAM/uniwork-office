@@ -333,6 +333,7 @@ export const ru = {
   appLargeFilterApplying: 'Применение фильтра к файлу…',
   appLargeFilterSelectValues:
     'Снимите «Выбрать всё», затем отметьте нужные значения. Поиск работает по всему столбцу.',
+  appChangeRunning: 'Выполняется другое изменение. Повторите, когда оно завершится.',
   appReadyInitial: 'Готов к локальной детерминированной команде Mind.',
   appAiThinking: 'Mind думает…',
   appAiDone: 'Mind завершил работу',

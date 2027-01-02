@@ -277,7 +277,7 @@ export const pt = {
   appRemoveSplit: 'Remover divisão',
   appExitReadMode: 'Sair do modo de leitura (Esc)',
   appExitReadModeName: 'Sair do modo de leitura',
-  appExpandAiPanel: 'Expandir o painel de edição de Mind',
+  appExpandAiPanel: 'Abrir o Mind',
   appAiRail: 'Mind',
   appPageOf: 'Página {current} de {total}',
   appWordCountTitle: 'Contagem de palavras',
@@ -803,4 +803,13 @@ export const pt = {
   appSampleSentence: 'A rápida raposa marrom salta sobre o cão preguiçoso.',
   appFontColorUnderline: 'Cor e sublinhado',
   appParaAsianCharSpacing: 'Espaçamento entre Caracteres',
+  appAutoCrop: 'Corte Automático',
+  appCropMenu: 'Cortar',
+  appFormatPicture: 'Formatar Imagem…',
+  appGroupMenu: 'Agrupar',
+  appCompareNoDifference: 'Os dois documentos não têm diferenças com estas configurações.',
+  appCompareOpened:
+    'Comparação aberta em um novo documento: {ins} inserções, {del} exclusões, {fmt} alterações de formatação, {moves} movimentações, marcadas como alterações de {author}.',
+  appCombineMoved: 'Movimentações: {n}.',
+  appPrefsStyleArea: 'Largura da área de estilo no modo de exibição Estrutura de Tópicos',
 } satisfies Record<keyof typeof zh, string>

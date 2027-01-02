@@ -313,6 +313,12 @@ export type Capability =
    * grant AND frame claim.
    */
   | 'aiStart'
+  /**
+   * additive (UNI-3062): the server runs the document Mind for this document, on the frame token
+   * under /office-frame/documents/{id}/mind. The frame claims it once it has the Mind panel;
+   * effective = host grant AND frame claim. Without it the frame keeps its earlier AI panel.
+   */
+  | 'mindDocument'
 
 export type Capabilities = Partial<Record<Capability, boolean>>
 
@@ -338,6 +344,7 @@ export const CAPABILITY_KEYS: readonly Capability[] = [
   'commentsViewVersion',
   'sizeUi',
   'aiStart',
+  'mindDocument',
 ]
 
 /**
@@ -895,6 +902,31 @@ export type AiRunState = 'running' | 'idle'
 export interface AiRunPayload {
   state: AiRunState
   run_id?: string
+}
+
+// additive (UNI-3062): the document Mind, capability `mindDocument`. The frame's panel and the
+// host's own Mind panel show one conversation, one of them at a time; words still waiting to be
+// sent go along with it, and arrive held. A receiver ignores a conversation it does not know.
+
+/** the most a queue hands over, and the longest one message of it (a question, in code units) */
+export const MIND_QUEUED_MAX = 20
+export const MIND_QUEUED_TEXT_MAX = 16_000
+
+/** a chat and the words waiting to be sent into it */
+export interface MindChatPayload {
+  /** null: a chat that has no id yet, nothing having been asked in it */
+  conversationId: string | null
+  queued: string[]
+}
+
+export interface MindBusyPayload {
+  /** Mind is changing the file: the host asks before it closes the frame */
+  busy: boolean
+}
+
+export interface MindMovedPayload {
+  /** the chat that is no longer shown in this frame */
+  conversationId: string
 }
 
 export interface ThemePayload {
@@ -1490,6 +1522,11 @@ export interface HostEvents {
   language: LanguagePayload
   /** host aborts one of its own host->frame requests */
   cancel: CancelPayload
+  /**
+   * additive (UNI-3062): the words that waited in the host's Mind panel, handed to the frame's,
+   * which holds them. Send after `mind.opened`, and only after an InitAck with `mindDocument`.
+   */
+  'mind.place': MindChatPayload
   /** the open document was renamed outside the editor */
   'file.renamed': FileRenamedPayload
   /** additive (X-02): a newer version was saved elsewhere; frames before X-02 have no listener */
@@ -1578,6 +1615,15 @@ export interface FrameEvents {
   cancel: CancelPayload
   /** additive (X-02): an AI turn started / ended; hosts before X-02 have no listener */
   aiRun: AiRunPayload
+  /**
+   * additive (UNI-3062): the frame's Mind panel is up, or turned to another chat; the host hides
+   * its own. `queued` is what waits in the frame, which the host takes back if the frame closes.
+   */
+  'mind.opened': MindChatPayload
+  /** additive (UNI-3062): Mind started or stopped changing the file */
+  'mind.busy': MindBusyPayload
+  /** additive (UNI-3062): the chat went elsewhere; the host may show its own panel again */
+  'mind.moved': MindMovedPayload
   /** additive (SIZE-F1): serialized document size reached warn threshold on save */
   size_warning: SizeWarningPayload
   /** additive (SIZE-F1): save blocked because serialized document size exceeded max_bytes */
@@ -1639,6 +1685,7 @@ const HOST_EVENTS: Record<HostEventType, true> = {
   'doc.remoteVersion': true,
   'comments.changed': true,
   'doc.blocked': true,
+  'mind.place': true,
 }
 const FRAME_REQUESTS: Record<FrameRequestType, true> = {
   'token.refresh': true,
@@ -1678,6 +1725,9 @@ const FRAME_EVENTS: Record<FrameEventType, true> = {
   error: true,
   cancel: true,
   aiRun: true,
+  'mind.opened': true,
+  'mind.busy': true,
+  'mind.moved': true,
   size_warning: true,
   save_blocked: true,
   lag_detected: true,
@@ -1700,6 +1750,16 @@ const MAX_TYPE_LENGTH = 64
 function isObj(x: unknown): x is Obj {
   return typeof x === 'object' && x !== null && !Array.isArray(x)
 }
+function isMindChat(x: unknown): boolean {
+  return (
+    isObj(x) &&
+    (x.conversationId === null || isNonEmptyStr(x.conversationId)) &&
+    Array.isArray(x.queued) &&
+    x.queued.length <= MIND_QUEUED_MAX &&
+    x.queued.every((s) => isNonEmptyStr(s) && s.length <= MIND_QUEUED_TEXT_MAX)
+  )
+}
+
 function isStr(x: unknown): x is string {
   return typeof x === 'string'
 }
@@ -2007,6 +2067,7 @@ const PAYLOAD_VALIDATORS: Record<string, (x: unknown) => boolean> = {
   // host -> frame events
   'event:file.renamed': (x) => isObj(x) && isFileMeta(x.file),
   'event:token.update': isTokenPayload,
+  'event:mind.place': isMindChat,
   'event:theme': (x) => isObj(x) && isTheme(x.theme),
   'event:language': (x) => isObj(x) && isNonEmptyStr(x.locale),
   'event:cancel': (x) => isObj(x) && isNonEmptyStr(x.id),
@@ -2105,6 +2166,9 @@ const PAYLOAD_VALIDATORS: Record<string, (x: unknown) => boolean> = {
   'event:error': (x) => isObj(x) && isProtocolErrorShape(x.error) && isBool(x.fatal),
   'event:aiRun': (x) =>
     isObj(x) && (x.state === 'running' || x.state === 'idle') && isOpt(x.run_id, isNonEmptyStr),
+  'event:mind.opened': isMindChat,
+  'event:mind.busy': (x) => isObj(x) && isBool(x.busy),
+  'event:mind.moved': (x) => isObj(x) && isNonEmptyStr(x.conversationId),
   'event:size_warning': (x) =>
     isObj(x) &&
     isNonNegSafeInt(x.bytes) &&

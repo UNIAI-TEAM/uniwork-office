@@ -137,6 +137,7 @@ export const fr = {
   aiTruncatedNote: '(La réponse a été tronquée par la limite de longueur et peut être incomplète.)',
   aiImagesSendFailed: 'Impossible de lire les images jointes ; ce message a été envoyé sans images',
   aiImageReadFail: '{name} : échec de la lecture',
+  aiMindNoPictures: 'Mind ne peut pas encore lire les images jointes à une question.',
   aiTooManyImages: 'Au plus {max} images par message ; les images en trop ont été ignorées',
   aiUnknownError: 'Erreur inconnue',
   aiTimeoutError:

@@ -140,6 +140,7 @@ export const hu = {
   aiTruncatedNote: '(A válasz a hosszkorlát miatt megszakadt, és hiányos lehet.)',
   aiImagesSendFailed: 'A képmellékleteket nem sikerült beolvasni; az üzenet képek nélkül ment el',
   aiImageReadFail: '{name}: a beolvasás nem sikerült',
+  aiMindNoPictures: 'A Mind még nem tudja olvasni a kérdéshez csatolt képeket.',
   aiTooManyImages: 'Üzenetenként legfeljebb {max} kép lehet; a többit figyelmen kívül hagytuk',
   aiUnknownError: 'Ismeretlen hiba',
   aiTimeoutError:

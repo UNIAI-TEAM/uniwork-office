@@ -287,7 +287,7 @@ export const ko = {
   appRemoveSplit: '분할 제거',
   appExitReadMode: '읽기 모드 끝내기 (Esc)',
   appExitReadModeName: '읽기 모드 끝내기',
-  appExpandAiPanel: 'Mind 편집 패널 펼치기',
+  appExpandAiPanel: 'Mind 열기',
   appAiRail: 'Mind',
   // Status bar / word count
   appPageOf: '{current}/{total} 페이지',
@@ -817,4 +817,13 @@ export const ko = {
   appSampleSentence: '날쌘 갈색 여우가 게으른 개를 뛰어넘습니다.',
   appFontColorUnderline: '색 및 밑줄',
   appParaAsianCharSpacing: '문자 간격',
+  appAutoCrop: '자동 자르기',
+  appCropMenu: '자르기',
+  appFormatPicture: '그림 서식…',
+  appGroupMenu: '그룹',
+  appCompareNoDifference: '이 설정에서는 두 문서에 차이점이 없습니다.',
+  appCompareOpened:
+    '비교 결과를 새 문서로 열었습니다: 삽입 {ins}건, 삭제 {del}건, 서식 변경 {fmt}건, 이동 {moves}건을 {author}의 변경 내용으로 기록했습니다.',
+  appCombineMoved: '이동: {n}개.',
+  appPrefsStyleArea: '개요 보기의 스타일 영역 너비',
 } satisfies Record<keyof typeof zh, string>

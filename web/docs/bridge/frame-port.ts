@@ -19,6 +19,7 @@ import {
   type InitUser,
   type ProtocolErrorCode,
   type AiRunPayload,
+  type MindChatPayload,
   type DocBlockedPayload,
   type OpenRefusedPayload,
   type ProtocolErrorShape,
@@ -94,6 +95,11 @@ export interface FramePort {
   reportSaved(payload: SavedPayload): void
   /** protocol `aiRun` event (X-02; optional for older clients, the headless port and mocks) */
   reportAiRun?(payload: AiRunPayload): void
+  /** protocol `mind.*` events and `mind.place` (UNI-3062; optional for older clients and mocks) */
+  reportMindOpened?(payload: MindChatPayload): void
+  reportMindBusy?(busy: boolean): void
+  reportMindMoved?(conversationId: string): void
+  onMindPlace?(listener: (payload: MindChatPayload) => void): () => void
   /** protocol `open_refused` event (SIZE-F1 §3.1a; the bridges send it at most once per documentId) */
   reportOpenRefused?(payload: OpenRefusedPayload): void
   reportError(error: ProtocolErrorShape | unknown, fatal?: boolean): void

@@ -14,7 +14,7 @@ import type { WriterCall } from '@genoffice/agent-core'
 import { consumeOpenAiCompatibleResponse } from '../protocols/openai-sse'
 import { uniworkConversations, type UniworkConversations } from './conversation'
 import { UniworkError, uniworkErrorFromResponse, uniworkServerCode } from './errors'
-import { UNIWORK_CONVERSATION_HEADER, UNIWORK_RUN_HEADER } from './types'
+import { UNIWORK_CONVERSATION_HEADER, UNIWORK_MIND_TURN_HEADER, UNIWORK_RUN_HEADER } from './types'
 
 /** the writer route takes vi or en: a Vietnamese UI writes Vietnamese, every other one English */
 export function writerLang(lang: string): 'vi' | 'en' {
@@ -48,14 +48,16 @@ export async function streamUniworkWriter(
   cb: UniworkWriterCallbacks,
 ): Promise<{ stopReason?: string }> {
   const conversations = deps.conversations ?? uniworkConversations
-  const ids = conversations.ids(request.sessionId)
-  // a writer belongs to the run of the turn that called it; without one nothing is sent
-  if (!ids.runId) throw new UniworkError('unsupported')
+  const { mindTurn } = request.writer
+  // a document Mind's turn is named by itself; the chat's writer belongs to the run that called it
+  const ids = mindTurn ? undefined : conversations.ids(request.sessionId)
+  if (ids && !ids.runId) throw new UniworkError('unsupported')
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream',
-    [UNIWORK_RUN_HEADER]: ids.runId,
-    ...(ids.conversationId ? { [UNIWORK_CONVERSATION_HEADER]: ids.conversationId } : {}),
+    ...(mindTurn ? { [UNIWORK_MIND_TURN_HEADER]: mindTurn } : {}),
+    ...(ids?.runId ? { [UNIWORK_RUN_HEADER]: ids.runId } : {}),
+    ...(ids?.conversationId ? { [UNIWORK_CONVERSATION_HEADER]: ids.conversationId } : {}),
   }
   const body = JSON.stringify({
     kind: request.writer.kind,
