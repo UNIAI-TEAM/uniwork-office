@@ -1048,8 +1048,11 @@ async function writeOnce(
   // Edit sets above the inline IPC cap are uploaded to the main process in
   // chunks first; the request then references the transfer instead.
   let staged: StagedEdits
+  // One id for the cells and the request that takes them: a recovery can change the
+  // workbook's own meanwhile, and main knows which session goes on for this one.
+  const { sessionId } = state.file
   try {
-    staged = await stageEditsForSave(window.desktopApi, state.file.sessionId, edits)
+    staged = await stageEditsForSave(window.desktopApi, sessionId, edits)
   } catch (error: unknown) {
     if (mode === 'recovery' || ctx.lazyWorkbookRef.current !== state) return { ok: false }
     const message = stripIpcErrorWrapper(error instanceof Error ? error.message : '')
@@ -1060,11 +1063,11 @@ async function writeOnce(
   }
   // given up for another one, and its session with it
   if (ctx.lazyWorkbookRef.current !== state) {
-    await abortStagedEditsTransfer(window.desktopApi, state.file.sessionId, staged.editsTransferId)
+    await abortStagedEditsTransfer(window.desktopApi, sessionId, staged.editsTransferId)
     return { ok: false }
   }
   const payload = {
-    sessionId: state.file.sessionId,
+    sessionId,
     mode: mode === 'recovery' ? ('save' as const) : mode,
     // MCP explicit-path save: main skips the Save-As dialog and enforces the
     // overwrite policy from these two fields
@@ -1108,11 +1111,7 @@ async function writeOnce(
     // Best-effort; a failure only means this tick's copy is skipped — but an
     // unconsumed transfer must not sit in main-process memory until expiry.
     const written = await window.desktopApi.writeWorkbookRecovery(payload).catch(async () => {
-      await abortStagedEditsTransfer(
-        window.desktopApi,
-        state.file.sessionId,
-        staged.editsTransferId,
-      )
+      await abortStagedEditsTransfer(window.desktopApi, sessionId, staged.editsTransferId)
       return { ok: false }
     })
     return { ok: written.ok === true }
@@ -1158,10 +1157,11 @@ async function writeOnce(
     landed()
     if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
     ctx.setPendingEdits?.(journalSize(state.editJournal))
-    const failed = localizeSaveError(reason) ?? (reason || t('appSaveFailed'))
+    const failed = t('appSaveNotReopened') + (reason ? ` (${reason})` : '')
     ctx.setMessage(failed)
     if (!quiet) showToast(failed, 'error')
-    return { ok: false, error: reason || failed }
+    // the write was not refused: nobody is to offer another place for it
+    return { ok: false, error: t('appSaveNotReopened') }
   }
   // Goes on with the written file, unless it is behind the workbook by now.
   const reopen = async (file: WorkbookFile, stash: () => void): Promise<boolean> => {
@@ -1193,7 +1193,7 @@ async function writeOnce(
   try {
     ctx.setMessage(t('appSavingEdits', { count: total }))
     const result = await window.desktopApi.saveWorkbookEdits({
-      sessionId: state.file.sessionId,
+      sessionId,
       // a plain save with nothing left in the journal would be refused; the
       // UniWork first save flushes the backing file in place and stays a save
       mode: firstSaveAs && !inPlaceFlush ? 'save-as' : mode,
@@ -1398,7 +1398,7 @@ async function writeOnce(
   } catch (error: unknown) {
     // The save may have failed before consuming the chunked transfer (e.g.
     // request validation); freeing it is a no-op when it was consumed.
-    await abortStagedEditsTransfer(window.desktopApi, state.file.sessionId, staged.editsTransferId)
+    await abortStagedEditsTransfer(window.desktopApi, sessionId, staged.editsTransferId)
     // whether it was written is not known, so the workbook stays unsaved, unless
     // the file would hold the same either way
     if (unsaved === 0 && !differsFromFile && !changedSince()) nothingWritten()

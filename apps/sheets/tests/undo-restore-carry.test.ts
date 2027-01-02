@@ -11,10 +11,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
   createEditJournal,
+  recordPivotAdd,
   recordSetRangeValues,
   recordSheetRename,
   recordStructuralOp,
+  recordTableAdd,
+  tornPivotName,
   toSaveEdits,
+  toSavePivotAdds,
   type StructuralJournalOp,
 } from '../src/renderer/edit-journal'
 import { beginUndoBatch } from '../src/renderer/op-executor'
@@ -181,6 +185,44 @@ beforeEach(() => {
   journalMutations()
 })
 afterEach(() => runtime.univer.dispose())
+
+describe('undo of a delete by hand of a row that was put in before', () => {
+  it('a pivot and a table made over the row are as they were, and so are the rows', async () => {
+    sheet().insertRows(5, 1)
+    sheet().getRange(5, 0).setValue('in the new row')
+    const pivot = {
+      sheetId: 'a',
+      sourceSheetId: 'b',
+      sourceArea: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+      location: { startRow: 4, endRow: 7, startColumn: 3, endColumn: 4 },
+      name: 'PivotTable1',
+      fieldNames: ['Region', 'Sales'],
+      rowFieldIndices: [0],
+      rowItems: ['North', 'South'],
+      values: [{ fieldIndex: 1, agg: 'sum' as const }],
+    }
+    const area = { startRow: 2, endRow: 5, startColumn: 0, endColumn: 1 }
+    recordPivotAdd(state.editJournal, pivot)
+    const columnNames = ['A', 'B']
+    recordTableAdd(state.editJournal, {
+      sheetId: 'a',
+      name: 'T',
+      area,
+      columnNames,
+      bandedRows: true,
+    })
+    sheet().deleteRows(5, 1)
+    expect(tornPivotName(state.editJournal)).toBe('PivotTable1')
+    await undo()
+    expect(tornPivotName(state.editJournal)).toBeNull()
+    expect(toSavePivotAdds(state.editJournal)).toEqual([pivot])
+    expect(state.editJournal.tableAdds[0]!.area).toEqual(area)
+    expect(saved('5:0')).toBe('in the new row')
+    expect(state.editJournal.structuralOps.get('a')).toEqual([
+      { kind: 'insert-rows', index: 5, count: 1 },
+    ])
+  })
+})
 
 describe('undo of a row delete made before the save', () => {
   it('saves the formulas again, and typed numbers as numbers', async () => {

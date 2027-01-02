@@ -336,6 +336,10 @@ export const nl = {
     'Draaitabel "{name}" staat niet in het bestand: er zijn rijen of kolommen ingevoegd, verwijderd of verplaatst in de draaitabel of in de brongegevens. Maak dat ongedaan en sla opnieuw op.',
   appSaveLateUnsaved:
     'Het bestand is geschreven, maar wijzigingen tijdens het opslaan staan er nog niet in. Sla opnieuw op.',
+  appSaveNotReopened:
+    'Het bestand is opgeslagen, maar kon niet opnieuw worden geopend. Uw wijzigingen blijven hier. Sla opnieuw op.',
+  appOtherWorkbookNow:
+    'Er is niets gewijzigd: de werkmap of het blad waarin u begon, is niet meer geopend.',
   appSaveLateStranded:
     'Rijen of kolommen zijn tijdens het opslaan gewijzigd en kunnen niet samen met de nieuwe tabellen worden geschreven. Maak die wijziging ongedaan, sla op en voer ze opnieuw uit.',
   appSaveHeldStranded:

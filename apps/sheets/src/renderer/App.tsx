@@ -993,12 +993,15 @@ export function App({
   /// and an answer to the close prompt covers only the edits it was given about.
   const editRevisionRef = useRef(0)
   /// A changed mark alone is unsaved work too; its tint is counted already.
-  /// So is a changed slicer.
+  /// So are a changed slicer, and what the links panel changed: a link that waits for
+  /// its save, and the values that were read from the sources.
   const unsavedCount = (edits: number): number => {
     const slicers =
       slicersDirtyRef.current &&
       (slicersRef.current.length > 0 || removedSlicerPartsRef.current.length > 0)
-    return Math.max(edits, marksRef.current.pending() || slicers ? 1 : 0)
+    const links =
+      pendingLinkOps() !== null || (lazyWorkbookRef.current?.recalc.externalOverlay.size ?? 0) > 0
+    return Math.max(edits, marksRef.current.pending() || slicers || links ? 1 : 0)
   }
   /// A change that has begun and is in no journal yet: an open cell editor, a plan that
   /// is being applied, a picture or a chart whose bytes or values are still read.
@@ -1551,7 +1554,21 @@ export function App({
   }
   /// External-link breaks/retargets the links panel queued for the next save;
   /// cleared once the save settles (see saveContext).
-  const pendingExternalLinkOpsRef = useRef<ExternalLinkOps | null>(null)
+  /// What the links panel changed, until the save that takes it ends: for this workbook
+  /// only, so neither another one nor the written file that goes on has it pending.
+  const pendingLinkOpsRef = useRef<{ state: LazyWorkbookState; ops: ExternalLinkOps } | null>(null)
+  const pendingLinkOps = (): ExternalLinkOps | null => {
+    const pending = pendingLinkOpsRef.current
+    return pending !== null && pending.state === lazyWorkbookRef.current ? pending.ops : null
+  }
+  /** Main hears of it before the first wait: a close asks for it from then on. */
+  function setPendingLinkOps(ops: ExternalLinkOps | null): void {
+    const state = lazyWorkbookRef.current
+    pendingLinkOpsRef.current = ops && state ? { state, ops } : null
+    if (state === null) return
+    if (ops) setPendingEdits(journalSize(state.editJournal))
+    else showPendingEdits(journalSize(state.editJournal))
+  }
   const [watchCells, setWatchCells] = useState<readonly WatchCell[]>([])
   const [calcManual, setCalcManual] = useState(false)
   /// Non-null while the "Insert Slicer" field picker is open.
@@ -1679,6 +1696,7 @@ export function App({
       refreshLazyVisuals,
       refreshCellImages,
       working: whileWorking,
+      workbookLeft,
     }
   }
 
@@ -1801,10 +1819,7 @@ export function App({
       setMessage,
       openLazyWorkbook,
       setPendingEdits,
-      showPending: (count) => {
-        setPendingEditCount(unsavedCount(count))
-        tellPendingEdits()
-      },
+      showPending: showPendingEdits,
       readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
       // null until the file's own part has been read: an empty array means
       // "clear the part" to the gateway, and a save that lands before the read
@@ -1813,7 +1828,7 @@ export function App({
       redactionsTaken: () => marksRef.current.beginSave(),
       redactionsPending: () => marksRef.current.pending(),
       slicerState: slicerSaveState,
-      externalLinkOps: () => pendingExternalLinkOpsRef.current,
+      externalLinkOps: pendingLinkOps,
       untilIdle: () => untilIdle(),
       keepWorkbook: setWorkbookFile,
       stashViewRestore: (view) => {
@@ -1832,6 +1847,23 @@ export function App({
     return left()
   }
 
+  /** What was chosen in a dialog came back after its workbook had gone. */
+  function notChangedElsewhere(): void {
+    setMessage(t('appOtherWorkbookNow'))
+    showToast(t('appOtherWorkbookNow'), 'error')
+  }
+
+  function askSortExpansion(answer: (expand: boolean) => void): void {
+    const left = workbookLeft()
+    setSortWarning({ answer: (expand) => (left() ? notChangedElsewhere() : answer(expand)) })
+  }
+
+  /** The count where no edit changed it. */
+  function showPendingEdits(edits: number): void {
+    setPendingEditCount(unsavedCount(edits))
+    tellPendingEdits()
+  }
+
   /** What is unsaved, for main's close question. */
   function tellPendingEdits(): void {
     const state = lazyWorkbookRef.current
@@ -1843,14 +1875,18 @@ export function App({
 
   /** Runs a change that reaches the journal only after a wait: a save and a close wait for it. */
   async function whileWorking<T>(work: () => Promise<T>): Promise<T> {
+    const left = workbookLeft()
     workRunningRef.current += 1
     editRevisionRef.current += 1
     tellPendingEdits()
     try {
       return await work()
     } finally {
-      workRunningRef.current -= 1
-      tellPendingEdits()
+      // the work of a workbook that was left went with it
+      if (!left()) {
+        workRunningRef.current -= 1
+        tellPendingEdits()
+      }
     }
   }
 
@@ -2833,6 +2869,7 @@ export function App({
    */
   function stopForOtherWorkbook(): void {
     workbookTurnRef.current++
+    workRunningRef.current = 0
     // a saved chat still being read was for the one that goes
     chatResolveGenRef.current++
     aiApplyPromisesRef.current = []
@@ -3655,7 +3692,7 @@ export function App({
     // Warning as well, before they sort part of a block of data.
     const contextSortDisposable = installContextSortWarning(runtime, {
       state: () => lazyWorkbookRef.current,
-      askSortExpansion: (answer) => setSortWarning({ answer }),
+      askSortExpansion,
       setMessage,
     })
     // Rule-management panels show what each rule actually does: list options /
@@ -4409,6 +4446,7 @@ export function App({
             state.file.sheets.find((sheet) => sheet.id === structuralSheetId)?.name
           // Undo of a filled insert (see below) must still cancel the insert:
           // drop the fill op so the inverse remove meets the insert itself.
+          let dropped: StructuralJournalOp | undefined
           if (rowColumn && rowColumn.kind.startsWith('remove')) {
             const ops = state.editJournal.structuralOps.get(structuralSheetId)
             const fill = ops?.[ops.length - 1]
@@ -4426,7 +4464,7 @@ export function App({
               fill.start === structuralOp.index &&
               fill.end === structuralOp.index + structuralOp.count - 1
             ) {
-              ops.pop()
+              dropped = ops.pop()
             }
           }
           const undoing =
@@ -4440,6 +4478,9 @@ export function App({
             structuralSheetName,
             undoing,
           )
+          // the insert stayed, and its fill with it: the undo of this needs both
+          if (dropped && undone === null)
+            state.editJournal.structuralOps.get(structuralSheetId)?.splice(-1, 0, dropped)
           // The same undo then writes the rows' cells back, which the journal
           // has already put back its own way.
           undoneDelete =
@@ -6220,7 +6261,7 @@ export function App({
       setChartDialog,
       setSymbolDialogOpen,
       openCellsDialog: setCellsDialog,
-      askSortExpansion: (answer) => setSortWarning({ answer }),
+      askSortExpansion,
       setScreenshotDialogOpen,
       setIconsDialogOpen,
       setEquationDialogOpen,
@@ -7928,7 +7969,7 @@ export function App({
         onGoalSeek={(setCell, toValue, byCell) => {
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
-          return solveGoalSeek(runtime, { setCell, toValue, byCell })
+          return whileWorking(() => solveGoalSeek(runtime, { setCell, toValue, byCell }))
         }}
         onDataTable={(input) => {
           const runtime = univerRef.current
@@ -8352,6 +8393,7 @@ export function App({
                     const linkState = lazyWorkbookRef.current
                     if (linkRuntime && linkState) {
                       applyExternalLinkValues(linkState, linkRuntime, report)
+                      setPendingEdits(journalSize(linkState.editJournal))
                     }
                   },
                   onStatuses: (report) => {
@@ -8405,11 +8447,9 @@ export function App({
                   },
                   queue: (ops) => {
                     requireLinkOwner(file, currentId)
-                    pendingExternalLinkOpsRef.current = ops
+                    setPendingLinkOps(ops)
                   },
-                  clear: () => {
-                    pendingExternalLinkOpsRef.current = null
-                  },
+                  clear: () => setPendingLinkOps(null),
                   save: () => handleSave('save'),
                 })
               } catch (error) {
@@ -8428,20 +8468,24 @@ export function App({
               // a web source has no local file to point at
               if (linkStatuses.find((link) => link.index === index)?.source === null) return
               setLinksBusy(true)
+              const left = workbookLeft()
               try {
                 requireLinkOwner(file, sessionId)
                 const picked = await window.desktopApi.selectExternalLinkSource()
+                // a save meanwhile gives the same workbook another session, or another path
+                const current = lazyWorkbookRef.current?.file
+                if (left() || !current) return notChangedElsewhere()
                 if (!picked) return
-                requireLinkOwner(file, sessionId)
-                pendingExternalLinkOpsRef.current = {
+                requireLinkOwner(current)
+                setPendingLinkOps({
                   broken: [],
                   retargets: [{ index, target: externalFileTarget(picked) }],
-                }
+                })
                 await handleSave('save')
               } catch (error) {
                 setMessage(error instanceof Error ? error.message : String(error))
               } finally {
-                pendingExternalLinkOpsRef.current = null
+                setPendingLinkOps(null)
                 setLinksBusy(false)
                 refreshLinkStatuses()
               }

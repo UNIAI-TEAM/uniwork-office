@@ -320,6 +320,10 @@ export const vi = {
     'PivotTable "{name}" chưa có trong tệp: có hàng hoặc cột được chèn, xóa hay di chuyển bên trong bảng này hoặc trong dữ liệu nguồn của nó. Hãy hoàn tác thao tác đó rồi lưu lại.',
   appSaveLateUnsaved:
     'Tệp đã được ghi, nhưng những thay đổi trong lúc lưu chưa có trong đó. Hãy lưu lại lần nữa.',
+  appSaveNotReopened:
+    'Tệp đã được lưu nhưng không mở lại được. Các thay đổi của bạn vẫn còn ở đây. Hãy lưu lại lần nữa.',
+  appOtherWorkbookNow:
+    'Chưa có gì thay đổi: sổ làm việc hoặc trang tính bạn đang thao tác không còn mở nữa.',
   appSaveLateStranded:
     'Hàng hoặc cột đã thay đổi trong lúc lưu nên không thể ghi cùng bảng hoặc PivotTable mới. Hãy hoàn tác thay đổi đó, lưu, rồi làm lại.',
   appSaveHeldStranded:

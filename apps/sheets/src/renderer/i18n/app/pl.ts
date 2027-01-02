@@ -335,6 +335,10 @@ export const pl = {
     'Tabeli przestawnej „{name}” nie ma w pliku: wstawiono, usunięto lub przeniesiono wiersze albo kolumny w jej obrębie lub w danych źródłowych. Cofnij to i zapisz ponownie.',
   appSaveLateUnsaved:
     'Plik został zapisany, ale zmian wprowadzonych podczas zapisywania jeszcze w nim nie ma. Zapisz ponownie.',
+  appSaveNotReopened:
+    'Plik został zapisany, ale nie udało się go ponownie otworzyć. Twoje zmiany pozostają tutaj. Zapisz ponownie.',
+  appOtherWorkbookNow:
+    'Nic nie zmieniono: skoroszyt lub arkusz, w którym rozpoczęto, nie jest już otwarty.',
   appSaveLateStranded:
     'Wiersze lub kolumny zmieniły się podczas zapisywania i nie można ich zapisać razem z nowymi tabelami. Cofnij tę zmianę, zapisz i wprowadź ją ponownie.',
   appSaveHeldStranded:

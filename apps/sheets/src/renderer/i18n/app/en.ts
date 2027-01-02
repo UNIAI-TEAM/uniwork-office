@@ -314,6 +314,10 @@ export const en = {
     'PivotTable "{name}" is not in the file: rows or columns were inserted, deleted or moved inside it or its source data. Undo that, then save again.',
   appSaveLateUnsaved:
     'The file was written, but changes made during the save are not in it yet. Save again.',
+  appSaveNotReopened:
+    'The file was saved but could not be opened again. Your changes stay here. Save again.',
+  appOtherWorkbookNow:
+    'Nothing was changed: the workbook or sheet you started this in is no longer open.',
   appSaveLateStranded:
     'Rows or columns changed during the save, so the new tables or PivotTables cannot be written with them. Undo that change, save, then make it again.',
   appSaveHeldStranded:

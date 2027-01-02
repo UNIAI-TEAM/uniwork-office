@@ -323,6 +323,10 @@ export const cs = {
     'Kontingenční tabulka „{name}“ není v souboru: uvnitř ní nebo jejích zdrojových dat byly vloženy, odstraněny nebo přesunuty řádky či sloupce. Vraťte to zpět a uložte znovu.',
   appSaveLateUnsaved:
     'Soubor byl zapsán, ale změny provedené během ukládání v něm ještě nejsou. Uložte znovu.',
+  appSaveNotReopened:
+    'Soubor byl uložen, ale nepodařilo se ho znovu otevřít. Vaše změny zůstávají zde. Uložte znovu.',
+  appOtherWorkbookNow:
+    'Nic se nezměnilo: sešit nebo list, ve kterém jste začali, už není otevřený.',
   appSaveLateStranded:
     'Řádky nebo sloupce se během ukládání změnily a nelze je zapsat společně s novými tabulkami. Vraťte tuto změnu zpět, uložte a proveďte ji znovu.',
   appSaveHeldStranded:

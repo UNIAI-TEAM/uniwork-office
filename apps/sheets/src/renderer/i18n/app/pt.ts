@@ -342,6 +342,10 @@ export const pt = {
     'A tabela dinâmica "{name}" não está no arquivo: linhas ou colunas foram inseridas, excluídas ou movidas dentro dela ou dos dados de origem. Desfaça isso e salve novamente.',
   appSaveLateUnsaved:
     'O arquivo foi gravado, mas as alterações feitas durante o salvamento ainda não estão nele. Salve novamente.',
+  appSaveNotReopened:
+    'O arquivo foi salvo, mas não foi possível abri-lo de novo. Suas alterações continuam aqui. Salve novamente.',
+  appOtherWorkbookNow:
+    'Nada foi alterado: a pasta de trabalho ou a planilha em que você começou não está mais aberta.',
   appSaveLateStranded:
     'Linhas ou colunas mudaram durante o salvamento e não podem ser gravadas junto com as novas tabelas. Desfaça essa alteração, salve e faça-a novamente.',
   appSaveHeldStranded:

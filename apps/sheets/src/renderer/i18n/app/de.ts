@@ -342,6 +342,10 @@ export const de = {
     'Die PivotTable „{name}“ ist nicht in der Datei: In ihr oder in ihren Quelldaten wurden Zeilen oder Spalten eingefügt, gelöscht oder verschoben. Machen Sie das rückgängig und speichern Sie erneut.',
   appSaveLateUnsaved:
     'Die Datei wurde geschrieben, enthält aber die Änderungen während des Speicherns noch nicht. Speichern Sie erneut.',
+  appSaveNotReopened:
+    'Die Datei wurde gespeichert, konnte aber nicht wieder geöffnet werden. Ihre Änderungen bleiben hier. Speichern Sie erneut.',
+  appOtherWorkbookNow:
+    'Es wurde nichts geändert: Die Arbeitsmappe oder das Blatt, in dem Sie begonnen haben, ist nicht mehr geöffnet.',
   appSaveLateStranded:
     'Zeilen oder Spalten wurden während des Speicherns geändert und können nicht zusammen mit den neuen Tabellen geschrieben werden. Machen Sie die Änderung rückgängig, speichern Sie und führen Sie sie erneut aus.',
   appSaveHeldStranded:

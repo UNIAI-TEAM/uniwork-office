@@ -40,6 +40,7 @@ import {
 } from './edit-journal'
 import { readSettledChartGrid } from './chart-sync-pending'
 import { t } from './i18n/locale'
+import { showToast } from './toast-bus'
 import { filePivotAtSelection, type PivotActionContext } from './pivot-actions'
 import {
   fitPictureFrame,
@@ -86,6 +87,8 @@ export interface VisualActionContext {
   refreshCellImages: (state: LazyWorkbookState) => void
   /** runs a change that is made only after a wait: a save and a close wait for it */
   working?: (work: () => Promise<void>) => Promise<void>
+  /** asks later whether another workbook was opened since now; a save leaves it the same */
+  workbookLeft?: () => () => boolean
 }
 
 function queueCtxVisualInstall(ctx: VisualActionContext, runtime: UniverRuntime): void {
@@ -755,10 +758,22 @@ export function handleInsertPicture(ctx: VisualActionContext): void {
   input.click()
 }
 
+/** The sheet of `target` in the workbook as it is open now: a save gives a new sheet another id. */
+function sheetNow(state: LazyWorkbookState, target: PictureTarget): string | null {
+  const { added } = state.editJournal.sheets
+  const open = (id: string): boolean => !isSheetRemoved(state.editJournal, id)
+  const { sheetId } = target
+  if (added.has(sheetId) || state.file.sheets.some(({ id }) => id === sheetId))
+    return open(sheetId) ? sheetId : null
+  const name = target.sheetName()
+  return state.file.sheets.find((sheet) => sheet.name === name && open(sheet.id))?.id ?? null
+}
+
 /** The workbook, sheet and cell a picture belongs to, from before its file is read. */
 interface PictureTarget extends PictureAnchor {
-  readonly state: LazyWorkbookState
+  readonly left: () => boolean
   readonly sheetId: string
+  readonly sheetName: () => string | undefined
 }
 
 function pictureTarget(
@@ -779,9 +794,19 @@ function pictureTarget(
     ctx.setMessage(t('appSelectCellFirst'))
     return null
   }
+  const sheetId = worksheet.getSheetId()
   return {
-    state,
-    sheetId: worksheet.getSheetId(),
+    left: ctx.workbookLeft?.() ?? (() => ctx.lazyWorkbookRef.current !== state),
+    sheetId,
+    // as it was called last, which is how the save wrote it
+    sheetName: () => {
+      const { added, renamed } = state.editJournal.sheets
+      return (
+        renamed.get(sheetId) ??
+        added.get(sheetId)?.name ??
+        state.file.sheets.find((sheet) => sheet.id === sheetId)?.name
+      )
+    },
     row: anchor?.row ?? range.getRow(),
     column: anchor?.column ?? range.getColumn(),
   }
@@ -947,9 +972,15 @@ function insertPictureVisual(
 ): void {
   const runtime = ctx.univerRef.current
   if (!runtime || !target) return
-  const { state, sheetId, row, column } = target
+  const { row, column } = target
+  const state = ctx.lazyWorkbookRef.current
+  const sheetId = state === null || target.left() ? null : sheetNow(state, target)
   // another workbook took the place of the one the picture was meant for
-  if (ctx.lazyWorkbookRef.current !== state || isSheetRemoved(state.editJournal, sheetId)) return
+  if (state === null || sheetId === null) {
+    ctx.setMessage(t('appOtherWorkbookNow'))
+    showToast(t('appOtherWorkbookNow'), 'error')
+    return
+  }
   const { columns, rows } = fitPictureFrame(naturalWidth, naturalHeight)
   const visual: WorkbookVisualObject = {
     id: `added-image-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,

@@ -129,6 +129,65 @@ describe('journalExternalLinkLiterals', () => {
     expect(executed).toHaveLength(3)
   })
 
+  /** two sheets; `between` runs when the first one is written and the second is waited for */
+  const twoSheets = () => {
+    const edits = createEditJournal()
+    const written: [string, unknown][] = []
+    let between = (): void => {}
+    const sheets = ['one', 'two'].map((id) => ({
+      getSheetName: () => id,
+      getSheetId: () => id,
+      getSheet: () => ({
+        getCellMatrix: () => ({ getMatrix: () => ({ 0: { 0: { f: `[1]${id}!A1`, v: 20 } } }) }),
+      }),
+    }))
+    const executeCommand = async (
+      _command: string,
+      { subUnitId, value }: { subUnitId: string; value: never },
+    ) => {
+      if (subUnitId === 'two') {
+        await Promise.resolve()
+        between()
+      }
+      recordSetRangeValues(edits, subUnitId, value)
+      written.push([subUnitId, value])
+    }
+    const runtime = {
+      univerAPI: { getActiveWorkbook: () => ({ getId: () => 'u', getSheets: () => sheets }) },
+      univer: { __getInjector: () => ({ get: () => ({ executeCommand }) }) },
+    }
+    const cells = ['one', 'two'].map((id) => ({ ...CELLS[0]!, sheet: id }))
+    const meanwhile = (change: () => void) => (between = change)
+    return {
+      edits,
+      written,
+      meanwhile,
+      run: () => journalExternalLinkLiterals(runtime as never, cells, edits),
+    }
+  }
+
+  it('a cell changed on the first sheet while the second one is written is the person’s', async () => {
+    const { edits, written, meanwhile, run } = twoSheets()
+    meanwhile(() => void recordSetRangeValues(edits, 'one', { 0: { 0: { v: 7, t: 2 } } } as never))
+    const journal = await run()
+    meanwhile(() => {})
+    await journal.restore()
+    expect(written.slice(2).map(([id]) => id)).toEqual(['two'])
+  })
+
+  it('a cell changed on the second sheet while the first one is put back is left alone', async () => {
+    const { edits, written, run } = twoSheets()
+    const journal = await run()
+    const entry = edits.cells.get('one')
+    const restored = journal.restore()
+    // the first sheet is back, the second not yet asked for
+    expect(written).toHaveLength(3)
+    expect(edits.cells.get('one')).toBe(entry)
+    recordSetRangeValues(edits, 'two', { 0: { 0: { v: 7, t: 2 } } } as never)
+    await restored
+    expect(written).toHaveLength(3)
+  })
+
   it('does not journal cells whose cache is an error or missing', async () => {
     const { runtime, edits, executed } = fakeRuntime()
     const unusable: ExternalLinkUsageCell[] = [

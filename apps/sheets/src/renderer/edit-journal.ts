@@ -2085,9 +2085,10 @@ export function recordStructuralOp(
           op.count === last.count &&
           op.index === (last.before > last.index ? last.before - last.count : last.before) &&
           op.before === (last.before > last.index ? last.index : last.index + last.count))
-  const resized = inverse
-    ? resizesWithout(journal, sheetId, rowColumnOpCount(ops.slice(0, at)), op)
-    : null
+  const resized =
+    inverse && !cutsMadeSince(journal, sheetId, last, op)
+      ? resizesWithout(journal, sheetId, rowColumnOpCount(ops.slice(0, at)), op)
+      : null
   const cancels = inverse && resized !== null
   const undone = cancels ? last : null
   if (cancels) {
@@ -2623,6 +2624,12 @@ function movedSource(area: PivotArea, op: RowColumnOp): PivotArea | null {
     : null
 }
 
+/// The output with the report filters, which stand above it, a free row between them.
+function pivotBlock({ location, pageFieldIndices }: WorkbookPivotAdd): PivotArea {
+  const filters = pageFieldIndices?.length ? pageFieldIndices.length + 1 : 0
+  return { ...location, startRow: location.startRow - filters }
+}
+
 function shiftPivotAdds(
   journal: EditJournal,
   sheetId: string,
@@ -2633,9 +2640,8 @@ function shiftPivotAdds(
   journal.pivotAdds.forEach((pivot, at) => {
     if (tornPivots.has(pivot) || settled?.has(pivot)) return
     if (pivot.sheetId !== sheetId && pivot.sourceSheetId !== sheetId) return
-    // the report filters stand above the output, a free row between them
-    const filters = pivot.pageFieldIndices?.length ? pivot.pageFieldIndices.length + 1 : 0
-    const block = { ...pivot.location, startRow: pivot.location.startRow - filters }
+    const block = pivotBlock(pivot)
+    const filters = pivot.location.startRow - block.startRow
     const moved = pivot.sheetId === sheetId ? movedWhole(block, op) : block
     const sourceArea =
       pivot.sourceSheetId === sheetId ? movedSource(pivot.sourceArea, op) : pivot.sourceArea
@@ -2669,6 +2675,33 @@ function restorePivotAdds(
     settled.add(was)
   })
   shiftPivotAdds(journal, sheetId, op, settled)
+}
+
+/// `op` would take `undone` back, but cuts a pivot or a table made after it. The two stay
+/// then: the undo of `op` finds it, and with it the pivot or table as it was.
+function cutsMadeSince(
+  journal: EditJournal,
+  sheetId: string,
+  undone: object,
+  op: RowColumnOp,
+): boolean {
+  const pivots = pivotAddsBefore.get(undone)
+  const tables = tableAddsBefore.get(undone)?.moved
+  return (
+    journal.pivotAdds.some(
+      (pivot) =>
+        !pivots?.has(pivot) &&
+        !tornPivots.has(pivot) &&
+        ((pivot.sheetId === sheetId && movedWhole(pivotBlock(pivot), op) === null) ||
+          (pivot.sourceSheetId === sheetId && movedWhole(pivot.sourceArea, op) === null)),
+    ) ||
+    journal.tableAdds.some((table) => {
+      if (table.sheetId !== sheetId) return false
+      const left = tables?.get(table.name)
+      const since = !left || AREA_EDGES.some((edge) => table.area[edge] !== left[edge])
+      return since && movedWhole(table.area, op) === null
+    })
+  )
 }
 
 /// The same for the new tables; one that was given another size since also moves with `op`.

@@ -130,6 +130,17 @@ vi.mock('../src/renderer/pivot-actions', async (original) => {
     },
   }
 })
+// the grid that is not there has no cell for a value that came from a linked workbook
+vi.mock('../src/renderer/univer-sync', async (original) => {
+  const real = await original<typeof import('../src/renderer/univer-sync')>()
+  return {
+    ...real,
+    applyExternalLinkValues: (state: Parameters<typeof real.applyExternalLinkValues>[0]) => {
+      state.recalc.externalOverlay.set('s', new Map([['0:0', { v: 77 }]]))
+      return { applied: 1, sheets: 1 }
+    },
+  }
+})
 const passwordDialog = vi.hoisted(() => ({ submit: (_next: string): unknown => undefined }))
 vi.mock('../src/renderer/ChangeWorkbookPasswordDialog', () => ({
   ChangeWorkbookPasswordDialog: ({ onSubmit }: { onSubmit: (next: string) => unknown }) => {
@@ -977,6 +988,137 @@ describe('a run of Sheets when another workbook is opened', () => {
       } finally {
         plans.apply = null
       }
+    }))
+
+  it('work that still runs for a workbook that was left is not counted for the next one', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, close.api)
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await heldSettle()
+        expect(close.told.at(-1)).toBe(1)
+        await at.act('open')
+        expect(close.told.at(-1), 'nothing was done in B').toBe(0)
+        await close.ask()
+        await heldSettle(150)
+        expect(close.reported.mock.calls, 'B does not wait for A').toEqual([[true]])
+        const before = close.told.length
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle(150)
+        expect(close.told.slice(before).every((count) => count === 0)).toBe(true)
+      } finally {
+        plans.apply = null
+      }
+    }))
+
+  /** the panel with one link, its source changed by a click; the save waits for the marks */
+  const changeSource = async (
+    world: ReturnType<typeof heldWorld>,
+    saveWorkbookEdits: (request: { externalLinkOps?: unknown }) => Promise<object>,
+  ) => {
+    const close = closing()
+    const marks = held<void>()
+    const at = await saving(
+      world,
+      two(),
+      chats,
+      {},
+      {
+        ...close.api,
+        saveWorkbookEdits,
+        readWorkbookRedactions: async () => {
+          await marks.promise
+          return { status: 'ok', states: [] }
+        },
+        listExternalLinks: async () => ({
+          links: [{ index: 1, rawTarget: 'old.xlsx', source: '/old.xlsx', sheetNames: [] }],
+        }),
+        selectExternalLinkSource: async () => '/books/new.xlsx',
+        updateExternalLinks: async () => ({ links: [], cells: [] }),
+      },
+    )
+    await at.act('open')
+    const press = (window as unknown as { __ribbonCommand: (command: string) => void })
+      .__ribbonCommand
+    await act(async () => press('external-links-panel'))
+    await heldSettle()
+    expect(close.told.at(-1) ?? 0).toBe(0)
+    await at.app.click('button[aria-label="Change Source"]')
+    return { at, close, marks }
+  }
+
+  it('a changed link source counts from the moment it waits for its save', () =>
+    on(async (world) => {
+      const ops: unknown[] = []
+      const { close, marks } = await changeSource(world, async ({ externalLinkOps }) => {
+        ops.push(externalLinkOps)
+        return { canceled: false, file: file('w1', 'a.xlsx') }
+      })
+      expect(ops, 'still waiting').toEqual([])
+      expect(close.told.at(-1)).toBe(1)
+      await close.ask()
+      expect(close.reported).not.toHaveBeenCalled()
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(ops).toMatchObject([{ retargets: [{ index: 1 }] }])
+      expect(close.told.at(-1)).toBe(0)
+      expect(close.reported.mock.calls).toEqual([[true]])
+    }))
+
+  it('a changed link source is taken back when its save is given up', () =>
+    on(async (world) => {
+      const { close, marks } = await changeSource(world, async () => ({ canceled: true }))
+      expect(close.told.at(-1)).toBe(1)
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(0)
+    }))
+
+  it('values read from the linked workbooks count until a save has them', () =>
+    on(async (world) => {
+      let canceled = true
+      const { at, close, marks } = await changeSource(world, async () => {
+        return { canceled, file: file('w1', 'a.xlsx') }
+      })
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(0)
+      // the save before the update lands, the one that should write the values is given up
+      canceled = false
+      Object.assign((window as unknown as { desktopApi: object }).desktopApi, {
+        updateExternalLinks: async () => {
+          canceled = true
+          return { links: [], cells: [] }
+        },
+      })
+      await at.app.click('.tool-window .modal-actions button.primary')
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(1)
+      canceled = false
+      await at.act('save')
+      await heldSettle(150)
+      expect(close.told.at(-1)).toBe(0)
+    }))
+
+  it('a changed link source of the one before it is not pending in another workbook', () =>
+    on(async (world) => {
+      const sent = vi.fn(async () => ({ canceled: true }))
+      const { at, close, marks } = await changeSource(world, sent)
+      await at.act('open')
+      expect(close.told.at(-1)).toBe(0)
+      await act(async () => marks.give())
+      await heldSettle(150)
+      expect(sent).not.toHaveBeenCalled()
     }))
 
   it('what comes during both writes stays, counts as unsaved, and closing still asks', () =>

@@ -5,6 +5,7 @@
  * from the same base with the whole journal; what is still new after that stays
  * in the open workbook, unsaved.
  */
+import { isWriteRefused } from '@genoffice/ui'
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -964,6 +965,8 @@ describe('a file that is written and cannot be opened again', () => {
     await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
     expect(app.told.at(-1)).toBeGreaterThan(0)
     expect(app.status).not.toContain(t('appSaved'))
+    // what happened and what to do, the reason after it
+    expect(app.status.at(-1)).toBe(`${t('appSaveNotReopened')} (engine gone)`)
     expect(linkOpsWritten(app.state), 'they are in the file').toBe(true)
     // the panel has let go of what is written
     app.ctx.externalLinkOps = () => null
@@ -980,6 +983,15 @@ describe('a file that is written and cannot be opened again', () => {
     expect(journalSize(app.journal)).toBeGreaterThan(0)
     await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
     expect(app.requests[1]).toMatchObject({ edits: [], forceWrite: true })
+  })
+
+  it('is not taken for a refused write, which would ask for another place', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    app.answers[0] = { ...notReopened, notReopened: "EPERM: operation not permitted, open 'a'" }
+    const saved = await handleSave(app.ctx, 'save')
+    expect(app.status.at(-1)).toContain('EPERM')
+    expect(isWriteRefused(saved.error)).toBe(false)
   })
 
   it('says nothing of it over another workbook', async () => {
@@ -1059,6 +1071,37 @@ describe('made after a row was put in, which is taken out again during the save'
     expect(app.requests.at(-1)!.tableAdditions).toMatchObject([
       { area: { startRow: 0, endRow: 3 } },
     ])
+  })
+})
+
+describe('made over a row that was put in, and the row deleted by hand during the save', () => {
+  const row = (app: ReturnType<typeof setUp>, kind: 'insert-rows' | 'remove-rows', undo = false) =>
+    void recordStructuralOp(app.journal, SHEET, { kind, index: 5, count: 1 }, undefined, undo)
+
+  it('a pivot is out of the file until that is undone, as the text says', async () => {
+    const app = setUp()
+    row(app, 'insert-rows')
+    recordPivotAdd(app.journal, PIVOT)
+    app.duringWrite[0] = () => row(app, 'remove-rows')
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.status.at(-1)).toBe(t('appSavePivotTorn', { name: PIVOT.name }))
+    row(app, 'insert-rows', true)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests.at(-1)!.pivotAdditions).toEqual([PIVOT])
+  })
+
+  it('a table has its rows again', async () => {
+    const app = setUp()
+    row(app, 'insert-rows')
+    const area = { startRow: 2, endRow: 5, startColumn: 0, endColumn: 1 }
+    const columnNames = ['A', 'B']
+    recordTableAdd(app.journal, { sheetId: SHEET, name: 'T', area, columnNames, bandedRows: true })
+    row(app, 'remove-rows')
+    expect(app.journal.tableAdds[0]!.area).toEqual({ ...area, endRow: 4 })
+    row(app, 'insert-rows', true)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests.at(-1)!.tableAdditions).toMatchObject([{ area }])
+    expect(app.requests[0]!.structuralOps).toHaveLength(1)
   })
 })
 

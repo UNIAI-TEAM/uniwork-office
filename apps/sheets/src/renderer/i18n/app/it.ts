@@ -345,6 +345,10 @@ export const it = {
     'La tabella pivot "{name}" non è nel file: sono state inserite, eliminate o spostate righe o colonne al suo interno o nei dati di origine. Annulla l’operazione e salva di nuovo.',
   appSaveLateUnsaved:
     'Il file è stato scritto, ma le modifiche fatte durante il salvataggio non sono ancora incluse. Salva di nuovo.',
+  appSaveNotReopened:
+    'Il file è stato salvato, ma non è stato possibile riaprirlo. Le modifiche restano qui. Salva di nuovo.',
+  appOtherWorkbookNow:
+    'Non è stato modificato nulla: la cartella di lavoro o il foglio in cui hai iniziato non è più aperto.',
   appSaveLateStranded:
     'Righe o colonne sono cambiate durante il salvataggio e non possono essere scritte insieme alle nuove tabelle. Annulla la modifica, salva e ripetila.',
   appSaveHeldStranded:

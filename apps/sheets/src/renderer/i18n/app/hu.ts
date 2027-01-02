@@ -327,6 +327,10 @@ export const hu = {
     'A(z) „{name}” kimutatás nincs a fájlban: sorokat vagy oszlopokat szúrtak be, töröltek vagy helyeztek át benne vagy a forrásadataiban. Vonja vissza, majd mentse újra.',
   appSaveLateUnsaved:
     'A fájl elkészült, de a mentés közben végzett módosítások még nincsenek benne. Mentse újra.',
+  appSaveNotReopened:
+    'A fájl mentése megtörtént, de nem sikerült újra megnyitni. A módosításai itt maradnak. Mentse újra.',
+  appOtherWorkbookNow:
+    'Semmi sem változott: a munkafüzet vagy munkalap, amelyben elkezdte, már nincs megnyitva.',
   appSaveLateStranded:
     'A mentés közben sorok vagy oszlopok változtak, ezért nem írhatók az új táblázatokkal együtt. Vonja vissza a módosítást, mentsen, majd végezze el újra.',
   appSaveHeldStranded:

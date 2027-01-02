@@ -324,6 +324,10 @@ export const ms = {
     'PivotTable "{name}" tiada dalam fail: baris atau lajur telah disisipkan, dipadamkan atau dialihkan di dalamnya atau dalam data sumbernya. Buat asal perubahan itu, kemudian simpan semula.',
   appSaveLateUnsaved:
     'Fail telah ditulis, tetapi perubahan semasa penyimpanan belum ada di dalamnya. Simpan sekali lagi.',
+  appSaveNotReopened:
+    'Fail telah disimpan, tetapi tidak dapat dibuka semula. Perubahan anda kekal di sini. Simpan sekali lagi.',
+  appOtherWorkbookNow:
+    'Tiada apa-apa yang diubah: buku kerja atau helaian tempat anda bermula tidak lagi dibuka.',
   appSaveLateStranded:
     'Baris atau lajur berubah semasa penyimpanan, jadi tidak dapat ditulis bersama jadual baharu. Buat asal perubahan itu, simpan, kemudian lakukannya semula.',
   appSaveHeldStranded:

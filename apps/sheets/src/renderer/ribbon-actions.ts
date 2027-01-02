@@ -358,6 +358,22 @@ function selectSortExpansion(
 }
 
 /**
+ * `range` of the sheet on screen, when an answer comes: a save meanwhile puts the
+ * same workbook, on the same sheet, into a new grid.
+ */
+function onGridNow(
+  ctx: RibbonCommandContext,
+  asked: { worksheet: UniverWorksheet; range: ActiveRange },
+): () => { worksheet: UniverWorksheet; range: ActiveRange } {
+  const state = ctx.lazyWorkbookRef.current
+  return () => {
+    const worksheet = ctx.univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    if (ctx.lazyWorkbookRef.current === state || !worksheet) return asked
+    return { worksheet, range: worksheet.getRange(asked.range.getRange()) }
+  }
+}
+
+/**
  * Ribbon Custom Sort: asks the Sort Warning's question first, where it has one,
  * so the Sort dialog lists the columns of what will be sorted. `open` opens the
  * dialog; it gets the column the selection started on when the selection grew,
@@ -379,12 +395,14 @@ export function prepareCustomSort(
     open(null)
     return
   }
+  const now = onGridNow(ctx, { worksheet, range })
   ctx.askSortExpansion((expand) => {
     if (!expand) {
       open(null)
       return
     }
     try {
+      const { worksheet, range } = now()
       selectSortExpansion(worksheet, range, expansion)
       open(range.getColumn())
     } catch (error: unknown) {
@@ -2116,11 +2134,11 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           return
         }
         const ascending = argument === 'asc'
-        const sortSelection = (): void => {
+        const sortSelection = (selection = range): void => {
           // Set the outcome message first: if the streaming gate cancels the
           // sort command, its explanation lands afterwards and wins.
           ctx.setMessage(ascending ? t('appSortedAsc') : t('appSortedDesc'))
-          range.sort({ column: 0, ascending })
+          selection.sort({ column: 0, ascending })
         }
         // Part of a block of data: sorted alone, its rows would no longer
         // line up with the columns next to it, so Excel's Sort Warning asks.
@@ -2129,10 +2147,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           sortSelection()
           return
         }
+        const now = onGridNow(ctx, { worksheet, range })
         ctx.askSortExpansion((expand) => {
           try {
+            const { worksheet, range } = now()
             if (!expand) {
-              sortSelection()
+              sortSelection(range)
               return
             }
             // Still sorted by the column the selection started on, which is
@@ -2190,6 +2210,8 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           runtime,
           lazyWorkbookRef: ctx.lazyWorkbookRef,
           setMessage: ctx.setMessage,
+          left: ctx.visualContext().workbookLeft?.(),
+          working: ctx.working,
         })
         return
       }

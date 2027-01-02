@@ -354,6 +354,10 @@ export const fr = {
     'Le tableau croisé dynamique « {name} » n’est pas dans le fichier : des lignes ou des colonnes ont été insérées, supprimées ou déplacées dans ce tableau ou dans ses données sources. Annulez cette action, puis enregistrez à nouveau.',
   appSaveLateUnsaved:
     'Le fichier a été écrit, mais les modifications faites pendant l’enregistrement n’y sont pas encore. Enregistrez à nouveau.',
+  appSaveNotReopened:
+    'Le fichier a été enregistré, mais n’a pas pu être rouvert. Vos modifications restent ici. Enregistrez à nouveau.',
+  appOtherWorkbookNow:
+    'Rien n’a été modifié : le classeur ou la feuille où vous avez commencé n’est plus ouvert.',
   appSaveLateStranded:
     'Des lignes ou des colonnes ont changé pendant l’enregistrement et ne peuvent pas être écrites avec les nouveaux tableaux. Annulez ce changement, enregistrez, puis refaites-le.',
   appSaveHeldStranded:

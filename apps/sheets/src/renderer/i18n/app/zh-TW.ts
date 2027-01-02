@@ -292,6 +292,8 @@ export const zhTW = {
   appSavePivotTorn:
     '樞紐分析表「{name}」未寫入檔案：在其內部或其來源資料中插入、刪除或移動了列或欄。請復原該操作，然後再次儲存。',
   appSaveLateUnsaved: '檔案已寫入，但儲存期間所做的變更尚未包含在內。請再次儲存。',
+  appSaveNotReopened: '檔案已儲存，但無法重新開啟。您的變更仍保留在這裡。請再次儲存。',
+  appOtherWorkbookNow: '未做任何變更：您開始操作時的活頁簿或工作表已不再開啟。',
   appSaveLateStranded:
     '儲存期間列或欄發生了變更，無法與新的表格或樞紐分析表一起寫入。請復原該變更，儲存後再重新操作。',
   appSaveHeldStranded:

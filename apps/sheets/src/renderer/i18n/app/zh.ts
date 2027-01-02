@@ -289,6 +289,8 @@ export const zh = {
   appSavePivotTorn:
     '数据透视表“{name}”未写入文件：在其内部或其源数据中插入、删除或移动了行或列。请撤销该操作，然后再次保存。',
   appSaveLateUnsaved: '文件已写入，但保存期间所做的更改尚未包含在内。请再次保存。',
+  appSaveNotReopened: '文件已保存，但无法重新打开。您的更改仍保留在这里。请再次保存。',
+  appOtherWorkbookNow: '未做任何更改：您开始操作时的工作簿或工作表已不再打开。',
   appSaveLateStranded:
     '保存期间行或列发生了更改，无法与新的表格或数据透视表一起写入。请撤消该更改，保存后再重新操作。',
   appSaveHeldStranded:

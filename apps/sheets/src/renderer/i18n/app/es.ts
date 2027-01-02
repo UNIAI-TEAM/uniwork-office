@@ -341,6 +341,10 @@ export const es = {
     'La tabla dinámica «{name}» no está en el archivo: se insertaron, eliminaron o movieron filas o columnas dentro de ella o de sus datos de origen. Deshaga esa acción y vuelva a guardar.',
   appSaveLateUnsaved:
     'El archivo se ha escrito, pero los cambios hechos durante el guardado aún no están en él. Guarde de nuevo.',
+  appSaveNotReopened:
+    'El archivo se ha guardado, pero no se ha podido volver a abrir. Sus cambios siguen aquí. Guarde de nuevo.',
+  appOtherWorkbookNow:
+    'No se ha cambiado nada: el libro o la hoja donde empezó ya no está abierto.',
   appSaveLateStranded:
     'Las filas o columnas cambiaron durante el guardado y no se pueden escribir junto con las tablas nuevas. Deshaga ese cambio, guarde y vuelva a hacerlo.',
   appSaveHeldStranded:

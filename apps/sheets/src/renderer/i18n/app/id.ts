@@ -323,6 +323,10 @@ export const id = {
     'PivotTable "{name}" tidak ada di file: baris atau kolom disisipkan, dihapus, atau dipindahkan di dalamnya atau di data sumbernya. Urungkan itu, lalu simpan lagi.',
   appSaveLateUnsaved:
     'File sudah ditulis, tetapi perubahan selama penyimpanan belum ada di dalamnya. Simpan lagi.',
+  appSaveNotReopened:
+    'File sudah disimpan, tetapi tidak dapat dibuka kembali. Perubahan Anda tetap ada di sini. Simpan lagi.',
+  appOtherWorkbookNow:
+    'Tidak ada yang diubah: buku kerja atau lembar tempat Anda memulai sudah tidak terbuka.',
   appSaveLateStranded:
     'Baris atau kolom berubah selama penyimpanan sehingga tidak dapat ditulis bersama tabel baru. Urungkan perubahan itu, simpan, lalu lakukan lagi.',
   appSaveHeldStranded:

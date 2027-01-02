@@ -534,6 +534,95 @@ describe('a save that keeps the session beside the written file', () => {
     ).resolves.toMatchObject({ path: join(dir, 'Other.xlsx') })
   })
 
+  describe('a save and a recovery of the same workbook', () => {
+    /** long enough for the other one to end, if it does not wait for its turn */
+    const unlessItWaits = (other: Promise<unknown>) =>
+      Promise.race([other, new Promise((resolve) => setTimeout(resolve, 100))])
+    const saveAs = (target: string) => {
+      vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({ canceled: false, filePath: target })
+      return { mode: 'save-as' }
+    }
+
+    it.each([
+      ['while the workbook is opened again', 'duringOpen'],
+      ['while it is written', 'duringWrite'],
+    ] as const)('a Save As %s: both writes reach the new file', async (_name, when) => {
+      const view = await open()
+      const before = readFileSync(view.file, 'utf8')
+      const target = join(dir, 'Copy.xlsx')
+      const save = () => view.save(view.opened.sessionId, saveAs(target))
+      const recover = () => view.call(IPC_CHANNELS.reopenWorkbook, view.file)
+      const [first, second] = when === 'duringOpen' ? [recover, save] : [save, recover]
+      let other!: Promise<unknown>
+      engine[when] = () => unlessItWaits((other = second()))
+      const answers = [await first(), await other] as unknown as [Opened & Saved, Opened & Saved]
+      const again = answers.find((answer) => answer.sessionId !== undefined)!
+      // what came meanwhile is written once more, under the id the window has by then
+      await view.save(again.sessionId)
+      expect(engine.writes).toEqual([target, target])
+      expect(readFileSync(view.file, 'utf8')).toBe(before)
+      expect(readFileSync(target, 'utf8')).toContain('workbook 2')
+    })
+
+    it.each([
+      ['while the workbook is opened again', 'duringOpen'],
+      ['while it is written', 'duringWrite'],
+    ] as const)('a save in place %s: its own file is not refused', async (_name, when) => {
+      const view = await open()
+      const save = () => view.save(view.opened.sessionId)
+      const recover = () => view.call(IPC_CHANNELS.reopenWorkbook, view.file)
+      const [first, second] = when === 'duringOpen' ? [recover, save] : [save, recover]
+      let other!: Promise<unknown>
+      engine[when] = () => unlessItWaits((other = second()))
+      const answers = [await first(), await other] as unknown as [Opened & Saved, Opened & Saved]
+      const again = answers.find((answer) => answer.sessionId !== undefined)!
+      await view.save(again.sessionId)
+      expect(engine.writes).toEqual([view.file, view.file])
+      // the outside change of another program is refused still
+      writeFileSync(view.file, 'changed elsewhere')
+      await expect(view.save(again.sessionId)).rejects.toThrow(changedOnDisk)
+    })
+
+    it('knows the workbook by its old name until the window has heard of the new one', async () => {
+      const view = await open()
+      await view.save(view.opened.sessionId, saveAs(join(dir, 'Copy.xlsx')))
+      await expect(view.call(IPC_CHANNELS.reopenWorkbook, view.file)).resolves.toMatchObject({
+        path: join(dir, 'Copy.xlsx'),
+      })
+    })
+
+    it('takes the cells that were sent ahead before the recovery', async () => {
+      const view = await open()
+      const { sessionId } = view.opened
+      const transferId = randomUUID()
+      await view.call(IPC_CHANNELS.saveEditsBegin, { sessionId, transferId, total: 1 })
+      await view.call(IPC_CHANNELS.reopenWorkbook, view.file)
+      const editsJson = JSON.stringify(saveRequest(sessionId).edits)
+      await view.call(IPC_CHANNELS.saveEditsChunk, { sessionId, transferId, seq: 0, editsJson })
+      await view.save(sessionId, { edits: [], editsTransferId: transferId })
+      expect(engine.writes).toEqual([view.file])
+    })
+  })
+
+  it('a source picked for a link while a save gives the workbook another session is taken', async () => {
+    const view = await open()
+    setUniworkDocumentPolicy(null)
+    const source = join(dir, 'Source.xlsx')
+    const pick = (meanwhile: () => Promise<unknown>) => {
+      vi.mocked(dialog.showOpenDialog).mockImplementationOnce(async () => {
+        await meanwhile()
+        return { canceled: false, filePaths: [source] }
+      })
+      return view.call(IPC_CHANNELS.selectExternalLinkSource)
+    }
+    const saveAndGoOn = async () => {
+      await view.save(view.opened.sessionId)
+      await view.close(view.opened.sessionId)
+    }
+    await expect(pick(saveAndGoOn)).resolves.toBe(source)
+    await expect(pick(view.openOther), 'not for another workbook').resolves.toBeNull()
+  })
+
   it('goes on with the same Save when the engine died between its writes', async () => {
     const { opened, save, close, call, told, behind, file } = await open()
     await save(opened.sessionId)
@@ -629,6 +718,35 @@ describe('a save that keeps the session beside the written file', () => {
     await view.call(IPC_CHANNELS.closeWorkbook, opened.sessionId)
     expect(existsSync(backing)).toBe(false)
     expect(existsSync(last.file.path)).toBe(true)
+  })
+
+  it('tells a flush that its file is behind when the written copy cannot be opened', async () => {
+    const view = workbookView('Untitled.xlsx', 'PK\u0003\u0004')
+    const backing = join(userData.dir, 'genoffice-imports', randomUUID())
+    mkdirSync(backing, { recursive: true })
+    const first = join(backing, 'Untitled.xlsx')
+    writeFileSync(first, 'PK\u0003\u0004')
+    vi.mocked(dialog.showOpenDialog).mockReset()
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [first] })
+    markSheetsUnsavedNew(first, join(dir, 'Book2.xlsx'), backing)
+    const opened = await view.call(IPC_CHANNELS.selectWorkbook)
+    const told: unknown[][] = []
+    setSheetsUserSaveHook((...args) => void told.push(args))
+    const flush = (more: object) =>
+      view.call(IPC_CHANNELS.saveWorkbook, {
+        ...saveRequest(opened.sessionId),
+        keepSession: 'beside',
+        ...more,
+      })
+    engine.failNextOpen = true
+    await expect(flush({ inPlace: true, origin: 'user' })).resolves.toMatchObject({
+      notReopened: 'engine gone',
+    })
+    expect(told).toEqual([[first, true]])
+    // an AutoSave of it waits for nobody
+    engine.failNextOpen = true
+    await flush({ quiet: true })
+    expect(told).toHaveLength(1)
   })
 
   it('has no session again that was closed while its password was changed', async () => {

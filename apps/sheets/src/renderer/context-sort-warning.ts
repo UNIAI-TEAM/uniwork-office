@@ -55,10 +55,12 @@ export function installContextSortWarning(
     deps.askSortExpansion((expand) => {
       try {
         const commandService = injector.get(ICommandService)
+        // a save meanwhile puts the same workbook, on the same sheet, into a new grid
+        const unitId = runtime.univerAPI.getActiveWorkbook()?.getId() ?? workbook.getId()
         if (expand) {
           const { startColumn, endColumn } = expansion.range
           commandService.syncExecuteCommand(SetSelectionsOperation.id, {
-            unitId: workbook.getId(),
+            unitId,
             subUnitId: worksheet.getSheetId(),
             selections: [
               {

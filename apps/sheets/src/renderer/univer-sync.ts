@@ -9685,53 +9685,49 @@ export async function journalExternalLinkLiterals(
     patches.set(sheetId, matrix)
     journaled += 1
   }
-  const apply = async (entries: ReadonlyMap<string, CellMatrix>): Promise<void> => {
-    for (const [sheetId, matrix] of entries) {
-      const rows = Object.keys(matrix).map(Number)
-      const startRow = Math.min(...rows)
-      const endRow = Math.max(...rows)
-      const columns = rows.flatMap((row) => Object.keys(matrix[row]!).map(Number))
-      await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
-        unitId,
-        subUnitId: sheetId,
-        range: {
-          startRow,
-          endRow,
-          startColumn: Math.min(...columns),
-          endColumn: Math.max(...columns),
-        },
-        value: matrix as Nullable<Record<number, Record<number, ICellData>>>,
-      })
-    }
+  const write = async (sheetId: string, matrix: CellMatrix): Promise<void> => {
+    const rows = Object.keys(matrix).map(Number)
+    const startRow = Math.min(...rows)
+    const endRow = Math.max(...rows)
+    const columns = rows.flatMap((row) => Object.keys(matrix[row]!).map(Number))
+    await commandService.executeCommand(SET_RANGE_VALUES_COMMAND, {
+      unitId,
+      subUnitId: sheetId,
+      range: {
+        startRow,
+        endRow,
+        startColumn: Math.min(...columns),
+        endColumn: Math.max(...columns),
+      },
+      value: matrix as Nullable<Record<number, Record<number, ICellData>>>,
+    })
   }
-  await apply(patches)
   // every edit of a cell, its format too, puts another entry into the journal
   const entryAt = (sheetId: string, row: string, column: string) =>
     journal.cells.get(sheetId)?.get(`${row}:${column}`)
-  const literals = new Set(
-    [...patches].flatMap(([sheetId, matrix]) =>
-      Object.entries(matrix).flatMap(([row, cells]) =>
-        Object.keys(cells).map((column) => entryAt(sheetId, row, column)),
-      ),
-    ),
-  )
+  const literals = new Set<ReturnType<typeof entryAt>>()
+  for (const [sheetId, matrix] of patches) {
+    await write(sheetId, matrix)
+    // now, before the next sheet is waited for: an entry made during that is the person's
+    for (const [row, cells] of Object.entries(matrix)) {
+      for (const column of Object.keys(cells)) literals.add(entryAt(sheetId, row, column))
+    }
+  }
   return {
     journaled,
     // only what is still the literal: a cell that was changed since is the person's
-    restore: () => {
-      const untouched = new Map<string, CellMatrix>()
+    restore: async () => {
       for (const [sheetId, matrix] of previous) {
+        const untouched: CellMatrix = {}
         for (const [row, cells] of Object.entries(matrix)) {
           for (const [column, cell] of Object.entries(cells)) {
             const entry = entryAt(sheetId, row, column)
             if (entry === undefined || !literals.has(entry)) continue
-            const kept = untouched.get(sheetId) ?? {}
-            kept[Number(row)] = { ...kept[Number(row)], [Number(column)]: cell }
-            untouched.set(sheetId, kept)
+            untouched[Number(row)] = { ...untouched[Number(row)], [Number(column)]: cell }
           }
         }
+        if (Object.keys(untouched).length > 0) await write(sheetId, untouched)
       }
-      return apply(untouched)
     },
   }
 }

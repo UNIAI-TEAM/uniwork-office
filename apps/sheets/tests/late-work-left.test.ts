@@ -21,9 +21,12 @@ vi.mock('../src/renderer/univer-sync', async (original) => ({
 const pictures = vi.hoisted(() => ({ during: () => {} }))
 
 import { createEditJournal, journalSize, toSaveVisualAdds } from '../src/renderer/edit-journal'
+import { t } from '../src/renderer/i18n/locale'
+import { mergeWorkbooksIntoCurrent } from '../src/renderer/merge-workbooks'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import {
   handleInsertChart,
+  handleInsertPicture,
   handleInsertPictureFile,
   type VisualActionContext,
 } from '../src/renderer/visual-actions'
@@ -86,12 +89,12 @@ function setUp() {
     refreshLazyVisuals: () => {},
     refreshCellImages: () => {},
   }
-  const nothingChanged = (): void => {
+  const nothingChanged = (told: string[] = []): void => {
     expect([journalSize(state.editJournal), journalSize(other.editJournal)]).toEqual([0, 0])
-    expect(messages, 'no success is told').toEqual([])
+    expect(messages, 'no success is told').toEqual(told)
     expect(ctx.setPendingEdits).not.toHaveBeenCalled()
   }
-  return { ctx, state, other, lazyWorkbookRef, nothingChanged }
+  return { ctx, state, other, lazyWorkbookRef, messages, nothingChanged }
 }
 
 beforeEach(() => {
@@ -178,7 +181,7 @@ describe.each([
       new File(['x'], 'photo.png', { type: 'image/png' }),
       anchor,
     )
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await running
     return { running }
   }
 
@@ -188,7 +191,6 @@ describe.each([
     during[when] = () => (begun = journalSize(state.editJournal) + 1)
     const { running } = await paste(ctx)
     expect(running).toBeInstanceOf(Promise)
-    await running
     expect(begun, 'begun before it is in the journal').toBe(1)
     expect(journalSize(state.editJournal)).toBe(1)
   })
@@ -197,7 +199,60 @@ describe.each([
     const { ctx, other, lazyWorkbookRef, nothingChanged } = setUp()
     during[when] = () => (lazyWorkbookRef.current = other)
     await paste(ctx)
-    nothingChanged()
+    nothingChanged([t('appOtherWorkbookNow')])
+  })
+
+  /** the dialog for the file stays open until `pick` */
+  const dialog = (ctx: object) => {
+    const input = { click: () => {}, files: [] as File[], onchange: () => {} }
+    vi.stubGlobal('document', { createElement: () => input })
+    let running: Promise<void> | undefined
+    const working = (work: () => Promise<void>) => (running = work())
+    handleInsertPicture({ ...ctx, working } as unknown as VisualActionContext)
+    return async (): Promise<void> => {
+      input.files = [new File(['x'], 'photo.png', { type: 'image/png' })]
+      input.onchange()
+      await running
+    }
+  }
+
+  it('goes into the same workbook when a save put it into a new one', async () => {
+    const { ctx, state, other, lazyWorkbookRef, messages } = setUp()
+    const same = { ...ctx, workbookLeft: () => () => false }
+    const pick = dialog(same)
+    lazyWorkbookRef.current = other
+    await pick()
+    expect(toSaveVisualAdds(other.editJournal)).toMatchObject([
+      { sheetId: 'sheet-1', anchor: { fromRow: 0, fromColumn: 0 } },
+    ])
+    expect(journalSize(state.editJournal)).toBe(0)
+    expect(messages).toEqual([t('appPictureInserted')])
+  })
+
+  it('goes onto its new sheet, which the save gave another id', async () => {
+    const { ctx, state, other, lazyWorkbookRef } = setUp()
+    state.file.sheets.length = 0
+    state.editJournal.sheets.added.set('sheet-1', { name: 'New' })
+    Object.assign(other.file, {
+      sheets: [
+        { id: 'sheet-7', name: 'Data' },
+        { id: 'sheet-8', name: 'New' },
+      ],
+    })
+    const pick = dialog({ ...ctx, workbookLeft: () => () => false })
+    lazyWorkbookRef.current = other
+    await pick()
+    expect(toSaveVisualAdds(other.editJournal)).toMatchObject([{ sheetId: 'sheet-8' }])
+  })
+
+  it('goes nowhere when another workbook was opened under the dialog, and says so', async () => {
+    const { ctx, other, lazyWorkbookRef, nothingChanged } = setUp()
+    let left = false
+    const pick = dialog({ ...ctx, workbookLeft: () => () => left })
+    lazyWorkbookRef.current = other
+    left = true
+    await pick()
+    nothingChanged([t('appOtherWorkbookNow')])
   })
 
   it.each([
@@ -211,6 +266,27 @@ describe.each([
       { sheetId: 'sheet-1', anchor: place },
     ])
   })
+})
+
+it('workbooks picked to be merged are not put into another one that was opened', async () => {
+  const { ctx, nothingChanged, messages } = setUp()
+  const closeWorkbook = vi.fn(async () => {})
+  const working = vi.fn((work: () => Promise<void>) => work())
+  Object.assign(window.desktopApi, {
+    selectWorkbooksForMerge: async () => [{ sessionId: 'picked', name: 'c.xlsx', sheets: [] }],
+    closeWorkbook,
+  })
+  await mergeWorkbooksIntoCurrent({
+    runtime: runtime as never,
+    lazyWorkbookRef: ctx.lazyWorkbookRef,
+    setMessage: ctx.setMessage,
+    left: () => true,
+    working,
+  })
+  expect(working, 'a save waits for the sheets that come one by one').toHaveBeenCalledTimes(1)
+  expect(closeWorkbook).toHaveBeenCalledWith('picked')
+  expect(messages.at(-1)).toBe(t('appMergeWorkbooksFailed'))
+  nothingChanged(messages)
 })
 
 describe('a picture put into its cell', () => {
