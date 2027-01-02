@@ -685,13 +685,23 @@ export default function App() {
       manual: boolean,
     ): { ok: true; ranges: Array<[number, number]> } | { ok: false; errors: OpError[] } => {
       const base = textRef.current
-      const compiled = compileOps(base, getMap(), ops)
+      const before = getMap()
+      const compiled = compileOps(base, before, ops)
       if (compiled.errors.length > 0) return { ok: false, errors: compiled.errors }
       const editor = editorRef.current
       const ranges = editor
         ? editor.applyPatches(compiled.patches, !manual)
         : compiled.patches.map((p) => [p.from, p.from + p.text.length] as [number, number])
-      commitText(applyPatches(base, compiled.patches), manual)
+      const next = applyPatches(base, compiled.patches)
+      commitText(next, manual)
+      // the new text's map is made here, where the patches are known, so sids stay with their elements
+      if (textRef.current === next) {
+        mapRef.current = buildParseMap(next, versionRef.current, before, {
+          before: base,
+          patches: compiled.patches,
+        })
+        mapSourceRef.current = next
+      }
       return { ok: true, ranges }
     },
     [commitText, getMap],

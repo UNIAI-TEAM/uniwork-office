@@ -79,6 +79,7 @@ export const he = {
   aiToolWritePagePartial: 'נוצר חלק מהעמוד',
   aiWritingPage: 'כותב את העמוד · {lines} שורות',
   aiMindNoPictures: 'Mind עדיין לא יכול לקרוא תמונות שצורפו לשאלה.',
+  aiMindNoFiles: 'התיבה הזו לא מקבלת קבצים.',
   aiPartialTitle: 'נוצר רק חלק מהעמוד',
   aiPartialBody: 'התקבלו {lines} שורות לפני שהיצירה נעצרה. לשמור את החלק הזה או להשליך?',
   aiPartialAdopt: 'לשמור',
