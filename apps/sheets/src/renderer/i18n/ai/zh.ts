@@ -41,6 +41,7 @@ export const zh = {
   aiCellEmpty: '空',
   aiRemoveAttachment: '移除附件',
   aiAttachTitle: '添加本地文件作为附件(也可拖拽到面板)',
+  aiMindNoPictures: 'Mind 暂时无法读取随问题附带的图片。',
   aiComposerPlaceholder: '让 Mind 分析或修改这个工作簿…',
   aiHintIdle: 'Enter 发送',
   aiHintBusy: 'Esc 停止',

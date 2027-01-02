@@ -44,6 +44,7 @@ export const es = {
   aiCellEmpty: 'vacío',
   aiRemoveAttachment: 'Quitar datos adjuntos',
   aiAttachTitle: 'Adjuntar archivos locales (o arrástralos al panel)',
+  aiMindNoPictures: 'Mind todavía no puede leer las imágenes adjuntas a una pregunta.',
   aiComposerPlaceholder: 'Pide a Mind que analice o modifique este libro…',
   aiHintIdle: 'Entrar para enviar',
   aiHintBusy: 'Esc para detener',

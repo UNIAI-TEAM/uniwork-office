@@ -44,6 +44,7 @@ export const ms = {
   aiCellEmpty: 'kosong',
   aiRemoveAttachment: 'Alih keluar lampiran',
   aiAttachTitle: 'Lampirkan fail setempat (atau seret ke panel)',
+  aiMindNoPictures: 'Mind belum boleh membaca gambar yang dilampirkan pada soalan.',
   aiComposerPlaceholder: 'Minta Mind menganalisis atau mengubah buku kerja ini…',
   aiHintIdle: 'Enter untuk hantar',
   aiHintBusy: 'Esc untuk henti',

@@ -1956,8 +1956,12 @@ export function App({
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
       files skill must keep reading them mid-run and in follow-up turns. Deduped by path. */
   const sentAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
-  /** the files of the turns that started, which is what Mind may read */
-  const sentFiles = (): AttachmentMeta[] => [...sentAttachmentsRef.current]
+  /** the files of Mind's chat, as its panel keeps them; null while the frame has no Mind panel */
+  const mindFilesRef = useRef<(() => readonly AttachmentMeta[]) | null>(null)
+  /** the files of the turns that started, which is what either AI may read */
+  const sentFiles = (): AttachmentMeta[] => [
+    ...(mindFilesRef.current?.() ?? sentAttachmentsRef.current),
+  ]
   /** attachments of the message the running (or last) run was started with */
   const runAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
   /** image URLs the AI may insert this run: image_search / generate_image results and the run's image
@@ -2440,6 +2444,7 @@ export function App({
     setPrompt,
     documentName: workbookFile?.name ?? '',
     path: workbookFile?.path,
+    chatFilesRef: mindFilesRef,
     host: {
       undoSteps: () => undoStackItems(univerRef.current),
       redoSteps: () => redoStackItems(univerRef.current),

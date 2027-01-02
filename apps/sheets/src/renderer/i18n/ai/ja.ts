@@ -42,6 +42,7 @@ export const ja = {
   aiCellEmpty: '空',
   aiRemoveAttachment: '添付ファイルを削除',
   aiAttachTitle: 'ローカル ファイルを添付（パネルへのドラッグ＆ドロップも可）',
+  aiMindNoPictures: 'Mind は質問に添付された画像をまだ読み取れません。',
   aiComposerPlaceholder: 'Mind にこのブックの分析や変更を依頼…',
   aiHintIdle: 'Enter で送信',
   aiHintBusy: 'Esc で停止',

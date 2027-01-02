@@ -44,6 +44,7 @@ export const de = {
   aiCellEmpty: 'leer',
   aiRemoveAttachment: 'Anlage entfernen',
   aiAttachTitle: 'Lokale Dateien anfügen (oder in den Bereich ziehen)',
+  aiMindNoPictures: 'Mind kann an eine Frage angehängte Bilder noch nicht lesen.',
   aiComposerPlaceholder: 'Bitten Sie Mind, diese Arbeitsmappe zu analysieren oder zu ändern…',
   aiHintIdle: 'Eingabetaste zum Senden',
   aiHintBusy: 'Esc zum Stoppen',

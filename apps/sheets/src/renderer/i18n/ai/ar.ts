@@ -42,6 +42,7 @@ export const ar = {
   aiCellEmpty: 'فارغ',
   aiRemoveAttachment: 'إزالة المرفق',
   aiAttachTitle: 'إرفاق ملفات محلية (أو اسحبها إلى اللوحة)',
+  aiMindNoPictures: 'لا يستطيع Mind بعدُ قراءة الصور المرفقة بالسؤال.',
   aiComposerPlaceholder: 'اطلب من Mind تحليل هذا المصنف أو تعديله…',
   aiHintIdle: 'Enter للإرسال',
   aiHintBusy: 'Esc للإيقاف',

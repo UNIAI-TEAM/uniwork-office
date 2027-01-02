@@ -43,6 +43,7 @@ export const en = {
   aiCellEmpty: 'empty',
   aiRemoveAttachment: 'Remove attachment',
   aiAttachTitle: 'Attach local files (or drag them onto the panel)',
+  aiMindNoPictures: 'Mind cannot read pictures attached to a question yet.',
   aiComposerPlaceholder: 'Ask Mind to analyze or update this workbook…',
   aiHintIdle: 'Enter to send',
   aiHintBusy: 'Esc to stop',

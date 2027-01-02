@@ -44,6 +44,7 @@ export const hu = {
   aiCellEmpty: 'üres',
   aiRemoveAttachment: 'Melléklet eltávolítása',
   aiAttachTitle: 'Helyi fájlok csatolása (vagy húzd őket a panelre)',
+  aiMindNoPictures: 'A Mind még nem tudja olvasni a kérdéshez csatolt képeket.',
   aiComposerPlaceholder: 'Kérd meg a Mindot, hogy elemezze vagy frissítse ezt a munkafüzetet…',
   aiHintIdle: 'Küldés: Enter',
   aiHintBusy: 'Leállítás: Esc',

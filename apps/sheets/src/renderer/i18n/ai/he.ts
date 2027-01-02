@@ -42,6 +42,7 @@ export const he = {
   aiCellEmpty: 'ריק',
   aiRemoveAttachment: 'הסרת הקובץ המצורף',
   aiAttachTitle: 'צירוף קבצים מקומיים (אפשר גם לגרור אותם אל החלונית)',
+  aiMindNoPictures: 'Mind עדיין לא יכול לקרוא תמונות שצורפו לשאלה.',
   aiComposerPlaceholder: 'בקשו מ-Mind לנתח או לשנות את חוברת העבודה הזו…',
   aiHintIdle: 'Enter לשליחה',
   aiHintBusy: 'Esc לעצירה',

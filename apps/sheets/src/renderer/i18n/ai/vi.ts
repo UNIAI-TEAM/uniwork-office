@@ -43,6 +43,7 @@ export const vi = {
   aiCellEmpty: 'trống',
   aiRemoveAttachment: 'Xóa tệp đính kèm',
   aiAttachTitle: 'Đính kèm tệp cục bộ (hoặc kéo thả vào bảng điều khiển)',
+  aiMindNoPictures: 'Mind chưa đọc được ảnh gửi kèm câu hỏi.',
   aiComposerPlaceholder: 'Yêu cầu Mind phân tích hoặc cập nhật sổ làm việc này…',
   aiHintIdle: 'Nhấn Enter để gửi',
   aiHintBusy: 'Nhấn Esc để dừng',

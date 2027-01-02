@@ -43,6 +43,7 @@ export const pt = {
   aiCellEmpty: 'vazio',
   aiRemoveAttachment: 'Remover anexo',
   aiAttachTitle: 'Anexar arquivos locais (ou arraste-os para o painel)',
+  aiMindNoPictures: 'O Mind ainda não consegue ler imagens anexadas a uma pergunta.',
   aiComposerPlaceholder: 'Peça ao Mind para analisar ou modificar esta pasta de trabalho…',
   aiHintIdle: 'Enter para enviar',
   aiHintBusy: 'Esc para parar',

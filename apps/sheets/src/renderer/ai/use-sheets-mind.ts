@@ -21,6 +21,8 @@ export interface SheetsMindOptions {
   /** the open workbook's path; undefined while there is none */
   readonly path: string | undefined
   readonly host: SheetsMindHost
+  /** the shell's files tools read the panel's chat through this */
+  readonly chatFilesRef: SheetsMindPanelProps['chatFilesRef']
 }
 
 /** how many turns, running or followed, keep the frame's one Mind run open */
@@ -84,7 +86,15 @@ export function withFrameRun(port: SheetsMindPort, stop: () => void): SheetsMind
 /** what the hook knows of the panel; the shell adds the selection and the clarify card */
 export type SheetsMindShared = Pick<
   SheetsMindPanelProps,
-  'host' | 'port' | 'documentName' | 'draft' | 'onDraftTaken' | 'footprint' | 'askRef' | 'stopRef'
+  | 'host'
+  | 'port'
+  | 'documentName'
+  | 'draft'
+  | 'onDraftTaken'
+  | 'footprint'
+  | 'askRef'
+  | 'stopRef'
+  | 'chatFilesRef'
 >
 
 /** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
@@ -181,6 +191,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
       footprint,
       askRef,
       stopRef,
+      chatFilesRef: options.chatFilesRef,
     }
   }
   return { panel, ask, stop, wrote }
