@@ -3300,28 +3300,10 @@ body.vib .slide-list {
   min-width: 0;
 }
 
-.thesaurus-search button,
-.thesaurus-footer button {
+/* the field and the buttons are the shared controls (.gs-controls); only their place is set here */
+.thesaurus-search .gs-btn,
+.thesaurus-footer .gs-btn {
   flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.thesaurus-search button {
-  display: flex;
-  align-items: center;
-  padding: 4px 6px;
-}
-
-.thesaurus-footer button:disabled {
-  color: var(--text-dim);
-  cursor: default;
 }
 
 .thesaurus-results {
@@ -8442,26 +8424,31 @@ body.show-curtain::after {
   gap: 2px;
 }
 .master-handout-picks button {
-  padding: 0 5px;
-  line-height: 16px;
-  border: 1px solid var(--slides-on-accent-border);
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  white-space: nowrap;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
 }
-.master-handout-picks button.active {
-  background: var(--slides-on-accent-bg);
+/* The bar's check boxes, list and page buttons are the dialogs' (.gs-controls), in a size
+ * that keeps three rows of them in the bar */
+.master-bar.gs-controls {
+  --ctl-height: 22px;
+  --ctl-radius: 6px;
+  --ctl-inset: 6px;
+  --ctl-button-height: 20px;
+  --ctl-button-radius: 6px;
+  --ctl-button-inset: 6px;
+  --ctl-check-top: 0;
+}
+.master-bar.gs-controls .master-handout-picks .gs-btn[aria-checked='true'] {
+  border-color: var(--color-border-strong);
+  background: var(--active-bg);
   font-weight: 600;
 }
-.master-page-setup select {
-  flex: 0 1 auto;
-  min-width: 0;
+/* as heavy as the shared field's own rule, which would stretch the list over its label */
+.master-bar.gs-controls .master-page-setup select.dlg-input {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: 4px;
   font-size: 12px;
 }
 /* marks drawn over the page, which is white in both themes */

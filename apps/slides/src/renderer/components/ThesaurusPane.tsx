@@ -85,7 +85,7 @@ export function ThesaurusPane({
     </button>
   )
   return (
-    <aside className="comments-pane thesaurus-pane" data-keep-edit="">
+    <aside className="comments-pane thesaurus-pane gs-controls gs-controls-side" data-keep-edit="">
       <div className="ai-panel-header">
         <span className="ai-panel-title">{t('appThesaurusTitle')}</span>
         <div className="ai-panel-header-actions">
@@ -101,6 +101,7 @@ export function ThesaurusPane({
       </div>
       <div className="thesaurus-search">
         <input
+          className="dlg-input"
           type="search"
           name="thesaurus-word"
           aria-label={t('ribbonIconSearch')}
@@ -110,6 +111,7 @@ export function ThesaurusPane({
         />
         <button
           type="button"
+          className="gs-btn icon"
           name="thesaurus-search"
           data-tip={t('ribbonIconSearch')}
           aria-label={t('ribbonIconSearch')}
@@ -145,7 +147,13 @@ export function ThesaurusPane({
       </div>
       <div className="thesaurus-footer">
         <span>{languageName('en-US', lang)}</span>
-        <button type="button" name="thesaurus-back" disabled={trail.length < 2} onClick={back}>
+        <button
+          type="button"
+          className="gs-btn"
+          name="thesaurus-back"
+          disabled={trail.length < 2}
+          onClick={back}
+        >
           {t('ribbonScreenshotBack')}
         </button>
       </div>

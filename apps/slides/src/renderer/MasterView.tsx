@@ -461,7 +461,7 @@ export function MasterView({
 
   return (
     <div className="master-view" data-master={view}>
-      <div className="master-bar">
+      <div className="master-bar gs-controls">
         {onSwitch ? (
           <div className="master-tool-anchor" ref={switchRef}>
             <button
@@ -515,6 +515,7 @@ export function MasterView({
             <label data-tip={t('appMasterHandoutOrientation')}>
               <span>{t('appMasterHandoutOrientation')}</span>
               <select
+                className="dlg-input"
                 value={handout.orientation}
                 onChange={(e) => void turnHandout(e.target.value as HandoutSetup['orientation'])}
               >
@@ -538,7 +539,7 @@ export function MasterView({
                   key={pick}
                   role="radio"
                   aria-checked={slidesPerPage === pick}
-                  className={slidesPerPage === pick ? 'active' : ''}
+                  className="gs-btn"
                   data-tip={name}
                   onClick={() => onSlidesPerPage(pick)}
                 >
