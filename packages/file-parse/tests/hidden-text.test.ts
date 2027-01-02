@@ -5,7 +5,7 @@ import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseFileToText, type ParseFileOptions } from '../src/parse'
 import { sheetXmlByteLimit } from '../src/xlsx'
-import { markAt, readMarkAreas } from '../src/xlsx-hidden'
+import { markAt, mayHideCells, PLACES_UNKNOWN, readMarkAreas } from '../src/xlsx-hidden'
 
 const SECRET = 'SECRET-4711'
 let dir = ''
@@ -78,8 +78,58 @@ describe('xlsx', () => {
     expect(await visible(name, book(row(), part()))).toBe('# Data\n{{client}} | open')
   })
 
-  it('reads the marks from the names when the part is gone', async () => {
-    expect(await visible('book.xlsx', book(row(), {}, '', NAMES))).toBe('# Data\n{{client}} | open')
+  const TINTED = { 'xl/styles.xml': styles(SOLID) }
+  const area = (from: string, to: string) =>
+    NAMES.replace('""from"":[2,0],""to"":[2,0]', `""from"":[${from}],""to"":[${to}]`)
+  const SIGN = '<definedName name="_GXredactionPlacesUnknown" hidden="1">1</definedName>'
+
+  it.each([
+    ['the cell', row('s="1"'), '', NAMES],
+    ['its row', row().replace('<row', '<row s="1" customFormat="1"'), '', NAMES],
+    ['its column', row(), '<cols><col min="1" max="1" style="1"/></cols>', NAMES],
+    [
+      'every cell of the area',
+      row('s="1"') + `<row r="4"><c r="A4" s="1"/></row>`,
+      '',
+      area('2,0', '3,0'),
+    ],
+  ])(
+    'trusts the names when the part is gone and %s has the colour',
+    async (_, rows, cols, names) => {
+      expect(await visible('book.xlsx', book(rows, TINTED, cols, names))).toMatch(
+        /^# Data\n\{\{client\}\} \| /,
+      )
+    },
+  )
+
+  it.each([
+    ['the cell has no colour', row(), {}, NAMES],
+    ['the cell has another one', row('s="2"'), TINTED, NAMES],
+    ['a name slid to an empty row', row(), TINTED, area('9,0', '9,0')],
+    ['a part of the area has none', row('s="1"'), TINTED, area('2,0', '3,0')],
+    ['its column is coloured and the cell is not', row('s="2"'), TINTED, NAMES],
+    ['the file has the sign', row('s="1"'), TINTED, NAMES.replace('<definedName', `${SIGN}$&`)],
+    [
+      'the sign stands beside our record',
+      row('s="1"'),
+      part(),
+      `<definedNames>${SIGN}</definedNames>`,
+    ],
+    [
+      'a name points past the last sheet beside the sign',
+      row(),
+      {},
+      NAMES.replace('""sheet"":0', '""sheet"":7').replace('<definedName', `${SIGN}$&`),
+    ],
+  ])('gives one line and no cell when %s', async (why, rows, more, names) => {
+    const cols = why.startsWith('its column') ? '<cols><col min="1" max="1" style="1"/></cols>' : ''
+    const file = book(rows, more, cols, names)
+    expect(await visible('book.xlsx', file)).toBe(PLACES_UNKNOWN)
+    const zip = new JSZip()
+    for (const [path, xml] of Object.entries(file)) zip.file(path, xml)
+    const bytes = await zip.generateAsync({ type: 'uint8array' })
+    expect(markAt((await readMarkAreas(bytes))('Data'), 900_000, 9_000)).toBe('{{private}}')
+    expect(await mayHideCells(bytes)).toBe(true)
   })
 
   const THEME = (accent: string): Record<string, string> => ({

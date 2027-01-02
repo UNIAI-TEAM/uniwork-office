@@ -18,6 +18,7 @@ import {
   manifestParser,
   officeXmlParser,
   readRelationships,
+  relationshipId,
   resolveTarget,
   zipText,
 } from './opc'
@@ -33,25 +34,35 @@ type Xml = Record<string, any>
 /** cellXfs index → the xf has our fill, another one, or none of its own */
 type Look = readonly (boolean | undefined)[]
 
+/** What a reader gets in the place of a workbook whose hidden cells cannot be told from the others. */
+export const PLACES_UNKNOWN =
+  'This workbook has cells hidden from the AI, and after a change in another program it is no longer known which cells these are. None of its cells are given.'
+
+/** the sign the editor leaves in a file whose hidden cells it does not know; any other program keeps it */
+const PLACES_UNKNOWN_NAME = '_gxRedactionPlacesUnknown'
+
 const PRIVATE = placeholderSource('')
 const ALL: HiddenCells = { marker: () => PRIVATE }
 
 /**
  * The cells of a workbook that are withheld from the model: those with a mark,
  * and those with the fill a mark gives its cells. Marks or styles that are there
- * and cannot be read withhold every cell.
+ * and cannot be read withhold every cell. Null when it is not known where the
+ * marks belong: then nothing of the workbook may be given.
  */
 export async function readHiddenCells(
   zip: JSZip,
   workbookXml: string,
   stylesPath: string,
   sheetNames: readonly string[],
-): Promise<(sheetName: string, worksheet: Xml | undefined) => HiddenCells> {
+): Promise<((sheetName: string, worksheet: Xml | undefined) => HiddenCells) | null> {
+  if (hasName(workbookXml, isPlacesUnknownName)) return null
   let marksOf: Map<string, readonly RedactionMark[]>
   let look: Look
   try {
     marksOf = await readMarks(zip, workbookXml, sheetNames)
     look = await readLook(zip, stylesPath)
+    if (!(await placesKnown(zip, workbookXml, marksOf, look))) return null
   } catch {
     return () => ALL
   }
@@ -106,11 +117,17 @@ export async function readMarkAreas(
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return () => []
   await assertZipInflatesWithinLimits(bytes)
   const zip = await JSZip.loadAsync(bytes)
-  const workbookXml = await zipText(zip, await mainPartPath(zip, 'xl/workbook.xml'))
+  const part = await mainPartPath(zip, 'xl/workbook.xml')
+  const workbookXml = await zipText(zip, part)
   if (workbookXml === undefined) return () => []
+  if (hasName(workbookXml, isPlacesUnknownName)) return () => WHOLE_SHEET
   try {
     const names = parseSheetElements(workbookXml).map((sheet) => sheet.name)
     const marksOf = await readMarks(zip, workbookXml, names)
+    if (marksOf.size > 0 && !zip.file(REDACTION_PART_PATH)) {
+      const look = await readLook(zip, await stylesPathOf(zip, part))
+      if (!(await placesKnown(zip, workbookXml, marksOf, look))) return () => WHOLE_SHEET
+    }
     return (sheetName) => marksOf.get(sheetName) ?? []
   } catch {
     return () => WHOLE_SHEET
@@ -128,31 +145,140 @@ export async function mayHideCells(bytes: Uint8Array): Promise<boolean> {
   const part = await mainPartPath(zip, 'xl/workbook.xml')
   const workbookXml = await zipText(zip, part)
   if (workbookXml === undefined) return false
+  if (hasName(workbookXml, isPlacesUnknownName)) return true
   try {
     const names = parseSheetElements(workbookXml).map((sheet) => sheet.name)
     if ((await readMarks(zip, workbookXml, names)).size > 0) return true
-    const styles = ((await readRelationships(zip, part)) ?? []).find((rel) =>
-      rel['@_Type']?.endsWith('/styles'),
-    )
-    const path = resolveTarget(part, styles?.['@_Target'] || 'styles.xml')
-    return (await readLook(zip, path)).includes(true)
+    return (await readLook(zip, await stylesPathOf(zip, part))).includes(true)
   } catch {
     return true
   }
 }
 
-/** Whether a defined name has one of our names; a tag that cannot be read counts when ours is in it. */
-function hasMirrorName(workbookXml: string): boolean {
+async function stylesPathOf(zip: JSZip, workbookPart: string): Promise<string> {
+  const styles = ((await readRelationships(zip, workbookPart)) ?? []).find((rel) =>
+    rel['@_Type']?.endsWith('/styles'),
+  )
+  return resolveTarget(workbookPart, styles?.['@_Target'] || 'styles.xml')
+}
+
+const isMirrorName = (name: string): boolean => name.includes(REDACTION_MIRROR_PREFIX)
+const isPlacesUnknownName = (name: string): boolean =>
+  name.toLowerCase().includes(PLACES_UNKNOWN_NAME.toLowerCase())
+
+/** Whether a defined name is one of ours; a tag that cannot be read counts when ours is in it. */
+function hasName(workbookXml: string, isOurs: (text: string) => boolean): boolean {
   const tags = [...workbookXml.matchAll(/<(?:[\w.-]+:)?definedName(?![\w.-])([^<]*)/g)]
   return tags.some(([, rest]) => {
     const tag = /^(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/.exec(rest!)?.[0]
-    if (tag === undefined) return rest!.includes(REDACTION_MIRROR_PREFIX)
+    if (tag === undefined) return isOurs(rest!)
     const attributes = [...tag.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
     return attributes.some(
       ([, key, double, single]) =>
-        key === 'name' && (double ?? single)!.trim().startsWith(REDACTION_MIRROR_PREFIX),
+        key === 'name' &&
+        /^_gxRedaction/i.test((double ?? single)!.trim()) &&
+        isOurs((double ?? single)!),
     )
   })
+}
+
+/**
+ * Marks known by the defined names alone: another program dropped our record,
+ * and a row or a sheet put in there can have left a name on the wrong cell. They
+ * are trusted when every cell they name still has the fill of a hidden one.
+ */
+async function placesKnown(
+  zip: JSZip,
+  workbookXml: string,
+  marksOf: ReadonlyMap<string, readonly RedactionMark[]>,
+  look: Look,
+): Promise<boolean> {
+  if (marksOf.size === 0 || zip.file(REDACTION_PART_PATH)) return true
+  const part = await mainPartPath(zip, 'xl/workbook.xml')
+  const targets = new Map(
+    ((await readRelationships(zip, part)) ?? []).map((rel) => [rel['@_Id'], rel['@_Target']]),
+  )
+  const workbook = (manifestParser.parse(workbookXml) as Xml).workbook
+  const sheets = asArray(workbook?.sheets?.sheet) as Record<string, unknown>[]
+  // in the order of the file, as the names count them
+  const names = parseSheetElements(workbookXml).map((sheet) => sheet.name)
+  for (const [sheetName, marks] of marksOf) {
+    const sheet = sheets[names.indexOf(sheetName)]
+    const target = sheet && targets.get(relationshipId(sheet))
+    const xml = target && (await zipText(zip, resolveTarget(part, target)))
+    if (!xml || !allLookHidden(xml, marks, look)) return false
+  }
+  return true
+}
+
+const CELL_TAG_RE =
+  /<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>|<(?:[\w.-]+:)?(row|c|col)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^>"'])*)>/g
+
+/** Whether each cell of these areas has the fill, its own or that of its row, its column or the default. */
+function allLookHidden(xml: string, areas: readonly CellMark[], look: Look): boolean {
+  const attribute = (tag: string, name: string): string | undefined => {
+    const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)
+    return (found?.[1] ?? found?.[2])?.trim()
+  }
+  const columns: { from: number; to: number }[] = []
+  /** the cells of an area that only their own style can colour, still to be seen */
+  const open = areas.map(() => 0)
+  let started = false
+  const start = (): void => {
+    started = true
+    areas.forEach((area, i) => {
+      let bare = 0
+      for (let column = area.startColumn; column <= area.endColumn; column++)
+        if (!look[0] && !columns.some(({ from, to }) => column >= from && column <= to)) bare++
+      open[i] = bare * (area.endRow - area.startRow + 1)
+    })
+  }
+  const inColumns = (column: number): boolean =>
+    columns.some(({ from, to }) => column >= from && column <= to)
+  let row = -1
+  let column = -1
+  let rowHidden = false
+  for (const [, name, tag] of xml.matchAll(CELL_TAG_RE)) {
+    if (name === undefined) continue
+    if (name === 'col') {
+      if (look[Number(attribute(tag!, 'style'))])
+        columns.push({
+          from: Number(attribute(tag!, 'min')) - 1,
+          to: Number(attribute(tag!, 'max')) - 1,
+        })
+      continue
+    }
+    if (!started) start()
+    if (name === 'row') {
+      row = Number(attribute(tag!, 'r') ?? row + 2) - 1
+      column = -1
+      rowHidden =
+        /^(1|true)$/.test(attribute(tag!, 'customFormat') ?? '') &&
+        look[Number(attribute(tag!, 's'))] === true
+      if (rowHidden && !look[0])
+        areas.forEach((area, i) => {
+          if (row < area.startRow || row > area.endRow) return
+          for (let at = area.startColumn; at <= area.endColumn; at++) if (!inColumns(at)) open[i]!--
+        })
+      continue
+    }
+    const ref = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(attribute(tag!, 'r') ?? '')
+    column = ref
+      ? [...ref[1]!.toUpperCase()].reduce((sum, c) => sum * 26 + c.charCodeAt(0) - 64, 0) - 1
+      : column + 1
+    const at = ref ? Number(ref[2]) - 1 : row
+    const style = attribute(tag!, 's')
+    for (const [i, area] of areas.entries()) {
+      if (at < area.startRow || at > area.endRow) continue
+      if (column < area.startColumn || column > area.endColumn) continue
+      const own = style === undefined ? look[0] || undefined : look[Number(style)]
+      const around = rowHidden || inColumns(column)
+      if (!(own ?? around)) return false
+      if (!around && !look[0]) open[i]!--
+    }
+  }
+  if (!started) start()
+  return open.every((left) => left <= 0)
 }
 
 async function readMarks(
@@ -165,7 +291,7 @@ async function readMarks(
     part === undefined
       ? parseRedactionNameMirror(workbookXml, sheetNames)
       : parseRedactionPart(part)
-  if (part === undefined && states.length === 0 && hasMirrorName(workbookXml))
+  if (part === undefined && states.length === 0 && hasName(workbookXml, isMirrorName))
     throw new Error('the names that record the marks cannot be read')
   return new Map(states.map(({ sheetName, marks }) => [sheetName, marks]))
 }

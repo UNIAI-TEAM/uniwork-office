@@ -18,7 +18,7 @@ import {
   type DateFormatParts,
 } from './xlsx-dates'
 import { decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
-import { readHiddenCells } from './xlsx-hidden'
+import { PLACES_UNKNOWN, readHiddenCells } from './xlsx-hidden'
 import type { HiddenTextOptions } from './hidden-text'
 
 /** unwrap a fast-xml-parser text node (plain value, or { '#text': ... } when it carried attributes) */
@@ -356,6 +356,7 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
   const hiddenIn = opts.includeHidden
     ? null
     : await readHiddenCells(zip, workbookXml, stylesPath, sheets.map(nameOf))
+  if (hiddenIn === null && !opts.includeHidden) return PLACES_UNKNOWN
 
   const sections: string[] = []
   let sheetsWithData = 0
