@@ -16,22 +16,29 @@ export const pdfMindGrant = (granted: Capabilities | undefined): boolean =>
 
 export function pdfMindMembers(
   port: ModuleBridgeContext['client'],
-  /** the version of the file on screen */
+  /** the version of the bridge's working copy, which the renderer may not show yet */
   version: () => string | undefined,
 ) {
   const mindHost = frameMindHost(port)
   let opened: string | undefined
+  /** the version of the file the renderer shows */
+  let shown: string | undefined
   let running = false
-  /** the version the turn under way was asked about; none outside one, or for one joined */
+  /** the version the turn under way answers reads from; none outside one, or for one joined */
   let asked: string | undefined
+  /** what each question was first sent with: sent again, it follows the turn that one opened */
+  const firstSent = new Map<string, string | undefined>()
   // Mind's server read answers from the version a turn is started with
   const naming = (host: MindDocumentHost): MindDocumentHost => ({
     ...host,
     routes: {
       ...host.routes,
       start: (body) => {
-        asked = version()
-        const request = asked ? { ...body, file_version_id: asked } : body
+        // the one the context of this request was built from
+        const named = running ? asked : shown
+        if (!firstSent.has(body.request_key)) firstSent.set(body.request_key, named)
+        if (running) asked = firstSent.get(body.request_key)
+        const request = named ? { ...body, file_version_id: named } : body
         return host.routes.start(request)
       },
     },
@@ -44,20 +51,22 @@ export function pdfMindMembers(
       return host && naming(host)
     },
     // what Mind's read tool opens this document by: only while it can be told which version of
-    // it is on screen, and while that is the one the turn under way was asked about
+    // it is on screen, and while that is the one the turn under way answers from
     mindReadRef: (path: string) => {
-      const shown = version()
       if (!opened || !shown || idFromPath(path) !== opened) return null
       return running && shown !== asked ? null : `document:${opened}`
     },
+    mindFileVersion: version,
+    mindShows: (adopted: string | undefined) => {
+      shown = adopted
+    },
     mindKey: idFromPath,
-    mindRun: (run: boolean, stop?: () => void) => {
+    mindRun: (run: boolean, stop?: () => void, joined?: boolean) => {
       running = run
+      // a turn followed again was asked elsewhere: which version it reads is not known here
+      asked = run && !joined ? shown : undefined
       if (run) frameAiRun.begin('mind', stop)
-      else {
-        asked = undefined
-        frameAiRun.end('mind')
-      }
+      else frameAiRun.end('mind')
     },
   }
 }

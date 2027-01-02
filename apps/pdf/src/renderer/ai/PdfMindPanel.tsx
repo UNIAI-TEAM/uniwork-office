@@ -202,7 +202,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.pdfApi?.mindRun?.(true, () => stopRef.current())
+    window.pdfApi?.mindRun?.(true, () => stopRef.current(), true)
     return () => window.pdfApi?.mindRun?.(false)
   }, [session.joined])
 

@@ -1712,6 +1712,8 @@ export default function App() {
       // asked after each wait: false once another document has taken this one's place
       stillWanted: () => boolean = () => true,
     ) => {
+      // which version the host holds now; the pages read below are of it unless it moves meanwhile
+      const version = window.pdfApi.mindFileVersion?.()
       if (!saved) {
         setFormCatalog(null)
         setSavedStaticFormFills([])
@@ -1904,6 +1906,7 @@ export default function App() {
         })
       }
       source.adopted = loaded
+      window.pdfApi.mindShows?.(version === window.pdfApi.mindFileVersion?.() ? version : undefined)
       docSourceRef.current = {
         doc: loaded,
         origin,

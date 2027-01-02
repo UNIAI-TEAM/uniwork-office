@@ -37,6 +37,7 @@ describe('the PDF frame and the document Mind', () => {
 
   it('names the frame’s own document to Mind’s server read, once the panel is its', async () => {
     const api = members()
+    api.mindShows('v1')
     const path = pathFor({ fileId: 'doc-1', name: 'a.pdf' })
     expect(api.mindReadRef(path)).toBeNull()
     await api.mindHost(path)
@@ -45,30 +46,41 @@ describe('the PDF frame and the document Mind', () => {
     expect(api.mindReadRef(pathFor({ fileId: 'other', name: 'a.pdf' }))).toBeNull()
   })
 
-  it('names it only while the version the turn was asked about is on screen', async () => {
-    let version: string | undefined = 'v1'
-    const api = members(true, () => version)
+  it('names it only while the version the turn answers from is on screen', async () => {
+    const api = members()
     const path = pathFor({ fileId: 'doc-1', name: 'a.pdf' })
     const host = (await api.mindHost(path))!
     const sent = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+    const ask = async (key: string): Promise<unknown> => {
+      await host.routes.start({ request_key: key } as never).catch(() => {})
+      return JSON.parse(String(sent.mock.calls.at(-1)![1]!.body)).file_version_id
+    }
 
+    // nothing on screen yet, whatever the bridge already holds
+    expect(api.mindReadRef(path)).toBeNull()
+    api.mindShows('v1')
     api.mindRun(true)
-    await host.routes.start({ request_key: 'k' } as never).catch(() => {})
-    expect(JSON.parse(String(sent.mock.calls[0]![1]!.body)).file_version_id).toBe('v1')
+    // the context of a question is built before it is sent
     expect(api.mindReadRef(path)).toBe('document:doc-1')
+    expect(await ask('k')).toBe('v1')
 
-    // saved or reloaded while the turn runs: the server would answer from the version before
-    version = 'v2'
+    // another version takes the screen while the turn runs
+    api.mindShows('v2')
     expect(api.mindReadRef(path)).toBeNull()
     api.mindRun(false)
     expect(api.mindReadRef(path)).toBe('document:doc-1')
 
-    // a turn joined after a reload sent no version from here
+    // sent again, the question follows the turn it opened, which reads the first version
     api.mindRun(true)
+    await ask('k')
     expect(api.mindReadRef(path)).toBeNull()
     api.mindRun(false)
-    // a host that names no version
-    version = undefined
+    // a turn followed again was not asked from here
+    api.mindRun(true, undefined, true)
+    expect(api.mindReadRef(path)).toBeNull()
+    api.mindRun(false)
+    // a file whose version is not known
+    api.mindShows(undefined)
     expect(api.mindReadRef(path)).toBeNull()
     sent.mockRestore()
   })
