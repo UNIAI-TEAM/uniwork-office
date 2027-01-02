@@ -221,7 +221,7 @@ export function createMindDocumentService(deps: MindDocumentServiceDeps): MindDo
     }
     const key = call.body?.place_key
     const account = deps.account()
-    let answer: Record<string, unknown> | null = null
+    let answer: ReturnType<typeof record>
     try {
       answer = record(JSON.parse(body))
     } catch {
