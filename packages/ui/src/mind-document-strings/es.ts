@@ -37,6 +37,7 @@ export const es = {
   undo: 'Deshacer',
   undone: 'Deshecho',
   noUndo: 'Este cambio no se puede deshacer desde aquí.',
+  undoByButton: 'Para revertirlo, pulsa Deshacer: {keys} no revierte todo este cambio.',
   undoKeysDocument: 'Para deshacerlo, haz clic en el documento y pulsa {keys}.',
   undoKeysSheet: 'Para deshacerlo, haz clic en la hoja y pulsa {keys}.',
   undoKeysDocumentTimes: 'Para deshacerlo, haz clic en el documento y pulsa {keys} {count} veces.',

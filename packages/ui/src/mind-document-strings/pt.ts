@@ -37,6 +37,7 @@ export const pt = {
   undo: 'Desfazer',
   undone: 'Desfeito',
   noUndo: 'Não é possível desfazer esta alteração daqui.',
+  undoByButton: 'Para reverter, pressione Desfazer: {keys} não desfaz toda esta alteração.',
   undoKeysDocument: 'Para desfazer, clique no documento e pressione {keys}.',
   undoKeysSheet: 'Para desfazer, clique na planilha e pressione {keys}.',
   undoKeysDocumentTimes: 'Para desfazer, clique no documento e pressione {keys} {count} vezes.',

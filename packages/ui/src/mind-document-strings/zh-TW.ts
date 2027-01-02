@@ -37,6 +37,7 @@ export const zhTW = {
   undo: '復原',
   undone: '已復原',
   noUndo: '無法從這裡復原這項變更。',
+  undoByButton: '如需復原，請按「復原」：按 {keys} 無法復原全部變更。',
   undoKeysDocument: '如要復原，請按一下文件，然後按 {keys}。',
   undoKeysSheet: '如要復原，請按一下工作表，然後按 {keys}。',
   undoKeysDocumentTimes: '如要復原，請按一下文件，然後按 {keys} {count} 次。',

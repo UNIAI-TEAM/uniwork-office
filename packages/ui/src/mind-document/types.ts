@@ -48,6 +48,11 @@ export interface MindBoxContents {
   label?: string | undefined
   /** the names of the attached files, which the question goes on showing */
   files?: readonly string[] | undefined
+  /**
+   * more than the words goes with it, so a preset that cannot be asked now waits in the queue
+   * with it: put into the box, the words would go alone
+   */
+  whole?: boolean | undefined
   /** they go with the question asked now: the editor's context and tools see them */
   apply(): void
   /** the question was not asked: back into the box */

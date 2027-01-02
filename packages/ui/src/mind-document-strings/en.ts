@@ -37,6 +37,7 @@ export const en = {
   undo: 'Undo',
   undone: 'Undone',
   noUndo: 'This change can’t be undone from here.',
+  undoByButton: 'To take it back, press Undo: {keys} does not take back all of this change.',
   undoKeysDocument: 'To undo it, click the document and press {keys}.',
   undoKeysSheet: 'To undo it, click the sheet and press {keys}.',
   undoKeysDocumentTimes: 'To undo it, click the document and press {keys} {count} times.',

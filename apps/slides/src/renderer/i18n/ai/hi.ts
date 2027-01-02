@@ -51,6 +51,10 @@ export const hi = {
   aiRegenerate: 'फिर से जनरेट करें',
   aiScopeSelection: '{count} तत्व चयनित',
   aiScopeSlide: 'स्लाइड {n}',
+  aiScopeClearTitle: 'चयन दायरा हटाएँ',
+  aiEditsPaused:
+    'Mind इस दस्तावेज़ पर काम कर रहा है। आपके संपादन रोक दिए गए हैं; जारी रखने के लिए Mind को रोकें।',
+  aiMindNoPictures: 'Mind अभी प्रश्न के साथ जोड़ी गई तस्वीरें नहीं पढ़ सकता।',
   aiAskBtn: 'Mind से पूछें',
   aiAskTitle: 'इस {label} में क्या बदलना है?',
   aiAskTitleMulti: 'इन {count} तत्वों में क्या बदलना है?',

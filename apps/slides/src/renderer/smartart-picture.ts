@@ -1,5 +1,6 @@
 /** The picture places of a diagram in one of this app's picture layouts: where they are and how one is filled. */
 import type { ActionCtx } from './action-context'
+import { refusedEdit } from './ai/mind-lock'
 import { t } from './i18n/locale'
 import { samePath, smartArtEdit, type DiagramNode } from './smartart-design'
 
@@ -55,7 +56,8 @@ export async function fillSmartArtPicture(
   path?: number[],
 ): Promise<void> {
   const picked = await window.slidesApi.pickPictureFile()
-  if (!picked) return
+  // picked while a turn of Mind's began: not into its step
+  if (!picked || refusedEdit()) return
   const r = await smartArtEdit(ctx, sourceId, {
     kind: 'picture',
     ...(path ? { node: path } : {}),

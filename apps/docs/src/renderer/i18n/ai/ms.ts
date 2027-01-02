@@ -107,6 +107,7 @@ export const ms = {
   aiSidePartHeaderFooter: 'pengepala dan pengaki',
   aiSidePartStyles: 'gaya',
   aiSidePartPageSetup: 'persediaan halaman',
+  aiSidePartNotes: 'nota kaki dan nota hujung',
   aiSidePartWatermark: 'tera air',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} perenggan dipilih',

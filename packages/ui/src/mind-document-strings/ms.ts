@@ -37,6 +37,8 @@ export const ms = {
   undo: 'Buat asal',
   undone: 'Dibuat asal',
   noUndo: 'Perubahan ini tidak dapat dibuat asal dari sini.',
+  undoByButton:
+    'Untuk membatalkan, tekan Buat asal: {keys} tidak membatalkan keseluruhan perubahan ini.',
   undoKeysDocument: 'Untuk membuat asal, klik dokumen dan tekan {keys}.',
   undoKeysSheet: 'Untuk membuat asal, klik helaian dan tekan {keys}.',
   undoKeysDocumentTimes: 'Untuk membuat asal, klik dokumen dan tekan {keys} {count} kali.',

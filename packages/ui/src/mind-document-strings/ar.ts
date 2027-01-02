@@ -37,6 +37,7 @@ export const ar = {
   undo: 'تراجع',
   undone: 'تم التراجع',
   noUndo: 'لا يمكن التراجع عن هذا التغيير من هنا.',
+  undoByButton: 'للتراجع اضغط «تراجع»: لا يتراجع {keys} عن هذا التغيير كاملاً.',
   undoKeysDocument: 'للتراجع، انقر على المستند ثم اضغط {keys}.',
   undoKeysSheet: 'للتراجع، انقر على الورقة ثم اضغط {keys}.',
   undoKeysDocumentTimes: 'للتراجع، انقر على المستند ثم اضغط {keys} (عدد المرات: {count}).',

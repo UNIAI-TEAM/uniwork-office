@@ -107,6 +107,7 @@ export const hi = {
   aiSidePartHeaderFooter: 'हेडर और फ़ुटर',
   aiSidePartStyles: 'शैलियाँ',
   aiSidePartPageSetup: 'पेज सेटअप',
+  aiSidePartNotes: 'पादटिप्पणियाँ और अंत टिप्पणियाँ',
   aiSidePartWatermark: 'वॉटरमार्क',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} अनुच्छेद चयनित',

@@ -259,6 +259,7 @@ const SIDE_PART_KEYS: Record<AiSidePart, StringKey> = {
   styles: 'aiSidePartStyles',
   pageSetup: 'aiSidePartPageSetup',
   watermark: 'aiSidePartWatermark',
+  notes: 'aiSidePartNotes',
 }
 
 /** Clipboard bitmap MIME → attachment extension (corresponds to ATTACHMENT_IMAGE_EXTS) */

@@ -20,8 +20,6 @@ export interface DocsMindHost {
   editor(): Editor
   /** the App state beside the document that a snapshot carries */
   side(): AiSideState | undefined
-  /** App state the tools write that no snapshot holds (footnotes, endnotes), compared by identity */
-  outside(): readonly unknown[]
   /** resolves once the document can be read whole */
   ready(): Promise<void>
   /** the server's id of the turn whose tools run from now on */
@@ -38,7 +36,6 @@ export interface DocsMindHost {
 interface Stand {
   readonly doc: Node
   readonly side: unknown
-  readonly outside: readonly unknown[]
 }
 
 interface Turn {
@@ -127,12 +124,9 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
   const stand = (): Stand => ({
     doc: host().editor().state.doc,
     side: host().side()?.capture(),
-    outside: host().outside(),
   })
-  const sameOutside = (a: Stand, b: Stand): boolean =>
-    a.outside.every((value, i) => Object.is(value, b.outside[i]))
   const same = (a: Stand, b: Stand): boolean =>
-    a.doc === b.doc && sameOutside(a, b) && (host().side()?.unchanged(a.side, b.side) ?? true)
+    a.doc === b.doc && (host().side()?.unchanged(a.side, b.side) ?? true)
 
   let unwatch = (): void => {}
   /**
@@ -168,7 +162,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     const turn = turns.get(point)
     if (!turn?.after) return false
     if (same(turn.after, turn.before)) return undefined
-    if (turn.foreign || !sameOutside(turn.after, turn.before)) return false
+    if (turn.foreign) return false
     // a save or reload since the point was taken: the body alone would be taken back
     if (host().side()?.applies(turn.before.side) === false) return false
     return same(stand(), turn.after)
@@ -259,10 +253,15 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
       const turn = turns.get(point)
       if (!turn?.after || turn.foreign || turn.undone) return undefined
       // what the turn wrote beside the document is in no history
-      if (!sameOutside(turn.after, turn.before)) return undefined
       if (!(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)) return undefined
       const presses = pressesBack(turn.before, turn.after)
       return presses > 0 ? { place: 'document', laterFirst: presses > 1, presses } : undefined
+    },
+    // what the turn wrote beside the document is in no history
+    keysMiss(point) {
+      const turn = turns.get(point)
+      if (!turn?.after) return false
+      return !(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)
     },
     undo(point) {
       if (!undoable(point)) throw new Error('the document is not as this turn left it')

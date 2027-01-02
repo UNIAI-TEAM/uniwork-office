@@ -106,6 +106,7 @@ import {
   undoneDeleteParamsOf,
   undoStackDepth,
   undoStackItems,
+  redoStackItems,
 } from './undo-carry'
 import {
   noteFormulaCellEdits,
@@ -152,7 +153,9 @@ import {
   LocaleType,
   mergeLocales,
   RANGE_TYPE,
+  RedoCommand,
   ThemeService,
+  UndoCommand,
   UniverInstanceType,
   type ICellData,
   type IRange,
@@ -2444,6 +2447,13 @@ export function App({
     path: workbookFile?.path,
     host: {
       undoSteps: () => undoStackItems(univerRef.current),
+      redoSteps: () => redoStackItems(univerRef.current),
+      watchHistory: (listener) => {
+        const watched = univerRef.current?.univerAPI.onCommandExecuted((command) => {
+          if (command.id === UndoCommand.id || command.id === RedoCommand.id) listener()
+        })
+        return () => watched?.dispose()
+      },
       undo: async (steps) => {
         const api = univerRef.current?.univerAPI
         if (!api) throw new Error('the workbook is closed')
@@ -6069,6 +6079,8 @@ export function App({
       {
         ...opExecutorContext(runtime, workbook, state),
         left,
+        // an edit lock may also arrive while the batch waits for cells of the file
+        locked: () => aiViewOnlyRef.current || isViewOnly(),
         setMessage: (text) => {
           if (!left()) setMessage(text)
         },
@@ -6080,6 +6092,14 @@ export function App({
         verifyBeforeApply: () => {
           if (lazyPreviewRef.current !== stored || lazyWorkbookRef.current !== state) {
             verified = { ok: false, reason: t('appApplyTxFailed') }
+            return verified
+          }
+          // the edit lock may have arrived while the change was on its way here
+          if (aiViewOnlyRef.current || isViewOnly()) {
+            const reason = t('aiViewOnlyNotice')
+            setMessage(reason)
+            reportFailure(reason)
+            verified = { ok: false, reason }
             return verified
           }
           // The reader throws when a planned sheet no longer exists — treat that as

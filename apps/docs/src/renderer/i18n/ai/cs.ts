@@ -106,6 +106,7 @@ export const cs = {
   aiSidePartHeaderFooter: 'záhlaví a zápatí',
   aiSidePartStyles: 'styly',
   aiSidePartPageSetup: 'vzhled stránky',
+  aiSidePartNotes: 'poznámky pod čarou a vysvětlivky',
   aiSidePartWatermark: 'vodoznak',
   aiSidePartSep: ', ',
   aiScopeSelected: 'Vybráno odstavců: {count}',

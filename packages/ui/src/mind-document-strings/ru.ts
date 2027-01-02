@@ -37,6 +37,8 @@ export const ru = {
   undo: 'Отменить',
   undone: 'Отменено',
   noUndo: 'Это изменение нельзя отменить отсюда.',
+  undoByButton:
+    'Чтобы вернуть всё, нажмите «Отменить»: {keys} отменяет это изменение не полностью.',
   undoKeysDocument: 'Чтобы отменить, щёлкните документ и нажмите {keys}.',
   undoKeysSheet: 'Чтобы отменить, щёлкните лист и нажмите {keys}.',
   undoKeysDocumentTimes:

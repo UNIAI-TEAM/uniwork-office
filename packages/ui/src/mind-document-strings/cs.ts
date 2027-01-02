@@ -37,6 +37,7 @@ export const cs = {
   undo: 'Vrátit zpět',
   undone: 'Vráceno',
   noUndo: 'Tuto změnu odtud nelze vrátit.',
+  undoByButton: 'Pro vrácení stiskněte Zpět: {keys} nevrátí celou tuto změnu.',
   undoKeysDocument: 'Chcete-li to vrátit, klikněte do dokumentu a stiskněte {keys}.',
   undoKeysSheet: 'Chcete-li to vrátit, klikněte do listu a stiskněte {keys}.',
   undoKeysDocumentTimes:

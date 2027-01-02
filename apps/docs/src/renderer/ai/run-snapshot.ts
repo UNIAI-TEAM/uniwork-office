@@ -40,6 +40,7 @@ export const AI_SIDE_PARTS = [
   'styles',
   'pageSetup',
   'watermark',
+  'notes',
 ] as const
 export type AiSidePart = (typeof AI_SIDE_PARTS)[number]
 
@@ -48,6 +49,8 @@ export function sidePartOf(slice: string): AiSidePart | null {
   if (slice.startsWith('comment')) return 'comments'
   if (slice.startsWith('style')) return 'styles'
   if (slice.startsWith('watermark')) return 'watermark'
+  // footnotes and endnotes
+  if (/^(footnotes|endnotes|notes)/.test(slice)) return 'notes'
   // before the page-setup test: sectionHfEdits is header/footer state
   if (/^(header|footer|hf|sectionHf|titlePg|evenOddHf)/.test(slice)) return 'headerFooter'
   if (/^(section|trailingStartType|pgNum)/.test(slice)) return 'pageSetup'

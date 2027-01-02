@@ -165,8 +165,16 @@ describe('the sheet as the Mind sees it', () => {
     const stack: object[] = [{ by: 'opening' }]
     const undone: number[] = []
     const wrote: unknown[] = []
+    const redo: object[] = []
+    let heard = () => {}
     const made: SheetsMindHost = {
       undoSteps: () => [...stack],
+      redoSteps: () => [...redo],
+      watchHistory: (listener) => {
+        heard = listener
+        return () => {}
+      },
+      /** the workbook’s own Undo, pressed by the person */
       undo: async (steps) => {
         undone.push(steps)
         stack.length -= steps
@@ -202,7 +210,16 @@ describe('the sheet as the Mind sees it', () => {
     }
     const type = () => stack.push({ by: 'person' })
     const lock = () => (readOnly = true)
-    return { port, stack, undone, wrote, call, apply, type, lock }
+    const pressUndo = () => {
+      redo.push(stack.pop()!)
+      heard()
+    }
+    /** an edit of the person's after an undo: redo lets go of what it held */
+    const editAfterUndo = () => {
+      redo.length = 0
+      type()
+    }
+    return { port, stack, undone, wrote, call, apply, type, lock, pressUndo, editAfterUndo }
   }
 
   it('takes back the applies of a turn, and of the turns after it', async () => {
@@ -296,6 +313,37 @@ describe('the sheet as the Mind sees it', () => {
     // both are needed for the card to say so: an `undo` to take back with, and `false`
     expect(port.undo).toBeDefined()
     expect(port.undoable!(point)).toBe(false)
+  })
+
+  it('stops naming an undo for what the workbook’s own undo has taken back', async () => {
+    const s = sheet()
+    const port = withoutUndoButton(s.port)
+    const point = port.captureSnapshot!()
+    await s.apply()
+    await s.apply()
+    expect(port.undoKeys!(point)).toMatchObject({ presses: 2 })
+
+    s.pressUndo()
+    expect(port.undoable!(point)).toBe(false)
+    expect(port.undoKeys!(point)).toMatchObject({ presses: 1 })
+
+    // all of it is back: nothing of the turn is left that could not be undone
+    s.pressUndo()
+    expect(port.undoable!(point)).toBeUndefined()
+  })
+
+  it('stays silent about a turn taken back once redo has let go of it', async () => {
+    const s = sheet()
+    const port = withoutUndoButton(s.port)
+    const point = port.captureSnapshot!()
+    await s.apply()
+    await s.apply()
+    // nothing is drawn between the two presses and the edit
+    s.pressUndo()
+    s.pressUndo()
+    s.editAfterUndo()
+
+    expect(port.undoable!(point)).toBeUndefined()
   })
 
   it('does not keep the cells of a step the stack let go of', async () => {

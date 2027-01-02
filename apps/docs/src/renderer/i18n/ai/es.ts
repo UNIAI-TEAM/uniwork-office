@@ -108,6 +108,7 @@ export const es = {
   aiSidePartHeaderFooter: 'encabezado y pie de página',
   aiSidePartStyles: 'estilos',
   aiSidePartPageSetup: 'configuración de página',
+  aiSidePartNotes: 'notas al pie y al final',
   aiSidePartWatermark: 'marca de agua',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} párrafo(s) seleccionado(s)',

@@ -52,6 +52,10 @@ export const id = {
   aiRegenerate: 'Buat ulang',
   aiScopeSelection: '{count} elemen dipilih',
   aiScopeSlide: 'Slide {n}',
+  aiScopeClearTitle: 'Hapus cakupan pilihan',
+  aiEditsPaused:
+    'Mind sedang mengerjakan dokumen ini. Suntingan Anda dijeda; hentikan Mind untuk melanjutkan.',
+  aiMindNoPictures: 'Mind belum bisa membaca gambar yang dilampirkan pada pertanyaan.',
   aiAskBtn: 'Tanya Mind',
   aiAskTitle: 'Apa yang perlu diubah pada {label} ini?',
   aiAskTitleMulti: 'Apa yang perlu diubah pada {count} elemen ini?',

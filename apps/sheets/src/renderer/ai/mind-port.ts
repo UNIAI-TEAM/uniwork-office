@@ -11,6 +11,10 @@ import type { PlanWrite } from './apply-footprint'
 export interface SheetsMindHost {
   /** the workbook's undo steps, oldest first: each is one object while it is there */
   undoSteps(): readonly object[]
+  /** the steps undo has taken off, while redo still holds them */
+  redoSteps(): readonly object[]
+  /** told after every Undo and Redo of the workbook, until it is let go */
+  watchHistory(listener: () => void): () => void
   undo(steps: number): Promise<void>
   /** resolves once the workbook is open and can be read whole */
   ready(): Promise<void>
@@ -47,7 +51,25 @@ export function createSheetsMindPort(
   /** the undo entry of each call, oldest first: null for a change that has none, or that may
    * still be at work, 0 for a call that changed nothing */
   const writes: Array<number | null> = []
-  const owedSince = (point: SheetsPoint) => writes.slice(point).filter((id) => id !== 0)
+  /**
+   * The steps seen to be taken back by undo. Redo forgets them at the next edit; they stay taken
+   * back. One that only fell off a full stack was never seen there, and is still owed.
+   */
+  const takenBack = new Set<number>()
+  const look = () => {
+    for (const step of host().redoSteps()) {
+      const id = ids.get(step)
+      if (id !== undefined) takenBack.add(id)
+    }
+    // redone: it is in the workbook again
+    for (const step of host().undoSteps()) takenBack.delete(ids.get(step)!)
+  }
+  let unwatch = () => {}
+  /** what a turn's calls left and is still in the workbook: not what undo has taken back */
+  const owedSince = (point: SheetsPoint) => {
+    look()
+    return writes.slice(point).filter((id) => id !== 0 && (id === null || !takenBack.has(id)))
+  }
   /** What the button and its press both ask: whether the top of the undo stack is, right now, all
    * the Mind did since `point` and nothing else. Undefined when it changed nothing since. */
   const undoable = (point: SheetsPoint): boolean | undefined => {
@@ -85,7 +107,12 @@ export function createSheetsMindPort(
     ready: () => host().ready(),
     runStarted: () => host().runStarted(),
     runEnded: ({ mutated }) => host().runEnded(mutated),
-    captureSnapshot: () => writes.length,
+    captureSnapshot: () => {
+      // from the first turn on: an undo nothing is drawn after is seen all the same
+      unwatch()
+      unwatch = host().watchHistory(look)
+      return writes.length
+    },
     undoable,
     undoKeys(point) {
       const owed = owedSince(point)

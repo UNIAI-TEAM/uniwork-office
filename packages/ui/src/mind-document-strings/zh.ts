@@ -36,6 +36,7 @@ export const zh = {
   undo: '撤销',
   undone: '已撤销',
   noUndo: '无法从这里撤销此更改。',
+  undoByButton: '如需撤销，请点“撤销”：按 {keys} 无法撤销全部改动。',
   undoKeysDocument: '如需撤销，请单击文档后按 {keys}。',
   undoKeysSheet: '如需撤销，请单击工作表后按 {keys}。',
   undoKeysDocumentTimes: '如需撤销，请单击文档后按 {count} 次 {keys}。',

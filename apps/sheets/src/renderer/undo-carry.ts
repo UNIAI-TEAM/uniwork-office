@@ -189,6 +189,16 @@ export function undoStackDepth(runtime: UniverRuntime | null, pinnedUnitId?: str
 }
 
 /// The steps of the active unit's undo stack, oldest first: each is one object while it is there.
+export function redoStackItems(runtime: UniverRuntime | null): readonly object[] {
+  if (!runtime) return []
+  try {
+    const unitId = runtime.univerAPI.getActiveWorkbook()?.getId()
+    return unitId ? [...(undoRedoService(runtime)._redoStacks?.get(unitId) ?? [])] : []
+  } catch {
+    return []
+  }
+}
+
 export function undoStackItems(runtime: UniverRuntime | null): readonly object[] {
   if (!runtime) return []
   try {

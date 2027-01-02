@@ -19,9 +19,9 @@ const append = (editor: Editor, text: string) =>
 function wired() {
   const editor = createEditor('Before')
   const header = store('H')
-  const notes: { list: readonly string[] } = { list: [] }
+  const notes = store<readonly string[]>([])
   const version: { now: unknown } = { now: 'doc' }
-  const side = createAiSideState({ header }, () => version.now)
+  const side = createAiSideState({ header, footnotes: notes }, () => version.now)
   let act: () => void | Promise<void> = () => {}
   const skill: AgentSkill = {
     id: 't',
@@ -38,7 +38,6 @@ function wired() {
   const host: DocsMindHost = {
     editor: () => editor,
     side: () => side,
-    outside: () => [notes.list],
     ready: async () => {},
     gone: () => panel.gone,
     turnNamed: () => {},
@@ -79,6 +78,23 @@ describe('Word’s Mind port', () => {
     await w.port.undo!(point)
     expect(w.editor.state.doc.textContent).toBe('Before')
     expect(w.header.value).toBe('H')
+  })
+
+  it('says the undo key misses what a turn wrote beside the document', async () => {
+    const body = wired()
+    const written = body.turn()
+    await body.run(() => void append(body.editor, ' after'))
+    await body.end()
+    expect(body.port.keysMiss!(written)).toBe(false)
+
+    const beside = wired()
+    const point = beside.turn()
+    await beside.run(() => {
+      append(beside.editor, ' after')
+      beside.header.set('AI header')
+    })
+    await beside.end()
+    expect(beside.port.keysMiss!(point)).toBe(true)
   })
 
   it('offers none once something else changed the document or the state after the turn', async () => {
@@ -151,7 +167,7 @@ describe('Word’s Mind port', () => {
       'wrote a footnote too',
       (w: ReturnType<typeof wired>) => {
         append(w.editor, ' after')
-        w.notes.list = ['note']
+        w.notes.set(['note'])
       },
     ],
     [
@@ -210,15 +226,20 @@ describe('Word’s Mind port', () => {
     expect(w.port.undoable!(point)).toBe(false)
   })
 
-  it('offers none for a turn that wrote a footnote, which no snapshot holds', async () => {
+  it('takes back a footnote a turn wrote with its text, which the undo key would not', async () => {
     const w = wired()
     const point = w.turn()
     await w.run(() => {
       append(w.editor, ' after')
-      w.notes.list = ['note']
+      w.notes.set(['note'])
     })
     await w.end()
-    expect(w.port.undoable!(point)).toBe(false)
+    expect(w.port.undoable!(point)).toBe(true)
+    expect(w.port.keysMiss!(point)).toBe(true)
+
+    await w.port.undo!(point)
+    expect(w.editor.state.doc.textContent).toBe('Before')
+    expect(w.notes.value).toEqual([])
   })
 
   it('offers none for what the person wrote outside the panel while the turn was at work', async () => {

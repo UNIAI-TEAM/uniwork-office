@@ -37,6 +37,7 @@ export const vi = {
   undo: 'Hoàn tác',
   undone: 'Đã hoàn tác',
   noUndo: 'Không hoàn tác được thay đổi này từ đây.',
+  undoByButton: 'Muốn lấy lại, nhấn Hoàn tác: {keys} không lấy lại được hết thay đổi này.',
   undoKeysDocument: 'Muốn hoàn tác, bấm vào tài liệu rồi nhấn {keys}.',
   undoKeysSheet: 'Muốn hoàn tác, bấm vào bảng tính rồi nhấn {keys}.',
   undoKeysDocumentTimes: 'Muốn hoàn tác, bấm vào tài liệu rồi nhấn {keys} {count} lần.',
