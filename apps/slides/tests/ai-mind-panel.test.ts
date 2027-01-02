@@ -297,6 +297,26 @@ afterEach(() => {
 })
 
 describe('PowerPoint’s Mind dock', () => {
+  it('asks with what it is about to do, and changes the deck after the press alone', async () => {
+    const [name, input] = note('Say the total first')
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name, input, needs_person: true }])] },
+    ])
+    host.routes.segments[1] = [answer('Done.')]
+    await mount(host)
+    const before = deckState()
+    await ask()
+    await until(() => el.querySelector('.mind-doc-review') !== null)
+    const card = el.querySelector('.mind-doc-review')!
+    expect(card.textContent).toContain(zh.aiOpSpeakerNotes)
+    expect(deckState()).toBe(before)
+
+    await act(async () => card.querySelector<HTMLButtonElement>('.is-primary')!.click())
+    await until(done)
+    expect(deckState()).not.toBe(before)
+    expect(host.routes.sent[0]!.results[0]!.content).not.toMatch(/^Error/)
+  })
+
   it('asks with what its own model picker has', async () => {
     Object.assign(window.slidesApi, {
       getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),

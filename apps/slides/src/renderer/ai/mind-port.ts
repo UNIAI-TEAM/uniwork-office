@@ -3,7 +3,54 @@
  * history batch per turn, so that one Undo takes the whole turn back. The history lives with the
  * session (main process, or the web frame's engine), which says how many presses that is.
  */
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
+import { mindText, type MindStringKey } from '@genoffice/ui'
+
+import { getLang, t } from '../i18n/locale'
+import { opLabel } from './slides-skill'
+
+/**
+ * What an edit is about to do, for the card of "ask": a deck has no preview. One line per kind of
+ * thing and slide; a slide named only by its durable id is left unnumbered.
+ */
+function describeEdit({ name, input }: AgentToolCall): MindChange[] {
+  const say = (key: MindStringKey) => mindText(getLang(), key)
+  const line = (what: string, slide: unknown = input.slideIndex): string =>
+    typeof slide === 'number' ? `${t('aiScopeSlide', { n: slide + 1 })} · ${what}` : what
+  const lines = (): string[] => {
+    switch (name) {
+      case 'apply_ops': {
+        const ops = Array.isArray(input.ops) ? input.ops : []
+        return ops.map((op: unknown) => {
+          const target = op && typeof op === 'object' && 'target' in op ? op.target : undefined
+          const slide =
+            target && typeof target === 'object' && 'slide' in target ? target.slide : undefined
+          return line(opLabel(op) ?? say('willEdit'), slide)
+        })
+      }
+      case 'execute_slide_script': {
+        // the model's own sentence of what the script does, written for the person
+        const said = typeof input.explanation === 'string' ? input.explanation.trim() : ''
+        return [line(said || say('willEdit'))]
+      }
+      case 'generate_deck':
+        return [say(input.insert_mode === 'append' ? 'willSlides' : 'willReplaceDeck')]
+      case 'regenerate_slide':
+        return [line(say('willSlides'))]
+      case 'edit_chart':
+        return [line(say('willChart'))]
+      case 'insert_web_image':
+      case 'replace_image':
+        return [line(say('willPicture'))]
+      case 'save_style_template':
+        return [say('willTemplate')]
+      default:
+        return []
+    }
+  }
+  const found = [...new Set(lines())]
+  return (found.length > 0 ? found : [say('willEdit')]).map((where) => ({ where }))
+}
 
 export interface SlidesMindHost {
   /** resolves once what was typed into the editor's panes is written into the deck */
@@ -20,6 +67,8 @@ export interface SlidesMindHost {
   turnNamed(turnId: string): void
   /** the turn is over; `closed` settles once its edits are one undo step */
   runEnded(closed: Promise<void>): void
+  /** names the deck as it is now: another value after every change of it */
+  revision(): string
   /** what can be said of the last turn's undo has changed */
   changed(): void
 }
@@ -68,6 +117,8 @@ export function createSlidesMindPort(
 
   return {
     writing,
+    describe: describeEdit,
+    revision: () => host().revision(),
     skill: {
       id: skill.id,
       // read through: a deck that turns view-only offers other tools from then on

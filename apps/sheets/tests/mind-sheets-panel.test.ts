@@ -84,6 +84,8 @@ function mountPanel(
       tools: [],
       executeTool: () => ({ output: '', summary: '' }),
     },
+    preview: () => [],
+    revision: () => '',
   }
   const selection = { now: 'A1:A5' }
   const applied: string[] = []

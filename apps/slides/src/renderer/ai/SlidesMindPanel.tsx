@@ -135,6 +135,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
 
   /** how many turns have started: which one may give the deck back */
   const runsRef = useRef(0)
+  /** the deck `revision` last saw, and how many others it has seen: every edit makes a new one */
+  const seenRef = useRef({ slides: props.slides, version: 0 })
   const hostRef = useRef<SlidesMindHost>(null!)
   hostRef.current = {
     async ready() {
@@ -163,6 +165,12 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       setRunning(true)
       setProgress(null)
       window.slidesApi.mindRun?.(true, () => stopRef.current())
+    },
+    revision() {
+      const { slides } = live.current
+      const seen = seenRef.current
+      if (seen.slides !== slides) seenRef.current = { slides, version: seen.version + 1 }
+      return String(seenRef.current.version)
     },
     turnNamed(turnId) {
       turnRef.current = turnId

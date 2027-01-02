@@ -4,11 +4,13 @@
  * its undo is offered only while everything it would replace is exactly what the turn left.
  */
 import type { Editor } from '@tiptap/core'
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
+import { mindText, type MindStringKey } from '@genoffice/ui'
 import { undo, undoDepth } from '@tiptap/pm/history'
 import { Mark, type Node } from '@tiptap/pm/model'
 import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state'
 
+import { getLang } from '../i18n/locale'
 import {
   captureRunSnapshot,
   restoreRunSnapshot,
@@ -66,6 +68,66 @@ const BOOKKEEPING: Record<string, true> = {
   aiChanged: true,
 }
 
+const TOOL_WORDS: Record<string, MindStringKey> = {
+  insert_content: 'willAdd',
+  insert_text_box: 'willAdd',
+  write_document: 'willAdd',
+  replace_blocks: 'willReplace',
+  replace_selection: 'willReplace',
+  accept_changes: 'willAccept',
+  reject_changes: 'willReject',
+  add_comment: 'willComment',
+  reply_comment: 'willComment',
+  resolve_comment: 'willResolve',
+  delete_comment: 'willCommentDelete',
+  insert_footnote: 'willNote',
+  insert_endnote: 'willNote',
+  edit_note: 'willNote',
+  delete_note: 'willNoteDelete',
+  insert_image: 'willPicture',
+  insert_picture: 'willPicture',
+  generate_image: 'willPicture',
+  insert_chart: 'willChart',
+  edit_chart: 'willChart',
+  set_header_footer: 'willHeader',
+  set_page_setup: 'willPage',
+  set_watermark: 'willPage',
+  insert_section_break: 'willPage',
+  define_style: 'willFormat',
+  create_document: 'willNewFile',
+}
+
+/** the ops of `apply_ops` that do more than format */
+const OP_WORDS: Record<string, MindStringKey> = {
+  deleteBlocks: 'willDelete',
+  findReplace: 'willReplace',
+  moveBlocks: 'willMove',
+  setImageProperties: 'willPicture',
+  insertToc: 'willAdd',
+}
+
+/**
+ * What an edit is about to do, for the card of "ask": Word shows no preview. One line per kind of
+ * thing, so that a deletion is said beside the formatting it comes with.
+ */
+function describeEdit({ name, input }: AgentToolCall): MindChange[] {
+  const keys = (): MindStringKey[] => {
+    if (name === 'apply_ops') {
+      const ops = Array.isArray(input.ops) ? input.ops : []
+      return ops.map((op: unknown) => {
+        const kind = op && typeof op === 'object' && 'op' in op ? op.op : undefined
+        return (typeof kind === 'string' && OP_WORDS[kind]) || 'willFormat'
+      })
+    }
+    if (name === 'write_document' && input.replaceDocument === true) return ['willRewrite']
+    return [TOOL_WORDS[name] ?? 'willEdit']
+  }
+  const found = [...new Set(keys())]
+  return (found.length > 0 ? found : (['willEdit'] as const)).map((key) => ({
+    where: mindText(getLang(), key),
+  }))
+}
+
 function sameContent(a: Node, b: Node): boolean {
   if (a === b) return true
   if (a.type !== b.type || a.text !== b.text || a.childCount !== b.childCount) return false
@@ -120,6 +182,9 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
   let settling: Promise<void> | null = null
   /** a question asked meanwhile, whose page starts once the last turn has let go */
   let waiting: string | null = null
+  /** the file as `revision` last saw it, and how many others it has seen */
+  let seen: Stand | null = null
+  let version = 0
 
   const stand = (): Stand => ({
     doc: host().editor().state.doc,
@@ -200,6 +265,18 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
         })
         return work
       },
+    },
+    describe: describeEdit,
+    // by content: a save rewrites its own bookkeeping, which is no change of the file
+    revision() {
+      const now = stand()
+      const unchanged =
+        seen !== null &&
+        sameContent(seen.doc, now.doc) &&
+        (host().side()?.unchanged(seen.side, now.side) ?? true)
+      if (!unchanged) version++
+      seen = now
+      return String(version)
     },
     turnNamed: (turnId) => host().turnNamed(turnId),
     async ready() {

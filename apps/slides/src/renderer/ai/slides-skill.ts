@@ -1393,16 +1393,18 @@ const OP_LABEL_KEYS: Record<string, string> = {
   addTable: 'aiOpInsertTable',
 }
 
+/** one op in the person's words; undefined for an op without a label of its own */
+export function opLabel(op: unknown): string | undefined {
+  const { op: name, kind } = (op ?? {}) as { op?: unknown; kind?: unknown }
+  if (typeof name !== 'string') return undefined
+  const key = name === 'addElement' && kind === 'textbox' ? 'aiOpNewTextbox' : OP_LABEL_KEYS[name]
+  return key && t(key as Parameters<typeof t>[0])
+}
+
 /** Localized summary for an apply_ops run: the op's label when exactly one op ran, else the count. */
 function applyOpsSummary(ops: unknown[], count: number): string {
-  if (count === 1 && ops.length === 1) {
-    const op = ops[0] as { op?: unknown; kind?: unknown } | null
-    const name = typeof op?.op === 'string' ? op.op : ''
-    const key =
-      name === 'addElement' && op?.kind === 'textbox' ? 'aiOpNewTextbox' : OP_LABEL_KEYS[name]
-    if (key) return t(key as Parameters<typeof t>[0])
-  }
-  return t('aiSumApplyOps', { count })
+  const label = count === 1 && ops.length === 1 ? opLabel(ops[0]) : undefined
+  return label ?? t('aiSumApplyOps', { count })
 }
 
 interface OpPreflight {
