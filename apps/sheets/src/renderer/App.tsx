@@ -6806,7 +6806,8 @@ export function App({
     // from here on nothing keeps the new one from taking the place
     if (!opts?.continueChat) stopForOtherWorkbook()
     // a save as another document takes the Mind panel with it, and its turn
-    else if (documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path)) mind.stop()
+    else if (documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path))
+      mind.stop()
     setWorkbookFile(selected)
     aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
