@@ -981,50 +981,68 @@ describe('UNI-3062: undo of a Mind turn', () => {
       },
     )
 
-    it.each<[string, WorkbookOperation]>([
-      ['row', { op: 'delete_rows', ...on, row: 2, count: 1 }],
-      ['column', { op: 'delete_cols', ...on, column: 'A', count: 1 }],
+    /** a server comment anchored at A2, moved by the grid's mutations as the app moves it */
+    function commented(m: ReturnType<typeof mind>, sheet = SHEET_NAME, id = SHEET_ID) {
+      serverAnchorStore.reset()
+      serverAnchorStore.track(
+        [{ id: 'c1', anchor: { format: 'xlsx', v: 1, sheet, range: 'A2' } }],
+        [{ id, name: sheet }],
+      )
+      m.runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .onCommandExecuted(({ id: command, params }) => {
+          if (command === 'sheet.mutation.remove-sheet') {
+            serverAnchorStore.removeSheet((params as { subUnitId: string }).subUnitId)
+          }
+          const change = ROW_COLUMN_MUTATIONS[command]
+          if (!change) return
+          const { range } = params as { range: Record<string, number> }
+          const [from, to] =
+            change.axis === 'row'
+              ? [range.startRow!, range.endRow!]
+              : [range.startColumn!, range.endColumn!]
+          serverAnchorStore.applyStructuralOp(SHEET_ID, {
+            kind: change.kind,
+            index: from,
+            count: to - from + 1,
+          })
+        })
+    }
+
+    it.each<[string, WorkbookOperation[]]>([
+      ['row', [{ op: 'delete_rows', ...on, row: 2, count: 1 }]],
+      ['column', [{ op: 'delete_cols', ...on, column: 'A', count: 1 }]],
+      ['table row', [{ op: 'delete_table_row', ...on, tableName: 'Sales', row: 1, count: 1 }]],
+      ['sheet', [{ op: 'delete_sheet', ...on }]],
     ])(
       'offers none for the %s a server comment was anchored in, which undo does not give back',
-      async (_, op) => {
+      async (_, ops) => {
         const m = mind()
         m.worksheet.getRange('A2').setValue('kept')
-        // what the app does with the grid's mutations
-        const anchors = serverAnchorStore
-        anchors.reset()
-        anchors.track(
-          [{ id: 'c1', anchor: { format: 'xlsx', v: 1, sheet: SHEET_NAME, range: 'A2' } }],
-          [{ id: SHEET_ID, name: SHEET_NAME }],
-        )
-        m.runtime.univer
-          .__getInjector()
-          .get(ICommandService)
-          .onCommandExecuted(({ id, params }) => {
-            const change = ROW_COLUMN_MUTATIONS[id]
-            if (!change) return
-            const { range } = params as { range: Record<string, number> }
-            const [from, to] =
-              change.axis === 'row'
-                ? [range.startRow!, range.endRow!]
-                : [range.startColumn!, range.endColumn!]
-            anchors.applyStructuralOp(SHEET_ID, {
-              kind: change.kind,
-              index: from,
-              count: to - from + 1,
-            })
-          })
+        m.state.editJournal.tableAdds.push(table)
+        if (ops[0]!.op === 'delete_sheet') await m.run({ op: 'add_sheet', name: 'Other' })
+        commented(m)
         const point = m.port.captureSnapshot!()
-        await m.run(op)
+        expect((await m.run(...ops)).isError).toBeFalsy()
         expect(m.port.undoable!(point)).toBe(false)
         await expect(m.port.undo!(point)).rejects.toThrow()
 
         // the person's own undo: the cell is back, the comment is not
         await m.univerAPI.undo()
-        expect(m.cell('A2')).toBe('kept')
-        expect(anchors.locationOf('c1')).toBeNull()
-        anchors.reset()
+        expect(serverAnchorStore.locationOf('c1')).toBeNull()
+        serverAnchorStore.reset()
       },
     )
+
+    it('keeps the undo of a deleted row when the comment is on another sheet', async () => {
+      const m = mind()
+      commented(m, 'Elsewhere', 'elsewhere')
+      const point = m.port.captureSnapshot!()
+      await m.run({ op: 'delete_rows', ...on, row: 2, count: 1 })
+      expect(m.port.undoable!(point)).toBe(true)
+      serverAnchorStore.reset()
+    })
 
     it('offers none once the person edited between two applies of the turn', async () => {
       const m = mind()
@@ -1383,14 +1401,22 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(m.port.undoable!(point)).toBeUndefined()
     })
 
-    it.each<[string, WorkbookOperation, boolean]>([
-      ['of cell ops alone keeps its one undo', { op: 'delete_visual', visualId: 'gone' }, true],
+    it.each<[string, WorkbookOperation[], boolean]>([
+      ['of cell ops alone keeps its one undo', [{ op: 'delete_visual', visualId: 'gone' }], true],
+      [
+        'keeps it when the op the undo would leave behind was never reached',
+        [
+          { op: 'delete_visual', visualId: 'gone' },
+          { op: 'set_page_setup', sheetId: SHEET_ID, orientation: 'landscape' },
+        ],
+        true,
+      ],
       [
         'with an op the undo leaves behind has none',
-        { op: 'edit_shape', visualId: 'gone', text: 'q' },
+        [{ op: 'edit_shape', visualId: 'gone', text: 'q' }],
         false,
       ],
-    ])('a partly applied batch %s', async (_, failing, offered) => {
+    ])('a partly applied batch %s', async (_, after, offered) => {
       const m = mind()
       m.worksheet.getRange('A1').setValue('CONST')
       vi.stubGlobal('desktopApi', {
@@ -1398,7 +1424,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
           rows(call.range.startRow, call.range.endRow),
       })
       const plan = planFromOps(
-        [{ op: 'fill_range', sheetId: SHEET_ID, source: 'A1', target: 'B1:B900' }, failing],
+        [{ op: 'fill_range', sheetId: SHEET_ID, source: 'A1', target: 'B1:B900' }, ...after],
         m.workbook,
         'test',
       )

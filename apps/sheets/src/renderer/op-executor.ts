@@ -390,7 +390,7 @@ async function applyChangePlanNow(
     setMessage(reason)
     return { ok: false, reason }
   }
-  /** the ops that are done */
+  /** the ops begun: the one that fails may have written part of itself */
   const ran = new Set<WorkbookOperation['op']>()
   try {
     // Structural and layout changes go through the same facade commands as
@@ -440,8 +440,8 @@ async function applyChangePlanNow(
         throw new Error(t('appWorkbookStructureLocked'))
       }
       for (const op of plannedOps) {
-        await executeOp(op, run)
         ran.add(op.op)
+        await executeOp(op, run)
       }
       setPendingEdits(journalSize(state.editJournal))
       // Grow each target worksheet inside the undo batch before any cellChanges
@@ -547,8 +547,7 @@ async function applyChangePlanNow(
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')
     setMessage(reason)
     if (!undoBatch.wrote) return { ok: false, reason }
-    // the op that failed may have written part of itself: every planned op counts
-    const undoEntry = provenUndo(undoBatch, [...ran, ...opsOf(plan).map((op) => op.op)])
+    const undoEntry = provenUndo(undoBatch, ran)
     return { ok: false, reason, partiallyApplied: true, ...(undoEntry ? { undoEntry } : {}) }
   } finally {
     undoBatch.settle()

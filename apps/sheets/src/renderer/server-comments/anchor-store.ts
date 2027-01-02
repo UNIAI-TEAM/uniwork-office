@@ -184,6 +184,10 @@ export function shiftRange(range: CellRange, op: StructuralJournalOp): CellRange
   }
 }
 
+function cellCount(range: CellRange): number {
+  return (range.endRow - range.startRow + 1) * (range.endColumn - range.startColumn + 1)
+}
+
 function inside(range: CellRange, outer: CellRange): boolean {
   return (
     range.startRow >= outer.startRow &&
@@ -253,6 +257,8 @@ export class ServerAnchorStore {
   private listeners = new Set<Listener>()
   private version = 0
   private epoch = 0
+  /** how often an edit lost an anchor or cut it short: an undo gives neither back */
+  losses = 0
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
@@ -263,11 +269,6 @@ export class ServerAnchorStore {
 
   /** bumps on every reset: the panel re-tracks its listed roots against the reopened workbook */
   getEpoch = (): number => this.epoch
-
-  /** a comment points at a place of this workbook */
-  anchored(): boolean {
-    return [...this.entries.values()].some(Boolean)
-  }
 
   /** another workbook opened (or the same one reopened without a Save): nothing carries over */
   reset(): void {
@@ -435,6 +436,7 @@ export class ServerAnchorStore {
       if (!at) continue
       const next = applyLogEntry(at, entry)
       if (next === at) continue
+      if (!next || cellCount(next.range) < cellCount(at.range)) this.losses += 1
       this.entries.set(id, next)
       changed = true
     }

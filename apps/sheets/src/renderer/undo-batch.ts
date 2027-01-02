@@ -32,8 +32,8 @@ export interface UndoBatch {
   wrote: boolean
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
-  /** a server comment was anchored in the workbook when the batch began */
-  readonly anchored: boolean
+  /** server comment anchors lost before the batch began (`serverAnchorStore.losses`) */
+  readonly anchorLosses: number
   /** the one entry that holds this batch alone, while nothing lies on top of it */
   soleEntry(): object | undefined
   settle(): void
@@ -63,7 +63,7 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     cells: 0,
     dropped: false,
     wrote: false,
-    anchored: serverAnchorStore.anchored(),
+    anchorLosses: serverAnchorStore.losses,
     get waiting() {
       return waiting
     },
@@ -160,22 +160,19 @@ export const LEAVES_BEHIND: ReadonlySet<WorkbookOperation['op']> = new Set([
   'delete_table_column',
   'delete_table',
   'add_pivot',
+  'refresh_pivot',
   'set_page_setup',
   'protect_sheet',
   'add_sparkline',
   'edit_shape',
 ])
 
-const DELETES_LINES: ReadonlySet<WorkbookOperation['op']> = new Set(['delete_rows', 'delete_cols'])
-
 /** The undo entry that takes back all an apply of `ops` did, or nothing. */
 export function provenUndo(
   batch: UndoBatch,
   ops: Iterable<WorkbookOperation['op']>,
 ): object | undefined {
-  const leaves = [...ops].some(
-    // undo brings a deleted line back, not the server comment that was anchored in it
-    (op) => LEAVES_BEHIND.has(op) || (batch.anchored && DELETES_LINES.has(op)),
-  )
-  return leaves ? undefined : batch.soleEntry()
+  // undo brings a deleted row or sheet back, not the server comment that was anchored in it
+  if (serverAnchorStore.losses !== batch.anchorLosses) return undefined
+  return [...ops].some((op) => LEAVES_BEHIND.has(op)) ? undefined : batch.soleEntry()
 }
