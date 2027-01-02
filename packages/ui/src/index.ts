@@ -255,7 +255,7 @@ export {
   notchStep,
   type ZoomWheelIntent,
 } from './wheel-zoom'
-export { AiModelPicker, type AiModelPickerBridge } from './AiModelPicker'
+export { AiModelPicker, type AiModelChoice, type AiModelPickerBridge } from './AiModelPicker'
 export { setAiModelNeedHint, useAiModelNeedAction, useAiModelNeedHint } from './ai-model-need'
 export { ProviderLogo } from './provider-logos'
 export { useRedactLabelField } from './use-redact-label'
