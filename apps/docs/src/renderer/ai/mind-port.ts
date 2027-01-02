@@ -323,16 +323,26 @@ function describeEdit(
   const { name, input } = call
   const { doc } = editor.state
   const reads = readsUpTo(call)
-  if (earlier.some((other) => (movesFrom(other) ?? Infinity) <= reads)) throw new Error(MOVED)
+  // the ops of `apply_ops` calls before this one are walked with it; no other edit's are
+  const walked = name === 'apply_ops' ? earlier.filter((other) => other.name === 'apply_ops') : []
+  if (earlier.some((other) => !walked.includes(other) && (movesFrom(other) ?? Infinity) <= reads)) {
+    throw new Error(MOVED)
+  }
   // what an edit before this one leaves is no longer the document the selection was frozen in
   const scope = earlier.length === 0 ? frozenScope(editor, frozen) : null
   const lines = (): string[] => {
     switch (name) {
       case 'apply_ops': {
-        const ops = Array.isArray(input.ops) ? input.ops : []
+        const opsOf = (other: AgentToolCall): unknown[] =>
+          Array.isArray(other.input.ops) ? other.input.ops : []
+        const ops = opsOf(call)
+        const before = walked.flatMap(opsOf)
         const found: string[] = []
+        let at = 0
         // each op is read against what the ones before it leave, as it will run
-        const runs = walkOps(editor, ops, scope, (op, at) => found.push(...opLines(at, op)))
+        const runs = walkOps(editor, [...before, ...ops], scope, (op, now) => {
+          if (at++ >= before.length) found.push(...opLines(now, op))
+        })
         return runs ? found : ops.flatMap((op) => opLines(doc, op))
       }
       case 'insert_content':

@@ -460,6 +460,11 @@ describe('Word’s Mind port under a card of "ask"', () => {
       goes('willDeleteRow', 'Pear'),
       goes('willDeleteColumn', 'Qty'),
     ])
+    // the same two rows, sent as two calls of one step
+    const first = { id: 'a', name: 'apply_ops', input: { ops: ops.slice(0, 1) } }
+    const second = { id: 'b', name: 'apply_ops', input: { ops: ops.slice(1, 2) } }
+    const lines = await w.port.describe!(second, [first])
+    expect(lines.map((line) => line.where)).toEqual([goes('willDeleteRow', 'Pear')])
   })
 
   it('shows no card for an edit that an earlier one of the card moves', () => {
