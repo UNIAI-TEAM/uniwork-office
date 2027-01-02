@@ -6078,6 +6078,14 @@ export function App({
             verified = { ok: false, reason: t('appApplyTxFailed') }
             return verified
           }
+          // the edit lock may have arrived while the change was on its way here
+          if (aiViewOnlyRef.current || isViewOnly()) {
+            const reason = t('aiViewOnlyNotice')
+            setMessage(reason)
+            reportFailure(reason)
+            verified = { ok: false, reason }
+            return verified
+          }
           // The reader throws when a planned sheet no longer exists — treat that as
           // drift too (the plan can no longer apply as previewed).
           let stillMatches: boolean
