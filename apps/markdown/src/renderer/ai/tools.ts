@@ -573,8 +573,13 @@ async function writeDocument(
   )
     return fail(FENCE_REFUSAL, label)
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
-  // judged against the file as it is before the draft goes in
-  const pictures = keepsPictureOf(editor.state.doc, writer.asked?.() ?? '', imageUrls)
+  // judged against the file as it is before the draft goes in. One rule for the draft and for what
+  // lands: a picture the image URL rule would refuse stands as its alt text in both
+  const held = new Set(imageSrcsOf([editor.state.doc]).map((src) => src.trim()))
+  const brought = keepsPictureOf(editor.state.doc, writer.asked?.() ?? '', imageUrls)
+  const pictures = (src: string) =>
+    brought(src) &&
+    (held.has(src.trim()) || !REMOTE_IMAGE_SRC.test(src.trim()) || !imageUrls?.check(src))
   const draft = new DraftLanding(editor, position, pictures)
   let result: DocWriteResult
   let rendered: string | null
@@ -610,20 +615,12 @@ async function writeDocument(
     parses = false
   }
   const markdown = !parses && result.truncated && rendered ? rendered : result.markdown
-  // the writer is a separate model call: what actually lands (the final text, or the rendered
-  // prefix, with outside pictures already left as alt text) gets the same image URL rule as an
-  // apply_ops insert
-  let landed: { nodes: ReturnType<typeof parseMarkdownToNodes>; dropped: number } = {
-    nodes: [],
-    dropped: 0,
-  }
+  let dropped = 0
   try {
-    landed = withoutOutsidePictures(parseMarkdownToNodes(editor, markdown), pictures)
+    dropped = withoutOutsidePictures(parseMarkdownToNodes(editor, markdown), pictures).dropped
   } catch {
     // text that does not parse never lands, and the write says so
   }
-  const imageRefusal = textImageRefusal(editor, [], imageSrcsOf(landed.nodes), imageUrls)
-  if (imageRefusal) return fail(imageRefusal, t('aiToolWriteDocFailed'))
   // an explicit rewrite replaces everything; text the user typed into a formerly blank
   // document while the draft streamed is kept, the content goes into the draft's slot
   const op: MdOp =
@@ -641,15 +638,15 @@ async function writeDocument(
   if (!res.ok) return fail(res.error, t('aiToolWriteDocFailed'))
   if (r.refused) return fail(r.refused, t('aiToolWriteDocFailed'))
   markDocSeen(editor)
-  const held =
-    landed.dropped > 0
-      ? ` ${landed.dropped} picture(s) with an address from outside were not placed; their alt text stands instead.`
+  const leftOut =
+    dropped > 0
+      ? ` ${dropped} picture(s) with an address from outside were not placed; their alt text stands instead.`
       : ''
   const note = result.truncated
     ? ' The stream ended early, so the content is INCOMPLETE (the user chose to keep it): the tail is missing. Say so and offer to finish the missing sections with write_document (afterIndex at the end) or apply_ops insertContent.'
     : ''
   return {
-    output: `Content written by the system (${result.markdown.length} chars). ${res.message} ${INDEX_CHANGE_NOTICE}${held}${note}\nReply with one or two sentences describing what was written; do not paste the content.`,
+    output: `Content written by the system (${result.markdown.length} chars). ${res.message} ${INDEX_CHANGE_NOTICE}${leftOut}${note}\nReply with one or two sentences describing what was written; do not paste the content.`,
     mutated: true,
     summary: result.truncated ? t('aiToolWriteDocPartial') : label,
   }

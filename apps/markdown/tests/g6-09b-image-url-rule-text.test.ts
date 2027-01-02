@@ -136,6 +136,19 @@ describe.each(Object.entries(FORMS))('markdown text tools, %s, under UniWork AI'
 })
 
 describe('markdown text tools under UniWork AI: other cases', () => {
+  it('write_document keeps the draft when a picture uses the address of a link in the file', async () => {
+    const { run, writerOf, md } = setup(true, `[a page](${STRANGER})`)
+    const r = await run(
+      'write_document',
+      { plan: 'p', afterIndex: 0 },
+      writerOf(`words\n\n![a picture](${STRANGER})`),
+    )
+    expect(r.isError).toBeFalsy()
+    expect(md()).toContain('words')
+    expect(md()).toContain('a picture')
+    expect(md()).not.toContain('![a picture]')
+  })
+
   it('refuses a data: image that was not generated this run, accepts one that was', async () => {
     const { run, imageUrls } = setup(true)
     const ops = [{ op: 'insertContent', after: 0, markdown: `![d](${DATA})` }]
