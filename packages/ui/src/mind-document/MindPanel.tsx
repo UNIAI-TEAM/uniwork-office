@@ -3,8 +3,9 @@
  * conversation the document holds, one box that both asks and edits, and the state the panel is in.
  * It draws with the Ask Mind thread and box, so it looks as Mind does everywhere.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactElement, ReactNode } from 'react'
+import type { MindMapTreeNode } from '@genoffice/agent-core'
 import { isRtlLang } from '@genoffice/i18n'
 import { AiQueueStrip } from '../AiQueueStrip'
 import { UniworkDisclosure, UniworkDisclosureShort } from '../ai-uniwork-composer'
@@ -68,6 +69,11 @@ export interface MindPanelProps {
    * it back, until something is asked in the chat on screen
    */
   editsDirectly?: boolean
+  /**
+   * The card of a mind map a tool of the editor handed over, with the editor's own actions; it
+   * stands under the answer of its turn
+   */
+  mindMapCard?: ((tree: MindMapTreeNode) => ReactNode) | undefined
 }
 
 /** what the host puts in the box and around it */
@@ -82,6 +88,7 @@ type BoxSlots = Pick<
   | 'asking'
   | 'starters'
   | 'editsDirectly'
+  | 'mindMapCard'
 >
 
 /** the "+" of the editors: files, and the installed skills where there are any */
@@ -307,6 +314,12 @@ function Chat({
           waiting={asked}
           {...(session.host?.feedback ? {} : { onFeedback: null })}
           quoteOf={session.quoteOf}
+          under={(answerId) => {
+            const maps = slots.mindMapCard ? session.mapsOf(answerId) : []
+            return maps.length > 0
+              ? maps.map((tree, i) => <Fragment key={i}>{slots.mindMapCard!(tree)}</Fragment>)
+              : null
+          }}
           rollBack={(messageId) => {
             const press = session.rollBack(messageId)
             return press && { label: mindText(lang, 'rollBack'), press }
@@ -322,7 +335,7 @@ function Chat({
           }
           // the queue or a card growing under the thread shortens it, as the work line does
           tail={{
-            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${asked}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}`,
+            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${asked}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}:${session.mapCount}`,
             node:
               workKey || session.review || slots.below ? (
                 <>

@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  type MindMapTreeNode,
   MIND_NOT_PERMITTED,
   MindRouteError,
   type MindEditorPort,
@@ -164,6 +165,9 @@ export interface MindSession {
   rollBack(messageId: string): (() => void) | undefined
   /** what the selection chip said of the question behind this answer */
   quoteOf(answerId: string): string | undefined
+  /** the mind maps to draw under this answer */
+  mapsOf(answerId: string): readonly MindMapTreeNode[]
+  mapCount: number
   /** add to the queue, with what the box holds now */
   enqueue(question: string): void
   /** the skills chosen for the next message */
@@ -952,6 +956,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     usage: mind.usage,
     rollBack: mind.rollBack,
     quoteOf: mind.quoteOf,
+    mapsOf: mind.mapsOf,
+    mapCount: mind.mapCount,
     stream,
     conversationId: mind.conversationId,
     title,
