@@ -1,17 +1,11 @@
 /**
  * The Markdown skill as the document's Mind gets it. The server has its own search and picture
- * tools and guards them, so the editor declares none that reaches outside; the panel has no place
- * for a mind map card, so that one is not offered either. A .txt / .json file has no block
- * document behind it, so it is only read.
+ * tools and guards them, so the editor declares none that reaches outside. A .txt / .json file has
+ * no block document behind it, so it is only read.
  */
 import type { AgentSkill, AgentToolDef } from '@genoffice/agent-core'
 
-const NOT_FOR_MIND: ReadonlySet<string> = new Set([
-  'web_search',
-  'image_search',
-  'generate_image',
-  'generate_mindmap',
-])
+const NOT_FOR_MIND: ReadonlySet<string> = new Set(['web_search', 'image_search', 'generate_image'])
 
 /** for a host that downloads no picture: Mind's own arrive as bytes and can still be placed */
 const PLACE_PICTURE: AgentToolDef = {
