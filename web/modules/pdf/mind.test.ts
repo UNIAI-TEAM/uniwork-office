@@ -52,8 +52,10 @@ describe('the PDF frame and the document Mind', () => {
     const host = (await api.mindHost(path))!
     const sent = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
     let context = ''
-    const ask = async (key: string): Promise<unknown> => {
-      const body = { request_key: key, context: 'read ref "document:doc-1" range "2"' }
+    let body: object = {}
+    const ask = async (key: string, again = false): Promise<unknown> => {
+      // a transport retry posts the very request again
+      if (!again) body = { request_key: key, context: 'read ref "document:doc-1" range "2"' }
       await host.routes.start(body as never).catch(() => {})
       const posted = JSON.parse(String(sent.mock.calls.at(-1)![1]!.body))
       context = posted.context
@@ -80,7 +82,8 @@ describe('the PDF frame and the document Mind', () => {
     expect(await ask('k')).toBe('v1')
     expect(context).not.toContain('document:doc-1')
     expect(api.mindReadRef(path)).toBeNull()
-    expect(await ask('k')).toBe('v1')
+    expect(await ask('k', true)).toBe('v1')
+    expect(context).not.toContain('document:doc-1')
     api.mindRun(false)
     // a question not sent before goes by what is on screen
     api.mindRun(true)

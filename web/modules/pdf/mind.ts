@@ -26,6 +26,8 @@ export function pdfMindMembers(
   let running = false
   /** the version the turn under way answers reads from; none outside one, or for one joined */
   let asked: string | undefined
+  /** the version on screen when the context of the question under way was built */
+  let built: string | undefined
   /** what each question was first sent with: sent again, it follows the turn that one opened */
   const firstSent = new Map<string, string | undefined>()
   // Mind's server read answers from the version a turn is started with
@@ -34,15 +36,16 @@ export function pdfMindMembers(
     routes: {
       ...host.routes,
       start: (body) => {
-        // the one the context of this request was built from
-        const built = running ? asked : shown
+        // one request is sent several times with the same context: what it was built from
+        // does not move with what the reads go by
+        const shownThen = running ? built : shown
         // one question, one version: sent again it may open the turn, or follow the one it opened
-        if (!firstSent.has(body.request_key)) firstSent.set(body.request_key, built)
+        if (!firstSent.has(body.request_key)) firstSent.set(body.request_key, shownThen)
         const named = firstSent.get(body.request_key)
         if (running) asked = named
         // a ref the context gives with a page of another version must open nothing
         const context =
-          named === built
+          named === shownThen
             ? body.context
             : body.context.split(`document:${opened}`).join('document:unavailable')
         const request = { ...body, context, ...(named ? { file_version_id: named } : {}) }
@@ -71,7 +74,7 @@ export function pdfMindMembers(
     mindRun: (run: boolean, stop?: () => void, joined?: boolean) => {
       running = run
       // a turn followed again was asked elsewhere: which version it reads is not known here
-      asked = run && !joined ? shown : undefined
+      built = asked = run && !joined ? shown : undefined
       if (run) frameAiRun.begin('mind', stop)
       else frameAiRun.end('mind')
     },
