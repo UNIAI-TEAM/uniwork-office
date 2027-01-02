@@ -183,14 +183,12 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
     Object.values(params).every(Boolean)
       ? { key: quoted, what: mindText(lang, quoted, params) }
       : { key: plain, what: words(plain) }
+  /** the new page is blank, so the line adds a page and no content */
   const newPage = (after: unknown): string => {
-    const what = words('willAdd')
-    if (Number(after) === 0) return t('aiMindNewFirstPage', { what })
+    if (Number(after) === 0) return t('aiMindNewFirstPage')
     const page = shownAt(Number(after))
     // a page an earlier call of the same card adds has no place yet
-    return page === undefined
-      ? t('aiMindNewPage', { what })
-      : t('aiMindNewPageAfter', { what, page: String(page) })
+    return page === undefined ? t('aiMindNewPage') : t('aiMindNewPageAfter', { page: String(page) })
   }
 
   /** a deletion is listed every time: two alike are two things gone */

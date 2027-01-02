@@ -98,11 +98,23 @@ describe('the card of a PDF edit', () => {
   })
 
   it('says where a new page goes only when that page is there', () => {
-    expect(said('insert_blank_page', { after_page: 0 })).toEqual(['Add content, a new first page'])
-    expect(said('insert_blank_page', { after_page: 3 })).toEqual([
-      'Add content, a new page after page 1',
-    ])
-    expect(said('insert_blank_page', { after_page: 9 })).toEqual(['Add content, a new page'])
+    expect(said('insert_blank_page', { after_page: 0 })).toEqual(['Add a blank first page'])
+    expect(said('insert_blank_page', { after_page: 3 })).toEqual(['Add a blank page after page 1'])
+    expect(said('insert_blank_page', { after_page: 9 })).toEqual(['Add a blank page'])
+  })
+
+  it('says a new page is blank, not that content is added, in a batch and in Vietnamese', () => {
+    const vietnamese: DescribeEditDeps = {
+      ...deps,
+      lang: 'vi',
+      t: (key, params) => translate('vi', key, params),
+    }
+    const ops = [{ op: 'insertBlankPage', after: 3 }]
+
+    expect(said('apply_ops', { ops })).toEqual(['Add a blank page after page 1'])
+    expect(
+      describeEdit({ id: 'c', name: 'apply_ops', input: { ops } }, vietnamese).map((l) => l.where),
+    ).toEqual(['Thêm trang trắng sau trang 1'])
   })
 
   it('reads a page range as the tools do', () => {
