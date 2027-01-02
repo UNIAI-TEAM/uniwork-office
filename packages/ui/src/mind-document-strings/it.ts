@@ -102,6 +102,7 @@ export const it = {
   willAddColumn: 'Aggiungi una colonna alla tabella accanto alla colonna «{text}»',
   willDeleteColumn: 'Elimina la colonna «{text}» della tabella',
   willDeleteTable: 'Elimina l’intera tabella «{text}»',
+  willDeleteEmptyTable: 'Elimina una tabella vuota',
   nthPlace: '{what} (posizione {number})',
   readOnly: 'La tua organizzazione consente a Mind solo di leggere e rispondere.',
   waitingYou: 'Mind attende la tua approvazione.',

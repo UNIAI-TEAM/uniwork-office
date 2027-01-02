@@ -103,6 +103,7 @@ export const hi = {
   willAddColumn: 'तालिका में “{text}” स्तंभ के पास स्तंभ जोड़ें',
   willDeleteColumn: 'तालिका का “{text}” स्तंभ हटाएँ',
   willDeleteTable: 'पूरी तालिका “{text}” हटाएँ',
+  willDeleteEmptyTable: 'एक खाली तालिका हटाएँ',
   nthPlace: '{what} (स्थान {number})',
   readOnly: 'आपका संगठन Mind को केवल पढ़ने और जवाब देने देता है।',
   waitingYou: 'Mind आपकी मंज़ूरी का इंतज़ार कर रहा है।',
