@@ -80,6 +80,7 @@ export const ko = {
   aiToolWritePageFailed: '페이지 생성 실패',
   aiToolWritePagePartial: '페이지 일부를 생성했습니다',
   aiWritingPage: '페이지 생성 중 · {lines}줄',
+  aiMindNoPictures: 'Mind는 아직 질문에 첨부한 그림을 읽을 수 없습니다.',
   aiPartialTitle: '페이지가 일부만 생성되었습니다',
   aiPartialBody: '{lines}줄을 받은 뒤 생성이 중단되었습니다. 이 부분을 사용할까요, 버릴까요?',
   aiPartialAdopt: '사용',

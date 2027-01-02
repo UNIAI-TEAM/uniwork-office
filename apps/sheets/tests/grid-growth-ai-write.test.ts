@@ -1794,7 +1794,11 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
   const BYTES = `iVBORw0KGgo${'A'.repeat(4001)}`
 
   /** one turn of Mind that adds a picture, the way its panel runs it */
-  async function turnAdds(path: string, panel: 'mind' | 'earlier' = 'mind') {
+  async function turnAdds(
+    path: string,
+    panel: 'mind' | 'earlier' = 'mind',
+    picture = { mime: 'image/png', data: BYTES },
+  ) {
     const book = bootWorkbook(1000, 26, { rowCount: 10, columnCount: 7 }, true)
     installJournalSuppressionUndoFilter()
     withVisuals(book)
@@ -1853,7 +1857,7 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
       ],
       [{ frames: [runFrame(1), done(2, 'Xong')] }],
     )
-    server.picture = { mime: 'image/png', data: BYTES }
+    server.picture = picture
     const depth = book.undoDepth()
     await new MindTurn({ routes: server, editor: port, locale: () => 'vi' }).send('Chèn ảnh')
     const pictures = () => book.state.editJournal.visualAdds.filter((v) => v.kind === 'image')
@@ -1875,6 +1879,31 @@ describe('UNI-3062: a picture in the workbook’s Mind', () => {
     expect(t.undoDepth()).toBe(t.depth + 1)
     await t.univerAPI.undo()
     expect(t.pictures()).toEqual([])
+  })
+
+  it('draws a WebP one again as PNG, which the file can hold', async () => {
+    const close = vi.fn()
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 2, height: 2, close }))
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return { drawImage: () => {} }
+        }
+        async convertToBlob() {
+          const bytes = Uint8Array.from(atob(PNG.split(',')[1]!), (c) => c.charCodeAt(0))
+          return new Blob([bytes], { type: 'image/png' })
+        }
+      },
+    )
+    const t = await turnAdds(`mind-image:${ID}`, 'mind', {
+      mime: 'image/webp',
+      data: 'UklGRiQAAABXRUJQVlA4IA==',
+    })
+
+    expect(t.output).toContain('Auto-applied')
+    expect(t.pictures()).toMatchObject([{ mediaType: 'image/png', mediaDataUrl: PNG }])
+    expect(close).toHaveBeenCalled()
   })
 
   it('loads nothing from an address the model wrote', async () => {

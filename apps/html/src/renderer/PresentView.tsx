@@ -8,13 +8,16 @@ import type { FromInspector } from './preview/inspector-protocol'
  */
 export function PresentView({ title }: { title: string }) {
   const [url, setUrl] = useState<string | null>(null)
+  const [guarded, setGuarded] = useState(false)
   const frameRef = useRef<PreviewFrameHandle>(null)
 
   useEffect(() => {
     if (title) document.title = title
     let cancelled = false
     void window.htmlApi.getPreviewInfo().then((info) => {
-      if (!cancelled) setUrl(info.url)
+      if (cancelled) return
+      setGuarded(info.guarded === true)
+      setUrl(info.url)
     })
     return () => {
       cancelled = true
@@ -27,7 +30,14 @@ export function PresentView({ title }: { title: string }) {
 
   return (
     <div className="present-view">
-      <PreviewFrame ref={frameRef} url={url} nonce={0} zoom={100} onMessage={onMessage} />
+      <PreviewFrame
+        ref={frameRef}
+        url={url}
+        guarded={guarded}
+        nonce={0}
+        zoom={100}
+        onMessage={onMessage}
+      />
     </div>
   )
 }

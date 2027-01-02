@@ -7,6 +7,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import type { DragEvent, ReactElement, ReactNode } from 'react'
 import type { MindMapTreeNode } from '@genoffice/agent-core'
 import { isRtlLang } from '@genoffice/i18n'
+import { AiModelPicker, type AiModelPickerBridge } from '../AiModelPicker'
 import { AiQueueStrip } from '../AiQueueStrip'
 import { UniworkDisclosure, UniworkDisclosureShort } from '../ai-uniwork-composer'
 import { MindPlusGlyph } from '../mind-box/MindBox'
@@ -43,8 +44,8 @@ export interface MindPanelProps {
   elsewhere?: { id: string; title: string; onGoBack(): void } | undefined
   /** the host's own header controls (the side switch) */
   headerExtra?: ReactNode
-  /** the host's model picker, which stands beside the mode button */
-  modelPicker?: ReactNode
+  /** the editor's settings bridge: with it the model picker stands beside the mode button */
+  modelBridge?: AiModelPickerBridge | undefined
   /** the editor's chips of what goes with the question: the selection, attached files */
   chips?: ReactNode
   /**
@@ -79,7 +80,7 @@ export interface MindPanelProps {
 /** what the host puts in the box and around it */
 type BoxSlots = Pick<
   MindPanelProps,
-  | 'modelPicker'
+  | 'modelBridge'
   | 'chips'
   | 'control'
   | 'onAddFile'
@@ -215,7 +216,18 @@ function Composer({
         </>
       }
       onPasteFiles={slots.onPasteFiles}
-      rowEnd={slots.modelPicker}
+      rowEnd={
+        slots.modelBridge ? (
+          // the Mind box has no Send to hold: the server says when it cannot answer
+          <AiModelPicker
+            bridge={slots.modelBridge}
+            lang={lang}
+            gatesSend={false}
+            initial={session.modelChoice.current}
+            onChoice={(choice) => (session.modelChoice.current = choice)}
+          />
+        ) : null
+      }
       value={value}
       onValueChange={setValue}
       onSend={() => {

@@ -74,6 +74,8 @@ export interface SourceEditorHandle {
   revealRange(from: number, to: number, focus?: boolean): void
   /** the main selection in source offsets; null until the editor is mounted */
   getSelection(): (SourceRange & { empty: boolean }) | null
+  /** the editor's state with its history, as it is now; null until the editor is mounted */
+  getState(): EditorState | null
   undo(): boolean
   redo(): boolean
   canUndo(): boolean
@@ -407,6 +409,7 @@ export const SourceEditor = memo(
             text: view.state.sliceDoc(sel.from, sel.to),
           }
         },
+        getState: () => viewRef.current?.state ?? null,
         undo: () => (viewRef.current ? undo(viewRef.current) : false),
         redo: () => (viewRef.current ? redo(viewRef.current) : false),
         canUndo: () => (viewRef.current ? undoDepth(viewRef.current.state) > 0 : false),
