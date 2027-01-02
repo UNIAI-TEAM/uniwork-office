@@ -207,6 +207,32 @@ describe('HTML’s Mind dock', () => {
     expect(editor.text()).toBe(PAGE)
   })
 
+  it('takes a picture the turn was handed, and one undo takes it out', async () => {
+    const id = '01KABCDEFGHJKMNPQRSTVWXYZ0'
+    // longer than an address may be
+    const bytes = `iVBORw0KGgo${'A'.repeat(4001)}`
+    const editor = page(PAGE)
+    const op = {
+      op: 'str_replace',
+      old: 'Before</h1>',
+      new: `Before</h1><img src="mind-image:${id}">`,
+    }
+    const made = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'apply_ops', input: { ops: [op] } }])] },
+    ])
+    made.server.segments[1] = [answer('Done.')]
+    made.server.picture = { mime: 'image/png', data: bytes }
+    await mount(made, editor)
+    await ask('Add the picture')
+
+    expect(made.server.pictures).toEqual([id])
+    expect(editor.text()).toContain(`<img src="data:image/png;base64,${bytes}">`)
+    expect(editor.text()).not.toContain('mind-image:')
+    await act(async () => button(mindText(lang, 'undo'))!.click())
+    await settle()
+    expect(editor.text()).toBe(PAGE)
+  })
+
   it('tells the page view what the conversation has read', async () => {
     const clean = await mount(fakeHost(), page(PAGE))
     expect(clean.onMark.mock.calls.at(-1)).toEqual(['clean'])
