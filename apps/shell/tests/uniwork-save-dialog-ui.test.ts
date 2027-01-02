@@ -409,6 +409,7 @@ describe('SaveDialog refusals (role=alert field pattern)', () => {
     ['first_save_flush_failed', en.usErrFlushFailed],
     ['not_found', en.usErrNotFound],
     ['conflict', en.usErrAlreadyBound],
+    ['first_save_made_earlier', en.usErrMadeEarlier],
     ['idempotency_mismatch', docEn.uwErrIdempotencyMismatch],
     ['network', docEn.uwErrNetwork],
     ['too_large', docEn.uwErrTooLarge],

@@ -827,7 +827,7 @@ export type UniworkDocNameError = 'name_empty' | 'name_too_long' | 'folder_name_
  * disk (refused or timed out), so nothing was created. `first_save_bind_failed`
  * = the document was created but the local bind failed; the created document
  * was archived to the trash (restorable). `first_save_orphaned` = the create
- * landed and the compensating archive failed too; both carry `documentId` /
+ * landed and the document stayed where it is; both carry `documentId` /
  * `documentTitle` so the dialog can tell the person where the document is.
  */
 export type UniworkDocActionError =
@@ -844,6 +844,8 @@ export type UniworkDocActionError =
   | 'first_save_flush_failed'
   | 'first_save_bind_failed'
   | 'first_save_orphaned'
+  // UNI-3045: an earlier try made the document, and it is not as that try left it
+  | 'first_save_made_earlier'
 export type UniworkDocActionResult<T> =
   | { ok: true; value: T }
   | {

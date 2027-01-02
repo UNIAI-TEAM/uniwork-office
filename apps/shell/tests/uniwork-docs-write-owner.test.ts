@@ -48,7 +48,7 @@ const document = (status = 200, extra: Record<string, unknown> = {}) =>
       kind: 'file',
       title: 'a.docx',
       workspace_id: WS,
-      revision: '2',
+      revision: '1',
       my_level: 'manage',
       visibility: 'private',
       parent_id: null,
@@ -575,9 +575,10 @@ describe('a write goes out for the person and organization that started it', () 
       ids.set(request.key!, id)
       return document(201, { id })
     }
+    let reads = 0
     const made = serviceWith({
       answer: (request) => {
-        if (request.method === 'GET' && request.path.endsWith('/doc_1')) {
+        if (request.method === 'GET' && request.path.endsWith('/doc_1') && ++reads === 1) {
           made.who.orgId = 'org_b'
           return envelope(500, 'internal')
         }
@@ -780,12 +781,13 @@ describe('a write goes out for the person and organization that started it', () 
     (_s, large) => {
       // the parts of a Word file are looked into first, and this one is not much of a document
       const file = large ? 'b.md' : 'b.docx'
-      const save = (service: UniworkDocsService) =>
+      const save = (service: UniworkDocsService, more: Record<string, unknown> = {}) =>
         service.firstSave({
           workspaceId: WS,
           tabPath: join(dir, file),
           title: file,
           target: { kind: 'my_folder' },
+          ...more,
           ...OWNER,
         })
       const sum = (content: string) => createHash('sha256').update(content).digest('hex')
@@ -793,7 +795,13 @@ describe('a write goes out for the person and organization that started it', () 
       const cloud = () => {
         const docs = new Map<
           string,
-          { content: string; version: number; revision: number; trashed?: boolean }
+          {
+            content: string
+            version: number
+            revision: number
+            trashed?: boolean
+            extra?: Record<string, unknown>
+          }
         >()
         const byKey = new Map<string, string>()
         const sessions = new Map<string, { doc?: string; gone?: boolean }>()
@@ -810,7 +818,9 @@ describe('a write goes out for the person and organization that started it', () 
             id,
             revision: String(doc.revision),
             current_version: doc.version,
+            parent_id: 'fold_my',
             ...(doc.trashed ? { archived_at: '2026-12-01T00:00:00Z' } : {}),
+            ...doc.extra,
             file: {
               filename: file,
               mime_type: 'application/octet-stream',
@@ -882,7 +892,7 @@ describe('a write goes out for the person and organization that started it', () 
       type Cloud = ReturnType<typeof cloud>
 
       /** the document is made, then the next person signs in and may not read it */
-      const interrupted = async (server: Cloud) => {
+      const interrupted = async (server: Cloud, more = {}) => {
         const made = serviceWith({
           large,
           answer: (request) => {
@@ -893,12 +903,12 @@ describe('a write goes out for the person and organization that started it', () 
             return envelope(404, 'not_found')
           },
         })
-        expect(await save(made.service)).toEqual(REFUSED)
+        expect(await save(made.service, more)).toEqual(REFUSED)
         expect(server.archived).toEqual([])
       }
-      const again = async (server: Cloud, answer = server.answer) => {
+      const again = async (server: Cloud, answer = server.answer, more = {}) => {
         const made = serviceWith({ large, answer })
-        const saved = await save(made.service)
+        const saved = await save(made.service, more)
         return { saved, records: await made.attempts(), service: made.service }
       }
       const copyOf = (service: UniworkDocsService, id: string) => {
@@ -919,55 +929,208 @@ describe('a write goes out for the person and organization that started it', () 
         expect(copyOf(service, 'doc_1')).toContain(file)
       })
 
-      it('is bound to the same document when it was only renamed', async () => {
-        localFile(file)
-        const server = cloud()
-        await interrupted(server)
-        server.docs.get('doc_1')!.revision = 4
-        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
-        expect(server.docs.size).toBe(1)
-      })
-
-      it('leaves what was edited on the web meanwhile, however often it is tried', async () => {
-        localFile(file)
-        const server = cloud()
-        await interrupted(server)
-        server.docs.set('doc_1', { content: 'edited on the web', version: 2, revision: 2 })
+      const EDITED = { content: 'edited on the web', version: 2, revision: 2 }
+      const AS_MADE = { content: CONTENT, version: 1, revision: 1 }
+      const REFUSAL = { ok: false, error: 'first_save_made_earlier' }
+      /** the refusal: nothing written, made or trashed, and the record stays, however often */
+      const refused = async (server: Cloud, answer = server.answer, more = {}) => {
+        const before = structuredClone([...server.docs])
         for (let time = 0; time < 2; time += 1) {
-          const { saved, records, service } = await again(server)
-          expect(saved).toMatchObject({ ok: false, error: 'conflict' })
+          const { saved, records, service } = await again(server, answer, more)
+          expect(saved).toEqual(REFUSAL)
           expect(copyOf(service, 'doc_1')).toEqual([])
           expect(records).toBe(1)
         }
-        expect([...server.docs]).toEqual([
-          ['doc_1', { content: 'edited on the web', version: 2, revision: 2 }],
-        ])
+        expect([...server.docs]).toEqual(before)
         expect(server.archived).toEqual([])
-      })
+      }
 
-      it('makes a new document when the first one was put in the trash', async () => {
+      it.each([
+        ['edited', EDITED],
+        ['edited and put back', { ...AS_MADE, version: 3, revision: 3 }],
+        ['renamed or moved', { ...AS_MADE, revision: 2 }],
+        ['put in the trash', { ...AS_MADE, trashed: true }],
+        ['archived', { ...AS_MADE, extra: { shelved_at: '2026-12-01T00:00:00Z' } }],
+        ['left to read only', { ...AS_MADE, extra: { my_level: 'view' } }],
+        ['now in another workspace', { ...AS_MADE, extra: { workspace_id: 'ws_9' } }],
+      ])('refuses when the document was %s meanwhile', async (_case, doc) => {
         localFile(file)
         const server = cloud()
         await interrupted(server)
-        server.docs.get('doc_1')!.trashed = true
-        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_2' } })
-        expect(server.docs.size).toBe(2)
+        server.docs.set('doc_1', doc)
+        await refused(server)
       })
 
-      it.each([1, 2])('does not trash the document when read %s of it fails', async (failing) => {
+      it('refuses when the document is not in the folder of this save', async () => {
+        localFile(file)
+        const server = cloud()
+        const more = { target: { kind: 'folder', folderId: 'fold_1' } }
+        await interrupted(server, more)
+        await refused(server, server.answer, more)
+        server.docs.set('doc_1', { ...AS_MADE, extra: { parent_id: 'fold_1' } })
+        expect((await again(server, server.answer, more)).saved).toMatchObject({ ok: true })
+      })
+
+      it.each([
+        [403, 'document_restricted'],
+        [403, 'forbidden'],
+        [404, 'not_found'],
+        [410, 'document_deleted'],
+      ])('refuses when UniWork answers %s %s for the document', async (status, code) => {
         localFile(file)
         const server = cloud()
         await interrupted(server)
-        let reads = 0
-        const { saved } = await again(server, (request) =>
-          request.method === 'GET' && request.path.endsWith('/doc_1') && ++reads === failing
-            ? envelope(500, 'internal')
+        await refused(server, (request) =>
+          request.method === 'GET' && request.path.endsWith('/doc_1')
+            ? envelope(status, code)
             : server.answer(request),
         )
-        expect(saved).toMatchObject({ ok: false })
+      })
+
+      it.each([404, 410, 502])(
+        'can be tried again after a bare %s, which is not an answer of UniWork',
+        async (status) => {
+          localFile(file)
+          const server = cloud()
+          await interrupted(server)
+          const { saved, records } = await again(server, (request) =>
+            request.method === 'GET' && request.path.endsWith('/doc_1')
+              ? new Response('<html>', { status })
+              : server.answer(request),
+          )
+          expect(saved).toMatchObject({ ok: false, error: 'server_error' })
+          expect(records).toBe(1)
+          expect(server.archived).toEqual([])
+          expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+          expect(server.docs.size).toBe(1)
+        },
+      )
+
+      it('makes a new document at once under another name', async () => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        server.docs.set('doc_1', EDITED)
+        const made = serviceWith({ large, answer: server.answer })
+        expect(await save(made.service)).toEqual(REFUSAL)
+        expect(await save(made.service, { title: `new ${file}` })).toMatchObject({
+          ok: true,
+          value: { id: 'doc_2' },
+        })
+        expect(server.docs.get('doc_1')).toEqual(EDITED)
+        expect(server.archived).toEqual([])
+      })
+
+      it('does not trash the document when this device cannot keep the copy', async () => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        const made = serviceWith({ large, answer: server.answer })
+        vi.spyOn(made.service.store, 'write').mockRejectedValue(new Error('disk full'))
+        expect(await save(made.service)).toMatchObject({ ok: false, error: 'first_save_orphaned' })
         expect(server.archived).toEqual([])
         expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
-        expect(server.docs.size).toBe(1)
+      })
+
+      describe('a document this very try made, whose bind fails', () => {
+        const failing = async (server: Cloud, answer = server.answer) => {
+          const made = serviceWith({ large, answer })
+          vi.spyOn(made.service.store, 'write').mockRejectedValue(new Error('disk full'))
+          return { saved: await save(made.service), records: await made.attempts() }
+        }
+        const STAYED = { ok: false, error: 'first_save_orphaned', documentId: 'doc_1' }
+
+        it('goes to the trash when nobody changed it, and the next try makes another', async () => {
+          localFile(file)
+          const server = cloud()
+          expect(await failing(server)).toMatchObject({
+            saved: { ok: false, error: 'first_save_bind_failed' },
+            records: 0,
+          })
+          expect(server.archived).toEqual(['doc_1'])
+          expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_2' } })
+        })
+
+        it('stays when somebody changed it meanwhile', async () => {
+          localFile(file)
+          const server = cloud()
+          let reads = 0
+          const answer = (request: Seen) => {
+            if (request.method === 'GET' && request.path.endsWith('/doc_1') && ++reads === 2) {
+              server.docs.set('doc_1', EDITED)
+            }
+            return server.answer(request)
+          }
+          expect(await failing(server, answer)).toMatchObject({ saved: STAYED, records: 1 })
+          expect(server.archived).toEqual([])
+          await refused(server)
+        })
+
+        it('stays when it cannot be read again', async () => {
+          localFile(file)
+          const server = cloud()
+          let reads = 0
+          const answer = (request: Seen) =>
+            request.method === 'GET' && request.path.endsWith('/doc_1') && ++reads === 2
+              ? envelope(500, 'internal')
+              : server.answer(request)
+          expect(await failing(server, answer)).toMatchObject({ saved: STAYED, records: 1 })
+          expect(server.archived).toEqual([])
+          expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        })
+
+        it('stays when the next person signs in during that read', async () => {
+          localFile(file)
+          const server = cloud()
+          let reads = 0
+          const made = serviceWith({
+            large,
+            answer: (request) => {
+              if (request.method === 'GET' && request.path.endsWith('/doc_1') && ++reads === 2) {
+                made.who.accountId = 'acc_2'
+              }
+              return server.answer(request)
+            },
+          })
+          vi.spyOn(made.service.store, 'write').mockRejectedValue(new Error('disk full'))
+          expect(await save(made.service)).toEqual(REFUSED)
+          expect(server.archived).toEqual([])
+        })
+      })
+
+      it('writes no copy of a document this try made that holds other bytes', async () => {
+        localFile(file)
+        const server = cloud()
+        server.bytes = 'the file as it was for a moment'
+        const made = serviceWith({ large, answer: server.answer })
+        const copies = [
+          vi.spyOn(made.service.store, 'writeWorkingCopy'),
+          vi.spyOn(made.service.store, 'copyIntoWorkingCopy'),
+        ]
+        expect(await save(made.service)).toMatchObject({
+          ok: false,
+          error: 'first_save_bind_failed',
+        })
+        for (const copy of copies) expect(copy).not.toHaveBeenCalled()
+        expect(server.archived).toEqual(['doc_1'])
+      })
+
+      it('refuses a document this try made that somebody edited before it was bound', async () => {
+        localFile(file)
+        const server = cloud()
+        const made = serviceWith({
+          large,
+          answer: (request) => {
+            if (request.method === 'GET' && request.path.endsWith('/doc_1')) {
+              server.docs.set('doc_1', EDITED)
+            }
+            return server.answer(request)
+          },
+        })
+        expect(await save(made.service)).toEqual(REFUSAL)
+        expect(server.archived).toEqual([])
+        expect(copyOf(made.service, 'doc_1')).toEqual([])
+        await refused(server)
       })
 
       it('finds the document whose making was answered to somebody else', async () => {
@@ -987,28 +1150,56 @@ describe('a write goes out for the person and organization that started it', () 
 
       if (!large) return
 
-      it('trashes the document of a file that changed while it went up', async () => {
+      it('refuses the document of a file that changed while it went up in an earlier try', async () => {
         localFile(file)
         const server = cloud()
         server.bytes = 'the file as it was for a moment'
         await interrupted(server)
-        server.bytes = CONTENT
-        expect((await again(server)).saved).toMatchObject({
+        await refused(server)
+      })
+
+      it('trashes what it made in one request after the server found the file too small', async () => {
+        localFile(file)
+        const server = cloud()
+        const made = serviceWith({
+          large,
+          answer: (request) =>
+            request.path.endsWith('/upload-sessions')
+              ? envelope(422, 'upload_session_too_small')
+              : server.answer(request),
+        })
+        vi.spyOn(made.service.store, 'write').mockRejectedValue(new Error('disk full'))
+        expect(await save(made.service)).toMatchObject({
           ok: false,
           error: 'first_save_bind_failed',
         })
         expect(server.archived).toEqual(['doc_1'])
-        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_2' } })
       })
 
-      it('does not trash such a document once somebody did anything to it', async () => {
+      it('finds the document by its session when the id could not be put on record', async () => {
         localFile(file)
         const server = cloud()
-        server.bytes = 'the file as it was for a moment'
-        await interrupted(server)
-        server.docs.get('doc_1')!.revision = 2
-        expect((await again(server)).saved).toMatchObject({ ok: false, error: 'conflict' })
-        expect(server.archived).toEqual([])
+        const sessions = UPLOAD_SESSIONS_STORE_REGISTRATION.name
+        const made = serviceWith({
+          large,
+          answer: (request) =>
+            request.method === 'GET' && request.path.endsWith('/doc_1')
+              ? envelope(500, 'internal')
+              : server.answer(request),
+        })
+        const store = made.service as unknown as {
+          saveFirstSaveRecord(attempt: { documentId?: string }, state: unknown): Promise<boolean>
+        }
+        const real = store.saveFirstSaveRecord.bind(made.service)
+        vi.spyOn(store, 'saveFirstSaveRecord').mockImplementation(async (attempt, state) =>
+          attempt.documentId ? false : real(attempt, state),
+        )
+        expect(await save(made.service)).toMatchObject({ ok: false, error: 'first_save_orphaned' })
+        expect(await made.attempts(sessions)).toBe(1)
+        const back = serviceWith({ large, answer: server.answer })
+        expect(await save(back.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+        expect(await back.attempts(sessions)).toBe(0)
       })
 
       it('makes one document of a session that a cancelled upload had left', async () => {

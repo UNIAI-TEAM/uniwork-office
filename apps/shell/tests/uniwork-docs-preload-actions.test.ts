@@ -297,6 +297,7 @@ describe('the SAVE-01 first-save bridge members (S01-R1-7)', () => {
       'first_save_flush_failed',
       'first_save_bind_failed',
       'first_save_orphaned',
+      'first_save_made_earlier',
       'invalid_destination',
     ]) {
       const denied = await loadBridge({ ok: false, error })

@@ -234,6 +234,8 @@ export function firstSaveErrorText(failure: SaveFailure, t: TFn, dateLocale: str
       return t('usErrBindFailed', named)
     case 'first_save_orphaned':
       return t('usErrOrphaned', named)
+    case 'first_save_made_earlier':
+      return t('usErrMadeEarlier')
     case 'conflict':
       return t('usErrAlreadyBound')
     case 'not_found':

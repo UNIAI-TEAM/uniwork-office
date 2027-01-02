@@ -30,6 +30,8 @@ export const hu = {
     '„{title}” létrejött ({id}), de nem sikerült ehhez a laphoz kapcsolni. A dokumentum a kukába került, ahonnan visszaállítható.',
   usErrOrphaned:
     '„{title}” létrejött a UniWorkben ({id}), de nem sikerült ehhez a laphoz kapcsolni vagy a kukába helyezni. Használja vagy törölje a dokumentumot a UniWorkben.',
+  usErrMadeEarlier:
+    'Egy korábbi mentés már létrehozta ezt a dokumentumot a UniWorkben. Nyissa meg a UniWorkből, vagy mentse más néven új dokumentum létrehozásához.',
   usErrAlreadyBound: 'Ez a lap már UniWork-dokumentumhoz kapcsolódik. Mentse a szokásos módon.',
   usErrNotFound:
     'A mentendő fájl vagy a kiválasztott mappa nem található. Válassza ki újra a mentési helyet, majd próbálja újra.',

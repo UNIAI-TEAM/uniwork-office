@@ -329,7 +329,10 @@ function fakeServer(
     archived: false,
     revision: 41,
     /** every document the server now holds, by id */
-    documents: new Map<string, { title: string; bytes: Uint8Array; archived?: boolean }>(),
+    documents: new Map<
+      string,
+      { title: string; bytes: Uint8Array; archived?: boolean; revision?: number }
+    >(),
     /** D's create dedupe: the row id a create Idempotency-Key produced */
     createdByKey: new Map<string, string>(),
     /** checksum_sha256 the upload POST answered, keyed by its upload_id */
@@ -366,13 +369,17 @@ function fakeServer(
   /** every request the fake saw, in order */
   const calls: Call[] = []
 
+  /** a document made here starts at revision 1, as D makes it */
+  const revisionOf = (id: string) =>
+    id === DOC ? state.revision : (state.documents.get(id)?.revision ?? 1)
+
   const docJson = (id: string) => ({
     id,
     organization_id: 'org_a',
     workspace_id: WS,
     title: id === DOC ? state.title : (state.documents.get(id)?.title ?? 'new.docx'),
     kind: state.kind,
-    revision: String(state.revision),
+    revision: String(revisionOf(id)),
     current_version: 1,
     ...(options.omitMyLevel ? {} : { my_level: state.myLevel }),
     ...(state.visibility && id === DOC ? { visibility: state.visibility } : {}),
@@ -753,12 +760,14 @@ function fakeServer(
       const body = JSON.parse(String(init.body)) as { upload_id: string; base_revision: string }
       call.body = body
       const id = commit[1]!
-      if (body.base_revision !== String(state.revision)) {
+      if (body.base_revision !== String(revisionOf(id))) {
         return envelope(409, 'document_version_conflict')
       }
-      state.revision += 1
+      const row = state.documents.get(id)
+      if (id !== DOC && row) row.revision = revisionOf(id) + 1
+      else state.revision += 1
       return json(200, {
-        document: { ...docJson(id), revision: String(state.revision) },
+        document: docJson(id),
         version: {
           id: `ver_${id}`,
           document_id: id,
@@ -5628,11 +5637,13 @@ describe('SAVE-01 first save r2 (S01-R1 fixes)', () => {
       writeFileSync(file, 'bytes')
 
       if ('getDocumentFailsFor' in mode) {
-        // the created id is up_1: refuse its detail read
+        // the created id is up_1: refuse its detail read, once (UNI-3045: it is read again
+        // before it goes to the trash, and stays when that read fails too)
         const orig = server.fetch
+        let refusals = 0
         server.fetch = ((url: string, init: RequestInit) => {
           const m = /^.*\/documents\/(up_\d+)$/.exec(new URL(url).pathname)
-          if (m && init.method === 'GET') {
+          if (m && init.method === 'GET' && ++refusals === 1) {
             return Promise.resolve(
               new Response(JSON.stringify({ error: { code: 'unavailable' } }), {
                 status: 500,
@@ -5747,7 +5758,7 @@ describe('SAVE-01 first save r2 (S01-R1 fixes)', () => {
     }
     expect(bound.schema).toBe(2)
     expect(bound.documentId).toBe('up_1')
-    expect(bound.baseRevision).toBe('41')
+    expect(bound.baseRevision).toBe('1')
     expect(bound.baseVersion).toBe(1)
     expect(bound.baseChecksum).toBe(hex(enc('bytes v1')))
 
