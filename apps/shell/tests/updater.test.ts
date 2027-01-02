@@ -1234,7 +1234,13 @@ describe('declined update stays quiet across restarts (genoffice#3324)', () => {
 
   async function start(store: ReturnType<typeof memoryStore>) {
     const { initAutoUpdater } = await loadUpdater()
-    initAutoUpdater(() => null, 'stable', () => true, undefined, store)
+    initAutoUpdater(
+      () => null,
+      'stable',
+      () => true,
+      undefined,
+      store,
+    )
     return updaterState.listeners.get('update-available')!
   }
 
