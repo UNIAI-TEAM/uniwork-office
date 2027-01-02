@@ -262,6 +262,7 @@ import {
 import { scopeLabel, type AiChatMessage } from './ai/AiChatPanel'
 import { markRunFailed, plannerAnswersFailedRun } from './ai/run-error'
 import { pruneFailedExchange } from './ai/retry-prune'
+import { writeChatMessage, type ChatIds, type ChatWrite } from './ai/chat-writes'
 import { withReceipt, withoutReceipts } from './ai/clarify-receipts'
 import { parseSheetNavHref } from './ai/sheet-nav'
 import {
@@ -1850,11 +1851,15 @@ export function App({
   /** The user stopped the delimited import rather than the file selection:
    *  the open ends with nothing opened, but it is not a failed open. */
   const importCancelledRef = useRef(false)
+  /** the workbook on screen: its path, or the number of its draft */
+  const chatWorkbookRef = useRef('')
   /** Current session's projectId/chatId (resolved when the workbook opens) */
-  const chatRefIdsRef = useRef<{ projectId: string; chatId: string } | null>(null)
-  /** while a save points the same conversation to its file: where its messages go. They wait for it,
-   * as one written to the draft after its move began would stay behind */
-  const chatMovingRef = useRef<Promise<{ projectId: string; chatId: string } | null> | null>(null)
+  const chatRefIdsRef = useRef<ChatIds | null>(null)
+  /** from a save that swaps the session until the chat of its workbook is found, which may take
+   * another save. Messages wait meanwhile, as one written to the draft after its move began would
+   * stay behind */
+  const chatMovingRef = useRef<Promise<ChatIds | null> | null>(null)
+  const chatWaitingRef = useRef<ChatWrite[]>([])
 
   // File renamed externally (in the shell Home list) → sync the title-bar file
   // name (the save path is synced by the main process)
@@ -1997,6 +2002,9 @@ export function App({
     }
     const tempChatId = `unsaved-${Date.now()}`
     const sessionId = workbookFile?.sessionId
+    const workbook =
+      workbookFile?.path ?? (continues ? chatWorkbookRef.current : `draft ${generation}`)
+    chatWorkbookRef.current = workbook
     const resolveArgs: Parameters<typeof api.resolveChat>[0] = { filePath: null, tempChatId }
     if (sessionId !== undefined) resolveArgs.sessionId = sessionId
     if (continues) {
@@ -2006,20 +2014,30 @@ export function App({
       const moving = previous.then(async (from) => {
         try {
           const ids = await api.resolveChat(resolveArgs)
-          return from && from.chatId !== ids.chatId && from.chatId.startsWith('unsaved-')
-            ? await api.rebindChat({
-                projectId: from.projectId,
-                tempChatId: from.chatId,
-                ...(sessionId !== undefined ? { sessionId } : { newChatId: ids.chatId }),
-              })
-            : ids
+          const to =
+            from && from.chatId !== ids.chatId && from.chatId.startsWith('unsaved-')
+              ? await api.rebindChat({
+                  projectId: from.projectId,
+                  tempChatId: from.chatId,
+                  ...(sessionId !== undefined ? { sessionId } : { newChatId: ids.chatId }),
+                })
+              : ids
+          return { ...to, workbook }
         } catch {
-          return from
+          // the chat before is still right for the same workbook, and for a draft it was saved from
+          return from && (from.workbook === workbook || from.chatId.startsWith('unsaved-'))
+            ? { ...from, workbook }
+            : null
         }
       })
       chatMovingRef.current = moving
       void moving.then((ids) => {
-        if (stale()) return
+        if (ids) {
+          const waiting = chatWaitingRef.current
+          chatWaitingRef.current = waiting.filter((write) => write.workbook !== workbook)
+          for (const write of waiting) if (write.workbook === workbook) writeChatMessage(ids, write)
+        }
+        if (stale() || !ids) return
         chatRefIdsRef.current = ids
         chatMovingRef.current = null
       })
@@ -2029,7 +2047,7 @@ export function App({
       .resolveChat(resolveArgs)
       .then(async (ids) => {
         if (stale()) return
-        chatRefIdsRef.current = ids
+        chatRefIdsRef.current = { ...ids, workbook }
         const msgs = await api.loadChat({
           projectId: ids.projectId,
           chatId: ids.chatId,
@@ -2111,14 +2129,13 @@ export function App({
     }>,
     attachments?: readonly AttachmentMeta[],
     scope?: AiScopeQuoteData,
-  ): boolean => {
-    // Reports whether a write was issued: right after a workbook opens the
-    // chat refs resolve asynchronously, and a send in that window is dropped.
+  ): ChatWrite | undefined => {
+    // Right after a workbook opens the chat refs resolve asynchronously, and a
+    // send in that window is dropped.
     const ids = chatRefIdsRef.current
-    const moving = chatMovingRef.current
     const api = (window as Window & { projectApi?: typeof window.projectApi }).projectApi
-    if ((!ids && !moving) || !api) return false
-    const message = {
+    if ((!ids && !chatMovingRef.current) || !api) return undefined
+    const message: ChatWrite['message'] = {
       role,
       text,
       ...(tools && tools.length > 0
@@ -2137,14 +2154,17 @@ export function App({
       ...(scope ? { scope } : {}),
       ...uniworkSendGate.conversation.sign(role),
     }
-    const write = async (to: typeof ids): Promise<void> => {
-      if (to) await api.appendChat({ projectId: to.projectId, chatId: to.chatId, ...message })
-    }
-    void (moving ? moving.then(write) : write(ids)).catch(() => {
-      /* silent */
-    })
-    return true
+    const write: ChatWrite = { workbook: chatWorkbookRef.current, message, issued: false }
+    if (ids) writeChatMessage(ids, write)
+    else chatWaitingRef.current.push(write)
+    return write
   }
+
+  /** its write was sent, or waits for the chat of the workbook on screen */
+  const isPersisted = (write: ChatWrite | undefined): write is ChatWrite =>
+    !!write &&
+    (write.issued ||
+      (write.workbook === chatWorkbookRef.current && chatWaitingRef.current.includes(write)))
 
   function appendChat(entry: AiChatMessage): void {
     setChat((previous) => [...previous, entry])
@@ -2458,7 +2478,7 @@ export function App({
   function startTurn(
     instruction: string,
     files: readonly AttachmentMeta[],
-    save: () => boolean,
+    save: () => ChatWrite | undefined,
   ): void {
     beginConversation(2)
     // saved once it is a question of the conversation on screen; its bubble remembers that
@@ -2478,7 +2498,7 @@ export function App({
   function runAgent(
     instruction: string,
     sentAttachments: readonly AttachmentMeta[],
-    save: () => boolean,
+    save: () => ChatWrite | undefined,
     prepared?: PreparedSkillMessage,
   ): void {
     const loop = agentLoopRef.current
@@ -5251,7 +5271,7 @@ export function App({
       (overrideInstruction === undefined ? (boxFiles ?? attachmentsRef.current) : [])
     // Retry re-sends in place: drop the failed bubble and its error reply instead
     // of stacking a "Not sent" duplicate above the resent copy.
-    const alreadyPersisted = retryIndex !== undefined && chat[retryIndex]?.persisted === true
+    const earlier = retryIndex !== undefined ? chat[retryIndex]?.persisted : undefined
     if (retryIndex !== undefined) {
       setChat((previous) => pruneFailedExchange(previous, retryIndex))
     }
@@ -5265,11 +5285,13 @@ export function App({
         : aiScope && !aiScopeDismissed
           ? { label: scopeLabel(aiScope.a1, aiScope.columns ?? null, t) }
           : undefined
-    const save = (): boolean =>
-      alreadyPersisted || persistChatMessage('user', instruction, undefined, sentAtts, scope)
+    const save = (): ChatWrite | undefined =>
+      isPersisted(earlier)
+        ? earlier
+        : persistChatMessage('user', instruction, undefined, sentAtts, scope)
     // the offline planner answers at once: its turn starts here
     if (!agentConfigured) beginConversation(0)
-    const persisted = agentConfigured ? alreadyPersisted : save()
+    const persisted = agentConfigured ? earlier : save()
     const shown = displayText?.trim() || instruction
     appendChat({
       role: 'user',

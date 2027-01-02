@@ -4,7 +4,11 @@
 import { act } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mountApp } from './helpers/mounted-app'
-import { agentRuns, finishAgentRun } from '../../../packages/ui/tests/helpers/fake-agent-loop'
+import {
+  agentRuns,
+  failAgentRun,
+  finishAgentRun,
+} from '../../../packages/ui/tests/helpers/fake-agent-loop'
 import {
   clockStep,
   held,
@@ -330,6 +334,139 @@ describe('a turn of Sheets while a save points its conversation to the saved fil
       expect(saved).toEqual([`${chat}: what is this`, `${chat}: reply`])
     }),
   )
+})
+
+describe('a message of Sheets whose chat could not be found after a save', () => {
+  const file = (sessionId: string, path: string) => ({
+    sessionId,
+    path: `C:\\${path}`,
+    name: path,
+    sha256: sessionId,
+    fileBytes: 1,
+    sheets: [],
+    visuals: [],
+    definedNames: [],
+    restoredFromRecovery: true,
+  })
+
+  /** every open and save answers with the next of `files`; `chats` names the chat of a session */
+  async function saving(
+    world: ReturnType<typeof heldWorld>,
+    files: Array<ReturnType<typeof file>>,
+    chats: Record<string, string>,
+    /** what the store takes to answer about a session */
+    answers: Record<string, Promise<void>> = {},
+  ) {
+    const saved: string[] = []
+    const lost = vi.fn()
+    Object.assign(window, {
+      projectApi: {
+        resolveChat: async ({ sessionId }: { sessionId?: string }) => {
+          await answers[sessionId ?? '']
+          const chatId = sessionId === undefined ? 'unsaved-0' : chats[sessionId]
+          if (chatId) return { projectId: 'p', chatId }
+          lost()
+          throw new Error('the index cannot be written')
+        },
+        rebindChat: async () => ({ projectId: 'p', chatId: 'rebound' }),
+        loadChat: async () => [],
+        appendChat: async ({ chatId, text }: { chatId: string; text: string }) => {
+          saved.push(`${chatId}: ${text}`)
+        },
+      },
+    })
+    let menu!: (action: string) => void
+    const app = await sheets(world, {
+      onMenuAction: (handler: typeof menu) => {
+        menu = handler
+        return () => {}
+      },
+      selectWorkbook: async () => files.shift(),
+      saveWorkbookEdits: async () => ({ canceled: false, file: files.shift() }),
+      readWorkbookRedactions: async () => ({ status: 'ok', states: [] }),
+    })
+    return {
+      app,
+      saved,
+      lost,
+      act: async (action: 'open' | 'save' | 'save-as') => {
+        await act(async () => menu(action))
+        await heldSettle()
+      },
+      answered: async () => {
+        await act(async () => finishAgentRun())
+        await heldSettle()
+      },
+    }
+  }
+
+  it('Save As to another workbook: waits for that one, and is never written to the first', () =>
+    on(async (world) => {
+      const at = await saving(
+        world,
+        [file('s1', 'a.xlsx'), file('s2', 'b.xlsx'), file('s3', 'b.xlsx')],
+        { s1: 'chat-a', s3: 'chat-b' },
+      )
+      await at.act('open')
+      await at.app.hand('asked in A')
+      await at.answered()
+      await at.act('save-as')
+      expect(at.lost).toHaveBeenCalledTimes(1)
+      await at.app.hand('asked in B')
+      await at.answered()
+      const inA = ['chat-a: asked in A', 'chat-a: reply']
+      expect(at.saved).toEqual(inA)
+      await at.act('save')
+      expect(at.saved).toEqual([...inA, 'chat-b: asked in B', 'chat-b: reply'])
+      await at.app.hand('more in B')
+      expect(at.saved.at(-1)).toBe('chat-b: more in B')
+    }))
+
+  it('is written once when it is sent again before its chat is there', () =>
+    on(async (world) => {
+      const at = await saving(
+        world,
+        [file('s1', 'a.xlsx'), file('s2', 'a.xlsx'), file('s3', 'a.xlsx')],
+        { s3: 'chat-a' },
+      )
+      await at.act('open')
+      await at.app.hand('before the save')
+      await at.answered()
+      await at.act('save')
+      expect(at.lost).toHaveBeenCalledTimes(2)
+      await at.app.hand('question one')
+      await act(async () => failAgentRun())
+      await heldSettle()
+      await at.app.click('.ai-retry-btn')
+      expect(agentRuns.slice(1)).toEqual(['question one', 'question one'])
+      expect(at.saved).toEqual([])
+      await at.act('save')
+      await at.answered()
+      expect(at.saved).toEqual(['chat-a: question one', 'chat-a: reply'])
+    }))
+
+  it('counts as not saved when its chat never came: Retry saves it', () =>
+    on(async (world) => {
+      const looked = held<void>()
+      const at = await saving(
+        world,
+        [file('s1', 'a.xlsx'), file('s2', 'a.xlsx'), file('s3', 'c.xlsx')],
+        { s3: 'chat-c' },
+        { s2: looked.promise },
+      )
+      await at.act('open')
+      await at.app.hand('before the save')
+      await at.answered()
+      await at.act('save')
+      await at.app.hand('question one')
+      await act(async () => failAgentRun())
+      await act(async () => looked.give())
+      await heldSettle()
+      await at.act('open')
+      expect(at.saved).toEqual([])
+      await at.app.click('.ai-retry-btn')
+      expect(at.saved).toEqual(['chat-c: question one'])
+    }))
 })
 
 describe('the notice of a picture that Sheets could not read', () => {

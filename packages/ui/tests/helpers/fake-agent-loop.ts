@@ -17,6 +17,10 @@ let finish: (() => void) | null = null
 /** the answer of the turn in flight is complete */
 export const finishAgentRun = (): void => finish?.()
 
+let fail: (() => void) | null = null
+/** the turn in flight ends with an error */
+export const failAgentRun = (): void => fail?.()
+
 export function fakeAgentCore(real: object): object {
   class FakeLoop {
     busy = false
@@ -24,7 +28,7 @@ export function fakeAgentCore(real: object): object {
     constructor(
       private readonly opts?: {
         skill?: Skill
-        events?: { onDone?: (result: unknown) => void }
+        events?: { onDone?: (result: unknown) => void; onError?: (error: string) => void }
       },
     ) {}
     async run(instruction: string): Promise<void> {
@@ -37,8 +41,14 @@ export function fakeAgentCore(real: object): object {
           this.opts?.skill?.executeTool({ id: 'f', name: 'read_attachment', input: { index } }),
         ).then((found) => (agentFiles[mine] += `${found?.output ?? ''}\n`))
       this.busy = true
+      fail = () => {
+        fail = finish = null
+        this.busy = false
+        this.history.pop()
+        this.opts?.events?.onError?.('no answer')
+      }
       finish = () => {
-        finish = null
+        fail = finish = null
         this.busy = false
         this.history.push('reply')
         this.opts?.events?.onDone?.({

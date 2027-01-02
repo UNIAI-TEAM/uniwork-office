@@ -1,3 +1,4 @@
+import type { ChatWrite } from './chat-writes'
 import {
   MindPlusGlyph,
   AiWorkGroup,
@@ -133,8 +134,8 @@ export interface AiChatMessage {
   readonly errorKey?: string | undefined
   /** the run failed and this user message was rolled back out of the model context */
   readonly undelivered?: boolean | undefined
-  /** this user message was written to the project-store chat log (Retry re-persists when it wasn't) */
-  readonly persisted?: boolean | undefined
+  /** the write of this user message to the project-store chat log (Retry re-persists when it never went out) */
+  readonly persisted?: ChatWrite | undefined
   /** Set when this message reflects an auto-applied plan; renders an inline [Undo] button. */
   readonly autoApplied?: { readonly opCount: number; readonly undoSteps: number } | undefined
   /** where this run wrote and how many cells with data it overwrote (shown with the applied line, before Save) */
