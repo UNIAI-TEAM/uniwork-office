@@ -517,7 +517,8 @@ export function createStoreLayer(options: StoreLayerOptions): StoreLayer {
         activeKeys.set(token, held)
       }
       await fs.mkdir(scopePath, 0o700)
-      await scrubTemps(scopePath)
+      // in turn with the writes: the temp file of one under way is not a crash's leftover
+      await enqueue(token, () => scrubTemps(scopePath))
       const opened: StoreScope = { deploymentId: scope.deploymentId, accountId: scope.accountId }
       return {
         kind: 'ok',
@@ -542,7 +543,8 @@ export function createStoreLayer(options: StoreLayerOptions): StoreLayer {
       dropKeys(token)
       const started = [...(inFlight.get(token) ?? [])]
       if (started.length > 0) await Promise.allSettled(started)
-      await scrubTemps(scopePath)
+      // in turn as well: a handle opened meanwhile may be writing by now
+      await enqueue(token, () => scrubTemps(scopePath))
     },
 
     async lockAndWipe(scope) {
