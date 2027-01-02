@@ -320,6 +320,8 @@ export default function App() {
   const envelopeRef = useRef<Envelope>(DEFAULT_ENVELOPE)
   const textRef = useRef('')
   const savedTextRef = useRef('')
+  /** the last rewrite a save made of the source: Mind counts it as no change of the file */
+  const saveRewriteRef = useRef<{ from: string; to: string } | null>(null)
   const [diskNotice, setDiskNotice] = useState<DiskNotice>(null)
   const reloadFromDiskRef = useRef<(raw: string) => void>(() => {})
   const savingRef = useRef(false)
@@ -1614,6 +1616,7 @@ export default function App() {
             serializeDocText({ text: adopted.savedText, envelope: envelopeRef.current }),
           )
           if (adopted.liveText !== textRef.current) {
+            saveRewriteRef.current = { from: textRef.current, to: adopted.liveText }
             editorRef.current?.setDoc(adopted.liveText)
             commitText(adopted.liveText, false, true)
           }
@@ -2074,6 +2077,7 @@ export default function App() {
       undo: () => {
         editorRef.current?.undo()
       },
+      savedRewrite: () => saveRewriteRef.current,
     }),
     [flushPending],
   )

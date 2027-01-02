@@ -5,7 +5,7 @@
  */
 import { undo } from '@codemirror/commands'
 import type { EditorState, Text } from '@codemirror/state'
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
 
 export interface HtmlMindHost {
   /** the source editor's state; null while there is none */
@@ -28,6 +28,10 @@ export interface HtmlMindHost {
   gone(): boolean
   /** before a tool that writes: the page view holds what a marked conversation needs of it */
   markBeforeWrite(signal?: AbortSignal): Promise<void>
+  /** what `call` is about to do, for the card of "ask"; touches nothing */
+  describe(call: AgentToolCall): MindChange[]
+  /** the last time a save rewrote the source by itself: no change of the file */
+  savedRewrite?(): { from: string; to: string } | null
 }
 
 interface Turn {
@@ -49,6 +53,15 @@ export type HtmlMindPort = MindEditorPort<Turn> & {
 /** what a write answers that was still waiting for the page view when its turn stopped */
 const NOT_RUN = {
   output: 'stopped before this ran; the document is unchanged',
+  isError: true,
+  mutated: false,
+  summary: '',
+}
+
+/** what a write answers when the page was written to while it waited */
+const CHANGED = {
+  output:
+    'the document changed while this waited to run, so nothing was changed; read it again before editing',
   isError: true,
   mutated: false,
   summary: '',
@@ -89,8 +102,23 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
   /** a question asked meanwhile, whose step starts once the last turn has let go */
   let waiting: string | null = null
   let runs = 0
+  /** the source as `revision` last saw it, and how many others it has seen */
+  let seen: Text | null = null
+  let version = 0
 
   const doc = (): Text | null => host().source()?.doc ?? null
+
+  /** another value after every change of the page, what the page view still holds included */
+  const revision = (): string => {
+    host().flush()
+    const now = doc()
+    if (now && !seen?.eq(now)) {
+      const save = host().savedRewrite?.()
+      if (!(save && seen?.toString() === save.from && now.toString() === save.to)) version++
+      seen = now
+    }
+    return String(version)
+  }
 
   const start = (question: string): void => {
     host().flush()
@@ -132,9 +160,12 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
         const before = turn?.last
         const work = (async () => {
           if (WRITES.has(call.name)) {
+            // an agreed card stands for the page as it is now, and the wait below takes its time
+            const asked = revision()
             await host().markBeforeWrite(signal)
             // a stop in that wait has let the turn go, and its limit to a selection with it
             if (signal?.aborted || host().gone() || open !== turn) return NOT_RUN
+            if (revision() !== asked) return CHANGED
           }
           const execution = await skill.executeTool(call, signal)
           if (turn && before && !turn.last.eq(before)) return { ...execution, mutated: true }
@@ -164,6 +195,8 @@ export function createHtmlMindPort(skill: AgentSkill, host: () => HtmlMindHost):
       }
       return out
     },
+    describe: (call) => host().describe(call),
+    revision,
     turnNamed: (turnId) => host().turnNamed(turnId),
     async ready() {
       await settling

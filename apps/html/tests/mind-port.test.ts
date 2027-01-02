@@ -62,7 +62,10 @@ function harness(text = '<p>Before</p>') {
       return { output: call.name, summary: call.name }
     },
   }
+  let saved: { from: string; to: string } | null = null
   const host: HtmlMindHost = {
+    describe: () => [{ where: 'w' }],
+    savedRewrite: () => saved,
     source: () => page.state(),
     flush: vi.fn(),
     history: { begin: page.begin, end: page.end },
@@ -95,7 +98,11 @@ function harness(text = '<p>Before</p>') {
     await new Promise((resolve) => setTimeout(resolve))
     return point
   }
-  return { page, host, port, write, run, turn }
+  /** a save that moves words of the source by itself */
+  const save = (from: string, to: string) => {
+    saved = { from, to }
+  }
+  return { page, host, port, write, run, turn, save }
 }
 
 describe('a Mind turn in HTML', () => {
@@ -162,6 +169,34 @@ describe('a Mind turn in HTML', () => {
       expect(h.page.text()).toBe('<p>Before</p>')
     },
   )
+
+  it('names the page anew after every change, and not after a save’s own rewrite', () => {
+    const h = harness()
+    const first = h.port.revision()
+    expect(h.port.revision()).toBe(first)
+    h.page.type('x')
+    const typed = h.port.revision()
+    expect(typed).not.toBe(first)
+
+    const from = h.page.text()
+    h.page.ai('<img src="assets/a.png">')
+    h.save(from, h.page.text())
+    expect(h.port.revision()).toBe(typed)
+    h.page.type('y')
+    expect(h.port.revision()).not.toBe(typed)
+  })
+
+  it('writes nothing over words typed while the page view was being readied', async () => {
+    const h = harness()
+    h.host.markBeforeWrite = async () => h.page.type('typed ')
+    const write = vi.fn(() => h.write('<p>One</p>'))
+    h.port.runStarted!({ question: 'q' })
+    h.port.captureSnapshot!()
+
+    expect((await h.run(WRITE, write)).isError).toBe(true)
+    expect(write).not.toHaveBeenCalled()
+    expect(h.page.text()).toBe('typed <p>Before</p>')
+  })
 
   it('sends the person to Ctrl+Z after they typed, with the presses it takes', async () => {
     const h = harness()

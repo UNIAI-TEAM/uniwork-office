@@ -48,6 +48,8 @@ function page(source: string) {
   let run: string | null = null
   return {
     text,
+    /** the person writes at the head of the source while the turn is at work */
+    type: (insert: string) => dispatch(state.update({ changes: { from: 0, insert } })),
     deps: {
       access: {
         getText: text,
@@ -288,6 +290,38 @@ describe('HTML’s Mind dock', () => {
     expect(made.server.starts).toHaveLength(2)
     expect(requests).toEqual([])
     expect(editor.text()).toBe(source)
+  })
+
+  it.each([
+    ['Sửa', 'apply', false],
+    ['Không', 'refuse', false],
+    ['the file changed while the card waited', 'apply', true],
+  ] as const)('asks before a write: %s', async (_, press, typed) => {
+    const editor = page(PAGE)
+    const call = { ...ADD[0]!, needs_person: true }
+    const made = fakeHost({}, [{ frames: [clientTools(1, 1, [call])] }])
+    made.server.segments[1] = [answer('Done.')]
+    await mount(made, editor)
+    await ask('Add words')
+
+    // the card says what and where, and nothing is written yet
+    expect(el.querySelector('.mind-doc-review')?.textContent).toContain(
+      `${mindText(lang, 'willReplace')}: “Before”`,
+    )
+    expect(editor.text()).toBe(PAGE)
+
+    if (typed) await act(async () => editor.type('<!-- mine -->'))
+    await act(async () => button(mindText(lang, press))!.click())
+    await settle()
+    await settle()
+
+    const runs = press === 'apply' && !typed
+    expect(editor.text().includes('Before and added')).toBe(runs)
+    expect(editor.text()).toBe(
+      runs ? PAGE.replace('Before', 'Before and added') : typed ? `<!-- mine -->${PAGE}` : PAGE,
+    )
+    // the server hears the outcome either way
+    expect(made.server.sent).toHaveLength(1)
   })
 
   it('tells the page view what the conversation has read', async () => {
