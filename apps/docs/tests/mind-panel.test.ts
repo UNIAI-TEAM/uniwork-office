@@ -68,8 +68,9 @@ async function askForAParagraph(
   editor: Editor,
   extra: Partial<DocsMindPanelProps> = {},
   calls: { id: string; name: string; input: Record<string, unknown> }[] = ADD_A_PARAGRAPH,
+  made = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }]),
 ) {
-  const { host } = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
+  const { host } = made
   host.routes.segments[1] = [answer('Done.')]
   const side = createAiSideState({ header: store({ header: 'H' }) }, () => 'doc')
   await act(async () =>
@@ -253,6 +254,64 @@ describe('Word’s Mind dock', () => {
     expect(el.textContent).toContain(mindText(lang, 'noUndo'))
     expect(el.textContent).not.toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
   })
+})
+
+/** the first bytes of a PNG, which the tools sniff */
+const PNG = 'iVBORw0KGgoAAAAA'
+const PICTURE_ID = '01KABCDEFGHJKMNPQRSTVWXYZ0'
+
+describe('a picture in Word’s Mind', () => {
+  const image = globalThis.Image
+  const fetchImage = vi.fn(async (_url: string) => ({ mime: 'image/png', base64: PNG }))
+  beforeEach(() => {
+    fetchImage.mockClear()
+    ;(window as unknown as { desktop: unknown }).desktop = { fetchImage }
+    // jsdom never decodes images
+    globalThis.Image = class {
+      onload: (() => void) | null = null
+      naturalWidth = 100
+      naturalHeight = 80
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    } as unknown as typeof Image
+  })
+  afterEach(() => {
+    globalThis.Image = image
+    delete (window as unknown as { desktop?: unknown }).desktop
+  })
+
+  const pictureIn = (editor: Editor) => JSON.stringify(editor.getJSON()).includes(PNG)
+
+  // the search runs on the server: the panel never hears of its addresses
+  it.each(['insert_image', 'insert_picture'])('%s takes a searched one', async (name) => {
+    const editor = createEditor('Before')
+    await askForAParagraph(editor, {}, [
+      { id: 'a', name, input: { url: 'https://example.com/found.png' } },
+    ])
+
+    expect(fetchImage).toHaveBeenCalledWith('https://example.com/found.png')
+    expect(pictureIn(editor)).toBe(true)
+  })
+
+  it.each(['insert_image', 'insert_picture'])(
+    '%s takes a generated one, and one Ctrl+Z takes it out',
+    async (name) => {
+      const editor = createEditor('Before')
+      const before = JSON.stringify(editor.getJSON())
+      const calls = [{ id: 'a', name, input: { url: `mind-image:${PICTURE_ID}` } }]
+      const made = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }])
+      made.host.routes.picture = { mime: 'image/png', data: PNG }
+      await askForAParagraph(editor, {}, calls, made)
+
+      expect(made.host.routes.pictures).toEqual([PICTURE_ID])
+      expect(pictureIn(editor)).toBe(true)
+      expect(JSON.stringify(editor.getJSON())).not.toContain('mind-image:')
+      expect(fetchImage).not.toHaveBeenCalled()
+      act(() => void editor.commands.undo())
+      expect(JSON.stringify(editor.getJSON())).toBe(before)
+    },
+  )
 })
 
 describe('what is handed to Word’s Mind before it knows whom it is for', () => {
