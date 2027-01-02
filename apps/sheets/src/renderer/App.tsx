@@ -6827,6 +6827,14 @@ export function App({
     const recalcOnLoad =
       selected.fullCalcOnLoad === true &&
       !recalcOverBudgetAtOpen(selected.fileBytes, cellCounts.gridCells)
+    // The words left in the Ask box are about this document: a save that only
+    // swaps its session keeps them (another account clears them, useAccountCut).
+    if (
+      !opts?.continueChat ||
+      documentKey(lazyWorkbookRef.current?.file.path) !== documentKey(opened.path)
+    ) {
+      aiAskDraftRef.current = ''
+    }
     // G8-13: a Save reopens the same document; server comment anchors follow the sheets by name
     const previousSheetNames = opts?.continueChat ? liveSheetNames(univerRef.current) : null
     let initialViewportReady = false
@@ -6842,7 +6850,6 @@ export function App({
       mind.stop()
     }
     setWorkbookFile(selected)
-    aiAskDraftRef.current = ''
     // Calculation mode is workbook state: the next file starts automatic,
     // in the engine and in the menu alike.
     resetCalculationMode(univerRef.current)

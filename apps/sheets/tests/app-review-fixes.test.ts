@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Through the real Sheets App: the page breaks of a view-only workbook.
+// Through the real Sheets App: the page breaks of a view-only workbook, and the words left in the
+// Ask box while a save swaps the session.
 import { act } from 'react'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mountApp } from './helpers/mounted-app'
@@ -7,6 +8,7 @@ import { heldSettle } from '../../../packages/ui/tests/helpers/held-question-jou
 
 /** what App last handed the shell around the grid */
 const shell = vi.hoisted(() => ({
+  draft: undefined as unknown as { current: string },
   command: undefined as unknown as (command: string) => void,
 }))
 /** the drag callback of the last page-break overlay App installed */
@@ -38,6 +40,7 @@ vi.mock('../src/renderer/ExcelShell', async (original) => {
   return {
     ...real,
     ExcelShell: (props: Parameters<typeof real.ExcelShell>[0]) => {
+      shell.draft = props.aiAskDraft
       shell.command = props.onCommand
       return createElement(real.ExcelShell, props)
     },
@@ -127,5 +130,28 @@ describe('page breaks of a view-only workbook', () => {
     await app.command('toggle-page-break-preview')
     expect(preview.installs).toBe(1)
     expect(preview.onBreaksChange).toBeDefined()
+  })
+})
+
+describe('the words left in the Ask box', () => {
+  const saved = async (path: string) => {
+    const app = await sheets({
+      selectWorkbook: async () => workbook('s1', 'C:\\a.xlsx'),
+      saveWorkbookEdits: async () => ({ canceled: false, file: workbook('s2', path) }),
+    })
+    await app.menu('open')
+    shell.draft.current = 'half a question'
+    await app.menu('save')
+    return app
+  }
+
+  it('stay when a save swaps the session of the same document', async () => {
+    await saved('C:\\a.xlsx')
+    expect(shell.draft.current).toBe('half a question')
+  })
+
+  it('go when the save made another document', async () => {
+    await saved('C:\\b.xlsx')
+    expect(shell.draft.current).toBe('')
   })
 })
