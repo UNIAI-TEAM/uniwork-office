@@ -37,8 +37,7 @@ export interface RedactDialogState {
 /** What the right-click should do, before any label exists. */
 export type RedactIntent =
   | { readonly kind: 'ask'; readonly dialog: RedactDialogState }
-  /** `marks` go; none when the cells only look hidden (see ./redact-look) */
-  | { readonly kind: 'clear'; readonly sheetName: string; readonly marks: readonly MarkKey[] }
+  | { readonly kind: 'clear' }
   /** The click named a sheet this workbook does not have open. */
   | { readonly kind: 'ignore' }
 
@@ -90,7 +89,7 @@ const keyOf = ({ startRow, endRow, startColumn, endColumn }: MarkKey): MarkKey =
   endColumn,
 })
 
-function overlap(a: MarkKey, b: MarkKey): MarkKey | null {
+export function overlap(a: MarkKey, b: MarkKey): MarkKey | null {
   const shared = {
     startRow: Math.max(a.startRow, b.startRow),
     endRow: Math.min(a.endRow, b.endRow),
@@ -108,7 +107,7 @@ function isCovered(area: MarkKey, parts: readonly MarkKey[]): boolean {
 }
 
 /** What is left of `area` without `hole`. */
-function without(area: MarkKey, hole: MarkKey): MarkKey[] {
+export function without(area: MarkKey, hole: MarkKey): MarkKey[] {
   const cut = overlap(area, hole)
   if (!cut) return [area]
   const rest: MarkKey[] = []
@@ -122,8 +121,9 @@ function without(area: MarkKey, hole: MarkKey): MarkKey[] {
 
 /**
  * Which fills "show to Mind again" puts back, and where: on the cells of the
- * selection and of the marks that went, as far as they still look hidden and no
- * other mark hides them. A cell the reader has given another fill keeps it.
+ * selection, as far as they still look hidden (`looks`) and no mark hides them.
+ * A cell the reader has given another fill keeps it. `cleared` are the pieces
+ * of marks that went, with the fill each displaced.
  */
 export function fillsToPutBack(
   selection: MarkKey,
@@ -149,26 +149,11 @@ export function fillsToPutBack(
   return out
 }
 
-function covers(area: MarkKey, request: SelectionRequest): boolean {
-  return (
-    area.startRow <= request.startRow &&
-    area.endRow >= request.endRow &&
-    area.startColumn <= request.startColumn &&
-    area.endColumn >= request.endColumn
-  )
-}
-
 /**
  * Decide what a right-click means.
  *
- * A selection already inside a mark clears it; anything else asks. The check
- * is containment rather than equality so selecting a superset of a marked cell
- * — clicking the cell and dragging past it, the way a spreadsheet selection
- * usually works — still reaches the mark rather than silently creating a
- * second, overlapping one.
- *
- * `looks` are the cells with the fill of a hidden one: a selection that is
- * withheld from edge to edge, by marks or by looks, is shown again as well.
+ * A selection that is withheld from edge to edge, by marks or by `looks` (the
+ * cells with the fill of a hidden one), is shown again; anything else asks.
  */
 export function redactIntentFor(
   request: SelectionRequest,
@@ -178,13 +163,7 @@ export function redactIntentFor(
 ): RedactIntent {
   const sheetName = sheetNameOf(request.sheetId)
   if (sheetName === undefined) return { kind: 'ignore' }
-  const all = index.marksFor(request.sheetId)
-  const covered = [...all, ...looks]
-  const covering = all.filter((candidate) => covers(candidate, request))
-  const marks = covering.length > 0 ? covering : all.filter((mark) => overlap(mark, request))
-  if (covering.length > 0 || (covered.length > 0 && isCovered(request, covered))) {
-    return { kind: 'clear', sheetName, marks: marks.map(keyOf) }
-  }
+  if (isCovered(request, [...index.marksFor(request.sheetId), ...looks])) return { kind: 'clear' }
   return {
     kind: 'ask',
     dialog: {

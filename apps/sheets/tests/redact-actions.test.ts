@@ -88,8 +88,6 @@ describe('what a right-click means', () => {
   it('clears the mark when the selection is already inside one', () => {
     const intent = redactIntentFor(selection(), indexFor(MARKED, SHEETS), nameOf)
     expect(intent.kind).toBe('clear')
-    if (intent.kind !== 'clear') return
-    expect(intent.marks).toEqual([{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }])
   })
 
   it('clears the mark when the selection is one cell of a marked range', () => {
@@ -103,9 +101,6 @@ describe('what a right-click means', () => {
     ]
     const intent = redactIntentFor(selection(), indexFor(wide, SHEETS), nameOf)
     expect(intent.kind).toBe('clear')
-    if (intent.kind !== 'clear') return
-    // The cleared area is the whole mark, not just the clicked cell.
-    expect(intent.marks).toEqual([{ startRow: 1, endRow: 9, startColumn: 1, endColumn: 1 }])
   })
 
   it('asks rather than clearing when the selection only partly overlaps', () => {
@@ -123,8 +118,8 @@ describe('what a right-click means', () => {
     const look = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 1 }
     const at = (startRow: number, endRow: number) =>
       redactIntentFor(selection({ startRow, endRow }), indexFor(MARKED, SHEETS), nameOf, [look])
-    expect(at(2, 2)).toEqual({ kind: 'clear', sheetName: 'Customers', marks: [] })
-    expect(at(1, 2)).toMatchObject({ kind: 'clear', marks: [{ startRow: 1, endRow: 1 }] })
+    expect(at(2, 2)).toEqual({ kind: 'clear' })
+    expect(at(1, 2)).toEqual({ kind: 'clear' })
     expect(at(2, 3).kind).toBe('ask')
   })
 
@@ -139,6 +134,22 @@ describe('what a right-click means', () => {
     expect(NO_REDACTIONS.isEmpty).toBe(true)
     const intent = redactIntentFor(selection(), NO_REDACTIONS, nameOf)
     expect(intent.kind).toBe('ask')
+  })
+})
+
+describe('a selection of 100,000 rows in alternating colours', () => {
+  it('is judged at once', () => {
+    const looks = Array.from({ length: 50_000 }, (_, i) => ({
+      startRow: i * 2,
+      endRow: i * 2,
+      startColumn: 1,
+      endColumn: 1,
+    }))
+    const all = selection({ startRow: 0, endRow: 99_999 })
+    const from = performance.now()
+    expect(redactIntentFor(all, NO_REDACTIONS, nameOf, looks).kind).toBe('ask')
+    // looking at every run on every row took 25 seconds
+    expect(performance.now() - from).toBeLessThan(3000)
   })
 })
 

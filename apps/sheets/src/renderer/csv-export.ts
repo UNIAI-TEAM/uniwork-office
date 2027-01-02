@@ -277,6 +277,8 @@ export async function handleExportCsv(
       ...(targetPath === undefined ? {} : { targetPath }),
     })
     if (result.canceled) {
+      // the question is over: the .xlsx is for the workbook it was asked of
+      if (ctx.lazyWorkbookRef.current !== state) return
       if (result.saveAsXlsxInstead) await ctx.requestSaveAs()
       else ctx.setMessage(t('appCsvExportCanceled'))
       return

@@ -21,7 +21,8 @@ import { findWorkbookCells } from '../src/renderer/ai/workbook-search'
 import { createEditJournal } from '../src/renderer/edit-journal'
 import { MARK_FILL, restoreCellFill } from '../src/renderer/redact-tint'
 import { RedactionLook } from '../src/renderer/redact-look'
-import { indexFor } from '../src/renderer/redact-actions'
+import { fillsToPutBack, indexFor } from '../src/renderer/redact-actions'
+import { MARKS_WAIT_MS } from '../src/renderer/redaction-marks'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
 
 const SECRET = 'SECRET-4711'
@@ -29,6 +30,7 @@ const open: Univer[] = []
 afterEach(() => {
   for (const univer of open.splice(0)) univer.dispose()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function grid(cells: Record<number, Record<number, object>>) {
@@ -191,6 +193,27 @@ describe('a hidden cell whose mark did not come along', () => {
   })
 })
 
+describe('where "show to Mind again" may paint', () => {
+  const B2toC4 = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 2 }
+
+  it('a cell with a fill of its own on a row or column of ours keeps it', () => {
+    const g = hiddenA2()
+    const core = g.sheet.getSheet()
+    core.setRowStyle(2, { bg: { rgb: MARK_FILL } })
+    core.setColumnStyle(2, { bg: { rgb: MARK_FILL } })
+    core.setRowStyle(3, { bg: { rgb: '#00ff00' } })
+    g.sheet.getRange('B3').setBackground('#ff0000')
+    const shown = g.look.shown('s1', B2toC4)
+    expect(shown).toEqual([{ startRow: 1, endRow: 2, startColumn: 2, endColumn: 2 }])
+    for (const { area, fill } of fillsToPutBack(B2toC4, [B2toC4], [], shown)) {
+      const range = g.sheet.getRange(area.startRow, area.startColumn, 2, 1)
+      restoreCellFill(g.runtime, 's1', range as never, fill, 'book')
+    }
+    expect(g.sheet.getRange('B3').getBackground()).toBe('#ff0000')
+    expect(g.index.labelAt('s1', 2, 2)).toBeNull()
+  })
+})
+
 describe('what Mind may do to such a cell', () => {
   const guard = (g: ReturnType<typeof hiddenA2>, op: object) =>
     redactGuardForOps([{ sheetId: 's1', ...op }], g.index)
@@ -332,6 +355,61 @@ describe('a sheet that is not in the grid', () => {
     })
     await s.look.ready()
     expect(s.index.labelAt('s1', 30, 0)).toBe('private')
+  })
+
+  it('a part that is not read is withheld, and is no place to paint', async () => {
+    const s = streamed()
+    const column = { startRow: 0, endRow: 1999, startColumn: 0, endColumn: 0 }
+    expect(s.look.shown('s1', column)).toEqual([])
+    await s.look.ready()
+    expect(s.look.shown('s1', column)).toEqual([{ ...column, startRow: 1499, endRow: 1499 }])
+  })
+
+  it.each([
+    ['stalls', () => new Promise(() => {})],
+    ['is never indexed', async () => ({ indexingComplete: false, indexedThroughRow: null })],
+  ])(
+    'a read that %s ends, the sheet stays withheld, and a later question reads on',
+    async (_, answer) => {
+      vi.useFakeTimers()
+      let works = false
+      const s = streamed()
+      const read = s.readWorkbookRange.getMockImplementation()!
+      s.readWorkbookRange.mockImplementation((request) =>
+        works ? read(request) : (answer() as never),
+      )
+      let asked = false
+      const question = s.look.ready().then(() => (asked = true))
+      await vi.advanceTimersByTimeAsync(MARKS_WAIT_MS)
+      expect(asked).toBe(true)
+      await question
+      expect(s.index.labelAt('s1', 30, 0)).toBe('private')
+      await vi.advanceTimersByTimeAsync(1000)
+      const reads = s.readWorkbookRange.mock.calls.length
+      await vi.advanceTimersByTimeAsync(MARKS_WAIT_MS)
+      expect(s.readWorkbookRange.mock.calls.length).toBe(reads)
+      works = true
+      await s.look.ready()
+      expect([s.index.labelAt('s1', 30, 0), s.index.labelAt('s1', 1499, 0)]).toEqual([
+        null,
+        'private',
+      ])
+    },
+  )
+
+  it('looks the styles of the file through once, not for every cell', async () => {
+    const s = streamed()
+    await s.look.ready()
+    let looked = 0
+    const fill = {
+      get fillColor() {
+        looked++
+        return '#FF0000'
+      },
+    }
+    ;(s.state.file as { styles: unknown }).styles = [fill, { fillColor: MARK_FILL }]
+    for (let row = 20; row < 120; row++) s.index.labelAt('s1', row, 0)
+    expect(looked).toBe(1)
   })
 
   it('reads nothing when no style of the file has our fill', async () => {

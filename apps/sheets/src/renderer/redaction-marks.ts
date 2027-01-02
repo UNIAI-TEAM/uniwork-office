@@ -21,11 +21,11 @@ import { UNKNOWN_REDACTION_LABEL, WITHHELD_UNKNOWN } from './ai/redact-load'
 import type { EditJournal, StructuralJournalOp } from './edit-journal'
 import {
   addMark,
-  clearMark,
   hasPendingRedactionChange,
   indexFor,
   labelsIn,
-  sameArea,
+  overlap,
+  without,
   type MarkKey,
 } from './redact-actions'
 import { areaInFile, shiftMarksThroughOps, statesOnScreen } from './redact-marks-shift'
@@ -39,8 +39,8 @@ interface Session {
   readonly sessionId: string
   readonly sheets: readonly { readonly id: string; readonly name: string }[]
   readonly journal: EditJournal
-  /** Hears the answer, and once that there was none. */
-  told: (result: WorkbookRedactionsResult) => void
+  /** Hears the answer, and once that it cannot be read: a later try says nothing new. */
+  readonly told: (result: WorkbookRedactionsResult) => void
 }
 
 export class RedactionMarks {
@@ -50,8 +50,6 @@ export class RedactionMarks {
   private states: States = []
   /** What the file holds; null while that is not known. */
   private inFile: States | null = null
-  /** The marks in the file are there and cannot be read. */
-  private unreadable = false
   private reading: Promise<void> | null = null
   private stopWaiting = (): void => {}
   /** The running save: every mark there was since it began, and whether it reopened the workbook. */
@@ -89,11 +87,16 @@ export class RedactionMarks {
     told: Session['told'] = () => {},
   ): void {
     const sheets = file.sheets.map(({ id, name }) => ({ id, name }))
-    const session: Session = { sessionId: file.sessionId, sheets, journal, told }
+    let failed = false
+    const once: Session['told'] = (result) => {
+      const again = failed && result.status === 'unreadable'
+      failed = result.status === 'unreadable'
+      if (!again) told(result)
+    }
+    const session: Session = { sessionId: file.sessionId, sheets, journal, told: once }
     if (this.save) Object.assign(this.save, { held: [], reopened })
     this.states = []
     this.inFile = null
-    this.unreadable = false
     this.session = session
     this.stopWaiting()
     this.reading = this.load(session)
@@ -101,15 +104,12 @@ export class RedactionMarks {
   }
 
   private async load(session: Session): Promise<void> {
-    const { told } = session
     let limit: ReturnType<typeof setTimeout> | undefined
     await Promise.race([
       this.read(session.sessionId).then(
         (result) => this.loaded(session, result),
         (error: unknown) => {
-          if (session !== this.session) return
-          session.told({ status: 'unreadable', error: String(error) })
-          session.told = (result) => result.status !== 'unreadable' && told(result)
+          if (session === this.session) session.told({ status: 'unreadable', error: String(error) })
         },
       ),
       new Promise<void>((resolve) => {
@@ -124,7 +124,6 @@ export class RedactionMarks {
   /** An answer after the limit counts too. */
   private loaded(session: Session, result: WorkbookRedactionsResult): void {
     if (session !== this.session || this.inFile !== null) return
-    this.unreadable = result.status === 'unreadable'
     if (result.status !== 'unreadable') {
       const idOf = new Map(session.sheets.map(({ id, name }) => [name, id]))
       this.inFile =
@@ -177,27 +176,33 @@ export class RedactionMarks {
     return areas.length > 0
   }
 
-  /** Takes off the mark with a piece at `onScreen`, and returns all its pieces. */
-  clear(
-    sheetId: string,
-    onScreen: MarkKey,
-  ): (MarkKey & Pick<RedactionMark, 'previousFill'>)[] | undefined {
-    for (const mark of this.states.find((state) => state.sheetName === sheetId)?.marks ?? []) {
-      const pieces = shiftMarksThroughOps([mark], this.opsOf(sheetId))
-      if (!pieces.some((piece) => sameArea(piece, onScreen))) continue
-      this.set(clearMark(this.states, sheetId, mark))
-      return pieces
+  /** Takes the cells at `onScreen` out of every mark, and returns what was taken. */
+  clear(sheetId: string, onScreen: MarkKey): (MarkKey & Pick<RedactionMark, 'previousFill'>)[] {
+    const ops = this.opsOf(sheetId)
+    const holes = areaInFile(onScreen, ops)
+    const taken: RedactionMark[] = []
+    const marks = (mark: RedactionMark): RedactionMark[] => {
+      const cuts = holes.flatMap((hole) => overlap(mark, hole) ?? [])
+      if (cuts.length === 0) return [mark]
+      taken.push(...cuts.map((area) => ({ ...mark, ...area })))
+      return cuts
+        .reduce((parts, cut) => parts.flatMap((part) => without(part, cut)), [mark as MarkKey])
+        .map((area) => ({ ...mark, ...area }))
     }
-    return undefined
+    const states = this.states.map((state) =>
+      state.sheetName === sheetId ? { ...state, marks: state.marks.flatMap(marks) } : state,
+    )
+    if (taken.length > 0) this.set(states.filter((state) => state.marks.length > 0))
+    return shiftMarksThroughOps(taken, ops)
   }
 
   /** Cells that stop to look hidden during a save stay withheld until it is over. */
-  hold(sheetId: string, onScreen: MarkKey): void {
+  hold(sheetId: string, onScreen: readonly MarkKey[]): void {
     if (!this.save) return
-    for (const area of areaInFile(onScreen, this.opsOf(sheetId))) {
-      const marks = [{ ...area, label: UNKNOWN_REDACTION_LABEL }]
-      this.save.held = [...this.save.held, { sheetName: sheetId, marks }]
-    }
+    const marks = onScreen
+      .flatMap((area) => areaInFile(area, this.opsOf(sheetId)))
+      .map((area) => ({ ...area, label: UNKNOWN_REDACTION_LABEL }))
+    this.save.held = [...this.save.held, { sheetName: sheetId, marks }]
     this.rebuild()
   }
 
@@ -227,7 +232,7 @@ export class RedactionMarks {
    * stay as they are in the file, while rows, columns or sheets change.
    */
   get blocksSave(): boolean {
-    if (!this.session || this.inFile !== null || this.unreadable) return false
+    if (!this.session || this.inFile !== null) return false
     const { structuralOps, sheets } = this.session.journal
     return (
       [...structuralOps.values()].some((ops) => ops.some((op) => 'index' in op)) ||
@@ -251,8 +256,9 @@ export class RedactionMarks {
   }
 
   private set(states: States): void {
+    // also those that came in after the save began, before they are taken off
+    if (this.save) this.save.held = [...this.save.held, ...this.states, ...states]
     this.states = states
-    if (this.save) this.save.held = [...this.save.held, ...states]
     this.rebuild()
   }
 

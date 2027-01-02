@@ -10,12 +10,14 @@
  * The fill is asked of the grid at the moment of reading. Cells that are not in
  * the grid are answered from the file's styles, which `ready()` reads once per
  * session and only when the file has a style of that colour. Until then, or if
- * the read fails, those cells are withheld.
+ * the read fails or does not end, those cells are withheld.
  */
 import type { IStyleData, Nullable, Styles, Worksheet } from '@univerjs/core'
 
 import type { CellMark, RedactionIndex } from './ai/redact'
 import { UNKNOWN_REDACTION_LABEL } from './ai/redact-load'
+import { MARKS_WAIT_MS } from './redaction-marks'
+import { overlap } from './redact-actions'
 import { isMarkFill } from './redact-tint'
 import { lazyFileSheetId, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 import { fileToScreen, screenToFile } from './view-transform'
@@ -27,8 +29,17 @@ const INDEXING_RETRY_MS = 200
 const LAST = Number.MAX_SAFE_INTEGER
 
 type Area = Omit<CellMark, 'label'>
-/** file row → the columns with the fill; null while the sheet is not read */
-type FileLook = ReadonlyMap<string, ReadonlyMap<number, ReadonlySet<number>> | null>
+/** file row → the columns with the fill */
+type SheetLook = Map<number, Set<number>>
+/** A part of a sheet whose styles are not read yet. */
+interface Unread {
+  readonly sheetId: string
+  readonly range: { startRow: number; endRow: number; startColumn: number; endColumn: number }
+}
+interface FileLook {
+  readonly sheets: ReadonlyMap<string, SheetLook>
+  readonly unread: Set<Unread>
+}
 
 const NO_ROWS: ReadonlyMap<number, ReadonlySet<number>> = new Map()
 
@@ -36,8 +47,8 @@ interface SheetView {
   readonly core: Worksheet
   readonly styles: Styles
   readonly byStyleId: Map<string, boolean | undefined>
-  readonly rows: Map<number, boolean>
-  readonly columns: Map<number, boolean>
+  readonly rows: Map<number, boolean | undefined>
+  readonly columns: Map<number, boolean | undefined>
   areas?: readonly Area[]
 }
 
@@ -50,6 +61,7 @@ export class RedactionLook {
   private views = new Map<string, SheetView | null>()
   private readonly inFile = new WeakMap<LazyWorkbookState, FileLook>()
   private readonly reading = new WeakMap<LazyWorkbookState, Promise<void>>()
+  private readonly marked = new WeakMap<object, Set<number>>()
 
   constructor(
     private readonly runtime: () => UniverRuntime | null,
@@ -77,13 +89,13 @@ export class RedactionLook {
     }
   }
 
-  /** Once the cells outside the grid are known too. */
+  /** Once the cells outside the grid are known too, or not within the limit: asking again goes on. */
   async ready(): Promise<void> {
     const state = this.workbook()
     if (!state || state.flags.preloadComplete || this.fileStyles(state).size === 0) return
     let reading = this.reading.get(state)
     if (!reading) {
-      reading = this.readFile(state)
+      reading = this.readFile(state).then((all) => void (all || this.reading.delete(state)))
       this.reading.set(state, reading)
     }
     await reading
@@ -96,10 +108,45 @@ export class RedactionLook {
     return (view.areas ??= [...this.gridAreas(view), ...this.fileAreas(sheetId, view)])
   }
 
-  /** The same for the cells the grid holds: what the reader can see. */
-  onScreen(sheetId: string): readonly Area[] {
+  /**
+   * The cells of `within` that are known to show the fill: not one with a fill
+   * of its own on a row or column that has ours, and none that is not read yet.
+   */
+  shown(sheetId: string, within: Area): readonly Area[] {
     const view = this.view(sheetId)
-    return view ? this.gridAreas(view) : []
+    if (!view) return []
+    const own = new Map<number, Map<number, boolean>>()
+    view.core.getCellMatrix().forValue((row, column, cell) => {
+      const fill = cell?.s ? this.ownFill(view, cell.s) : undefined
+      if (fill === undefined || row < within.startRow || row > within.endRow) return
+      if (!own.has(row)) own.set(row, new Map())
+      own.get(row)!.set(column, fill)
+    })
+    const runs = new Runs()
+    const lastColumn = Math.min(within.endColumn, view.core.getColumnCount() - 1)
+    const lastRow = Math.min(within.endRow, view.core.getRowCount() - 1)
+    const columns: number[] = []
+    for (let column = within.startColumn; column <= lastColumn; column++) {
+      if (this.columnFill(view, column)) columns.push(column)
+    }
+    for (let row = within.startRow; row <= lastRow; row++) {
+      const cells = own.get(row)
+      const fill = this.rowFill(view, row)
+      if (fill) {
+        for (let column = within.startColumn; column <= lastColumn; column++) {
+          if (cells?.get(column) !== false) runs.add(row, column)
+        }
+        continue
+      }
+      if (fill === undefined) {
+        for (const column of columns) if (cells?.get(column) !== false) runs.add(row, column)
+      }
+      for (const [column, ours] of cells ?? []) if (ours) runs.add(row, column)
+    }
+    const state = this.workbook()
+    const known = state && (state.flags.preloadComplete || this.lookInFile(state, sheetId))
+    const inFile = known ? this.fileAreas(sheetId, view) : []
+    return [...runs.areas, ...inFile].flatMap((area) => overlap(area, within) ?? [])
   }
 
   private hidden(sheetId: string, row: number, column: number): boolean {
@@ -141,22 +188,15 @@ export class RedactionLook {
     return view.byStyleId.get(style)
   }
 
-  private rowFill(view: SheetView, row: number): boolean {
-    let fill = view.rows.get(row)
-    if (fill === undefined) {
-      fill = this.ownFill(view, view.core.getRowStyle(row)) ?? false
-      view.rows.set(row, fill)
-    }
-    return fill
+  private rowFill(view: SheetView, row: number): boolean | undefined {
+    if (!view.rows.has(row)) view.rows.set(row, this.ownFill(view, view.core.getRowStyle(row)))
+    return view.rows.get(row)
   }
 
-  private columnFill(view: SheetView, column: number): boolean {
-    let fill = view.columns.get(column)
-    if (fill === undefined) {
-      fill = this.ownFill(view, view.core.getColumnStyle(column)) ?? false
-      view.columns.set(column, fill)
-    }
-    return fill
+  private columnFill(view: SheetView, column: number): boolean | undefined {
+    if (!view.columns.has(column))
+      view.columns.set(column, this.ownFill(view, view.core.getColumnStyle(column)))
+    return view.columns.get(column)
   }
 
   private gridAreas(view: SheetView): Area[] {
@@ -177,9 +217,15 @@ export class RedactionLook {
   }
 
   private fileStyles(state: LazyWorkbookState): Set<number> {
-    return new Set(
-      state.file.styles.flatMap((style, index) => (isMarkFill(style?.fillColor) ? [index] : [])),
-    )
+    const { styles } = state.file
+    let marked = this.marked.get(styles)
+    if (!marked) {
+      marked = new Set(
+        styles.flatMap((style, index) => (isMarkFill(style?.fillColor) ? [index] : [])),
+      )
+      this.marked.set(styles, marked)
+    }
+    return marked
   }
 
   private outsideGrid(sheetId: string, row: number, column: number): boolean {
@@ -215,7 +261,9 @@ export class RedactionLook {
     const fileSheetId = lazyFileSheetId(state, sheetId)
     if (!state.file.sheets.some((sheet) => sheet.id === fileSheetId)) return NO_ROWS
     if (this.fileStyles(state).size === 0) return NO_ROWS
-    return this.inFile.get(state)?.get(fileSheetId) ?? null
+    const look = this.inFile.get(state)
+    if (!look || [...look.unread].some((part) => part.sheetId === fileSheetId)) return null
+    return look.sheets.get(fileSheetId) ?? NO_ROWS
   }
 
   private hiddenInFile(sheetId: string, row: number, column: number): boolean {
@@ -262,63 +310,68 @@ export class RedactionLook {
     return runs.areas
   }
 
-  private async readFile(state: LazyWorkbookState): Promise<void> {
+  /** Reads what is not read yet, as far as the time goes; true once all of it is. */
+  private async readFile(state: LazyWorkbookState): Promise<boolean> {
     const marked = this.fileStyles(state)
-    const known = new Map<string, Map<number, Set<number>> | null>()
-    this.inFile.set(state, known)
-    for (const { id, rowCount, columnCount } of state.file.sheets) {
-      try {
-        known.set(id, await this.readSheet(state, id, rowCount, columnCount, marked))
-      } catch (error: unknown) {
-        console.warn('[sheets] cannot read the cell styles, the sheet stays withheld', error)
-        this.reading.delete(state)
+    const look = this.inFile.get(state) ?? this.nothingRead(state)
+    this.inFile.set(state, look)
+    const parts = look.unread.values()
+    let over = false
+    const read = async ({ sheetId, range }: Unread): Promise<boolean> => {
+      for (;;) {
+        const { sessionId } = state.file
+        const result = await window.desktopApi.readWorkbookRange({ sessionId, sheetId, range })
+        const { indexingComplete, indexedThroughRow } = result
+        if (!indexingComplete && (indexedThroughRow ?? -1) < range.endRow) {
+          if (over || this.workbook() !== state) return false
+          await new Promise((resolve) => setTimeout(resolve, INDEXING_RETRY_MS))
+          continue
+        }
+        const rows = look.sheets.get(sheetId)!
+        for (const { row, column, styleIndex } of result.cells) {
+          if (styleIndex === undefined || !marked.has(styleIndex)) continue
+          const columns = rows.get(row)
+          if (columns) columns.add(column)
+          else rows.set(row, new Set([column]))
+        }
+        return true
       }
-      this.views.clear()
     }
-  }
-
-  private async readSheet(
-    state: LazyWorkbookState,
-    sheetId: string,
-    rowCount: number,
-    columnCount: number,
-    marked: ReadonlySet<number>,
-  ): Promise<Map<number, Set<number>>> {
-    const look = new Map<number, Set<number>>()
-    if (rowCount <= 0 || columnCount <= 0) return look
-    const batch = Math.max(1, Math.floor(BATCH_CELLS / columnCount))
-    let next = 0
     const reader = async (): Promise<void> => {
-      while (next < rowCount && this.workbook() === state) {
-        const startRow = next
-        next += batch
-        const endRow = Math.min(startRow + batch, rowCount) - 1
-        for (;;) {
-          const result = await window.desktopApi.readWorkbookRange({
-            sessionId: state.file.sessionId,
-            sheetId,
-            range: { startRow, endRow, startColumn: 0, endColumn: columnCount - 1 },
-          })
-          if (
-            !result.indexingComplete &&
-            (result.indexedThroughRow === null || result.indexedThroughRow < endRow)
-          ) {
-            if (this.workbook() !== state) return
-            await new Promise((resolve) => setTimeout(resolve, INDEXING_RETRY_MS))
-            continue
-          }
-          for (const cell of result.cells) {
-            if (cell.styleIndex === undefined || !marked.has(cell.styleIndex)) continue
-            const columns = look.get(cell.row)
-            if (columns) columns.add(cell.column)
-            else look.set(cell.row, new Set([cell.column]))
-          }
-          break
+      for (const part of parts) {
+        if (over || this.workbook() !== state) return
+        try {
+          if (await read(part)) look.unread.delete(part)
+        } catch (error: unknown) {
+          console.warn('[sheets] cannot read the cell styles, the sheet stays withheld', error)
         }
       }
     }
-    await Promise.all(Array.from({ length: PARALLEL_READS }, reader))
-    return look
+    let limit: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      Promise.all(Array.from({ length: PARALLEL_READS }, reader)),
+      new Promise<void>((resolve) => (limit = setTimeout(resolve, MARKS_WAIT_MS))),
+    ])
+    clearTimeout(limit)
+    over = true
+    this.views.clear()
+    return look.unread.size === 0
+  }
+
+  private nothingRead(state: LazyWorkbookState): FileLook {
+    const unread = new Set<Unread>()
+    for (const { id, rowCount, columnCount } of state.file.sheets) {
+      if (rowCount <= 0 || columnCount <= 0) continue
+      const batch = Math.max(1, Math.floor(BATCH_CELLS / columnCount))
+      for (let startRow = 0; startRow < rowCount; startRow += batch) {
+        const endRow = Math.min(startRow + batch, rowCount) - 1
+        unread.add({
+          sheetId: id,
+          range: { startRow, endRow, startColumn: 0, endColumn: columnCount - 1 },
+        })
+      }
+    }
+    return { sheets: new Map(state.file.sheets.map(({ id }) => [id, new Map()])), unread }
   }
 }
 

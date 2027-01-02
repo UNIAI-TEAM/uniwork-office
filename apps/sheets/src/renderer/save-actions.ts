@@ -83,6 +83,8 @@ export interface SaveContext {
    * claiming nothing is hidden.
    */
   redactionStates?: () => readonly SheetRedactionState[] | null
+  /** Why the file cannot be written now: its marks are not known and would land on the wrong cells. */
+  marksBlockSave?: () => string | null
   /** The marks differ from the ones the file was opened with. */
   redactionsPending?: () => boolean
   /**
@@ -526,6 +528,14 @@ export async function handleSave(
     if (mode !== 'recovery') ctx.setMessage(t('appDemoNoSave'))
     return { ok: false }
   }
+  // Asked in the same moment as the payload is taken: nothing waits from here
+  // to the marks, and a row moved in one of the waits above counts.
+  const blocked = ctx.marksBlockSave?.() ?? null
+  if (blocked !== null) {
+    if (mode !== 'recovery') ctx.setMessage(blocked)
+    if (mode !== 'recovery' && !quiet) showToast(blocked, 'error')
+    return { ok: false, error: blocked }
+  }
   const edits = toSaveEdits(state.editJournal)
   const cellsAtSave = snapshotJournalCells(state.editJournal)
   const bulkConstantFills = toSaveBulkConstantFills(state.editJournal)
@@ -744,6 +754,7 @@ export async function handleSave(
     // message (and are asked again next time instead of being remembered).
     if (!confirmedCsvSaves.has(csvPath)) {
       const choice = await window.desktopApi.confirmCsvSave()
+      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       if (choice === 'cancel') {
         ctx.setMessage(t('appSaveCanceled'))
         return { ok: false }
@@ -909,16 +920,19 @@ export async function handleSave(
         // The user picked CSV in the Save As dialog: no xlsx was written —
         // serialize the active sheet to the chosen path instead. The journal
         // stays pending; the session keeps its identity (a copy semantics).
+        let outcome: SaveOutcome = { ok: false }
         await handleExportCsv(
           {
             univerRef: ctx.univerRef,
             lazyWorkbookRef: ctx.lazyWorkbookRef,
             setMessage: ctx.setMessage,
-            requestSaveAs: () => handleSave(ctx, 'save-as', quiet),
+            requestSaveAs: async () => {
+              outcome = await handleSave(ctx, 'save-as', quiet)
+            },
           },
           result.csvSaveAsPath,
         )
-        return { ok: false }
+        return outcome
       }
       ctx.setMessage(platform() === 'web' ? '' : t('appSaveCanceled'))
       return { ok: false }
