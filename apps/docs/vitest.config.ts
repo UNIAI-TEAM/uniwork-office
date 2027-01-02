@@ -83,6 +83,9 @@ export default defineConfig({
       '@genoffice/electron-utils/view-background': local(
         '../../packages/electron-utils/src/view-background.ts',
       ),
+      '@genoffice/electron-utils/network-path': local(
+        '../../packages/electron-utils/src/network-path.ts',
+      ),
       '@genoffice/electron-utils': local('../../packages/electron-utils/src/index.ts'),
       '@genoffice/ai-provider/askuni': local('../../packages/ai-provider/src/askuni.ts'),
       '@genoffice/ai-provider/browser': local('../../packages/ai-provider/src/browser.ts'),
