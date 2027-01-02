@@ -303,6 +303,8 @@ export interface ApplyTxnOp {
   isolation?: 'atomic' | 'per_op'
   /** Validate and return the plan without touching the deck. */
   dryRun?: boolean
+  /** An edit of the model: an op that loses a withheld word, picture or mark fails. */
+  keepWithheld?: boolean
 }
 
 export interface ApplyTxnResult {

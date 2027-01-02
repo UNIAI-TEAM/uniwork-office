@@ -294,6 +294,23 @@ export function pushHistory(session: Session): void {
   scheduleHistoryNotify(session)
 }
 
+/** One undo step for an edit of the model; refused or failed, the person's Undo and Redo stay. */
+export function withModelHistory<T extends { applied: boolean }>(
+  session: Session,
+  edit: () => T,
+): T {
+  const undo = [...session.undoStack]
+  const redo = session.redoStack
+  pushHistory(session)
+  const result = edit()
+  if (!result.applied) {
+    session.undoStack = undo
+    session.redoStack = redo
+    scheduleHistoryNotify(session)
+  }
+  return result
+}
+
 /** One pointer gesture owns one history step, including rollback at the undo limit. */
 export function withTransformHistory<T extends { applied: boolean }>(
   session: Session,

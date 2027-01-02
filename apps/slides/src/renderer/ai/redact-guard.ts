@@ -62,6 +62,13 @@ const PAGE_DELETE_OPS = new Set(['deleteSlide'])
  * or ungrouping it would take its withheld descendants with it.
  */
 function labelOf(node: RenderNode): string | null {
+  if (node.type === 'table') {
+    for (const cell of node.cells) {
+      for (const line of cell.text?.lines ?? [])
+        for (const run of line.runs) if (run.redact) return run.redact
+    }
+    return null
+  }
   if (node.type === 'picture') return node.redact ?? null
   if (node.type === 'group') {
     for (const child of node.children) {
@@ -113,6 +120,15 @@ function withheldOnSlide(slide: RenderSlide | undefined): string | null {
     return null
   }
   return walk(slide.nodes)
+}
+
+/** Why Mind may not write these pages anew, asked before a writer is paid for; null when it may. */
+export function withheldPagesRefusal(slides: RenderSlide[]): string | null {
+  const label = slides.map(withheldOnSlide).find((l) => l)
+  return label
+    ? `something on ${slides.length === 1 ? 'this page' : 'these pages'} is withheld from the model ({{${label}}}) and would be lost. ` +
+        'Nothing was changed. Edit around it, or leave this change to the user.'
+    : null
 }
 
 function pageOf(slideIndex: unknown, slides: RenderSlide[]): RenderSlide | undefined {

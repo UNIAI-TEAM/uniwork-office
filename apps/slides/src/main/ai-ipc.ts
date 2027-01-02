@@ -350,6 +350,9 @@ export function registerSlidesOnlyAiIpc(): void {
       const targetId =
         slide.elements.find((el) => matchesElementRef(el, String(op.sourceId)))?.id ??
         String(op.sourceId)
+      // a picture withheld from the model is not the model's to replace
+      if (slide.elements.some((el) => el.id === targetId && el.type === 'picture' && el.redact))
+        return null
       try {
         let buf: Buffer
         let ext: string
