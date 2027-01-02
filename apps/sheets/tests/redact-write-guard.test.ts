@@ -277,6 +277,16 @@ describe('the later ops of a batch are checked against the places after the ones
     expect(guard([rename, { ...row, sheetId: 'Clients' }, set('B1', 'Clients')])).not.toBeNull()
     expect(guard([rename, { ...row, sheetId: 'Clients' }, set('B2', 'Clients')])).toBeNull()
   })
+
+  it('a sheet that gets the id of another as its name does not stand for it', () => {
+    const rename = { op: 'rename_sheet', sheetId: 'sh2', name: 'sh1' }
+    const copy = { op: 'copy_range', sheetId: 'sh2', sourceSheetId: 'sh1', source: 'B2' }
+    expect(guard([rename, set('B2')])?.where).toBe('Customers!B2')
+    expect(guard([rename, { ...copy, target: 'D9' }])).not.toBeNull()
+    // in a formula it is a name
+    const formula = { ...set('D9'), op: 'set_formula', formula: '=sh1!B2' }
+    expect(guard([rename, formula])).toBeNull()
+  })
 })
 
 describe('propose_operations refuses the batch before anything is applied', () => {
