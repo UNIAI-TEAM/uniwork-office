@@ -35,10 +35,17 @@ export function pdfMindMembers(
       ...host.routes,
       start: (body) => {
         // the one the context of this request was built from
-        const named = running ? asked : shown
-        if (!firstSent.has(body.request_key)) firstSent.set(body.request_key, named)
-        if (running) asked = firstSent.get(body.request_key)
-        const request = named ? { ...body, file_version_id: named } : body
+        const built = running ? asked : shown
+        // one question, one version: sent again it may open the turn, or follow the one it opened
+        if (!firstSent.has(body.request_key)) firstSent.set(body.request_key, built)
+        const named = firstSent.get(body.request_key)
+        if (running) asked = named
+        // a ref the context gives with a page of another version must open nothing
+        const context =
+          named === built
+            ? body.context
+            : body.context.split(`document:${opened}`).join('document:unavailable')
+        const request = { ...body, context, ...(named ? { file_version_id: named } : {}) }
         return host.routes.start(request)
       },
     },

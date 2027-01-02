@@ -51,9 +51,13 @@ describe('the PDF frame and the document Mind', () => {
     const path = pathFor({ fileId: 'doc-1', name: 'a.pdf' })
     const host = (await api.mindHost(path))!
     const sent = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+    let context = ''
     const ask = async (key: string): Promise<unknown> => {
-      await host.routes.start({ request_key: key } as never).catch(() => {})
-      return JSON.parse(String(sent.mock.calls.at(-1)![1]!.body)).file_version_id
+      const body = { request_key: key, context: 'read ref "document:doc-1" range "2"' }
+      await host.routes.start(body as never).catch(() => {})
+      const posted = JSON.parse(String(sent.mock.calls.at(-1)![1]!.body))
+      context = posted.context
+      return posted.file_version_id
     }
 
     // nothing on screen yet, whatever the bridge already holds
@@ -70,10 +74,18 @@ describe('the PDF frame and the document Mind', () => {
     api.mindRun(false)
     expect(api.mindReadRef(path)).toBe('document:doc-1')
 
-    // sent again, the question follows the turn it opened, which reads the first version
+    // sent again, the question keeps its first version, and the page its context now names for
+    // another one opens nothing
     api.mindRun(true)
-    await ask('k')
+    expect(await ask('k')).toBe('v1')
+    expect(context).not.toContain('document:doc-1')
     expect(api.mindReadRef(path)).toBeNull()
+    expect(await ask('k')).toBe('v1')
+    api.mindRun(false)
+    // a question not sent before goes by what is on screen
+    api.mindRun(true)
+    expect(await ask('k2')).toBe('v2')
+    expect(context).toContain('document:doc-1')
     api.mindRun(false)
     // a turn followed again was not asked from here
     api.mindRun(true, undefined, true)
