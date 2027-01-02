@@ -59,6 +59,7 @@ import {
 import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
+import { mayTouchPath } from '@genoffice/electron-utils/network-path'
 import {
   createI18n,
   getUiLang,
@@ -1067,6 +1068,10 @@ async function serveImageAsset(request: Request): Promise<Response> {
     return previewRefusal(400)
   }
   if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
+  // asked before any file call: a share is looked up only beside a document opened from it
+  const openDocs = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+  const folders = Array.from(openDocs, (doc) => dirname(doc))
+  if (!mayTouchPath(target, folders)) return previewRefusal(403)
   target = resolve(target)
   const knownExt = PREVIEW_ASSET_EXTS.has(extname(target).toLowerCase())
   try {
@@ -1075,7 +1080,7 @@ async function serveImageAsset(request: Request): Promise<Response> {
     return previewRefusal(404)
   }
   let inDocDir = false
-  for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
+  for (const doc of openDocs) {
     const dir = resolve(dirname(doc))
     if (!isInDocDir(target, dir)) continue
     if (await resolveSafeRelativeImagePath(doc, relative(dir, target))) {

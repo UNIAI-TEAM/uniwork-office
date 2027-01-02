@@ -227,8 +227,9 @@ export function MarkdownMindPanel({
     turnNamed: (turnId) => {
       turnRef.current = turnId
     },
-    runStarted(_question, runId) {
+    runStarted(question, runId) {
       turnRef.current = undefined
+      askedRef.current = question
       setPaused(false)
       setSaveOffer(null)
       setRedoRefused(false)
@@ -255,6 +256,8 @@ export function MarkdownMindPanel({
     },
   }
 
+  /** the words of the turn at work, as the person typed them */
+  const askedRef = useRef('')
   const portRef = useRef<MarkdownMindPort | null>(null)
   if (!portRef.current) {
     const skill = createMarkdownSkill(
@@ -266,6 +269,7 @@ export function MarkdownMindPanel({
       // no picture tool of the editor's own: Mind makes pictures on the server
       undefined,
       () => ({
+        asked: () => askedRef.current,
         write: (spec, onProgress, signal) =>
           streamDocDraft(
             transportRef.current!,

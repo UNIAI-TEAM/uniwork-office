@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { blockRange, parseMarkdownToNodes } from '../editor/ops'
+import { withoutOutsidePictures, type KeepsPicture } from './writer-pictures'
 
 /**
  * Long-form writing runs as its own tool-less request whose reply body IS the
@@ -41,6 +42,8 @@ export interface AiDocWriter {
     onProgress: (markdown: string) => void,
     signal?: AbortSignal,
   ): Promise<DocWriteResult>
+  /** the words the person typed for this turn, where the panel has them */
+  asked?(): string
 }
 
 export function buildDocWriterRequest(
@@ -129,6 +132,8 @@ export class DraftLanding {
   constructor(
     private readonly editor: Editor,
     position: WritePosition,
+    /** the draft is on screen at once: a picture not kept must not even be drawn */
+    private readonly pictures?: KeepsPicture,
   ) {
     this.from =
       position.kind === 'after' && position.index >= 0
@@ -197,6 +202,7 @@ export class DraftLanding {
     let next: PmNode[]
     try {
       next = parseMarkdownToNodes(this.editor, markdown)
+      if (this.pictures) next = withoutOutsidePictures(next, this.pictures).nodes
     } catch {
       return // a half-received block is retried on the next tick
     }

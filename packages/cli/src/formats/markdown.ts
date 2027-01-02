@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import { mayTouchPath } from '@genoffice/electron-utils/network-path'
 import { fileURLToPath } from 'node:url'
 import { ensureDom } from '../dom'
 import { assertAllowed, type PathContext } from '../fs'
@@ -84,7 +85,7 @@ async function loadLocalImage(src: string, images?: MarkdownImageSource) {
   }
   const path = candidates
     .map((c) => (isAbsolute(c) ? c : resolve(dirname(images.file), c)))
-    .find((c) => existsSync(c))
+    .find((c) => mayTouchPath(c, [dirname(images.file)]) && existsSync(c))
   if (!path) return null
   assertAllowed(path, images.ctx.env, 'read')
   const bytes = new Uint8Array(readFileSync(path))

@@ -30,6 +30,15 @@ function writePng(path: string): string {
   return path
 }
 
+describe('a media path on another computer', () => {
+  it('is refused by its words, before it is looked up', async () => {
+    for (const ref of ['//nethost/share/a.png', '\\\\nethost\\share\\a.png']) {
+      expect(isLocalMediaPathAllowed(ref, [inside]), ref).toBe(false)
+      await expect(loadMediaReference(ref, [inside]), ref).rejects.toThrow('another computer')
+    }
+  })
+})
+
 describe('localMediaRoots', () => {
   it('has no default: an allowlist nobody opts into relocates the trust boundary', () => {
     // The bug this replaced defaulted to [process.cwd(), tmpdir()], which

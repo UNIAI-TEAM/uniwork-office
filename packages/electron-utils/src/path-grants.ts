@@ -1,7 +1,8 @@
 import type { App } from 'electron'
 import { USER_FILE_PATHS_SEEN_CHANNEL, seenFilePaths } from './drop-open'
 import { realpathSync } from 'node:fs'
-import { dirname, isAbsolute, relative, sep } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { mayTouchPath } from './network-path'
 
 // Shell and editor bundles share the process, but may load separate module instances.
 const key = Symbol.for('uniwork.office.user-file-grants')
@@ -31,7 +32,16 @@ export function rememberUserFiles(view: object, paths: readonly string[]): void 
   }
 }
 
+/** a share is looked up only for a file the person gave this view, or one beside its document */
+function mayLookUp(view: object, path: string, document?: string | null): boolean {
+  return (
+    mayTouchPath(path, document ? [dirname(document)] : []) ||
+    ledger.get(view)?.has(resolve(path)) === true
+  )
+}
+
 export function viewHasFile(view: object, path: string): boolean {
+  if (!mayLookUp(view, path)) return false
   const real = existingPath(path)
   return real !== undefined && ledger.get(view)?.has(real) === true
 }
@@ -50,10 +60,13 @@ export function canReadAttachment(
   document: string | null | undefined,
   managed: (path: string) => boolean,
 ): boolean {
+  if (!mayLookUp(view, path, document)) return false
   const real = existingPath(path)
   if (!real || managed(path) || (real !== path && managed(real))) return false
-  return ledger.get(view)?.has(real) === true ||
+  return (
+    ledger.get(view)?.has(real) === true ||
     (!!document && !managed(document) && belowDocumentFolder(document, real))
+  )
 }
 
 /** A standalone editor has no shell IPC guard. Accept only its own top-level renderer. */
@@ -63,8 +76,12 @@ export function observeStandaloneUserFiles(app: App, editorUrl: () => string): v
       if (!event.senderFrame || event.senderFrame !== view.mainFrame) return
       const actual = new URL(event.senderFrame.url)
       const expected = new URL(editorUrl())
-      if (actual.protocol === expected.protocol && actual.host === expected.host &&
-          actual.pathname === expected.pathname) rememberUserFiles(view, seenFilePaths(raw))
+      if (
+        actual.protocol === expected.protocol &&
+        actual.host === expected.host &&
+        actual.pathname === expected.pathname
+      )
+        rememberUserFiles(view, seenFilePaths(raw))
     })
   })
 }

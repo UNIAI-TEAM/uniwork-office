@@ -33,6 +33,18 @@ describe('where an Action Settings file link leads', () => {
     }
   })
 
+  it('never names another computer, unless the deck is on that share beside it', () => {
+    for (const target of [
+      '//nethost/share/a.docx',
+      '%5C%5Cnethost%5Cshare%5Ca.docx',
+      'file:////nethost/share/a.docx',
+      'file://localhost//nethost/share/a.docx',
+    ]) {
+      expect(actionFilePath(target, '/d/deck.pptx'), target).toBeNull()
+    }
+    expect(actionFilePath('%5C%5Cnethost%5Cshare%5Ca.docx', null)).toBeNull()
+  })
+
   it('tells a program or a script from a document', () => {
     for (const name of ['run.command', 'Setup.EXE', 'x.app', 'a.sh', 'm.scpt', 'go.webloc']) {
       expect(opensAsProgram(`/tmp/${name}`), name).toBe(true)
