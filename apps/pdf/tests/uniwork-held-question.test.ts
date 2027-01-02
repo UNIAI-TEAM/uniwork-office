@@ -65,74 +65,77 @@ beforeEach(() => {
 })
 
 describe('a question handed over to PDF before the notice knows', () => {
-  heldQuestionScenarios(async (world) => {
-    const pdf = await PDFDocument.create()
-    pdf.addPage([300, 300])
-    const bytes = await pdf.save()
-    let fire: (preset: { text: string; autoRun: boolean }) => void
-    let reload: (path: string) => void
-    const api: Record<string, unknown> = {
-      consumePending: async () => '/docs/a.pdf',
-      readFileChunk: async (_: string, start: number, end: number) => ({
-        data: bytes.slice(start, end),
-        fileSize: bytes.length,
-      }),
-      getDefaultZoom: async () => 'width',
-      listStaticFormFills: async () => [],
-      listDigitalSignatures: async () => [],
-      listPageImages: async () => [],
-      provideSaveRequest: () => () => {},
-      getAiSettings: () => world.preRun({ provider: 'uniwork', providers: {} }),
-      uniworkState: world.uniworkState,
-      onAiPreset: (handler: typeof fire) => {
-        fire = handler
-        return () => {}
-      },
-      onReloadRequest: (handler: typeof reload) => {
-        reload = handler
-        return () => {}
-      },
-    }
-    Object.assign(window, {
-      pdfApi: new Proxy(api, {
-        get: (known, name: string) =>
-          name === 'capabilities'
-            ? undefined
-            : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => undefined)),
-      }),
-    })
-    const container = document.body.appendChild(document.createElement('div'))
-    const root = createRoot(container)
-    await act(async () =>
-      root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(App))),
-    )
-    await heldSettle()
-    const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
-    return {
-      fire: async (text) => {
-        await act(async () => fire({ text, autoRun: true }))
-        await heldSettle()
-      },
-      fireTogether: async (first, second) => {
-        await act(async () => {
-          fire({ text: first, autoRun: true })
-          fire({ text: second, autoRun: true })
-        })
-        await heldSettle()
-      },
-      openOther: async () => {
-        await act(async () => reload('/docs/b.pdf'))
-        await heldSettle()
-      },
-      runs: () => agentRuns,
-      box: () => input().value,
-      type: (text) => typeInto(input(), text),
-      unmount: () => {
-        act(() => root.unmount())
-        container.remove()
-      },
-    }
-  })
+  heldQuestionScenarios(
+    async (world) => {
+      const pdf = await PDFDocument.create()
+      pdf.addPage([300, 300])
+      const bytes = await pdf.save()
+      let fire: (preset: { text: string; autoRun: boolean }) => void
+      let reload: (path: string) => void
+      const api: Record<string, unknown> = {
+        consumePending: async () => '/docs/a.pdf',
+        readFileChunk: async (_: string, start: number, end: number) => ({
+          data: bytes.slice(start, end),
+          fileSize: bytes.length,
+        }),
+        getDefaultZoom: async () => 'width',
+        listStaticFormFills: async () => [],
+        listDigitalSignatures: async () => [],
+        listPageImages: async () => [],
+        provideSaveRequest: () => () => {},
+        getAiSettings: () => world.preRun({ provider: 'uniwork', providers: {} }),
+        uniworkState: world.uniworkState,
+        onAiPreset: (handler: typeof fire) => {
+          fire = handler
+          return () => {}
+        },
+        onReloadRequest: (handler: typeof reload) => {
+          reload = handler
+          return () => {}
+        },
+      }
+      Object.assign(window, {
+        pdfApi: new Proxy(api, {
+          get: (known, name: string) =>
+            name === 'capabilities'
+              ? undefined
+              : (known[name] ?? (name.startsWith('on') ? () => () => {} : async () => undefined)),
+        }),
+      })
+      const container = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(container)
+      await act(async () =>
+        root.render(createElement(LocaleProvider, { initial: 'en' }, createElement(App))),
+      )
+      await heldSettle()
+      const input = () => container.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+      return {
+        fire: async (text) => {
+          await act(async () => fire({ text, autoRun: true }))
+          await heldSettle()
+        },
+        fireTogether: async (first, second) => {
+          await act(async () => {
+            fire({ text: first, autoRun: true })
+            fire({ text: second, autoRun: true })
+          })
+          await heldSettle()
+        },
+        openOther: async () => {
+          await act(async () => reload('/docs/b.pdf'))
+          await heldSettle()
+        },
+        runs: () => agentRuns,
+        box: () => input().value,
+        type: (text) => typeInto(input(), text),
+        unmount: () => {
+          act(() => root.unmount())
+          container.remove()
+        },
+      }
+    },
+    { startCanFail: true },
+  )
 })
 
 describe('the question PDF starts with', () => {

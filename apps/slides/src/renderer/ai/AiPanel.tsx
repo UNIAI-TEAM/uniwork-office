@@ -496,17 +496,10 @@ export function AiPanel({
   )
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  /** attachments consumed by the most recent send — retry resends the same set */
+  /** attachments of the last turn that started — retry resends the same set */
   const lastAttachmentsRef = useRef<AttachmentMeta[]>([])
-  /** the scope quote of the last send, so a retry reuses it instead of re-reading the live selection */
+  /** the scope quote of the last turn that started, so a retry reuses it instead of re-reading the live selection */
   const lastScopeRef = useRef<AiScopeQuoteData | undefined>(undefined)
-  /** composer attachments plus everything already sent this session (deduped by path) */
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) =>
-      seen.has(a.path) ? false : (seen.add(a.path), true),
-    )
-  }
   // Paths of text attachments already read via read_attachment — generate_deck refuses to run
   // while any current text attachment is still unread
   const readAttachmentPathsRef = useRef<Set<string>>(new Set())
@@ -568,7 +561,9 @@ export function AiPanel({
           })),
         )
         // Restore model context: follow-ups after reopening a file continue the earlier conversation (only when the loop is idle with no history)
-        loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        loopRef.current?.restore(
+          permitGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* History load failures are silent */
@@ -630,6 +625,7 @@ export function AiPanel({
             }
           : {}),
         ...(scope ? { scope } : {}),
+        ...permitGate.conversation.sign(role),
       })
       .catch(() => {
         /* Silent */
@@ -1307,13 +1303,13 @@ export function AiPanel({
       mediaAnalysisAvailable: () =>
         mediaAnalysisAvailable(settingsRef.current, gskLoggedInRef.current),
       unreadTextAttachments: () =>
-        availableAttachments()
+        sentAttachmentsRef.current
           .filter(
             (a) => !ATTACHMENT_IMAGE_EXTS.has(a.ext) && !readAttachmentPathsRef.current.has(a.path),
           )
           .map((a) => a.name),
       resolveAttachmentImage: async (name) => {
-        const images = availableAttachments().filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
+        const images = sentAttachmentsRef.current.filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
         const match =
           images.find((a) => a.name === name) ??
           images.find((a) => a.name.toLowerCase() === name.toLowerCase())
@@ -1345,7 +1341,10 @@ export function AiPanel({
       systemSuffix: aiLangDirective,
       skill: composeSkills('slides+files', '', [
         createSlidesSkill(access),
-        createFilesSkill(availableAttachments, (path) => readAttachmentPathsRef.current.add(path)),
+        createFilesSkill(
+          () => sentAttachmentsRef.current,
+          (path) => readAttachmentPathsRef.current.add(path),
+        ),
       ]),
       events: {
         onText: (text) => {
@@ -1512,12 +1511,57 @@ export function AiPanel({
     })
   }
 
-  /** the files are the message's until its run starts; from then on the files skill may read them */
-  const rememberSent = (files: readonly AttachmentMeta[]) => {
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+    // Same as docs (#195): the restored transcript is painted above the live
+    // turn, so it must clear too — otherwise the old conversation survives.
+    setHistoricChat([])
+    // Answered clarifications are transcript too: they render under their
+    // original message index, so stale entries would re-attach to unrelated
+    // new messages after an index collision.
+    setClarifyAnswers([])
+    sentAttachmentsRef.current = []
+    readAttachmentPathsRef.current.clear()
+  }
+
+  interface Turn {
+    readonly instruction: string
+    readonly displayText?: string | undefined
+    readonly files: AttachmentMeta[]
+    readonly scope?: AiScopeQuoteData | undefined
+    /** what the box held for it: a gallery send holds the topic, not the instruction */
+    readonly box: { readonly words: string; readonly template: string | null }
+  }
+  /** a question stays on screen with its reply; the first one for another organization does so alone */
+  const beginConversation = () =>
+    permitGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      leaveConversation(2)
+    })
+  /** what Retry sends: a turn that started, or whose start failed */
+  const keepForRetry = (turn: Turn) => {
+    lastAttachmentsRef.current = turn.files
+    lastScopeRef.current = turn.scope
+    instructionRef.current = turn.instruction
+    lastInstructionRef.current = turn.instruction
+    lastDisplayTextRef.current = turn.displayText
+    sentWordsRef.current = turn.box
+  }
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (turn: Turn, permit: () => UniworkPermit) => {
+    sendRef.current = null
+    runPermitRef.current = permit
+    beginConversation()
+    keepForRetry(turn)
     const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
     sentAttachmentsRef.current = [
       ...sentAttachmentsRef.current,
-      ...files.filter((a) => !seen.has(a.path)),
+      ...turn.files.filter((a) => !seen.has(a.path)),
     ]
   }
 
@@ -1645,14 +1689,15 @@ export function AiPanel({
     return images
   }
 
-  /** what the box held for the last run: a gallery send holds the topic, not the instruction */
-  const sentWordsRef = useRef<{ words: string; template: string | null }>({
-    words: '',
-    template: null,
-  })
-  /** the last send was not answered: its words, and the template they were for, go back */
-  const giveBackWords = (into: (draft: string, words: string) => string) => {
-    const { words, template } = sentWordsRef.current
+  /** what the box held for the last turn that started */
+  const sentWordsRef = useRef<Turn['box']>({ words: '', template: null })
+  /** the send being prepared; Stop and New chat end it */
+  const sendRef = useRef<{ readonly takeBack: () => void } | null>(null)
+  /** a question was not answered: its words, and the template they were for, go back */
+  const giveBackWords = (
+    into: (draft: string, words: string) => string,
+    { words, template } = sentWordsRef.current,
+  ) => {
     setInput((draft) => into(draft, words))
     if (template) setGalleryTemplateId((chosen) => chosen ?? template)
   }
@@ -1688,13 +1733,13 @@ export function AiPanel({
     runSkillsRef.current = opts?.prepared ?? null
     runStartingRef.current = true
     // a retry is of the same words
-    if (!opts?.retry)
-      sentWordsRef.current = {
-        words: opts?.gallery?.topic ?? instruction,
-        template: opts?.gallery?.template ?? null,
-      }
-    const mine = sentWordsRef.current
-    const inBox = mine.words
+    const box = opts?.retry
+      ? sentWordsRef.current
+      : {
+          words: opts?.gallery?.topic ?? instruction,
+          template: opts?.gallery?.template ?? null,
+        }
+    const inBox = box.words
     if (opts?.boxFiles) setInput(clearSentText(inBox))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
@@ -1705,14 +1750,10 @@ export function AiPanel({
       attachmentsRef.current = withoutSentFiles(sentAtts)(attachmentsRef.current)
       setAttachments(withoutSentFiles(sentAtts))
     }
-    lastAttachmentsRef.current = sentAtts
     // words typed and not sent stay "edited": Ctrl+Z in the box must keep undoing them
     const typedSince = !!inputRef.current && clearSentText(inBox)(inputRef.current.value) !== ''
     const permit = opts?.prepared?.permit ?? permitGate.permit()
     if ((opts?.boxFiles && !typedSince) || !input) inputEditedSinceRunRef.current = false
-    instructionRef.current = instruction
-    lastInstructionRef.current = instruction
-    lastDisplayTextRef.current = displayText
     lastTurnToolsRef.current = []
     runToolsRef.current = []
     streamedTextRef.current = ''
@@ -1730,7 +1771,6 @@ export function AiPanel({
               label: `${t('aiScopeSlide', { n: current + 1 })} · ${t('aiScopeSelection', { count: selectedRef.current.length })}`,
             }
           : undefined))
-    lastScopeRef.current = scope
     setChat((prev) => [
       // Fallback: clear leftover streaming flags on history entries, avoiding orphan "thinking" placeholders
       ...prev.map((e) => (e.role === 'assistant' && e.streaming ? { ...e, streaming: false } : e)),
@@ -1747,17 +1787,29 @@ export function AiPanel({
     setBusy(true)
     // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
     persistMessage('user', shown, undefined, sentAtts, scope)
-    // cancelled, or the panel went (another account): nothing may start
-    const gone = () => !mountedRef.current || (!!opts?.prepared && !opts.prepared.isCurrent())
+    const turn: Turn = { instruction, displayText, files: sentAtts, scope, box }
     const giveBack = () => {
       opts?.prepared?.restore()
-      giveBackWords(belowDraft)
+      giveBackWords(belowDraft, box)
       if (sentAtts.length > 0)
         setAttachments((prev) => [
           ...prev,
           ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
         ])
     }
+    const send = {
+      takeBack: () => {
+        setChat((prev) => prev.slice(0, -2))
+        giveBack()
+      },
+    }
+    sendRef.current = send
+    let started = false
+    // stopped, a new chat, or the panel went (another account): asked after every await
+    const gone = () =>
+      !mountedRef.current ||
+      (!started && sendRef.current !== send) ||
+      (!!opts?.prepared && !opts.prepared.isCurrent())
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         if (gone()) {
@@ -1783,21 +1835,25 @@ export function AiPanel({
         if (given !== 'same') {
           await finishHistoryBatch()
           runStartingRef.current = false
-          setChat((prev) => prev.slice(0, -2))
           setBusy(false)
-          if (given !== 'stranger') giveBack()
+          if (gone()) return
+          sendRef.current = null
+          if (given === 'stranger') setChat((prev) => prev.slice(0, -2))
+          else send.takeBack()
           return
         }
         // Keep the starting guard through every awaited preparation stage.
         runStartingRef.current = false
-        runPermitRef.current = permit
-        rememberSent(sentAtts)
+        started = true
+        startTurn(turn, permit)
         loop.run(opts?.prepared?.instruction ?? instruction, images)
       })
       .catch((err) => {
         runStartingRef.current = false
-        // still this panel's, and no new chat since
-        if (mountedRef.current && sentWordsRef.current === mine) {
+        if (!gone()) {
+          sendRef.current = null
+          if (permit() === 'same') beginConversation()
+          keepForRetry(turn)
           giveBack()
           patchLastAssistant({
             error: err instanceof Error ? err.message : String(err),
@@ -1821,10 +1877,10 @@ export function AiPanel({
         return
       }
       runStartingRef.current = true
-      instructionRef.current = instruction
-      sentWordsRef.current = { words: instruction, template: null }
-      lastInstructionRef.current = instruction
-      lastDisplayTextRef.current = undefined
+      // the page stays in its queue
+      const send = { takeBack: () => setChat((prev) => prev.slice(0, -1)) }
+      sendRef.current = send
+      const gone = () => !mountedRef.current || sendRef.current !== send
       lastTurnToolsRef.current = []
       runToolsRef.current = []
       streamedTextRef.current = ''
@@ -1841,12 +1897,13 @@ export function AiPanel({
       setBusy(true)
       queueRunResolverRef.current = resolve
       void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => mountedRef.current && window.slidesApi.beginHistoryBatch())
+        .then(() => !gone() && window.slidesApi.beginHistoryBatch())
         .then(async (ok) => {
           if (ok) historyBatchActiveRef.current = true
-          runStartingRef.current = false
-          if (!mountedRef.current) {
+          if (gone()) {
+            queueRunResolverRef.current = null
             await finishHistoryBatch()
+            runStartingRef.current = false
             resolve(false)
             return
           }
@@ -1854,15 +1911,21 @@ export function AiPanel({
           if (permit() !== 'same') {
             queueRunResolverRef.current = null
             await finishHistoryBatch()
-            setChat((prev) => prev.slice(0, -1))
+            runStartingRef.current = false
             setBusy(false)
+            if (!gone()) {
+              sendRef.current = null
+              send.takeBack()
+            }
             resolve(false)
             return
           }
-          runPermitRef.current = permit
+          runStartingRef.current = false
+          startTurn({ instruction, files: [], box: { words: instruction, template: null } }, permit)
           loop.run(instruction)
         })
         .catch(() => {
+          if (sendRef.current === send) sendRef.current = null
           runStartingRef.current = false
           queueRunResolverRef.current = null
           void finishHistoryBatch().finally(() => setBusy(false))
@@ -2042,6 +2105,9 @@ export function AiPanel({
   }
 
   const cancel = () => {
+    const sending = sendRef.current
+    sendRef.current = null
+    sending?.takeBack()
     skillAttachments.cancel()
     if (!loopRef.current?.busy) setBusy(false)
     msgQueue.hold()
@@ -2075,28 +2141,18 @@ export function AiPanel({
     })
 
   const newChat = () => {
+    sendRef.current = null
     dropHandedQuestions()
     skillAttachments.clear()
     msgQueue.clear()
     dismissClarify()
     qcAbortRef.current?.abort()
-    loopRef.current?.reset()
+    permitGate.conversation.forget()
+    leaveConversation(0)
     setBusy(false)
-    setChat([])
-    // Same as docs (#195): the restored transcript is painted above the live
-    // turn, so it must clear too — otherwise the old conversation survives.
-    setHistoricChat([])
-    // Answered clarifications are transcript too: they render under their
-    // original message index, so stale entries would re-attach to unrelated
-    // new messages after an index collision.
-    setClarifyAnswers([])
-    // Unsent composer attachments would otherwise ride into the next chat's
-    // file context (availableAttachments merges sent + live), mirroring docs.
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
     sentWordsRef.current = { words: '', template: null }
-    readAttachmentPathsRef.current.clear()
     inputRef.current?.focus()
   }
 
@@ -2198,6 +2254,8 @@ export function AiPanel({
   })
   uniworkSendBlockedRef.current = notice.blocked || composerNoteState !== null
   permitGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** the last turn on screen may be sent again */
+  const canRetry = !busy && !permitGate.conversation.elsewhere()
   refuseUniworkSendRef.current = () => {
     if (!uniworkSendBlockedRef.current) return false
     // a composer note alone only keeps Send off (as in the composer); the disclosure also speaks
@@ -2559,7 +2617,7 @@ export function AiPanel({
                   chip={chip}
                   lang={lang}
                   waiting={Boolean(entry.waitLine)}
-                  onRetry={isLast && !busy && lastInstructionRef.current ? retry : undefined}
+                  onRetry={isLast && canRetry && lastInstructionRef.current ? retry : undefined}
                   onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
                   onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
                 />
@@ -2598,7 +2656,7 @@ export function AiPanel({
                     </button>
                   )}
                   {isLast &&
-                    !busy &&
+                    canRetry &&
                     lastInstructionRef.current &&
                     !isUniworkRefusalErrorKey(entry.errorKey) &&
                     // the labelled "Thử lại" under the error line is the retry of an error turn

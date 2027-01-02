@@ -76,11 +76,17 @@ async function sheets(world: ReturnType<typeof heldWorld>, api: Record<string, u
     },
     ...api,
   })
+  let gone = false
+  const unmount = () => {
+    if (!gone) app.unmount()
+    gone = true
+  }
   // also after a failed expect: a window left behind would answer the next test
-  onTestFinished(app.unmount)
+  onTestFinished(unmount)
   await heldSettle()
   return {
     ...app,
+    unmount,
     click: async (selector: string) => {
       // a menu renders outside the window's own box
       const button = document.querySelector<HTMLButtonElement>(selector)
@@ -149,7 +155,7 @@ describe('a message queued in Sheets', () => {
   queuedMessageScenarios(
     async (world) => {
       const app = await sheets(world, world.files)
-      return { fire: app.hand, runs: () => agentRuns, box: app.box, unmount: () => {} }
+      return { fire: app.hand, runs: () => agentRuns, box: app.box, unmount: app.unmount }
     },
     { attaches: true },
   )

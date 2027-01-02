@@ -3,9 +3,6 @@
 // ExcelShell and its real Mind panel, while the notice does not know yet.
 import { act, createElement, useState, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createUniworkSendGate, useHandedLine } from '@genoffice/ui'
 import { ExcelShell } from '../src/renderer/ExcelShell'
@@ -190,18 +187,6 @@ describe('a question handed over to Sheets before the notice knows', () => {
       await heldSettle()
       expect(permit()).toBe('changed')
     }))
-
-  // App starts the run and cannot be mounted here: pinned from its source
-  it('asks the permit again as App starts a run', () => {
-    const app = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), '../src/renderer/App.tsx'),
-      'utf8',
-    )
-    expect(app).toContain('sendGate={uniworkSendGate}')
-    expect(app).toMatch(
-      /const permit = prepared\?\.permit \?\? uniworkSendGate\.permit\(\)[\s\S]*?wanted: \([^\n]*permit\(\) === 'same',/,
-    )
-  })
 
   it('discards one when the file changes before the panel took it', () =>
     known(async (sheets) => {

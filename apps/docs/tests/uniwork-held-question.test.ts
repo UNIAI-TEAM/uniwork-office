@@ -161,7 +161,7 @@ describe('a question handed over to Docs before the notice knows', () => {
         },
       }
     },
-    { attaches: true },
+    { attaches: true, regenerates: true },
   )
 })
 

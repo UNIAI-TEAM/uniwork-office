@@ -348,6 +348,44 @@ describe('slides: the later loops of one press', () => {
     expect(harness.runs[0]).not.toBe('our spring launch')
   })
 
+  it('a start that failed can be sent again with Regenerate, with its file', async () => {
+    const panel = await templateSend(
+      (api) => api.beginHistoryBatch.mockImplementationOnce(() => Promise.reject(new Error('no'))),
+      true,
+    )
+    const again = [...container.querySelectorAll<HTMLButtonElement>('.ai-msg-tool-btn')].at(-1)!
+    expect(again.getAttribute('aria-label')).toMatch(/regenerate|重新生成/i)
+    await act(async () => again.click())
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(container.querySelectorAll('.ai-msg-user .ai-msg-attachments')).toHaveLength(2)
+    expect(panel.busy()).toBe(true)
+  })
+
+  it('a page being prepared ends with New chat, and stays queued', async () => {
+    const onQueueConsume = vi.fn()
+    const panel = await mount({ editQueue: [queued('k1', 0, 'a')], onQueueConsume })
+    let open!: (opened: boolean) => void
+    panel.api.beginHistoryBatch.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (open = resolve)),
+    )
+    await act(async () => container.querySelector<HTMLButtonElement>('.ai-queue-send')!.click())
+    await flush()
+    await act(async () =>
+      [...container.querySelectorAll('button')]
+        .find((button) =>
+          /new (chat|conversation)|新对话/i.test(button.getAttribute('aria-label') ?? ''),
+        )!
+        .click(),
+    )
+    await act(async () => open(true))
+    await flush()
+    expect(harness.runs).toEqual([])
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    expect(panel.api.endHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(panel.busy()).toBe(false)
+  })
+
   it('nothing of it lands in a new chat', async () => {
     let fail!: () => void
     const panel = await templateSend(

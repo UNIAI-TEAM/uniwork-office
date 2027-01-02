@@ -126,6 +126,7 @@ import {
   clearSentText,
   withoutSentFiles,
   useAccountCut,
+  leaveHanded,
   useHandedLine,
   useUniworkSendGate,
   belowDraft,
@@ -1786,13 +1787,8 @@ export function App({
   /** Attachments consumed by earlier sends this session: sending clears the composer, but the
       files skill must keep reading them mid-run and in follow-up turns. Deduped by path. */
   const sentAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
-  /** composer attachments plus everything already sent this session (deduped by path) */
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) =>
-      seen.has(a.path) ? false : (seen.add(a.path), true),
-    )
-  }
+  /** the files of the turns that started, which is what Mind may read */
+  const sentFiles = (): AttachmentMeta[] => [...sentAttachmentsRef.current]
   /** attachments of the message the running (or last) run was started with */
   const runAttachmentsRef = useRef<readonly AttachmentMeta[]>([])
   /** image URLs the AI may insert this run: image_search / generate_image results and the run's image
@@ -2055,12 +2051,14 @@ export function App({
         )
         // Restore model context: follow-ups after reopening the file continue the
         // previous conversation (only when the loop is idle and has no history)
-        agentLoopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        agentLoopRef.current?.restore(
+          uniworkSendGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* silent */
       })
-  }, [workbookFile?.sessionId])
+  }, [workbookFile?.sessionId, uniworkSendGate.conversation])
 
   // G8-02: new threads carry the author main resolves for the open workbook
   // session (the signed-in UniWork display name for a bound document, else the
@@ -2123,6 +2121,7 @@ export function App({
             }
           : {}),
         ...(scope ? { scope } : {}),
+        ...uniworkSendGate.conversation.sign(role),
       })
       .catch(() => {
         /* silent */
@@ -2168,6 +2167,8 @@ export function App({
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   /** the question of the running turn: a restarted conversation puts it back in the composer */
   const runQuestionRef = useRef('')
+  /** the run whose files are still read; Stop ends it */
+  const preparingRef = useRef<{ stopped: boolean } | null>(null)
 
   const agentLoopRef = useRef<AgentLoop | null>(null)
   if (!agentLoopRef.current) {
@@ -2179,12 +2180,12 @@ export function App({
         '',
         [
           createWorkbookSkill(sheetsSkillDeps()),
-          gateSkill(createFilesSkill(availableAttachments), () => cap('attachments')),
+          gateSkill(createFilesSkill(sentFiles), () => cap('attachments')),
           // the web frame offers only what the host grants (ai/skill-gate.ts): no workbook merge
           // (C11), web search / image search / generation per grant
           gateSkill(
             createMergeSkill({
-              getAttachments: availableAttachments,
+              getAttachments: sentFiles,
               mergePaths: mergePathsWithUndo((paths) => {
                 const runtime = univerRef.current
                 if (!runtime) throw new Error(t('appMergeWorkbooksFailed'))
@@ -2416,6 +2417,39 @@ export function App({
     return images
   }
 
+  /** what goes with a conversation; the last `keep` entries stay */
+  function leaveConversation(keep: number): void {
+    agentLoopRef.current?.reset()
+    setChat((previous) => previous.slice(previous.length - keep))
+    setHistoricChat([])
+    sentAttachmentsRef.current = []
+    setPreview(null)
+    lazyPreviewRef.current = null
+  }
+
+  /** a question stays on screen; the first one for another organization does so alone */
+  function beginConversation(keep: number): void {
+    uniworkSendGate.conversation.begin(() => {
+      leaveHanded(aiHanded.current, true)
+      leaveConversation(keep)
+    })
+  }
+
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read belongs to turns that started. Retry sends what its own bubble holds.
+   */
+  function startTurn(instruction: string, files: readonly AttachmentMeta[]): void {
+    beginConversation(2)
+    runQuestionRef.current = instruction
+    runAttachmentsRef.current = files
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
+  }
+
   function runAgent(
     instruction: string,
     sentAttachments: readonly AttachmentMeta[],
@@ -2430,35 +2464,29 @@ export function App({
     setAiRunScope(aiScopeDismissed ? null : aiScope)
     aiApplyPromisesRef.current = []
     runNoticesRef.current.clear()
-    runQuestionRef.current = instruction
-    runAttachmentsRef.current = sentAttachments
     runMutatedRef.current = false
     runWriteLedgerRef.current.reset()
     setAiBusy(true)
     if (cap('statusEcho')) setMessage(t('appAiThinking'))
     appendChat({ role: 'assistant', text: '', tools: [], streaming: true })
+    const preparing = { stopped: false }
+    preparingRef.current = preparing
     void startRun({
       generation: chatGenerationRef,
       lock: runStartingRef,
       load: () => collectImageAttachments(sentAttachments),
-      wanted: () => (!prepared || prepared.isCurrent()) && permit() === 'same',
+      wanted: () =>
+        !preparing.stopped && (!prepared || prepared.isCurrent()) && permit() === 'same',
       go: (images) => {
-        // the files are this message's until it runs; from here on the files skill may read them
-        const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-        sentAttachmentsRef.current = [
-          ...sentAttachmentsRef.current,
-          ...sentAttachments.filter((a) => !seen.has(a.path)),
-        ]
+        startTurn(instruction, sentAttachments)
         void loop.run(prepared?.instruction ?? instruction, images)
       },
       drop: () => {
         setAiBusy(false)
         setAiRunScope(undefined)
-        const given = permit()
-        if (given === 'same') return
-        // the organization or the file changed since Send: no run, and the words go back
+        // stopped, or the organization or the file changed since Send: no run, and the words go back
         setChat((previous) => previous.slice(0, -2))
-        if (given === 'stranger') return
+        if (permit() === 'stranger') return
         prepared?.restore()
         setPrompt((draft) => belowDraft(draft, instruction))
         if (sentAttachments.length > 0)
@@ -2516,6 +2544,8 @@ export function App({
 
   function handleStopAgent(): void {
     settleClarify({ answers: '', cancelled: true })
+    // a run still loading has no loop to stop
+    if (runStartingRef.current && preparingRef.current) preparingRef.current.stopped = true
     agentLoopRef.current?.cancel()
   }
 
@@ -2535,19 +2565,13 @@ export function App({
     // a run of the older conversation still loading holds nothing of this one
     runStartingRef.current = false
     settleClarify({ answers: '', cancelled: true })
-    agentLoopRef.current?.reset()
+    uniworkSendGate.conversation.forget()
+    leaveConversation(0)
     setAiRunScope(undefined)
     setAiBusy(false)
-    setChat([])
-    setHistoricChat([])
-    // Unsent composer attachments would otherwise ride into the next chat's
-    // file context (availableAttachments merges sent + live) — same as docs
-    // (#224) and slides. The typed draft itself is kept.
+    // The typed draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
-    setPreview(null)
-    lazyPreviewRef.current = null
     setMessage(t('appNewConversation'))
   }
 
@@ -2784,7 +2808,7 @@ export function App({
       proposeOperations,
       createDocument: (request) => createAiDocument({ univerRef, lazyWorkbookRef }, request),
       isUniworkBound: () => aiUniworkBoundRef.current,
-      getAttachments: availableAttachments,
+      getAttachments: sentFiles,
       imageUrls: imageUrlsRef.current,
       askClarification: (questions) =>
         new Promise((resolve) => {
@@ -5234,6 +5258,7 @@ export function App({
       runAgent(instruction, sentAtts, prepared)
       return true
     }
+    beginConversation(1)
     const outcome = runDeterministicPlan(instruction)
     setMessage(outcome.text)
     appendChat({ role: 'assistant', text: outcome.text, tools: [], isError: outcome.isError })

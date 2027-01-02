@@ -436,6 +436,8 @@ export function AiChatPanel({
   })
   // the gate must not depend on the composer being mounted (collapsed rail)
   uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** what is on screen may be sent again */
+  const canRetry = !aiBusy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, onExpand)
   useEffect(() => {
@@ -726,7 +728,7 @@ export function AiChatPanel({
                   {entry.undelivered && (
                     <div className="ai-msg-undelivered">
                       {t('aiUndelivered')}
-                      {!aiBusy && (
+                      {canRetry && (
                         <button
                           className="ai-retry-btn"
                           onClick={() => {
@@ -771,7 +773,7 @@ export function AiChatPanel({
                     chip={chip}
                     lang={lang}
                     onRetry={
-                      isLast && !aiBusy && asked
+                      isLast && canRetry && asked
                         ? () => {
                             if (uniworkGate.refuse()) return
                             if (asked.instruction === undefined)

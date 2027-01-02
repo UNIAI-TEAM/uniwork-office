@@ -102,6 +102,6 @@ describe('a question handed over to HTML before the notice knows', () => {
         },
       }
     },
-    { attaches: true },
+    { attaches: true, regenerates: true, startCanFail: true, restoresFiles: true },
   )
 })

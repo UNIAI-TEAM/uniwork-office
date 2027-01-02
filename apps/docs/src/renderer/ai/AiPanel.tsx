@@ -598,17 +598,10 @@ export function AiPanel({
   numIdFallbackRef.current = numIdFallback
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  /** attachments consumed by the most recent send — retry resends the same set */
+  /** attachments of the last turn that started — retry resends the same set */
   const lastAttachmentsRef = useRef<AttachmentMeta[]>([])
-  /** the scope quote of the last send, so a retry reuses it instead of re-reading the live selection */
+  /** the scope quote of the last turn that started, so a retry reuses it instead of re-reading the live selection */
   const lastScopeRef = useRef<AiScopeQuoteData | undefined>(undefined)
-  /** composer attachments plus everything already sent this session (deduped by path) */
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) =>
-      seen.has(a.path) ? false : (seen.add(a.path), true),
-    )
-  }
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const boundRef = useRef(bound)
@@ -676,7 +669,7 @@ export function AiPanel({
     }
     return k
   }
-  /** last sent instruction, for one-click retry */
+  /** instruction of the last turn that started, for one-click retry */
   const lastInstructionRef = useRef('')
   /** Tool activity of the whole run (with args/output, accumulated across turns) — for full
       transcript persistence, and so persisting needn't do side effects inside a setState updater */
@@ -728,7 +721,9 @@ export function AiPanel({
           })),
         )
         // restore model context: follow-ups after reopening a file continue the previous conversation (only when the loop is idle with no history)
-        loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        loopRef.current?.restore(
+          uniworkGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* history load failures are silent */
@@ -799,6 +794,7 @@ export function AiPanel({
             }
           : {}),
         ...(scope ? { scope: storedScopeQuote(scope) } : {}),
+        ...uniworkGate.conversation.sign(role),
       })
       .catch(() => {
         /* silent */
@@ -963,7 +959,7 @@ export function AiPanel({
           }),
           () => scopedRunRef.current,
         ),
-        createFilesSkill(availableAttachments),
+        createFilesSkill(() => sentAttachmentsRef.current),
       ]),
       captureSnapshot: () => captureRunSnapshot(editorRef.current, sideStateRef.current),
       events: {
@@ -1287,6 +1283,43 @@ export function AiPanel({
     window.setTimeout(() => setAttachNotice(null), 5000)
   }
 
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+    // Restored history is painted above the live turn: without this the
+    // previous conversation survives "New chat" on screen (#195).
+    setHistoricChat([])
+    sentAttachmentsRef.current = []
+  }
+
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (
+    instruction: string,
+    files: AttachmentMeta[],
+    scope: AiScopeQuoteData | undefined,
+  ) => {
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      // this turn's own question and its reply
+      leaveConversation(2)
+    })
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
+    lastAttachmentsRef.current = files
+    lastScopeRef.current = scope
+    lastInstructionRef.current = instruction
+    if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
+    // read by the docs skill as the run builds its context, from the same selection
+    scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
+  }
+
   const runWith = (
     instruction: string,
     displayInstruction = instruction,
@@ -1311,7 +1344,6 @@ export function AiPanel({
     // bubble, images multimodal, files via the files skill) and the composer clears.
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
     if (!attachmentsOverride && sentAtts.length > 0) setAttachments(withoutSentFiles(sentAtts))
-    lastAttachmentsRef.current = sentAtts
     // the queue batch and the continue action carry their own display text: no selection quote
     const scope =
       retryScope !== undefined
@@ -1325,12 +1357,9 @@ export function AiPanel({
       showScopeGone()
       return false
     }
-    lastScopeRef.current = scope
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
     if (scope && (!scope.only || selectionInScope(editor, scope.keep)))
       setInactiveSelectionShown(editor, true)
-    if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
-    lastInstructionRef.current = instruction
     runToolsRef.current = []
     runSnapshotRef.current = null
     runUsageRef.current = undefined
@@ -1405,14 +1434,7 @@ export function AiPanel({
             ])
           return
         }
-        // the files are this message's until it runs; from here on the files skill may read them
-        const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-        sentAttachmentsRef.current = [
-          ...sentAttachmentsRef.current,
-          ...sentAtts.filter((a) => !seen.has(a.path)),
-        ]
-        // read by the docs skill as the run builds its context, from the same selection
-        scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
+        startTurn(instruction, sentAtts, scope)
         return loop.run(
           prepared?.instruction ?? instruction,
           images,
@@ -1493,19 +1515,13 @@ export function AiPanel({
     }
     abandonWriter()
     dismissClarify()
-    loopRef.current?.reset()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
     setBusy(false)
-    setChat([])
     setSaveOffer(null)
-    // Restored history is painted above the live turn: without this the
-    // previous conversation survives "New chat" on screen (#195).
-    setHistoricChat([])
-    // Unsent composer attachments would otherwise ride into the next chat's
-    // file context (availableAttachments merges sent + live). The typed
-    // draft itself is kept — only staged files are dropped.
+    // The typed draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
     inputRef.current?.focus()
   }
 
@@ -1679,6 +1695,8 @@ export function AiPanel({
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
   uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** the last turn on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -2090,7 +2108,7 @@ export function AiPanel({
                   chip={chip}
                   lang={lang}
                   waiting={Boolean(entry.waitLine)}
-                  onRetry={isLast && !busy && lastInstructionRef.current ? retry : undefined}
+                  onRetry={isLast && canRetry && lastInstructionRef.current ? retry : undefined}
                   onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
                   onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
                 />
@@ -2128,7 +2146,7 @@ export function AiPanel({
                     </button>
                   )}
                   {isLast &&
-                    !busy &&
+                    canRetry &&
                     lastInstructionRef.current &&
                     !isUniworkRefusalErrorKey(entry.errorKey) &&
                     // the labelled "Thử lại" under the error line is the retry of an error turn
@@ -2171,7 +2189,7 @@ export function AiPanel({
                   )}
                 </div>
               )}
-              {entry.turnLimit && isLast && !busy && (
+              {entry.turnLimit && isLast && canRetry && (
                 <button className="ai-continue-btn" onClick={continueRun}>
                   {t('aiContinue')}
                 </button>

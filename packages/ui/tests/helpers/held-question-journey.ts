@@ -5,7 +5,7 @@ import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { ack, clearUniworkAcks } from '@genoffice/ui'
-import { agentFiles, finishAgentRun } from './fake-agent-loop'
+import { agentFiles, agentHistory, finishAgentRun } from './fake-agent-loop'
 
 interface Status {
   state: 'ready' | 'signed-out'
@@ -13,6 +13,13 @@ interface Status {
   accountId: string | null
   orgId: string | null
   orgName: string
+}
+
+interface SavedMessage {
+  role: 'user' | 'assistant'
+  text: string
+  attachments?: object[]
+  askedFor?: { account: string; org: string }
 }
 
 /** the shell, whose answer about the open file comes when the test says so */
@@ -27,11 +34,24 @@ export function heldWorld() {
   const statusListeners = new Set<(next: Status) => void>()
   let reads: Array<() => void> | null = []
   /** what a panel reads between Send and the run, held while not null */
-  let beforeRun: Array<() => void> | null = null
+  let beforeRun: Array<(error?: Error) => void> | null = null
   const preRun = <T>(value: T): Promise<T> =>
     beforeRun
-      ? new Promise<T>((resolve) => beforeRun!.push(() => resolve(value)))
+      ? new Promise<T>((resolve, reject) =>
+          beforeRun!.push((error) => (error ? reject(error) : resolve(value))),
+        )
       : Promise.resolve(value)
+  let nextFile = 'a.png'
+  /** the chat the shell saved for the file, shared by every panel mounted in this world */
+  const saved: SavedMessage[] = []
+  const store = {
+    resolveChat: async () => ({ projectId: 'p', chatId: 'c' }),
+    rebindChat: async () => ({ projectId: 'p', chatId: 'c' }),
+    appendChat: async ({ projectId: _p, chatId: _c, ...message }: Record<string, unknown>) => {
+      saved.push(message as unknown as SavedMessage)
+    },
+    loadChat: async () => saved.map((message) => ({ ...message })),
+  }
   setUniworkAiAvailable(true)
   const push = async (next: Partial<Status>) => {
     status = { ...status, ...next }
@@ -65,19 +85,26 @@ export function heldWorld() {
     },
     /** an app's test answers one of its pre-run reads through this */
     preRun,
-    async releaseRun() {
+    async releaseRun(error?: Error) {
       const waiting = beforeRun ?? []
       beforeRun = null
-      await act(async () => waiting.forEach((read) => read()))
+      await act(async () => waiting.forEach((read) => read(error)))
       await heldSettle()
     },
     /** the preload's answers about attached files; the picture is read before the run */
     files: {
       pickAttachments: async () => ({
-        accepted: [{ name: 'a.png', path: '/in/a.png', ext: 'png', sizeBytes: 1 }],
+        accepted: [{ name: nextFile, path: `/in/${nextFile}`, ext: 'png', sizeBytes: 1 }],
         rejected: [],
       }),
       readAttachmentImage: () => preRun({ ok: true, base64: 'AA==', mime: 'image/png' }),
+    },
+    /** the file the next pick answers with */
+    nextFile: (name: string) => (nextFile = name),
+    /** what the shell has saved of the chat; asking for it turns saving on */
+    savedChat: () => {
+      ;(window as unknown as { projectApi: unknown }).projectApi = store
+      return saved
     },
     organization: (orgId: string) => push({ orgId }),
     /** the shell cannot name the signed-in person for a moment, then can again */
@@ -101,6 +128,7 @@ export function heldWorld() {
     },
     dispose() {
       delete (window as unknown as { uniworkCloudStatus?: unknown }).uniworkCloudStatus
+      delete (window as unknown as { projectApi?: unknown }).projectApi
       setUniworkAiAvailable(false)
       clearUniworkAcks()
     },
@@ -134,10 +162,19 @@ export function heldQuestionScenarios(
   {
     startsRuns = true,
     attaches = false,
+    regenerates = false,
+    restoresFiles = false,
+    startCanFail = false,
   }: {
     startsRuns?: boolean
     /** the editor takes files, and its test answers with `world.files` */
     attaches?: boolean
+    /** an answer has its Regenerate */
+    regenerates?: boolean
+    /** files of a saved conversation can be read again */
+    restoresFiles?: boolean
+    /** what is read before the run may fail, and then nothing runs */
+    startCanFail?: boolean
   } = {},
 ): void {
   const on = async (
@@ -237,7 +274,8 @@ export function heldQuestionScenarios(
       }))
   }
 
-  if (startsRuns) queuedMessageScenarios(mount, { attaches })
+  if (startsRuns)
+    queuedMessageScenarios(mount, { attaches, regenerates, restoresFiles, startCanFail })
 
   it.runIf(startsRuns)(
     'does not start when the organization changes between Send and the run',
@@ -310,7 +348,17 @@ export function queuedMessageScenarios(
   mount: (
     world: ReturnType<typeof heldWorld>,
   ) => Promise<Pick<HeldEditor, 'fire' | 'runs' | 'box' | 'unmount'>>,
-  { attaches = false }: { attaches?: boolean } = {},
+  {
+    attaches = false,
+    regenerates = false,
+    restoresFiles = false,
+    startCanFail = false,
+  }: {
+    attaches?: boolean
+    regenerates?: boolean
+    restoresFiles?: boolean
+    startCanFail?: boolean
+  } = {},
 ): void {
   const strip = () => document.querySelector('.ai-queue-strip')
   const held = () => strip()?.getAttribute('data-paused') === 'true'
@@ -372,9 +420,9 @@ export function queuedMessageScenarios(
 
   it.runIf(attaches)('the file of a queued message goes with that message, and with no other', () =>
     on(
-      ['org-1', 'org-2'],
-      async (runs, world) => {
-        await world.organization('org-2')
+      ['org-1'],
+      async (runs) => {
+        await press('.ai-stop-btn')
         await answered()
         await enter('another one')
         await heldSettle()
@@ -435,6 +483,263 @@ export function queuedMessageScenarios(
       await heldSettle(120)
       expect(runs()).toEqual(['question one', 'follow-up'])
     }))
+
+  /** one window, or several after each other on the same file */
+  const windows = async (
+    scenario: (
+      open: () => Promise<Awaited<ReturnType<typeof mount>>>,
+      world: ReturnType<typeof heldWorld>,
+    ) => Promise<void>,
+  ) => {
+    const world = heldWorld()
+    world.confirm()
+    await world.answer()
+    let shown: Awaited<ReturnType<typeof mount>> | null = null
+    try {
+      await scenario(async () => {
+        shown?.unmount()
+        shown = await mount(world)
+        for (let i = 0; i < 20 && !document.querySelector('textarea.ai-input'); i++)
+          await heldSettle()
+        return shown
+      }, world)
+    } finally {
+      shown = shown as Awaited<ReturnType<typeof mount>> | null
+      shown?.unmount()
+      world.dispose()
+    }
+  }
+  const ask = async (text: string) => {
+    await enter(text)
+    await heldSettle()
+  }
+  const onScreen = () => document.body.textContent ?? ''
+  const regenerate = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.ai-msg-tool-btn')].find((button) =>
+      /regenerate|again|retry|重新生成/i.test(button.getAttribute('aria-label') ?? ''),
+    )
+
+  for (const [leaving, leave] of [
+    ['New chat', pressNewChat],
+    ['Stop', () => press('.ai-stop-btn, .ai-send-btn.stop')],
+  ] as const)
+    it(`${leaving} while a question is prepared ends it, also when what it read arrives`, () =>
+      windows(async (open, world) => {
+        const editor = await open()
+        if (attaches) await attach()
+        world.holdRun()
+        await ask('not this one')
+        await leave()
+        await world.releaseRun()
+        expect(editor.runs()).toEqual([])
+        if (leaving === 'New chat') {
+          expect(editor.box()).toBe('')
+          expect(onScreen()).not.toContain('a.png')
+        } else expect(onScreen() + editor.box()).toContain('not this one')
+        await typeInto(document.querySelector<HTMLTextAreaElement>('textarea.ai-input')!, '')
+        if (document.querySelector('.ai-attachment-thumb-remove'))
+          await press('.ai-attachment-thumb-remove')
+        await ask('this one')
+        expect(editor.runs()).toEqual(['this one'])
+        if (attaches) expect(agentFiles[0]).not.toContain('a.png')
+      }))
+
+  it.runIf(attaches)('a file still in the box is not read by what runs without it', () =>
+    on(['org-1'], async (runs) => {
+      await attach()
+      await answered()
+      expect(runs()).toEqual(['question one', 'follow-up'])
+      expect(agentFiles[1]).not.toContain('a.png')
+      await answered()
+      await ask('with the file')
+      expect(agentFiles[2]).toContain('a.png')
+    }),
+  )
+
+  it.runIf(regenerates)('a question that was given back is not what Regenerate sends', () =>
+    windows(async (open, world) => {
+      const editor = await open()
+      await ask('question one')
+      await answered()
+      if (attaches) await attach()
+      world.holdRun()
+      await ask('question two')
+      await world.organization('org-2')
+      await world.releaseRun()
+      expect(editor.box()).toBe('question two')
+      await world.organization('org-1')
+      await act(async () => regenerate()!.click())
+      await heldSettle()
+      expect(editor.runs()).toEqual(['question one', 'question one'])
+      if (attaches) expect(agentFiles[1]).not.toContain('a.png')
+    }),
+  )
+
+  it('a conversation starts anew with the first question for another organization', () =>
+    windows(async (open, world) => {
+      const editor = await open()
+      if (attaches) await attach()
+      await ask('question one')
+      await ask('follow-up')
+      await world.organization('org-2')
+      await answered()
+      expect(onScreen()).toContain('question one')
+      expect(regenerate(), 'nothing of org-1 can be sent again').toBeUndefined()
+      // one that is taken back leaves the conversation as it is
+      if (attaches) {
+        world.nextFile('b.png')
+        await attach()
+        world.holdRun()
+        await ask('asked in B')
+        await world.organization('org-1')
+        await world.releaseRun()
+        expect(editor.runs()).toEqual(['question one'])
+        expect(onScreen()).toContain('question one')
+        await world.organization('org-2')
+      } else await typeInto(document.querySelector('textarea.ai-input')!, 'asked in B')
+      await ask('asked in B')
+      expect(editor.runs()).toEqual(['question one', 'asked in B'])
+      expect(agentHistory[1]).toEqual([])
+      if (attaches) {
+        expect(agentFiles[1]).not.toContain('a.png')
+        expect(agentFiles[1]).toContain('b.png')
+      }
+      expect(onScreen()).not.toContain('question one')
+      expect(onScreen()).toContain('asked in B')
+      expect(strip(), 'what waited goes with its conversation').toBeNull()
+      await answered()
+      await ask('more in B')
+      expect(agentHistory[2]).toEqual(['asked in B', 'reply'])
+      await answered()
+      await world.organization('org-1')
+      await ask('back in A')
+      expect(agentHistory[3]).toEqual([])
+      if (attaches) expect(agentFiles[3]).not.toMatch(/[ab]\.png/)
+      expect(onScreen()).not.toContain('asked in B')
+    }))
+
+  it('not knowing the organization for a moment leaves the conversation as it is', () =>
+    windows(async (open, world) => {
+      await open()
+      await ask('question one')
+      await answered()
+      await world.signOut()
+      await world.signIn()
+      await ask('question two')
+      expect(agentHistory[1]).toEqual(['question one', 'reply'])
+      expect(onScreen()).toContain('question one')
+    }))
+
+  it.runIf(attaches)(
+    'the file of a saved question that never ran is not read after reopening',
+    () =>
+      windows(async (open, world) => {
+        world.savedChat()
+        await open()
+        await ask('question one')
+        await answered()
+        await attach()
+        world.holdRun()
+        await ask('never ran')
+        await world.organization('org-2')
+        await world.releaseRun()
+        await world.organization('org-1')
+        await open()
+        await ask('question two')
+        expect(agentFiles[1]).not.toContain('a.png')
+      }),
+  )
+
+  it('a saved conversation goes on after reopening', () =>
+    windows(async (open, world) => {
+      world.savedChat()
+      await open()
+      if (attaches) await attach()
+      await ask('question one')
+      await answered()
+      await open()
+      expect(onScreen()).toContain('question one')
+      await ask('question two')
+      expect(agentHistory[1]).toEqual(['question one', 'reply'])
+      if (restoresFiles) expect(agentFiles[1]).toContain('a.png')
+    }))
+
+  const exchange = (text: string, org?: string): SavedMessage[] => {
+    const askedFor = org ? { askedFor: { account: 'acct-1', org } } : {}
+    const attachments = [{ name: 'a.png', path: '/in/a.png', ext: 'png', sizeBytes: 1 }]
+    return [
+      { role: 'user', text, attachments, ...askedFor },
+      { role: 'assistant', text: `answer to ${text}`, ...askedFor },
+    ]
+  }
+  it.each([
+    ['for another organization', exchange('old question', 'org-1')],
+    ['by an older version, which does not say for whom', exchange('old question')],
+  ])('a conversation saved %s is shown, and not given to the model', (_case, messages) =>
+    windows(async (open, world) => {
+      world.savedChat().push(...messages)
+      await world.organization('org-2')
+      await open()
+      expect(onScreen()).toContain('old question')
+      await ask('asked in B')
+      expect(agentHistory[0]).toEqual([])
+      expect(agentFiles[0]).not.toContain('a.png')
+      expect(onScreen()).not.toContain('old question')
+      expect(onScreen()).toContain('asked in B')
+    }),
+  )
+
+  it('of a file asked in two organizations only the last conversation goes on', () =>
+    windows(async (open, world) => {
+      world.savedChat().push(...exchange('in A', 'org-1'), ...exchange('in B', 'org-2'))
+      await world.organization('org-2')
+      await open()
+      await ask('more in B')
+      expect(agentHistory[0]).toEqual(['in B', 'answer to in B'])
+    }))
+
+  it.runIf(startCanFail)('a start that failed gives back its words and its file', () =>
+    windows(async (open, world) => {
+      const editor = await open()
+      if (attaches) await attach()
+      world.holdRun()
+      await ask('question one')
+      await world.releaseRun(new Error('not read'))
+      expect(editor.runs()).toEqual([])
+      expect(onScreen()).toContain('not read')
+      expect(editor.box()).toBe('question one')
+      await ask('question one')
+      expect(editor.runs()).toEqual(['question one'])
+      if (attaches) expect(agentFiles[0]).toContain('a.png')
+    }),
+  )
+
+  for (const ended of ['failed to start', 'was stopped'] as const)
+    it.runIf(startCanFail)(`Retry sends the question that ${ended}, not the one before it`, () =>
+      windows(async (open, world) => {
+        const editor = await open()
+        await ask('question one')
+        await answered()
+        if (attaches) await attach()
+        world.holdRun()
+        await ask('question two')
+        if (ended === 'was stopped') await press('.ai-stop-btn, .ai-send-btn.stop')
+        await world.releaseRun(ended === 'was stopped' ? undefined : new Error('ai_uniwork_busy'))
+        expect(editor.runs()).toEqual(['question one'])
+        const again =
+          regenerate() ??
+          document.querySelector<HTMLButtonElement>('.ai-retry-btn, [data-action="retry"]')
+        // where Stop leaves no Retry, the words are in the box
+        if (!again && ended === 'was stopped') {
+          expect(editor.box()).toBe('question two')
+          return
+        }
+        await act(async () => again!.click())
+        await heldSettle()
+        expect(editor.runs()).toEqual(['question one', 'question two'])
+        if (attaches) expect(agentFiles[1]).toContain('a.png')
+      }),
+    )
 }
 
 async function pressNewChat(): Promise<void> {
