@@ -126,6 +126,17 @@ describe('Word’s Mind port', () => {
     expect(w.port.undoKeys!(point)).toBeUndefined()
   })
 
+  it('does not take the same words typed again for the turn that was undone', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => void append(w.editor, ' after'))
+    await w.end()
+    w.editor.commands.undo()
+    // the document is as the turn left it, and one undo gives the one before it: both are theirs
+    type(w.editor, ' after')
+    expect(w.port.undoKeys!(point)).toBeUndefined()
+  })
+
   it.each([
     [
       'changed the header too',

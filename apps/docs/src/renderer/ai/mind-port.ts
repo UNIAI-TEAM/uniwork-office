@@ -5,9 +5,9 @@
  */
 import type { Editor } from '@tiptap/core'
 import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
-import { undo } from '@tiptap/pm/history'
+import { undo, undoDepth } from '@tiptap/pm/history'
 import { Mark, type Node } from '@tiptap/pm/model'
-import type { EditorState, Plugin } from '@tiptap/pm/state'
+import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state'
 
 import {
   captureRunSnapshot,
@@ -47,6 +47,8 @@ interface Turn {
   after: Stand | null
   /** something else wrote while the turn was at work */
   foreign: boolean
+  /** undo has taken its step off the history: no text that matches brings it back */
+  undone: boolean
 }
 
 export type DocsMindPort = MindEditorPort<AiRunSnapshot> & {
@@ -127,6 +129,23 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     a.outside.every((value, i) => Object.is(value, b.outside[i]))
   const same = (a: Stand, b: Stand): boolean =>
     a.doc === b.doc && sameOutside(a, b) && (host().side()?.unchanged(a.side, b.side) ?? true)
+
+  let unwatch = (): void => {}
+  /**
+   * The turn's step is on top of the history as it is sealed. An undo that leaves fewer steps
+   * than that has taken it off. Only the last turn is asked about, so one is watched.
+   */
+  const watchStep = (turn: Turn): void => {
+    const editor = host().editor()
+    const depth = undoDepth(editor.state)
+    const onTransaction = ({ transaction }: { transaction: Transaction }): void => {
+      const history = transaction.getMeta('history$') as { redo?: boolean } | undefined
+      if (history && !history.redo && undoDepth(editor.state) < depth) turn.undone = true
+    }
+    unwatch()
+    editor.on('transaction', onTransaction)
+    unwatch = () => void editor.off('transaction', onTransaction)
+  }
 
   /** the last walk through the history: the panel asks at each render */
   let walked: { doc: Node; history: unknown; after: Stand; presses: number } | undefined
@@ -209,6 +228,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
         if (turn) {
           turn.after = stand()
           if (!same(turn.after, turn.last)) turn.foreign = true
+          watchStep(turn)
           if (unsealed === turn) unsealed = null
         }
         if (settling === sealed) settling = null
@@ -219,7 +239,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     captureSnapshot() {
       const point = captureRunSnapshot(host().editor(), host().side())
       const before = stand()
-      const turn: Turn = { before, last: before, after: null, foreign: false }
+      const turn: Turn = { before, last: before, after: null, foreign: false, undone: false }
       turns.set(point, turn)
       open = turn
       unsealed = turn
@@ -231,7 +251,7 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     undoable,
     undoKeys(point) {
       const turn = turns.get(point)
-      if (!turn?.after || turn.foreign) return undefined
+      if (!turn?.after || turn.foreign || turn.undone) return undefined
       // what the turn wrote beside the document is in no history
       if (!sameOutside(turn.after, turn.before)) return undefined
       if (!(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)) return undefined
