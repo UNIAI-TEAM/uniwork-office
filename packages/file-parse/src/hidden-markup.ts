@@ -137,7 +137,7 @@ function doubtfulPlace(
     if (at < hiddenTo) continue
     const before = elements[element]
     if (before && at < before.startTag[1]) {
-      const from = doubtfulFrom(source, before)
+      const from = doubtfulFrom(source, before, spans)
       if (from !== null) return from
       continue
     }
@@ -184,8 +184,15 @@ function tagEnd(source: string, from: number): number | null {
 function doubtfulFrom(
   source: string,
   { tag, startTag, endTag, inner }: ElementEntry,
+  spans: readonly WithheldSpan[],
 ): number | null {
-  const attributes = attributesIn(source.slice(startTag[0] + 1 + tag.length, startTag[1]))
+  const base = startTag[0] + 1 + tag.length
+  const attributes = attributesIn(source.slice(base, startTag[1]))
+  /** without quotes the value ends where the browser ends it only if the piece taken out does */
+  const covered = ({ name: of, value = '', at }: Attribute): boolean => {
+    const from = source.indexOf(value, base + at + of.length)
+    return spans.some((span) => span.rawFrom === from && span.rawTo === from + value.length)
+  }
   for (const { name, value } of attributes) {
     if (!name.toLowerCase().startsWith(MARK_ATTR)) continue
     if (name !== name.toLowerCase() || !value || /^(""|'')$/.test(value)) return startTag[0]
@@ -196,7 +203,7 @@ function doubtfulFrom(
     const target = name.slice(MARK_ATTR_PREFIX.length)
     const targets = attributes.filter((other) => other.name.toLowerCase() === target)
     const clear = targets.every(
-      (other) => other.name === target && /^["']/.test(other.value ?? '"'),
+      (other) => other.name === target && (/^["']/.test(other.value ?? '"') || covered(other)),
     )
     if (targets.length > 1 || !clear) return startTag[0]
   }

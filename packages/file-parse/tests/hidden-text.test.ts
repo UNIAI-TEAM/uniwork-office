@@ -407,6 +407,11 @@ describe('html', () => {
       '<meta content="{{key}}" data-gx-redact-content="key"><p>y</p>',
     ],
     [
+      'attribute without quotes',
+      `<p title=${SECRET} data-gx-redact-title="client">a</p><p>y</p>`,
+      '<p title={{client}} data-gx-redact-title="client">a</p><p>y</p>',
+    ],
+    [
       'script literal',
       `<script>const k = /*gx:redact:key*/"${SECRET}"; go()</script>`,
       '<script>const k = /*gx:redact:key*/"{{key}}"; go()</script>',
@@ -443,6 +448,11 @@ describe('html', () => {
       'the attribute in another case',
       `<i>a</i><p TITLE="${SECRET}" data-gx-redact-title="a">b</p>`,
       '<i>a</i>{{private}}',
+    ],
+    [
+      'a value without quotes that goes on',
+      `<i>a</i><p title=a=${SECRET} data-gx-redact-title="a">b</p>`,
+      '<i>a</i>{{a}}',
     ],
     ['a script value cut off', `<script>a(/*gx:redact:key*/"${SECRET}`, '<script>{{private}}'],
     [
