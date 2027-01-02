@@ -202,6 +202,8 @@ export const es = {
   appStatusClipboardNoPicture: 'No hay ninguna imagen en el Portapapeles',
   appStatusPicturesCompressed: 'Se comprimieron {n} imágenes ({size} menos)',
   appStatusPicturesCompressNone: 'Ninguna imagen necesitaba compresión',
+  appStatusChartKeepsData:
+    'Esto eliminaría parte de los datos del gráfico, por lo que no se ha modificado',
   appStatusTransparentPick: 'Haga clic en el color de la imagen que desea hacer transparente',
   appStatusTransparentNone: 'Ese punto no tiene ningún color que hacer transparente',
   appStatusCutoutMediaUnsupported:

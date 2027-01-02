@@ -183,6 +183,7 @@ export const zhTW = {
   appStatusClipboardNoPicture: '剪貼簿中沒有圖片',
   appStatusPicturesCompressed: '已壓縮 {n} 張圖片 (減少 {size})',
   appStatusPicturesCompressNone: '沒有需要壓縮的圖片',
+  appStatusChartKeepsData: '此操作會遺失圖表的部分資料，因此圖表未作變更',
   appStatusTransparentPick: '按一下圖片中要設為透明的色彩',
   appStatusTransparentNone: '該位置沒有可設為透明的色彩',
   appStatusCutoutMediaUnsupported: '音訊/影片海報畫面不支援去背',

@@ -192,6 +192,7 @@ export const ko = {
   appStatusClipboardNoPicture: '클립보드에 그림이 없습니다',
   appStatusPicturesCompressed: '그림 {n}개 압축됨 ({size} 감소)',
   appStatusPicturesCompressNone: '압축이 필요한 그림이 없습니다',
+  appStatusChartKeepsData: '차트 데이터의 일부가 손실되므로 차트를 변경하지 않았습니다',
   appStatusTransparentPick: '그림에서 투명하게 만들 색을 클릭하세요',
   appStatusTransparentNone: '해당 위치에는 투명하게 만들 색이 없습니다',
   appStatusCutoutMediaUnsupported: '오디오/비디오 포스터 프레임은 배경 제거를 지원하지 않습니다',

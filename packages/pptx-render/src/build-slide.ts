@@ -1236,6 +1236,12 @@ function chartStyleInfo(m: ChartElement['chart']): import('./render-tree').Chart
     ...(m.gapWidthPct != null ? { gapWidthPct: m.gapWidthPct } : {}),
     ...(m.overlapPct ? { overlapPct: m.overlapPct } : {}),
     ...(m.valAxis?.hidden ? { valAxisHidden: true } : {}),
+    // a box and whisker is the one layout of its family that draws more than one series
+    ...(m.holdsMore
+      ? { locked: 'data' as const }
+      : m.kind === 'boxWhisker' && m.series.length > 1
+        ? { locked: 'type' as const }
+        : {}),
   }
 }
 

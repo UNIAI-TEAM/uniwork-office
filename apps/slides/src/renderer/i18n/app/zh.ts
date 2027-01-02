@@ -182,6 +182,7 @@ export const zh = {
   appStatusClipboardNoPicture: '剪贴板上没有图片',
   appStatusPicturesCompressed: '已压缩 {n} 张图片（减小 {size}）',
   appStatusPicturesCompressNone: '没有需要压缩的图片',
+  appStatusChartKeepsData: '此操作会丢失图表的部分数据，因此图表未作更改',
   appStatusTransparentPick: '在图片上单击要设为透明的颜色',
   appStatusTransparentNone: '该位置没有可设为透明的颜色',
   appStatusCutoutMediaUnsupported: '音视频海报帧不支持去背景',

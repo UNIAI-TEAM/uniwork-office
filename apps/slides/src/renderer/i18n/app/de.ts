@@ -206,6 +206,8 @@ export const de = {
   appStatusClipboardNoPicture: 'Die Zwischenablage enthält kein Bild',
   appStatusPicturesCompressed: '{n} Bilder komprimiert ({size} kleiner)',
   appStatusPicturesCompressNone: 'Kein Bild musste komprimiert werden',
+  appStatusChartKeepsData:
+    'Dabei gingen Daten des Diagramms verloren, deshalb wurde es nicht geändert',
   appStatusTransparentPick: 'Klicken Sie im Bild auf die Farbe, die transparent werden soll',
   appStatusTransparentNone:
     'An dieser Stelle gibt es keine Farbe, die transparent gemacht werden kann',

@@ -193,6 +193,7 @@ export const en = {
   appStatusClipboardNoPicture: 'There is no picture on the Clipboard',
   appStatusPicturesCompressed: 'Compressed {n} pictures ({size} smaller)',
   appStatusPicturesCompressNone: 'No picture needed compressing',
+  appStatusChartKeepsData: 'This would lose some of the chart’s data, so the chart was not changed',
   appStatusTransparentPick: 'Click the color in the picture to make transparent',
   appStatusTransparentNone: 'That spot has no color to make transparent',
   appStatusCutoutMediaUnsupported:

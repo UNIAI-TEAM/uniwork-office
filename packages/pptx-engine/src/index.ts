@@ -180,6 +180,7 @@ import {
 } from './chart-subkind'
 import { bubbleSizeHeaderRefs, workbookCellTexts } from './chart-workbook-read'
 import { buildChartexPartXml, retitleChartexPartXml } from './chartex-build'
+import { chartexHoldsMore } from './chartex'
 import { parseLayoutPlaceholders, placeholderSpXml, prepareInsertSlideWithLayout } from './layout'
 import {
   chooseLayout,
@@ -4615,10 +4616,8 @@ export function editChartElement(
   // kinds, one category level and a value per category: refuse what would drop the rest
   if (
     chartex &&
-    (countDrawnSeries(archive.readText(sourcePath) ?? '') > existing.series.length ||
-      (kind !== 'boxWhisker' && series.length > 1) ||
-      (existing.sunburst?.levels.length ?? 0) > 1 ||
-      existing.series.some((s) => s.values.length > existing.categories.length))
+    (chartexHoldsMore(archive.readText(sourcePath) ?? '', existing) ||
+      (kind !== 'boxWhisker' && series.length > 1))
   )
     return false
   const chartPath = ensureOwnedChartPart(opened, slide, found)
@@ -4889,12 +4888,6 @@ function isChartexFrame(opened: OpenedPptx, slide: Slide, frameXml: string): boo
   const rId = new RegExp(chartRefPattern('[^"\'<>]+')).exec(frameXml)?.[3]
   return !!rId && !!opened.archive.readRels(slide.path).get(rId)?.type.endsWith('/chartEx')
 }
-
-/** The series of a ChartEx part that carry data of their own (a Pareto's line does not). */
-const countDrawnSeries = (xml: string): number =>
-  (xml.match(/<cx:series\b[^>]*>/g) ?? []).filter(
-    (tag) => !/\blayoutId\s*=\s*["']paretoLine["']/.test(tag),
-  ).length
 
 const chartRefPattern = (rid: string): string =>
   `(<(?:c|cx):chart\\b[^>]*\\br:id\\s*=\\s*)(["'])(${rid})\\2`
