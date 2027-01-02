@@ -7090,6 +7090,10 @@ th[data-rev-fmt] {
   background: none;
 }
 
+.pv-export-dialog {
+  color: var(--text);
+}
+
 .pv-export-bar {
   height: 6px;
   border-radius: 3px;
@@ -9248,6 +9252,11 @@ body.docs-pic-turning :is(.doc-run-pic-frame, .img-resize-handle, .ai-ask-trigge
   visibility: hidden;
 }
 
+body.docs-pic-turning,
+body.docs-pic-turning * {
+  cursor: grabbing !important;
+}
+
 /* a floating header picture selected in header editing (hf-float-edit): the
    picture layer is not focusable, so the frame draws the selection outline */
 .hf-float-frame {
@@ -9263,6 +9272,27 @@ body.docs-pic-turning :is(.doc-run-pic-frame, .img-resize-handle, .ai-ask-trigge
 .hf-float-hover,
 .hf-float-hover * {
   cursor: move !important;
+}
+
+/* A side-wrapped picture anchored inside the text of its paragraph: its offset
+   counts from the paragraph's top, where a float would start at the line of its
+   anchor. The pictures of such a paragraph are drawn from its top, at the
+   offsets they carry for the overlay below and off the glyph shift like the
+   floats they were; the paragraph opens with a float of each picture's box
+   that holds its room (syncWrapObstacles, pictureRooms). That float starts
+   under the paragraph's own padding (a space before that is laid out as
+   padding, the space inside a border), which --pic-top-pad hands to the
+   picture: the two stand at one place. The float is a plain element with the
+   picture's class and style, placed like a float picture (off the glyph shift)
+   and never seen or pressed. Same weight as the overlay rule below, which comes
+   later and wins */
+[data-pic-top='1'] img[data-para-y] {
+  position: absolute;
+  float: none;
+  margin: 0 !important;
+  left: var(--obs-left, auto);
+  right: var(--obs-right, auto);
+  top: calc(var(--obs-top, 0px) - var(--doc-lead-shift, 0px) + var(--pic-top-pad, 0px));
 }
 .doc-pic-room {
   position: relative;
