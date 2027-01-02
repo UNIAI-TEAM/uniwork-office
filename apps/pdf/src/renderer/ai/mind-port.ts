@@ -8,6 +8,8 @@ import type { EditHistory, RunUndoState } from './edit-history'
 import { FILE_LEVEL_TOOLS } from './pdf-skill'
 
 export const MIND_RUN_PREFIX = 'mind-'
+/** the file operations that change the open file itself */
+const IN_PLACE_TOOLS = new Set(['set_page_size', 'crop_pages', 'replace_pages'])
 /** how long autosave leaves a finished turn's undo step alone, unless an edit follows sooner */
 export const MIND_UNDO_HOLD_MS = 5 * 60_000
 
@@ -37,8 +39,10 @@ export interface PdfMindTurn {
   /** the undo step the turn left, as it stands in the history now */
   step: unknown
   undone: boolean
-  /** a file operation wrote a file: no key takes that step back */
+  /** a file operation wrote a new file: no key takes that step back */
   wrote: boolean
+  /** one rewrote the open file: the key has steps of its own there, which the line does not count */
+  rewrote: boolean
 }
 
 export type PdfMindPort = MindEditorPort<PdfMindTurn> & {
@@ -104,6 +108,8 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
   const standing = (point: PdfMindTurn): RunUndoState | 'lost' | undefined => {
     // also for a turn that only wrote a file: the line must not stand as if the key covered it
     if (!point.over || point.wrote) return 'lost'
+    // the card said what the key can do after it: the line claims nothing either way
+    if (point.rewrote) return undefined
     const { history } = host()
     const state = history.state(point.id)
     if (state === 'ready') {
@@ -135,7 +141,10 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
         return (async () => {
           try {
             const execution = await skill.executeTool(call, signal)
-            if (mine && execution.mutated && FILE_LEVEL_TOOLS.includes(call.name)) mine.wrote = true
+            if (mine && execution.mutated && FILE_LEVEL_TOOLS.includes(call.name)) {
+              if (IN_PLACE_TOOLS.has(call.name)) mine.rewrote = true
+              else mine.wrote = true
+            }
             return execution
           } finally {
             // the App draws what a tool set in its state on the next tick, and the history
@@ -154,6 +163,7 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
         step: undefined,
         undone: false,
         wrote: false,
+        rewrote: false,
       }
       history.begin(turn.id)
       host().runStarted(question)

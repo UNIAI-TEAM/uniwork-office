@@ -104,6 +104,7 @@ function app(extra: Record<string, unknown>) {
     metadata: () => ({}),
     pendingSummary: () => '',
     annotationSummary: () => '',
+    extractPages: async () => ({ ok: true as const, savedPath: '/docs/Bao cao-p1.pdf' }),
     setPageSize: async () => {
       // the App saves, rewrites the file and reads it again
       history.clear()
@@ -231,17 +232,30 @@ describe('the PDF’s Mind dock', () => {
     expect(w.history.runOpen).toBe(false)
   })
 
-  it('asks before a page operation, naming the file, and claims no undo key for it', async () => {
+  it('asks before a change of the open file, and says no more of the undo key than holds', async () => {
     const w = await ask([ADD_A_PAGE, { id: 's', name: 'set_page_size', input: { preset: 'A4' } }])
     const card = el.querySelector('.ai-confirm-card')!
-    expect(card.textContent).toContain('Tệp được ghi: Bao cao.pdf.')
+    expect(card.textContent).toContain('Chỉnh sửa chưa lưu sẽ được lưu vào Bao cao.pdf trước.')
+    expect(card.textContent).toContain('Ctrl+Z lấy lại được thay đổi trang')
+    await act(async () => button('Xác nhận')!.click())
+    await settle()
+
+    // the line claims nothing either way
+    expect(el.textContent).not.toContain(mindText(lang, 'noUndo'))
+    expect(el.textContent).not.toContain(byKey)
+    expect(w.history.runOpen).toBe(false)
+  })
+
+  it('names the new file a page operation writes, which no key takes back', async () => {
+    await ask([ADD_A_PAGE, { id: 'x', name: 'extract_pages', input: { pages: '1' } }])
+    const card = el.querySelector('.ai-confirm-card')!
+    expect(card.textContent).toContain('Tệp được ghi: Bao cao-p1.pdf.')
     expect(card.textContent).toContain('Ctrl+Z không lấy lại được bước này.')
     await act(async () => button('Xác nhận')!.click())
     await settle()
 
     expect(el.textContent).toContain(mindText(lang, 'noUndo'))
     expect(el.textContent).not.toContain(byKey)
-    expect(w.history.runOpen).toBe(false)
   })
 
   it('asks a question again about no more than it was first about', async () => {

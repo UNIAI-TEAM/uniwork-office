@@ -310,6 +310,8 @@ export interface FileOpConfirm {
   name: string
   /** the file the operation writes */
   file: string
+  /** the open file is changed in place: the app keeps the file from before for the undo key */
+  inPlace?: boolean
 }
 
 export type CropRect = { l: number; t: number; r: number; b: number }
@@ -2131,7 +2133,7 @@ async function setPageSizeTool(
   }
   const summary = t('aiToolSetPageSize', { size: label })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, file: deps.fileName() }, signal)
+  const denied = await fileOpGate(deps, { summary, file: deps.fileName(), inPlace: true }, signal)
   if (denied) return { output: denied, summary }
   const r = await deps.setPageSize(size.w, size.h)
   if (!r.ok) return err(r.error, summary)
@@ -2166,7 +2168,7 @@ async function cropPagesTool(
   const pct = (v: number) => Math.round(v * 100)
   const summary = t('aiToolCropPages', { pages: range.label, w: pct(rt - l), h: pct(b - tp) })
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
-  const denied = await fileOpGate(deps, { summary, file: deps.fileName() }, signal)
+  const denied = await fileOpGate(deps, { summary, file: deps.fileName(), inPlace: true }, signal)
   if (denied) return { output: denied, summary }
   if (!rangeStillValid(deps, input.pages, range.map))
     return { output: LAYOUT_CHANGED_OUTPUT, summary }
@@ -2298,7 +2300,7 @@ async function replacePagesTool(
   if (deps.readOnly()) return err(READONLY_OUTPUT, summary)
   const denied = await fileOpGate(
     deps,
-    { summary, file: deps.fileName(), detail: t('aiFileOpPickFile') },
+    { summary, file: deps.fileName(), detail: t('aiFileOpPickFile'), inPlace: true },
     signal,
   )
   if (denied) return { output: denied, summary }
