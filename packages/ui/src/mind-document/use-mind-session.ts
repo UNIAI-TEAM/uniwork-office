@@ -41,6 +41,7 @@ import type {
 import { REFUSALS, prepareQuestion, type MindRefusal } from './attached'
 import {
   useMindStream,
+  MIND_MODE_NOT_SAVED,
   type MindCardWaiting,
   type MindUsageTotals,
   type MindWork,
@@ -202,6 +203,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   /** the permit of the question sent last */
   const sentFor = useRef<ReturnType<typeof gate.permit> | null>(null)
   const modelChoice = useRef<AiModelChoice>({ model: '', effort: null })
+  /** the mode saves under way, as one: false when the last of them failed */
+  const saving = useRef<Promise<boolean> | null>(null)
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
@@ -211,6 +214,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       effort: modelChoice.current.effort ?? '',
     }),
     permit,
+    saving: () => saving.current,
   })
   const {
     start,
@@ -672,12 +676,22 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const saveMode = useCallback(async (next: AskUniWriteMode) => {
     setModeFailed(false)
     saves.current++
-    try {
-      await hostRef.current!.saveMode(next)
-      setMode((m) => m && { ...m, mode: next })
-    } catch {
-      setModeFailed(true)
-    }
+    const save = hostRef.current!.saveMode(next).then(
+      () => {
+        setMode((m) => m && { ...m, mode: next })
+        return true
+      },
+      () => {
+        setModeFailed(true)
+        return false
+      },
+    )
+    const all = (saving.current ?? Promise.resolve(true)).then(() => save)
+    saving.current = all
+    void all.then(() => {
+      if (saving.current === all) saving.current = null
+    })
+    await save
   }, [])
   // The mode is the person's one choice, for every document and the web. What was chosen in another
   // window must be on the button by the time they are back to ask here.
@@ -764,22 +778,29 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   // a question that was never asked leaves no turn on screen. A queued one is back in the queue
   // already; a typed one goes back into the box, or first in line when the box holds the next
   // message by now
-  // one the notice took back as it was about to leave is given back the same, without a word:
-  // the notice's card says why
+  // one the notice took back as it was about to leave, or held for a mode that was not saved, is
+  // given back the same, without a word: the notice's card, or the mode button's line, says why
   const failed = named
     ? null
     : mind.code === MIND_NOT_PERMITTED
       ? 'withheld'
-      : (REFUSALS[mind.code ?? ''] ?? null)
+      : mind.code === MIND_MODE_NOT_SAVED
+        ? 'unsaved'
+        : (REFUSALS[mind.code ?? ''] ?? null)
   useEffect(() => {
     if (!failed) return
     const key = mindRef.current.lastKey()
-    setRefusal(failed === 'withheld' ? null : failed)
+    setRefusal(failed === 'withheld' || failed === 'unsaved' ? null : failed)
     endStart()
     mindRef.current.dismiss()
     // only one that never left is kept: a server that refused it would refuse it again
     if (failed === 'withheld' && sentJob.current?.key === key) setJob(sentJob.current!.job)
-    const last = recover.current
+    // a job that waited on the file is typed words now: the person sends them again, or not
+    const held = sentJob.current
+    const last =
+      failed === 'unsaved' && held?.key === key
+        ? { key, question: held.job.text, attached: { skills: [], box: null } }
+        : recover.current
     recover.current = null
     if (!last || last.key !== key) return
     const { question, attached } = last
