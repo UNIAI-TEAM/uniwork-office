@@ -60,6 +60,12 @@
   flex-shrink: 0;
 }
 
+/* the row is fitted by measuring it right after a state is set: a key that eased into its size
+   would be measured at the old one, and the row would go back and forth without end */
+.mind-doc .mind-box .mind-box-row * {
+  transition-property: color, background-color, border-color, opacity;
+}
+
 .mind-doc .mind-box .mind-control-icon {
   display: none;
 }
