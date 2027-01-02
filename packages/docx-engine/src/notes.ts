@@ -1,3 +1,4 @@
+import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { decodeEntities } from './parse-xml-text'
 import { applyRevisionResolutions } from './revision-xml'
 import { patchParagraphTexts } from './text-patch'
@@ -228,6 +229,10 @@ function separatorEntries(kind: NoteKind): string {
   )
 }
 
+const WITHHELD_RE = new RegExp(`<${REDACT_EL}\\b[^>]*/>`)
+/** the mark of words withheld from the AI, which a rebuilt run keeps */
+const markOf = (run: NoteRun): string => WITHHELD_RE.exec(run.rawRPr ?? '')?.[0] ?? ''
+
 /** one rich display run → run XML (size/font/bold…; save-side of NoteRun) */
 function noteRunXml(run: NoteRun): string {
   const props: string[] = []
@@ -247,7 +252,8 @@ function noteRunXml(run: NoteRun): string {
   if (run.sizeHalfPoints) {
     props.push(`<w:sz w:val="${run.sizeHalfPoints}"/><w:szCs w:val="${run.sizeHalfPoints}"/>`)
   }
-  const rPr = props.length > 0 ? `<w:rPr>${props.join('')}</w:rPr>` : ''
+  props.push(markOf(run))
+  const rPr = props.join('') ? `<w:rPr>${props.join('')}</w:rPr>` : ''
   const textTag = run.del ? 'w:delText' : 'w:t'
   return `<w:r>${rPr}<${textTag} xml:space="preserve">${escapeXmlText(run.text)}</${textTag}></w:r>`
 }
@@ -367,6 +373,11 @@ export function buildNotesXml(
       if (orig.text === n.text) return orig.xml
       const patched = patchParagraphTexts(orig.xml, n.text, {
         stripFirstParaLeadingSpace: true,
+        runs: n.richParas?.map((runs) =>
+          runs
+            .filter((r) => !r.del && !r.refMark)
+            .map((r) => ({ text: r.text, withheld: markOf(r) !== '' })),
+        ),
       })
       return patched ?? noteEntryXml(kind, n, revAttrs)
     })
