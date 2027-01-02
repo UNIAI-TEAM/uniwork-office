@@ -162,7 +162,7 @@ async function window_(over: Record<string, unknown> = {}, path = 'C:/d/a.pptx')
       (button) => /^(View|视图)$/.test(button.textContent ?? ''),
     )
     await act(async () => tab!.click())
-    const at = { normal: 0, sorter: 2, reading: 3 }[mode]
+    const at = { normal: 0, sorter: 2, reading: 4 }[mode]
     await act(async () =>
       container.querySelectorAll<HTMLButtonElement>('button.rb-big')[at]!.click(),
     )

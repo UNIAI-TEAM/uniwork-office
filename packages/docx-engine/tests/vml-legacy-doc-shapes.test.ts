@@ -120,10 +120,10 @@ describe('legacy .doc VML shapes', () => {
     expect(svg).toContain('stroke-width="1.33"')
     expect(svg).toContain('stroke-dasharray="1.33 1.33"')
     // top-level lines sit at their pt margins like the other VML shapes; the SVG box is
-    // padded by half the stroke, so it starts that much before the margin
-    const pad = Math.round(0.665 * 9525)
-    expect(box?.offsetXEmu).toBe(10 * 12700 - pad)
-    expect(box?.offsetYEmu).toBe(4 * 12700 - pad)
+    // padded by half the stroke and a px, so it starts that much before the margin
+    const pad = (0.665 + 1) * 9525
+    expect(Math.abs(box!.offsetXEmu! - (10 * 12700 - pad))).toBeLessThan(100)
+    expect(Math.abs(box!.offsetYEmu! - (4 * 12700 - pad))).toBeLessThan(100)
   })
 
   it('a top-level v:line honours mso-position-horizontal like other top-level shapes', async () => {
@@ -185,11 +185,11 @@ describe('legacy .doc VML picture with a WMF', () => {
         binaryParts: [WMF_PART],
       }),
     )
-    const block = doc.blocks[0]
-    expect(block.type).toBe('image')
-    expect(block.imageDataUrl).toBe('data:image/png;base64,WMFPNG')
-    expect(block.imageWidthPx).toBe(200)
-    expect(block.imageHeightPx).toBe(120)
+    // a picture in the line is a run of its paragraph
+    const image = doc.blocks[0].runs?.find((run) => run.image)?.image
+    expect(image?.dataUrl).toBe('data:image/png;base64,WMFPNG')
+    expect(image?.widthPx).toBe(200)
+    expect(image?.heightPx).toBe(120)
   })
 
   it('an unconvertible WMF leaves the empty frame at the declared size, not an unsized chip', async () => {

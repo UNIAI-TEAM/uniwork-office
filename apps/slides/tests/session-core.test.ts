@@ -213,7 +213,9 @@ describe('session handlers with the in-memory host', () => {
     expect(await callSessionHandler('slides:microphone-access', ctx)).toBe(true)
     expect(callSessionHandler('slides:get-show-timing', ctx, 0)).toEqual({
       advanceMs: null,
+      advanceOnClick: true,
       narrationIds: [],
+      transition: { durationMs: null, variant: null },
     })
     const afterSave = callSessionHandler('slides:save-recording', ctx, {
       slides: [{ slideIndex: 0, wavBase64, durationMs: 1200, advanceMs: 1500 }],

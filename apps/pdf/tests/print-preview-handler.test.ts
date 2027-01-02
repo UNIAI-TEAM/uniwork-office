@@ -56,6 +56,12 @@ vi.mock('../src/main/print-imposition', async (original) => {
       await gate
       return real.imposePrintPdf(...args)
     },
+    // a preview of the file as it stands reads it by ranges (F16)
+    imposePrintFile: async (...args: Parameters<typeof real.imposePrintFile>) => {
+      layouts(args[1])
+      await gate
+      return real.imposePrintFile(...args)
+    },
   }
 })
 import { createPdfView } from '../src/main/pdf-main'

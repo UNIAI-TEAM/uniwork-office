@@ -122,8 +122,8 @@ export function createMarkdownWebApi(ctx: ModuleBridgeContext, opts: TextWebApiO
       }
       return wrap
     },
-    getImageHost: async () => null,
-    setImageHost: async () => null,
+    getImageHost: async () => ({ config: null, usable: false, storage: 'none' as const }),
+    setImageHost: async () => ({ ok: false as const, reason: 'invalid' as const }),
     uploadImage: async () => ({ ok: false, error: 'image hosts are not available on the web' }),
     saveImageAs: async (src: string) => {
       saveImageLink(src)

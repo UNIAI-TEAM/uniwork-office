@@ -6,10 +6,11 @@
  * rebuild helpers) lives in ../session and is re-exported here for the IPC modules
  * (slides-main, ai-ipc, presenter-show).
  */
-import { BrowserWindow, webContents } from 'electron'
+import { BrowserWindow, nativeImage, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import type { OpenedPptx } from '@genoffice/pptx-engine'
 import {
   configureSessionPlatform,
@@ -21,6 +22,8 @@ import { createSystemFontMetrics, resetFontRegistry } from './fonts'
 import { neutralizeJpegOrientation } from './jpeg-orientation'
 import { displayMime } from './media-mime'
 import { pictureDpiFor } from './picture-frame'
+import { actionFilePath } from './action-file'
+import { MAX_METAFILE_GUNZIP_BYTES } from './metafile-fonts'
 import { tiffToPng } from './tiff-decode'
 
 export {
@@ -164,6 +167,17 @@ export function readSlideMedia(url: string): { body: Uint8Array; mime: string } 
 configureSessionPlatform({
   createFontMetrics: createSystemFontMetrics,
   decodeTiff: tiffToPng,
+  imageSize: (bytes) => {
+    try {
+      const size = nativeImage.createFromBuffer(Buffer.from(bytes)).getSize()
+      return size.width > 0 && size.height > 0 ? size : null
+    } catch {
+      return null
+    }
+  },
+  actionFilePath,
+  gunzip: (bytes) =>
+    new Uint8Array(gunzipSync(bytes, { maxOutputLength: MAX_METAFILE_GUNZIP_BYTES })),
   defer: (fn) => void setImmediate(fn),
   defaultPictureDpi: pictureDpiFor(process.platform === 'darwin'),
   mediaUrl: resolveSlideMediaUrl,
@@ -171,6 +185,18 @@ configureSessionPlatform({
   events: {
     historyChanged: (ids, state) => {
       for (const id of ids) webContents.fromId(id)?.send('slides:history-changed', { ...state })
+    },
+    readOnlyBlocked: (ids) => {
+      for (const id of ids) {
+        const wc = webContents.fromId(id)
+        if (wc && !wc.isDestroyed()) wc.send('slides:read-only-blocked')
+      }
+    },
+    readOnlyChanged: (ids, readOnly) => {
+      for (const id of ids) {
+        const wc = webContents.fromId(id)
+        if (wc && !wc.isDestroyed()) wc.send('slides:read-only', readOnly)
+      }
     },
     deckChanged: (ids, payload) => {
       for (const id of ids) webContents.fromId(id)?.send('slides:deck-changed', payload)

@@ -439,6 +439,11 @@ const TOOLS: AgentToolDef[] = [
           description:
             'Analysis requirements (English): what to extract and how the result will be used (e.g. extract key points for slides)',
         },
+        offset: {
+          type: 'integer',
+          description:
+            'Start character position, default 0. A long analysis comes in pages: the result says the total length and where to continue; call again with the same mediaUrls and requirements and that offset (the media is not analyzed a second time)',
+        },
       },
       required: ['mediaUrls', 'requirements'],
     },
@@ -1006,6 +1011,9 @@ function preview(text: string, max = 50): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat
 }
 
+/** How much of a media analysis one tool result carries; the rest is read with `offset`. */
+const MEDIA_ANALYSIS_CHUNK_CHARS = 24_000
+
 function buildDeckOutline(slides: RenderSlide[], current: number, selectedIds: string[]): string {
   const canvas = slides[0] ? `Canvas ${slides[0].widthPx}×${slides[0].heightPx}px.` : ''
   const lines: string[] = [
@@ -1212,6 +1220,8 @@ export function createSlidesSkill(access: DeckAccess, conversation?: () => Skill
 
 /** what the tools remember of one conversation */
 export interface SkillState {
+  /** Media analyses of this conversation by request, so a long one is paged without analyzing again */
+  mediaAnalyses?: Map<string, string>
   /** a later generate_deck appends by default: separate calls do not overwrite each other (P0-1) */
   htmlGenerated: boolean
   /** A web_search ran in this conversation — unlocks dataSource:'search' in the figure gate */
@@ -1229,40 +1239,6 @@ export interface SkillState {
 }
 
 export const newSkillState = (): SkillState => ({ htmlGenerated: false })
-
-/**
- * [Hard constraint against "hand-building from scratch"] Sometimes the AI skips the HTML
- * pipeline and assembles a whole deck element by element with addElement/addSmartArt ops —
- * such hand-built pages look crude and the layout falls apart (root cause of screenshot issues).
- * "From-scratch" detection: this session hasn't used the HTML pipeline (!htmlGenerated) AND the
- * deck has almost no real content (≤ 2 non-decoration elements with text, i.e. blank/initial
- * template). If so, reject and steer toward generate_deck. Adding a single element to an
- * existing rich deck / fine-tuning after the HTML pipeline are unaffected.
- */
-function blockScratchBuild(
-  kind: 'element' | 'smartart',
-  slides: RenderSlide[],
-  state?: SkillState,
-): { output: string; isError: true; mutated: false; summary: string } | null {
-  if (state?.htmlGenerated) return null // Went through the HTML pipeline; subsequent native edits are legitimate
-  let contentEls = 0
-  for (const slide of slides) {
-    for (const n of collectNodeInfos(slide.nodes)) {
-      if (!n.locked && n.text && n.text.trim() !== '') contentEls += 1
-    }
-  }
-  if (contentEls > 2) return null // Deck already has real content; this is a refinement scenario, allow it
-  const label = kind === 'smartart' ? t('aiLabelInsertSmartart') : t('aiFailNewElement')
-  return {
-    output:
-      "For blank/from-scratch scenarios don't hand-assemble pages element by element with addElement/addSmartArt/addTable/addChart ops (crude layout). " +
-      'Use the generation pipeline instead: new whole deck → generate_deck; new pages for an existing deck → generate_deck(pages, insert_mode:"append"). ' +
-      'Write it beautifully in HTML/CSS and the system converts it into editable elements. Use insert ops only when the deck already has polished content and one element needs refining.',
-    isError: true,
-    mutated: false,
-    summary: t('aiSumFromScratchGuard', { label }),
-  }
-}
 
 /**
  * Build the generation progress checklist text — injected to the AI each turn via buildContext
@@ -1402,9 +1378,6 @@ function applyOpsSummary(ops: unknown[], count: number): string {
   return t('aiSumApplyOps', { count })
 }
 
-/** Insert ops subject to the anti-scratch-build guard when the deck is still blank. */
-const SCRATCH_GUARDED_OPS = new Set(['addElement', 'addSmartArt', 'addTable', 'addChart'])
-
 interface OpPreflight {
   /** ops to send over the IPC (AI-layer fields stripped) */
   ops: unknown[]
@@ -1445,14 +1418,6 @@ function preflightOps(
     const guard = redactGuardFor(op, slides)
     if (guard) {
       return fail(t('aiFailApplyOps'), `ops[${i}] ${name}: ${guard.reason}`)
-    }
-    if (SCRATCH_GUARDED_OPS.has(name)) {
-      const blocked = blockScratchBuild(
-        name === 'addSmartArt' ? 'smartart' : 'element',
-        slides,
-        state,
-      )
-      if (blocked) return { ...blocked, output: `ops[${i}] ${name}: ${blocked.output}` }
     }
     if (name === 'addChart') {
       const gateErr = dataSourceGateErrorForInput(op, state)
@@ -1684,11 +1649,20 @@ async function executeTool(
       const requirements = String(call.input.requirements ?? '').trim()
       if (!mediaUrls.length) return fail(t('aiFailMedia'), 'mediaUrls must not be empty')
       if (!requirements) return fail(t('aiFailMedia'), 'requirements must not be empty')
-      const r = await window.slidesApi.analyzeMedia({ mediaUrls, requirements })
-      if (!r.text) return fail(t('aiFailMedia'), r.error ?? 'Analysis failed')
-      // Analysis text can be very long; truncate to protect context (first 6000 chars are enough to generate deck content)
-      const MAX_LEN = 6000
-      const text = r.text.length > MAX_LEN ? r.text.slice(0, MAX_LEN) + '\n…(truncated)' : r.text
+      const key = JSON.stringify([mediaUrls, requirements])
+      let whole = state?.mediaAnalyses?.get(key)
+      if (whole === undefined) {
+        const r = await window.slidesApi.analyzeMedia({ mediaUrls, requirements })
+        if (!r.text) return fail(t('aiFailMedia'), r.error ?? 'Analysis failed')
+        whole = r.text
+        if (state) (state.mediaAnalyses ??= new Map()).set(key, whole)
+      }
+      const offset = Math.min(Math.max(0, Number(call.input.offset) || 0), whole.length)
+      const end = Math.min(whole.length, offset + MEDIA_ANALYSIS_CHUNK_CHARS)
+      const paged = offset > 0 || end < whole.length
+      const text = paged
+        ? `Analysis, total characters ${whole.length}, this slice ${offset}-${end}${end < whole.length ? ` (not finished, continue with offset=${end})` : ''}\n${whole.slice(offset, end)}`
+        : whole
       return {
         output: text,
         mutated: false,
@@ -1934,7 +1908,6 @@ async function executeTool(
           t('aiFailRegen'),
           `${r.error || 'Redo failed'} (the page was not modified; retry once, or edit it in place with execute_slide_script)`,
         )
-      if (state) state.htmlGenerated = true
       const allImageFails = [
         ...(r.imageFailures ?? []),
         ...genImageFails.map((url) => ({ page: idx + 1, url })),
@@ -2564,7 +2537,6 @@ async function executeTool(
 
       // User stopped midway: keep landed pages and finish honestly (no more retries / no failed-page reporting)
       if (cancelled()) {
-        if (state) state.htmlGenerated = landedPages > 0 || state.htmlGenerated
         access.onProgress?.({
           stage: 'done',
           total: landedPages,
@@ -2573,8 +2545,6 @@ async function executeTool(
         })
         return cancelResult(landedPages, total)
       }
-
-      if (state) state.htmlGenerated = true
 
       // Pages not in the deck, by number (generation or landing failed, or never started)
       const stillFailed: number[] = []

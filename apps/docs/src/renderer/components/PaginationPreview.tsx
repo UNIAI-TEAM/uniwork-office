@@ -7,7 +7,7 @@ import {
 } from '../note-columns'
 import { commentBalloonLabel } from '../editor/balloon-markers'
 import { indexCommentReplies } from '../comment-threads'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   CommentInfo,
   HeaderFooter,
@@ -18,6 +18,7 @@ import type {
 } from '@genoffice/docx-engine'
 import {
   pageTextEnds,
+  bodyBottomPx,
   effectiveBottomPx,
   effectiveHfRefs,
   effectiveTopPx,
@@ -53,20 +54,34 @@ import {
 } from '../pagination'
 import { applyFloatPullUps, sliceFlow, type PassContext } from '../pagination-pass'
 import type { PageLayout } from '../editor/goto'
-import { hfVariantHeightsPx, sectionHfHeights } from '../hf-heights'
+import { firstPageNoOf, hfVariantHeightsPx, sectionHfHeights } from '../hf-heights'
 import { pageMargins } from '../page-margins'
 import { noteSeparatorPx, noteSeparatorRulePx } from '../line-metrics'
 import { syncPreviewLineNumbers } from '../editor/line-numbers'
+import { unobserved } from '../editor/unobserved'
 import type { EditorView } from '@tiptap/pm/view'
 import { revWhen, type AnchorBlock } from '../editor/margin-annotations'
-import { pageBorderArtStripStyle, pageBorderStyleOf } from '../editor/pagination-gaps'
-import { noteRowBox } from '../editor/note-dom'
+import {
+  marginStripPictureX,
+  pageBorderArtStripStyle,
+  pageBorderStyleOf,
+  stampCutSpansAt,
+} from '../editor/pagination-gaps'
+import { noteIsRtl, noteRowBox } from '../editor/note-dom'
+import {
+  exportProgress,
+  requestExportCancel,
+  subscribeExportProgress,
+  type ExportProgress,
+} from '../export-progress'
 import { useI18n } from '../i18n/locale'
 import {
   hfFloatPagePos,
+  hfFloatZIndex,
   hfImageHangsOnPara,
   hfFloatTransform,
   hfStripGeom,
+  hfStripImages,
   hfWashoutFilter,
   wordArtSvgMarkup,
 } from '../editor/hf-dom'
@@ -80,6 +95,7 @@ import {
   canvasEditorEl,
   canvasFlowOrigin,
   cloneChildrenOf,
+  cloneWindowCount,
   hoistMarkedEls,
   isLaidOutAbsoluteBox,
   previewScrollEl,
@@ -97,8 +113,14 @@ import {
   leadLeakCss,
   measureCommentSpots,
   measureRevisionSpots,
+  blockPictureBox,
+  blockPictureOverlayHtml,
   pageRelXPictureHtml,
   pinnedCloneCss,
+  regionWindowOwn,
+  regionsSpillInk,
+  windowInkSpill,
+  windowTakesInk,
   prunedCloneHtml,
   shouldPruneClones,
   verticalPageCss,
@@ -283,7 +305,7 @@ function FloatHfImg({
     ...(img.widthPx ? { width: img.widthPx } : {}),
     ...(img.heightPx ? { height: img.heightPx } : {}),
     ...(img.washout ? { filter: hfWashoutFilter(img.washout) } : {}),
-    ...(img.behind ? {} : { zIndex: 1 }),
+    ...(img.behind ? {} : { zIndex: hfFloatZIndex(img) }),
   }
   if (img.wordArt) {
     return (
@@ -322,6 +344,96 @@ function FloatHfImg({
   )
 }
 
+// Any preview re-render used to rebuild every window's HTML and reassign it:
+// a 132-page document re-parsed its 213k cloned elements once per print chunk
+function ExportProgressDialog({ progress }: { progress: ExportProgress }) {
+  const { t } = useI18n()
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const before = document.activeElement
+    cancelRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') requestExportCancel()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      if (before instanceof HTMLElement && before.isConnected) before.focus()
+    }
+  }, [])
+  return (
+    <div
+      className={progress.backdrop ? 'pv-export-veil pv-export-pictured' : 'pv-export-veil'}
+      style={progress.backdrop ? { backgroundImage: `url(${progress.backdrop})` } : undefined}
+    >
+      <div className="pv-export-shade">
+        <div
+          className="modal pv-export-dialog pg-dlg"
+          role="dialog"
+          aria-modal="true"
+          aria-busy="true"
+        >
+          <h2>{t('appExportingPdf')}</h2>
+          <div className="pv-export-bar">
+            <div
+              style={{
+                width: `${progress.total > 0 ? (progress.done / progress.total) * 100 : 0}%`,
+              }}
+            />
+          </div>
+          <div className="pv-export-count" role="status">
+            {progress.total > 0 ? `${progress.done} / ${progress.total}` : '\u00a0'}
+          </div>
+          <div className="modal-actions">
+            <button
+              ref={cancelRef}
+              disabled={progress.canceling || !progress.cancelable}
+              onClick={requestExportCancel}
+            >
+              {t('appCancel')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const PvClone = memo(function PvClone({
+  kids,
+  html,
+  lang,
+  from,
+  to,
+  body,
+  ownBefore,
+  ownAfter,
+}: {
+  kids: CloneChild[] | null
+  html: string
+  lang: string | undefined
+  from: number
+  to: number
+  body?: boolean
+  ownBefore?: boolean
+  ownAfter?: boolean
+}) {
+  const inner = useMemo(
+    () => ({
+      __html: kids ? prunedCloneHtml(kids, from, to, { before: ownBefore, after: ownAfter }) : html,
+    }),
+    [kids, html, from, to, ownBefore, ownAfter],
+  )
+  return (
+    <div
+      className="doc-page pv-content"
+      lang={lang}
+      {...(body ? { 'data-pv-body': '', 'data-pv-win': from.toFixed(1) } : {})}
+      dangerouslySetInnerHTML={inner}
+    />
+  )
+})
+
 export function PaginationPreview({
   section,
   canvasTop,
@@ -330,7 +442,6 @@ export function PaginationPreview({
   mirrorMargins = false,
   delSectBreaks,
   hfParts,
-  colFlow,
   colMode,
   hf,
   watermarkDirty,
@@ -365,10 +476,8 @@ export function PaginationPreview({
   delSectBreaks?: Set<number>
   /** rId → header/footer parts (multi-section picks by each section's references) */
   hfParts: Record<string, HfPartInfo>
-  /** Canvas column-flow geometry (non-null when the canvas column CSS is active): shared by the measuring state / clone wrap width */
-  colFlow: { cols: number; colWidthPx: number; gapPx: number } | null
-  /** canvas column mode: 'uniform' = whole-page CSS multicol, 'mixed' = per-block layout decorations */
-  colMode: 'none' | 'uniform' | 'mixed'
+  /** canvas column mode: 'mixed' = per-block layout decorations */
+  colMode: 'none' | 'mixed'
   hf: HfSet
   /** compatibilityMode < 15 header band rule (hfStripGeom) */
   legacyBands?: boolean
@@ -404,8 +513,8 @@ export function PaginationPreview({
    * Clears the canvas page-gap decorations before the snapshot measure. In-table
    * gap/repeated-header widgets are extra <tr>s that consume rowspan slots, so a
    * vMerge-heavy table measures with collapsed columns (exploding row heights)
-   * while they are present; the canvas rebuilds them on its next debounced
-   * remeasure after the snapshot.
+   * while they are present; the canvas rebuilds them with the pass it runs
+   * when the preview closes.
    */
   clearPageGaps?: () => void
   /** Comment threads: open threads print as Word-style margin balloons (scaled sheet + markup strip) */
@@ -441,6 +550,7 @@ export function PaginationPreview({
   const [html, setHtml] = useState('')
   /** non-null = pruned-clone mode (large documents): per-page windows instead of full clones */
   const [cloneKids, setCloneKids] = useState<CloneChild[] | null>(null)
+  const [spillKids, setSpillKids] = useState<CloneChild[] | null>(null)
   const [cellPageBoxes, setCellPageBoxes] = useState<CellPageBox[]>([])
   const [relXPictures, setRelXPictures] = useState<PageRelXPicture[]>([])
   /** Live section list: a section whose break block was deleted (unsaved) merges into the next, matching the canvas */
@@ -458,10 +568,9 @@ export function PaginationPreview({
   /** Settings of the page's section (single-section documents fall back to the canvas geometry) */
   const settingsOf = (slice: PageSlice): SectionSettings =>
     secs[Math.min(slice.section, secs.length - 1)]?.settings ?? section
-  /** Clone wrap width = the section's measurement width (columned canvas = column width);
-   *  differing-width sections wrap at their own content width (per-block width decorations ride the clone) */
+  /** Clone wrap width = the section's measurement width; differing-width sections wrap
+   *  at their own content width (per-block width decorations ride the clone) */
   const wrapWOf = (sectionIdx: number): number => {
-    if (colFlow) return colFlow.colWidthPx
     const w = sectionPageBox(
       secs[Math.min(sectionIdx, Math.max(secs.length - 1, 0))]?.settings ?? section,
     ).contentWidth
@@ -558,7 +667,7 @@ export function PaginationPreview({
                   images: part?.images?.length ? part.images : last ? hf.images?.[kind] : undefined,
                 }
               },
-          { titlePg: hf.titlePg, evenOddHf: hf.evenOddHf, legacyBands },
+          { titlePg: hf.titlePg, evenOddHf: hf.evenOddHf, legacyBands, mirrorMargins },
         )
       }
       const singleHfPx: SectionHfHeights = shadow
@@ -571,9 +680,14 @@ export function PaginationPreview({
                 : { value: strips.footer, images: strips.footerImages }
             },
             () => canvasContentW,
-            hfStripGeom(section, legacyBands),
-            hf.titlePg,
-            hf.evenOddHf,
+            section,
+            {
+              titlePg: hf.titlePg,
+              evenOddHf: hf.evenOddHf,
+              legacyBands,
+              mirrorMargins,
+              firstPageNo: firstPageNoOf(sections),
+            },
           )
         : pass.hfHeights[0]
       const singleGeom: SectionGeom = shadow
@@ -581,13 +695,12 @@ export function PaginationPreview({
             contentHeight:
               twipsToPx(section.pageHeight) -
               effectiveTopPx(section, singleHfPx.headerPx) -
-              effectiveBottomPx(section, singleHfPx.footerPx),
+              bodyBottomPx(section, singleHfPx),
             forceBreak: false,
             ...singleVariantGeomOf(section, singleHfPx),
             ...(sections[0]?.pageNumberStart !== undefined
               ? { pageNumberStart: sections[0].pageNumberStart }
               : {}),
-            ...(colFlow ? { cols: colFlow.cols } : {}),
           }
         : pass.geoms[0]
       const splitOut: SliceOutputs = { rowSplits: [], floatSplits: [] }
@@ -677,20 +790,27 @@ export function PaginationPreview({
         if (Math.abs(lift) > 0.5) el.style.setProperty('--pv-anchor-lift', `${lift}px`)
         else el.style.removeProperty('--pv-anchor-lift')
       })
+      stampCutSpansAt(
+        pm,
+        computed.slice(1).map((c) => c.start),
+        (y) => (y - origin) / factor,
+      )
       // stamp each page-pinned box's owning page on its canvas wrapper before
       // cloning so the per-page CSS rules can hide the copies on other pages
-      for (const f of floats) {
-        if (f.pinned) {
-          const wrap = f.el.closest<HTMLElement>('.doc-protected-pagepinned')
-          if (wrap) wrap.dataset.pinPage = String(boxPage(f))
-        } else if (f.pageRelV) {
-          // page-relative V boxes ride every clone too (absolute boxes ignore
-          // the pv-clip overflow): nearby pages showed visible duplicates —
-          // a cover band re-painted over the TOC two pages later (real_run2/69).
-          // Stamped per box: sibling boxes of one anchor can own different pages.
-          f.el.dataset.pinPage = String(boxPage(f))
+      unobserved(pm, () => {
+        for (const f of floats) {
+          if (f.pinned) {
+            const wrap = f.el.closest<HTMLElement>('.doc-protected-pagepinned')
+            if (wrap) wrap.dataset.pinPage = String(boxPage(f))
+          } else if (f.pageRelV) {
+            // page-relative V boxes ride every clone too (absolute boxes ignore
+            // the pv-clip overflow): nearby pages showed visible duplicates —
+            // a cover band re-painted over the TOC two pages later.
+            // Stamped per box: sibling boxes of one anchor can own different pages.
+            f.el.dataset.pinPage = String(boxPage(f))
+          }
         }
-      }
+      })
       // wrappers whose every box is page-relative V get un-positioned in the
       // preview (like pinned covers): the boxes escape the pv-clip — sized to
       // the page's flow content, it cut a page-bottom cover band clean off —
@@ -761,6 +881,32 @@ export function PaginationPreview({
           html: pageRelXPictureHtml(f.el),
         })
       }
+      // a block picture in a page margin floats from its column in the clone,
+      // where the column window clips it: same overlay
+      blocks.forEach((b, bi) => {
+        const el = b.el
+        if (!el?.dataset.pagePinX) return
+        delete el.dataset.pvOverlaid
+        const pg = owners.blocks.get(bi)
+        const slice = pg === undefined ? undefined : computed[pg]
+        if (pg === undefined || !slice || slice.repeatHeader) return
+        const win = hoistWindow(slice, b.top)
+        const textW = liveGeoms[slice.section]?.contentWidth
+        if (!win?.multiCol || textW === undefined) return
+        const x = marginStripPictureX(el, textW)
+        if (x === null) return
+        const box = blockPictureBox(el, factor)
+        if (!box) return
+        el.dataset.pvOverlaid = '1'
+        relXPics.push({
+          page: pg,
+          offX: x,
+          fromPaperEdge: false,
+          topY: win.dy + box.dropPx + anchorShiftPx(el),
+          behind: false,
+          html: blockPictureOverlayHtml(box.pic),
+        })
+      })
       setRelXPictures(relXPics)
       const wrapFloats = new Map<HTMLElement, FloatBox[]>()
       for (const f of floats) {
@@ -878,15 +1024,24 @@ export function PaginationPreview({
             )
           : [],
       )
-      // Per-page full clones explode on large documents (pages × doc DOM →
-      // renderer OOM / "Promise was collected" during printToPDF). Past the
-      // budget, snapshot per-block geometry and render pruned windows instead.
+      // Full clones explode on large documents (clones × doc DOM → renderer
+      // OOM / "Promise was collected" during printToPDF). Past the budget,
+      // snapshot per-block geometry and render pruned windows instead.
       const kidEls = Array.from(pm.children) as HTMLElement[]
       setCloneLang(pm.getAttribute('lang') ?? undefined)
       setSnappedWrapW(canvasWrapWidth(canvasChildWidths(kidEls, factor), canvasContentW))
       setCellPageBoxes(collectCellPageBoxes(pm))
-      if (shouldPruneClones(computed.length, kidEls.length, pm.getElementsByTagName('*').length)) {
-        const metas = cloneChildrenOf(kidEls, blocks, origin, factor)
+      const overBudget = shouldPruneClones(
+        cloneWindowCount(computed),
+        kidEls.length,
+        pm.getElementsByTagName('*').length,
+      )
+      const stacked = computed.some((s) => s.regions)
+      const metas = overBudget || stacked ? cloneChildrenOf(kidEls, blocks, origin, factor) : null
+      // a region window's ink in its neighbour's window: only a per-block
+      // clone can leave the neighbour's blocks out, and only that window takes one
+      setSpillKids(metas && !overBudget && regionsSpillInk(computed, metas) ? metas : null)
+      if (metas && overBudget) {
         setCloneKids(metas)
         setHtml('')
       } else {
@@ -911,13 +1066,15 @@ export function PaginationPreview({
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        onClose()
+        // the export dialog takes Escape as Cancel; its print jobs need the sheets
+        if (!exportProgress()) onClose()
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose, suppressEscape])
 
+  const exporting = useSyncExternalStore(subscribeExportProgress, exportProgress)
   // line numbers (w:lnNumType) ride the cloned pages: measured after the sheets mount;
   // markup spots rescale the sheets, so they re-measure too
   useEffect(() => {
@@ -1004,13 +1161,22 @@ export function PaginationPreview({
 
   return (
     <div
-      className={behindPrintDialog ? 'pagination-preview pv-behind-dialog' : 'pagination-preview'}
+      className={
+        behindPrintDialog || exporting?.overEditor
+          ? 'pagination-preview pv-behind-dialog'
+          : 'pagination-preview'
+      }
     >
       <div className="pv-toolbar">
         <span className="pv-title">{t('appPaginationPreview')}</span>
         <span className="pv-count">{t('appTotalPagesN', { n: slices.length })}</span>
         <span className="pv-hint">{t('appPvHint')}</span>
-        <button className="pv-close" data-tip={t('appPvExportTip')} onClick={onExportPdf}>
+        <button
+          className="pv-close"
+          data-tip={t('appPvExportTip')}
+          disabled={exporting !== null}
+          onClick={onExportPdf}
+        >
           {t('appExportPdf')}
         </button>
         <button className="pv-close" onClick={onClose}>
@@ -1048,7 +1214,9 @@ export function PaginationPreview({
           // header pushes the body down): the cut's reserved heights, as the slicer used them
           const mTop = effectiveTopPx(s, slice.hf.headerPx)
           const footerReservedPx = slice.hf.footerPx
-          const mBottom = effectiveBottomPx(s, footerReservedPx)
+          const mBottom = bodyBottomPx(s, slice.hf)
+          // pictures placed on the bottom margin keep to it when one of them ends the body higher up
+          const marginBottom = effectiveBottomPx(s, footerReservedPx)
           const contentH = pageH - mTop - mBottom
           const notes = pageNotes[i] ?? []
           const noteCols = notes[0]?.cols ?? null
@@ -1180,7 +1348,7 @@ export function PaginationPreview({
                     marginLeft: mL,
                     marginRight: mR,
                     marginTop: mTop,
-                    marginBottom: mBottom,
+                    marginBottom,
                     headerDist: pageBox.headerDist,
                     sectMarginTop: twipsToPx(s.marginTop),
                     sectMarginBottom: twipsToPx(s.marginBottom),
@@ -1232,7 +1400,7 @@ export function PaginationPreview({
                       marginLeft: mL,
                       marginRight: mR,
                       marginTop: mTop,
-                      marginBottom: mBottom,
+                      marginBottom,
                       headerDist: pageBox.headerDist,
                       sectMarginTop: twipsToPx(s.marginTop),
                       sectMarginBottom: twipsToPx(s.marginBottom),
@@ -1245,9 +1413,7 @@ export function PaginationPreview({
                   <HeaderFooterArea
                     kind="header"
                     value={parts.header ?? { text: '' }}
-                    images={parts.headerImages?.filter(
-                      (img) => !img.floating || hfImageHangsOnPara(img),
-                    )}
+                    images={hfStripImages(parts.headerImages)}
                     readOnly
                     onCommit={() => {}}
                     pageNo={pageNoText}
@@ -1278,18 +1444,12 @@ export function PaginationPreview({
                         width: wrapWOf(slice.section),
                       }}
                     >
-                      <div
-                        className="doc-page pv-content"
+                      <PvClone
+                        kids={cloneKids}
+                        html={html}
                         lang={cloneLang}
-                        dangerouslySetInnerHTML={{
-                          __html: cloneKids
-                            ? prunedCloneHtml(
-                                cloneKids,
-                                slice.repeatHeader.top,
-                                slice.repeatHeader.top + slice.repeatHeader.height,
-                              )
-                            : html,
-                        }}
+                        from={slice.repeatHeader.top}
+                        to={slice.repeatHeader.top + slice.repeatHeader.height}
                       />
                     </div>
                   </div>
@@ -1300,7 +1460,7 @@ export function PaginationPreview({
                     const rSec = secs[Math.min(region.section, secs.length - 1)]
                     const rg = rSec
                       ? sectionColGeom(rSec)
-                      : (colFlow ?? { cols: 1, colWidthPx: canvasContentW, gapPx: 0 })
+                      : { cols: 1, colWidthPx: canvasContentW, gapPx: 0 }
                     const extent =
                       ri + 1 < slice.regions!.length
                         ? slice.regions![ri + 1].top - region.top
@@ -1314,12 +1474,42 @@ export function PaginationPreview({
                       multi ? (geo.widths?.[ci] ?? rg.colWidthPx) : undefined
                     const gapAfter = (ci: number) =>
                       multi && ci < region.columns.length - 1 ? (geo.gaps?.[ci] ?? rg.gapPx) : 0
+                    // ink past a window's own blocks shows in that window, over
+                    // what the page stacks above and below the region
+                    const spills = region.columns.map((col, ci) => {
+                      const metas = cloneKids ?? spillKids
+                      if (!metas) return { above: 0, below: 0, pruned: false }
+                      const own = regionWindowOwn(
+                        ri,
+                        slice.regions!.length,
+                        ci,
+                        region.columns.length,
+                      )
+                      const spill = windowInkSpill(metas, col.start, col.end, own)
+                      const above = col.repeatHeader ? 0 : Math.max(0, spill.above)
+                      const below = Math.max(0, spill.below)
+                      return {
+                        above,
+                        below,
+                        pruned:
+                          above > 0 || below > 0 || windowTakesInk(metas, col.start, col.end, own),
+                      }
+                    })
+                    const spillAbove = Math.max(...spills.map((p) => p.above))
+                    const spillBelow = Math.max(...spills.map((p) => p.below))
                     return (
                       <div
                         key={ri}
                         className="pv-region"
                         style={{
                           ...(extent !== undefined ? { height: extent } : {}),
+                          // the box keeps its place in the page; only what shows grows
+                          ...(spillAbove > 0 || spillBelow > 0
+                            ? {
+                                overflow: 'visible',
+                                clipPath: `inset(${-spillAbove}px 0 ${-spillBelow}px 0)`,
+                              }
+                            : {}),
                           // RTL section (w:bidi): columns fill right-to-left
                           ...(rtl ? { flexDirection: 'row-reverse' as const } : {}),
                         }}
@@ -1334,6 +1524,13 @@ export function PaginationPreview({
                             ri === slice.regions!.length - 1 &&
                             ci === region.columns.length - 1 &&
                             vOffset <= 0.5
+                          const own = regionWindowOwn(
+                            ri,
+                            slice.regions!.length,
+                            ci,
+                            region.columns.length,
+                          )
+                          const spill = spills[ci]
                           return (
                             <div
                               key={ci}
@@ -1357,18 +1554,12 @@ export function PaginationPreview({
                                       width: wrapWOf(region.section),
                                     }}
                                   >
-                                    <div
-                                      className="doc-page pv-content"
+                                    <PvClone
+                                      kids={cloneKids}
+                                      html={html}
                                       lang={cloneLang}
-                                      dangerouslySetInnerHTML={{
-                                        __html: cloneKids
-                                          ? prunedCloneHtml(
-                                              cloneKids,
-                                              col.repeatHeader.top,
-                                              col.repeatHeader.top + col.repeatHeader.height,
-                                            )
-                                          : html,
-                                      }}
+                                      from={col.repeatHeader.top}
+                                      to={col.repeatHeader.top + col.repeatHeader.height}
                                     />
                                   </div>
                                 </div>
@@ -1376,31 +1567,34 @@ export function PaginationPreview({
                               <div
                                 className="pv-clip"
                                 style={{
-                                  height: bodyWindowHeight(col, region.height, {
-                                    full: tailWindow,
-                                    hasNotes: notes.length > 0,
-                                    seamExtend: 0,
-                                  }),
+                                  height:
+                                    bodyWindowHeight(col, region.height, {
+                                      full: tailWindow,
+                                      hasNotes: notes.length > 0,
+                                      seamExtend: 0,
+                                    }) +
+                                    spill.above +
+                                    spill.below,
+                                  ...(spill.above > 0 ? { marginTop: -spill.above } : {}),
+                                  ...(spill.below > 0 ? { marginBottom: -spill.below } : {}),
                                 }}
                               >
                                 <div
                                   className="pv-offset"
-                                  style={{ marginTop: -col.start, width: wrapWOf(region.section) }}
+                                  style={{
+                                    marginTop: spill.above - col.start,
+                                    width: wrapWOf(region.section),
+                                  }}
                                 >
-                                  <div
-                                    className="doc-page pv-content"
+                                  <PvClone
+                                    kids={cloneKids ?? (spill.pruned ? spillKids : null)}
+                                    html={html}
                                     lang={cloneLang}
-                                    data-pv-body=""
-                                    data-pv-win={col.start.toFixed(1)}
-                                    dangerouslySetInnerHTML={{
-                                      __html: cloneKids
-                                        ? prunedCloneHtml(
-                                            cloneKids,
-                                            col.start,
-                                            tailWindow ? col.start + region.height : col.end,
-                                          )
-                                        : html,
-                                    }}
+                                    from={col.start}
+                                    to={tailWindow ? col.start + region.height : col.end}
+                                    body
+                                    ownBefore={own.before}
+                                    ownAfter={own.after}
                                   />
                                 </div>
                               </div>
@@ -1441,21 +1635,14 @@ export function PaginationPreview({
                         width: wrapWOf(slice.section),
                       }}
                     >
-                      <div
-                        className="doc-page pv-content"
+                      <PvClone
+                        kids={cloneKids}
+                        html={html}
                         lang={cloneLang}
-                        data-pv-body=""
-                        data-pv-win={slice.start.toFixed(1)}
-                        dangerouslySetInnerHTML={{
-                          __html: cloneKids
-                            ? prunedCloneHtml(
-                                cloneKids,
-                                slice.start,
-                                // last page opens its clip to full capacity; the window must cover it
-                                i === slices.length - 1 ? slice.start + contentH : slice.end,
-                              )
-                            : html,
-                        }}
+                        from={slice.start}
+                        // last page opens its clip to full capacity; the window must cover it
+                        to={i === slices.length - 1 ? slice.start + contentH : slice.end}
+                        body
                       />
                     </div>
                   </div>
@@ -1467,12 +1654,15 @@ export function PaginationPreview({
                       left: mL,
                       width: pageW - mL - mR,
                       height: notesH,
+                      ...(notes[0] && noteIsRtl(notes[0]) ? { direction: 'rtl' as const } : {}),
                       ...separatorVars('footnote'),
                       ...(noteCols
                         ? { '--note-col-w': `${noteColumnWidth(pageW - mL - mR, noteCols)}px` }
                         : {}),
                       ...(noteArea.top === null
-                        ? { bottom: twipsToPx(s.marginBottom) }
+                        ? {
+                            bottom: Math.max(twipsToPx(s.marginBottom), slice.hf.footerRisePx ?? 0),
+                          }
                         : { top: noteArea.top }),
                     }}
                   >
@@ -1540,9 +1730,7 @@ export function PaginationPreview({
                   <HeaderFooterArea
                     kind="footer"
                     value={parts.footer ?? { text: '' }}
-                    images={parts.footerImages?.filter(
-                      (img) => !img.floating || hfImageHangsOnPara(img),
-                    )}
+                    images={hfStripImages(parts.footerImages)}
                     readOnly
                     onCommit={() => {}}
                     pageNo={pageNoText}
@@ -1742,6 +1930,7 @@ export function PaginationPreview({
           )
         })}
       </div>
+      {exporting && <ExportProgressDialog progress={exporting} />}
     </div>
   )
 }

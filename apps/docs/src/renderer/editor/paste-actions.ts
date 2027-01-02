@@ -88,7 +88,7 @@ export async function pastePayload(
       ? { dataUrl: await readImageDataUrl(image), size: undefined }
       : await clipboardPicture(html, text)
     return picture?.dataUrl && canPaste(editor, generation)
-      ? insertImageFromDataUrl(editor, picture.dataUrl, 'Image (pasted)', picture.size)
+      ? insertImageFromDataUrl(editor, picture.dataUrl, 'Image (pasted)', undefined, picture.size)
       : false
   }
   if (html) {

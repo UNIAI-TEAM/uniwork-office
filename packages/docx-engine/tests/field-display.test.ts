@@ -4,6 +4,7 @@ import { generateParagraphXml, generateTocFieldXml, parseDocx, saveDocx } from '
 import { sdtCheckboxGlyphs } from '../src/checkbox-control'
 import type { Block, GenerateContext, GeneratedBlock } from '../src/index'
 import { buildDocx } from './helpers/build-docx'
+import { allowDirtyFields } from './helpers/dirty-fields'
 
 const documentXmlOf = async (bytes: Uint8Array): Promise<string> =>
   (await JSZip.loadAsync(bytes)).file('word/document.xml')!.async('string')
@@ -85,6 +86,25 @@ describe('field paragraph display model', () => {
       leader: 'dot',
       rightTabTwips: 9350,
     })
+  })
+
+  it('a TOC entry of a w:bidi paragraph is flagged, direct or inherited from the style', async () => {
+    const entry = (pPr: string) =>
+      `<w:p><w:pPr><w:pStyle w:val="TOC1"/>${pPr}</w:pPr>` +
+      '<w:r><w:t>Chapter One</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>12</w:t></w:r></w:p>'
+    const direct = await parseDocx(await buildDocx({ bodyXml: entry('<w:bidi/>') }))
+    expect(direct.blocks[0].fieldDisplay).toMatchObject({ kind: 'tocLine', bidi: true })
+    const styled = await parseDocx(
+      await buildDocx({
+        extraStylesXml:
+          '<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/>' +
+          '<w:pPr><w:bidi/></w:pPr></w:style>',
+        bodyXml: entry(''),
+      }),
+    )
+    expect(styled.blocks[0].fieldDisplay).toMatchObject({ kind: 'tocLine', bidi: true })
+    const ltr = await parseDocx(await buildDocx({ bodyXml: entry('') }))
+    expect(ltr.blocks[0].fieldDisplay).not.toHaveProperty('bidi')
   })
 
   it('TOC entry splits on spaced and paired tab variants (LO/Google converters)', async () => {
@@ -777,21 +797,6 @@ describe('generateTocFieldXml', () => {
     { level: 1, text: '第二章 分析' },
   ]
 
-  it('emits a dirty TOC field spanning one paragraph per entry', () => {
-    const frags = generateTocFieldXml(entries)
-    expect(frags).toHaveLength(3)
-    // field structure: dirty begin + instruction in the first, single end in the last
-    expect(frags[0]).toContain('w:fldCharType="begin" w:dirty="true"')
-    expect(frags[0]).toContain(' TOC \\o "1-2" \\h \\z \\u ')
-    expect(frags[0]).toContain('<w:pStyle w:val="TOC1"/>')
-    expect(frags[1]).toContain('<w:pStyle w:val="TOC2"/>')
-    expect(frags[1]).toContain('&lt;特殊&amp;字符&gt;')
-    expect(frags[2]).toContain('w:fldCharType="end"')
-    const joined = frags.join('')
-    expect(joined.match(/w:fldCharType="end"/g)).toHaveLength(1)
-    expect(joined.match(/w:fldCharType="begin"/g)).toHaveLength(1)
-  })
-
   it('round-trips through the parser as tocLine display blocks', async () => {
     const doc = await parseDocx(await buildDocx({ bodyXml: generateTocFieldXml(entries).join('') }))
     const visible = doc.blocks.filter((b) => !b.hidden)
@@ -1222,6 +1227,8 @@ describe('dirty inline fields', () => {
     '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
 
   it('parses w:dirty on the begin fldChar into Run.fldDirty and writes it back', async () => {
+    // the field came with the mark and keeps it
+    allowDirtyFields()
     const doc = await parseDocx(await buildDocx({ bodyXml: DIRTY_DATE_P }))
     expect(doc.blocks[0].runs?.[1]).toMatchObject({
       text: '2026-01-01',

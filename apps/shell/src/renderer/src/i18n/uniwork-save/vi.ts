@@ -4,7 +4,7 @@ export const vi = {
   usMyFolder: 'Thư mục của tôi',
   usPrivateTag: 'Riêng tư',
   usDialogTitle: 'Đặt tên tài liệu',
-  usHint: 'Lần lưu đầu tiên. Các lần lưu sau giữ nguyên tên; dùng “Lưu thành” nếu muốn đổi.',
+  usHint: 'Lần lưu đầu tiên. Các lần lưu sau giữ nguyên tên; dùng “Lưu dưới dạng” nếu muốn đổi.',
   usName: 'Tên',
   usLocation: 'Nơi lưu',
   usSavingIn: 'Đang lưu trong: {folder}',

@@ -14,11 +14,13 @@ import {
   previewPageEls,
   sectionContentWidthPx,
 } from './preview-canvas-snapshot'
+import { flushSync } from 'react-dom'
 import { createDocument, type Editor } from '@tiptap/core'
 import { rebaseSavedContent } from './editor/saved-content'
 import { keepLayoutOnAnchorRebase } from './editor/pagination-gaps'
 import { history } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
+import { canvasColumnMode, readModeColumnFlow } from './pagination-sections'
 import {
   applyPageNumType,
   applySectionSettings,
@@ -32,6 +34,9 @@ import {
   parseChartPartXml,
   parseDocx,
   patchChartPartXml,
+  rebuildChartPart,
+  scatterXValues,
+  buildChartWorkbookXlsxBase64,
   patchChartWorkbookXlsxBase64,
   readDocxPartBase64,
   readPageColor,
@@ -58,7 +63,6 @@ import {
   type WatermarkSpec,
 } from '@genoffice/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
-import { flushSync } from 'react-dom'
 import type { AiDocContent, OpenDocxResult, PdfExportResult } from '../shared/ipc'
 import {
   hfVariantsFromParsed,
@@ -72,15 +76,18 @@ import { hfSaveOptions, withHfFieldResults } from './hf-sections'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
+import { hfEditorOpen } from './editor/hf-editor'
 import { PERM_REGIONS_LOAD } from './editor/perm-regions'
 import { SAME_DOCUMENT_RELOAD } from './editor/table-border-painter'
 import {
   docParagraphCount,
   docTextLength,
   docWeight,
+  docTextWeight,
   openTierFor,
   refusalMeasureFor,
 } from './large-document'
+import { tableStylesInUse } from './table-style-use'
 import { documentToMarkdown } from './export-markdown'
 import { collectPdfInternalLinks } from './pdf-internal-links'
 import type { PdfInternalLink } from '../shared/ipc'
@@ -144,6 +151,12 @@ import { loadSystemFontFamilies, resolveFontAliases } from './system-fonts'
 import { adoptEmbeddedFonts } from './embedded-fonts'
 import { prefetchFaces } from './font-resolve'
 import { defaultEastAsiaFontFor } from './font-list'
+import {
+  exportCancelRequested,
+  exportProgress,
+  setExportBackdrop,
+  setExportProgress,
+} from './export-progress'
 import { clearPrintZoom, setPrintZoom } from './print-zoom'
 import type { SaveAsExportFormat } from '../shared/save-as-format'
 import { isNarrowStatusFrame, showToast } from './components/toast-bus'
@@ -377,8 +390,10 @@ export function hasUnanchoredComments(comments: CommentInfo[], blocks: Block[]):
     for (const r of b.runs ?? []) for (const id of r.commentIds ?? []) anchored.add(id)
     for (const row of b.table?.rows ?? [])
       for (const cell of row)
-        for (const p of cell.richParas ?? [])
+        for (const p of cell.richParas ?? []) {
+          for (const id of [...(p.commentStarts ?? []), ...(p.commentEnds ?? [])]) anchored.add(id)
           for (const r of p.runs) for (const id of r.commentIds ?? []) anchored.add(id)
+        }
     // bare w:commentReference on a text-less run never becomes a mark, but the
     // margin bubble overlay anchors it to the block (margin-annotations.ts)
     if (b.originalXml) {
@@ -731,7 +746,7 @@ export async function loadFile(
       { owned: true },
     )
     if (generation !== openGeneration) return 'superseded'
-    const tier = openTierFor(docWeight(parsed.blocks))
+    const tier = openTierFor(docWeight(parsed.blocks), docTextWeight(parsed.blocks))
     if (tier === 'refuse') {
       const chars = docTextLength(parsed.blocks)
       const statusMsg: StatusLine = {
@@ -803,7 +818,7 @@ export async function loadFile(
     // opens files without replacing the current document.
     discardStalePasswordIntents()
     ctx.setAiPanelKey((k) => k + 1)
-    ctx.setDocCss(docStyleCss(parsed))
+    ctx.setDocCss(docStyleCss(parsed, { tableStyles: tableStylesInUse(parsed) }))
     ctx.setSection(readSectionSettings(parsed))
     ctx.setSections(readSections(parsed))
     ctx.setSectionDirty(false)
@@ -1001,7 +1016,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     // the previous draft (its DocState, including the encrypted flag, is gone)
     discardStalePasswordIntents()
     ctx.setAiPanelKey((k) => k + 1)
-    ctx.setDocCss(docStyleCss(parsed))
+    ctx.setDocCss(docStyleCss(parsed, { tableStyles: tableStylesInUse(parsed) }))
     ctx.setSection(readSectionSettings(parsed))
     ctx.setSections(readSections(parsed))
     ctx.setSectionDirty(false)
@@ -1137,9 +1152,23 @@ export async function buildDocBytes(
   // chart data edits patch the chart's own zip part, not the body XML
   const partXml: Record<string, string> = {}
   const partBinary: Record<string, string> = {}
-  for (const { partPath, patch } of plan.chartPatches) {
+  for (const { partPath, patch, rebuild } of plan.chartPatches) {
     const originalPart = doc.parsed.extras.chartParts[partPath]
-    if (originalPart) {
+    if (originalPart && rebuild) {
+      const read = parseChartPartXml(originalPart, partPath)
+      const built = read && rebuildChartPart(originalPart, read, rebuild)
+      if (!built) throw new Error(`chart part ${partPath} cannot be rebuilt`)
+      partXml[partPath] = built.xml
+      const wbPath = await findChartWorkbookPath(doc.parsed.internal.originalBytes, partPath)
+      if (wbPath) {
+        const { kind, categories, series } = built.chart
+        partBinary[wbPath] = await buildChartWorkbookXlsxBase64(
+          categories,
+          series,
+          kind === 'scatter' ? scatterXValues(categories) : undefined,
+        )
+      }
+    } else if (originalPart) {
       const patchedXml = patchChartPartXml(originalPart, patch)
       partXml[partPath] = patchedXml
       // Also update the embedded workbook so Word's "Edit Data" shows correct data
@@ -1712,6 +1741,8 @@ async function saveOnce(
     if (progress) ctx.setStatus('')
   }
   const generation = docGeneration
+  // set while the editor and the context are being moved to the re-parsed document
+  let reload: { from: unknown; to: ParsedDocFull } | null = null
   try {
     // a mid-stream save would serialize (and write) a truncated document
     await waitForFullContent()
@@ -1826,6 +1857,7 @@ async function saveOnce(
       passwordIntentPending = result.passwordIntentPending === true
       readBack = result.dataUrl
     }
+    // not for a document that was opened in the meantime: it has a file of its own to get
     // The write can succeed after a replacement. Its path and receipt belong only to the old draft.
     if (docGeneration !== generation) return false
     if (savedPath && savedPath !== source)
@@ -1856,8 +1888,12 @@ async function saveOnce(
       editor.state.doc !== docSnapshot ||
       passwordIntentPending ||
       ctx.fontSettingsVersionRef?.current !== fontSettingsVersion ||
-      SAVED_BESIDE_BODY.some((key) => live[key] !== written[key])
+      SAVED_BESIDE_BODY.some((key) => live[key] !== written[key]) ||
+      // a header or footer opened during the save hands its text over only after a pause
+      hfEditorOpen()
     ) {
+      // the window shows another document by now, which keeps its own path and state
+      if (docGeneration !== generation) return true
       // The user kept editing (the text or what is beside it) or chose another
       // password after the main process captured this save. Keep the live state
       // dirty; replacing it with the saved snapshot or marking it clean would
@@ -1875,6 +1911,7 @@ async function saveOnce(
       return true
     }
     // Reload from saved bytes so docxIndex anchors point at the new file.
+    reload = { from: editor.state.doc, to: reparsed }
     setLazyMediaHashes(reparsed.extras.lazyMediaHashes)
     setDocFontTable(reparsed.fontTable)
     editor.storage.listNumbering.styles = reparsed.styles
@@ -1967,7 +2004,7 @@ async function saveOnce(
     // flushSync: the editor already has the new indexes, and the next queued save reads
     // the parsed document they belong to from the last render
     flushSync(() => {
-      ctx.setDocCss(docStyleCss(reparsed))
+      ctx.setDocCss(docStyleCss(reparsed, { tableStyles: tableStylesInUse(reparsed) }))
       ctx.setDoc((prev) =>
         prev
           ? {
@@ -2045,10 +2082,17 @@ async function saveOnce(
         auto ? { key: 'appAutoSavedAt', params: { time: new Date().toLocaleTimeString() } } : '',
       )
     })
+    reload = null
     if (!auto) showToast(t('appSaved'))
     return true
   } catch (err) {
     if (docGeneration !== generation) return false
+    // The reload failed part-way. An editor already on the new indexes needs the document
+    // they belong to, or the next save would write the wrong blocks.
+    if (reload && editor.state.doc !== reload.from) {
+      const { to } = reload
+      flushSync(() => ctx.setDoc((prev) => (prev ? { ...prev, parsed: to } : prev)))
+    }
     reportSaveFailure(ctx, err, !auto, request)
     return false
   } finally {
@@ -2107,6 +2151,7 @@ async function printGroupsMerged(
   scale: number,
   outPath: string | undefined,
   links: PdfInternalLink[],
+  keepParked: boolean,
 ): Promise<boolean> {
   const parts: string[] = []
   // every printToPDF flips the whole document between print and screen media;
@@ -2115,17 +2160,27 @@ async function printGroupsMerged(
   // table-heavy pages otherwise stall Chromium's print for minutes per chunk)
   const appRoot = appRootEl()
   appRoot?.classList.add('pv-exporting')
+  // a retry of a failed single job arrives here past cancelling
+  setExportProgress({ done: 0, total: pvPages.length, overEditor: keepParked })
   try {
     const queue = [...groups]
+    let done = 0
     while (queue.length > 0) {
+      if (exportCancelRequested()) {
+        ctx.setStatus(t('appExportPdfCanceled'))
+        return false
+      }
       const g = queue.shift() as PrintGroup
       pvPages.forEach((page, i) => {
         page.classList.toggle('pv-print-skip', i < g.from || i > g.to)
         page.classList.toggle('pv-print-tail', i === g.to)
       })
       const part = await window.desktop.printPdfBuffer(g.w, g.h, scale)
+      await window.desktop.collectPrintGarbage?.()
       if (part.ok && part.base64) {
         parts.push(part.base64)
+        done += g.to - g.from + 1
+        setExportProgress({ done, total: pvPages.length, overEditor: keepParked })
         continue
       }
       if (g.to > g.from) {
@@ -2138,11 +2193,22 @@ async function printGroupsMerged(
       ctx.setStatus(t('appExportPdfFailed', { error: part.error ?? t('appPrintGroupFailed') }))
       return false
     }
+    if (exportCancelRequested()) {
+      ctx.setStatus(t('appExportPdfCanceled'))
+      return false
+    }
+    // the save dialog and the write are one call: past cancelling
+    setExportProgress({
+      done: pvPages.length,
+      total: pvPages.length,
+      overEditor: keepParked,
+      cancelable: false,
+    })
   } finally {
-    appRoot?.classList.remove('pv-exporting')
-    pvPages.forEach((page) => page.classList.remove('pv-print-skip', 'pv-print-tail'))
+    if (!keepParked) unparkLayout()
   }
   const result = await window.desktop.saveMergedPdf(fileName, parts, outPath, links)
+  if (!keepParked) await collectAfterLayout()
   const mixed = groups.some((g) => g.w !== groups[0].w || g.h !== groups[0].h)
   ctx.setStatus(
     result.ok
@@ -2158,13 +2224,57 @@ async function printGroupsMerged(
   return result.ok
 }
 
+function unparkLayout(): void {
+  appRootEl()?.classList.remove('pv-exporting')
+  previewPageEls().forEach((page) => page.classList.remove('pv-print-skip', 'pv-print-tail'))
+}
+
+async function collectAfterLayout(): Promise<void> {
+  // a hidden window paints no frame
+  await Promise.race([
+    new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    new Promise((r) => window.setTimeout(r, 300)),
+  ])
+  await window.desktop.collectPrintGarbage?.()
+}
+
+/**
+ * Ends an export that kept its layout parked (exportPdf's closingPreview). The
+ * caller closes the preview first: unparked while still mounted, every skipped
+ * sheet lays out again only to be thrown away (2.3 GB on a 381-page document).
+ */
+export async function unparkPrintLayout(): Promise<void> {
+  unparkLayout()
+  await collectAfterLayout()
+}
+
+// an occluded window may never answer a capture: the export does not wait on it
+function windowPicture(): Promise<string | null> {
+  return Promise.race([
+    window.desktop.captureWindow?.().catch(() => null) ?? null,
+    new Promise<null>((r) => window.setTimeout(() => r(null), 1500)),
+  ])
+}
+
 /** Park the export until the preview mounts; the App effect re-runs it and settles the promise. */
 function deferExportToPreview(ctx: FileActionContext, outPath?: string): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const closePreview = !previewIsOpen()
-    ctx.pendingMixedExportRef.current = { outPath, resolve, closePreview }
-    ctx.setShowPagePreview(true)
-    ctx.bumpPendingExportTick()
+    setExportProgress({ done: 0, total: 0, overEditor: closePreview })
+    const settle = (ok: boolean) => {
+      setExportProgress(null)
+      resolve(ok)
+    }
+    ctx.pendingMixedExportRef.current = { outPath, resolve: settle, closePreview }
+    const open = () => {
+      ctx.setShowPagePreview(true)
+      ctx.bumpPendingExportTick()
+    }
+    if (!closePreview) return open()
+    void windowPicture().then((shot) => {
+      if (shot) setExportBackdrop(shot)
+      open()
+    })
   })
 }
 
@@ -2184,7 +2294,11 @@ function exportedPdfStatus(result: PdfExportResult): string {
     : t('appExportedPdf', { path: result.path ?? '' })
 }
 
-export async function exportPdf(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+export async function exportPdf(
+  ctx: FileActionContext,
+  outPath?: string,
+  closingPreview = false,
+): Promise<boolean> {
   const { doc } = ctx
   if (!doc) return false
   await waitForFullContent()
@@ -2198,8 +2312,23 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
     // with the pagination preview open: group by actual pv-page size. Mixed paper →
     // print group by group (other pages hidden for printing), then merge in page order
     // with pdf-lib; each page keeps its section's paper size
-    const pvPages = previewPageEls()
+    let pvPages = previewPageEls()
     if (pvPages.length > 0) {
+      // taken before the dialog mounts: the export parks what the window shows
+      const shot = exportProgress() ? null : await windowPicture()
+      // read again: the preview may have rebuilt its sheets during the capture,
+      // and has none left when it was closed
+      pvPages = previewPageEls()
+      if (pvPages.length === 0) {
+        ctx.setStatus(t('appExportPdfCanceled'))
+        return false
+      }
+      setExportProgress({ done: 0, total: pvPages.length, overEditor: closingPreview })
+      if (shot) setExportBackdrop(shot)
+      if (exportCancelRequested()) {
+        ctx.setStatus(t('appExportPdfCanceled'))
+        return false
+      }
       // measured before the print zoom: fractions of each page box
       const links = collectPdfInternalLinks(pvPages, doc.parsed.blocks)
       const scale = setPrintZoom()
@@ -2219,11 +2348,26 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
       const PRINT_CHUNK = 10
       if (pvPages.length > PRINT_CHUNK) groups = chunkPrintGroups(groups, PRINT_CHUNK)
       if (groups.length > 1) {
-        return await printGroupsMerged(ctx, doc.fileName, pvPages, groups, scale, outPath, links)
+        return await printGroupsMerged(
+          ctx,
+          doc.fileName,
+          pvPages,
+          groups,
+          scale,
+          outPath,
+          links,
+          closingPreview,
+        )
       }
       // preview open but uniform paper: single export at the preview size
       const g = groups[0]
       if (g) {
+        setExportProgress({
+          done: 0,
+          total: pvPages.length,
+          overEditor: closingPreview,
+          cancelable: false,
+        })
         const result = await window.desktop.exportPdf(doc.fileName, g.w, g.h, outPath, scale, links)
         if (result.ok) {
           ctx.setStatus(exportedPdfStatus(result))
@@ -2246,6 +2390,7 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
             scale,
             retryPath,
             links,
+            closingPreview,
           )
         }
         ctx.setStatus(t('appExportPdfFailed', { error: result.error }))
@@ -2269,6 +2414,9 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
   } finally {
     clearPrintZoom()
     printJobActive = false
+    // a parked export is still running: the preview it opened resumes it, and
+    // the one that closes its preview keeps the dialog up until that is done
+    if (!ctx.pendingMixedExportRef.current && !closingPreview) setExportProgress(null)
   }
 }
 
@@ -2363,10 +2511,13 @@ export async function exportHtml(ctx: FileActionContext, outPath?: string): Prom
   ctx.setStatus({ key: 'appExportingHtml' })
   const root = editor.view.dom as HTMLElement
   const textWidthPx = sectionContentWidthPx(root)
+  const flow = readModeColumnFlow(ctx.sections)
   const html = buildStandaloneHtml(root, {
     title: doc.fileName.replace(/\.docx$/i, ''),
     lang: getLang(),
     textWidthPx: Number.isFinite(textWidthPx) ? textWidthPx : root.clientWidth,
+    paintedColumns: canvasColumnMode(ctx.sections) !== 'none',
+    columns: flow ? { count: flow.cols, gapPx: flow.gapPx } : null,
   })
   const result = await window.desktop.exportHtml(doc.fileName, html, outPath)
   ctx.setStatus(

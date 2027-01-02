@@ -26,6 +26,8 @@ export interface RedactDialogState {
   readonly endColumn: number
   /** A1 notation of the selection, so the dialog can name what it covers */
   readonly rangeLabel: string
+  /** What the dialog shows: the address, and the text of a single cell. Never a label. */
+  readonly selection: string
 }
 
 /** What the right-click should do, before any label exists. */
@@ -124,6 +126,7 @@ export function redactIntentFor(
       startColumn: request.startColumn,
       endColumn: request.endColumn,
       rangeLabel: rangeLabelOf(request),
+      selection: rangeLabelOf(request),
     },
   }
 }

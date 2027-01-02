@@ -31,7 +31,8 @@ describe('image-host wording', () => {
   it('keeps upload errors from the repository adapter neutral', async () => {
     const config = {
       kind: 'github' as const,
-      token: 't',
+      // long enough to be a token: the scrubber masks every copy of the key in a message
+      token: 'ghp_wording-test',
       owner: 'user',
       repo: 'notes',
     }
