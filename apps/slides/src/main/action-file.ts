@@ -1,7 +1,7 @@
 /** Action Settings links to a file outside the deck: where the link leads and whether it may be opened. */
 import { isAbsolute, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { mayTouchPath } from '@genoffice/electron-utils/network-path'
+import { isNetworkPath, mayTouchPath } from '@genoffice/electron-utils/network-path'
 
 /**
  * The local path a link's target names: a file: URL as it stands, a relative
@@ -32,7 +32,8 @@ export function actionFilePath(target: string, deckPath: string | null): string 
   } catch {
     // a literal percent sign in a file name
   }
-  if (isAbsolute(path)) return reachable(path)
+  // a \\host spelling is not "absolute" on every system, and is refused on all of them alike
+  if (isAbsolute(path) || isNetworkPath(path)) return reachable(path)
   return deckPath ? resolve(dirname(deckPath), path) : null
 }
 

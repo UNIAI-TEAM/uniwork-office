@@ -98,7 +98,9 @@ async function openDocumentIn(): Promise<{ directory: string; handler: SchemeHan
 
 function assetRequest(directory: string, name: string) {
   const path = join(directory, name).replace(/\\/g, '/')
-  return { url: `html-asset://local/${encodeURI(path)}`, headers: new Headers() }
+  // one slash between the host and the path, as assetBaseHref writes it
+  const slash = path.startsWith('/') ? '' : '/'
+  return { url: `html-asset://local${slash}${encodeURI(path)}`, headers: new Headers() }
 }
 
 describe('html-asset response policy (G6-09 RBG-HTML-4)', () => {
