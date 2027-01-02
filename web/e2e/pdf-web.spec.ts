@@ -408,7 +408,7 @@ test.describe('pdf module on the web', () => {
 
     // print (host request): the viewer's print dialog -> window.print in the frame
     expect(await host(page, 'request', 'print', { mode: 'dialog' })).toEqual({ printed: true })
-    await frame.locator('.pdf-modal-actions .primary', { hasText: 'Print' }).click()
+    await frame.locator('.modal.dlg .btn-primary', { hasText: 'Print' }).click()
     await expect
       .poll(() => frame.evaluate(() => (window as unknown as { __printed: number }).__printed), {
         timeout: 30_000,
@@ -439,7 +439,7 @@ test.describe('pdf module on the web', () => {
     expect(res.ok).toBe(false)
     expect(await lastSaved(page)).toBeNull()
     expect(await host(page, 'request', 'print', { mode: 'dialog' })).toEqual({ printed: true })
-    await frame.locator('.pdf-modal-actions .primary', { hasText: 'Print' }).click()
+    await frame.locator('.modal.dlg .btn-primary', { hasText: 'Print' }).click()
     await expect
       .poll(() => frame.evaluate(() => (window as unknown as { __printed: number }).__printed))
       .toBe(1)
@@ -496,7 +496,7 @@ test.describe('pdf module on the web', () => {
     await waitRendered(frame)
     await tab(frame, 'Annotate')
     await ribbonButton(frame, 'Sign').click()
-    const confirm = frame.locator('.pdf-modal-actions .primary').first()
+    const confirm = frame.locator('.modal.dlg .btn-primary').first()
     await expect(confirm).toBeVisible()
     const bg = await confirm.evaluate((el) => getComputedStyle(el).backgroundColor)
     // --color-dialog-primary (light): #0a52e6
@@ -521,10 +521,10 @@ test.describe('pdf module on the web', () => {
     const dialog = frame.locator('.pdf-pwd-dialog')
     await expect(dialog).toBeVisible({ timeout: 30_000 })
     await dialog.locator('input').fill('wrong')
-    await dialog.locator('.primary').click()
-    await expect(frame.locator('.pdf-pwd-error')).toBeVisible()
+    await dialog.locator('.btn-primary').click()
+    await expect(frame.locator('#pdf-pwd-error')).toBeVisible()
     await dialog.locator('input').fill('secret')
-    await dialog.locator('.primary').click()
+    await dialog.locator('.btn-primary').click()
     await waitRendered(frame)
     // pdf-lib cannot write encrypted files: the desktop's encrypted read-only mode applies
     await expect(frame.locator('.tb-readonly')).toBeVisible()
@@ -582,12 +582,12 @@ test.describe('pdf module on the web', () => {
         .first()
         .click()
       // typing right after the dialog opens must land in the textarea (no click into it first)
-      await expect(frame.locator('.pdf-modal-textarea')).toBeFocused()
+      await expect(frame.locator('.pdf-static-text-dialog textarea')).toBeFocused()
       await page.keyboard.type(text)
-      await expect(frame.locator('.pdf-modal-textarea')).toHaveValue(text)
-      await frame.locator('.pdf-modal-actions .primary').click()
+      await expect(frame.locator('.pdf-static-text-dialog textarea')).toHaveValue(text)
+      await frame.locator('.pdf-static-text-dialog .btn-primary').click()
       // accepted: the dialog closes (a refusal keeps it open and toasts "No installed font ...")
-      await expect(frame.locator('.pdf-modal-textarea')).toHaveCount(0)
+      await expect(frame.locator('.pdf-static-text-dialog textarea')).toHaveCount(0)
       await expect(frame.getByText('No installed font')).toHaveCount(0)
       const off = await frameOffset(page)
       const pb = await pageBox(frame)
@@ -617,10 +617,10 @@ test.describe('pdf module on the web: a second Save commits nothing', () => {
       .locator('.rb-big', { hasText: /^Insert text$/ })
       .first()
       .click()
-    await expect(frame.locator('.pdf-modal-textarea')).toBeFocused()
+    await expect(frame.locator('.pdf-static-text-dialog textarea')).toBeFocused()
     await page.keyboard.type('Hello')
-    await frame.locator('.pdf-modal-actions .primary').click()
-    await expect(frame.locator('.pdf-modal-textarea')).toHaveCount(0)
+    await frame.locator('.pdf-static-text-dialog .btn-primary').click()
+    await expect(frame.locator('.pdf-static-text-dialog textarea')).toHaveCount(0)
     const off = await frameOffset(page)
     const pb = await pageBox(frame)
     await page.mouse.click(off.x + pb.x + pb.width * 0.4, off.y + pb.y + 300)

@@ -11071,7 +11071,9 @@ export default function App() {
                         className="rb-big"
                         disabled={status !== 'ready' || ocrRun?.stop === null}
                         data-tip={t('ocrRecognizeTip')}
-                        onClick={() => startOcrPass(null, 0, new Set(ocrPages.keys()))}
+                        // by hand every scanned page is read again, also those read on opening:
+                        // that is what makes their text part of the next save
+                        onClick={() => startOcrPass(null, 0, new Set())}
                       >
                         <span className="rb-big-icon">
                           <IconEye />

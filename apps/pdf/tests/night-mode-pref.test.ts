@@ -11,12 +11,13 @@ describe('pdf night mode preference', () => {
   beforeEach(() => localStorage.clear())
   afterEach(() => document.documentElement.removeAttribute('data-theme'))
 
-  it('is on by default in the dark theme and never in the light theme', () => {
-    expect(resolveNightMode(true)).toBe(true)
+  // GenOffice's default is on; ours waits for the product owner, so pages look as they did before
+  it('is off until the reader turns it on, in either theme', () => {
+    expect(resolveNightMode(true)).toBe(false)
     expect(resolveNightMode(false)).toBe(false)
   })
 
-  it('an explicit off sticks in the dark theme', () => {
+  it('an explicit choice sticks in the dark theme', () => {
     writeNightModePref(false)
     expect(localStorage.getItem(NIGHT_MODE_KEY)).toBe('0')
     expect(resolveNightMode(true)).toBe(false)
