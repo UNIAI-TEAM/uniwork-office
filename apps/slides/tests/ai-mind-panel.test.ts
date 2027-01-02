@@ -748,7 +748,8 @@ describe('what PowerPoint’s card says of an edit', () => {
   }
   const port = createSlidesMindPort(
     { id: 't', systemPrompt: '', tools: [], executeTool: () => ({ output: '', summary: '' }) },
-    () => ({ slides: () => [{ nodes: [title, table] }] }) as unknown as SlidesMindHost,
+    () =>
+      ({ slides: () => [{ nodes: [title, table] }, { nodes: [] }] }) as unknown as SlidesMindHost,
   )
   const said = async (name: string, input: Record<string, unknown>) =>
     (await port.describe!({ id: 'c', name, input })).map((line) => line.where)
@@ -792,6 +793,27 @@ describe('what PowerPoint’s card says of an edit', () => {
     ])
     expect(await onTable('insert-col', 1)).toEqual([
       onSlide(mindText(getLang(), 'willAddColumn', { text: 'Revenue' })),
+    ])
+  })
+
+  it('counts rows and slides as the ops before leave them', async () => {
+    const rows = (index: number) => ({
+      op: 'tableStructure',
+      target: { slide: 0, el: 't' },
+      kind: 'delete-row',
+      index,
+    })
+    const goes = (text: string) => onSlide(mindText(getLang(), 'willDeleteRow', { text }))
+    expect(await said('apply_ops', { ops: [rows(0), rows(0)] })).toEqual([
+      goes('Region'),
+      goes('North'),
+    ])
+
+    const drop = { op: 'deleteSlide', target: { slide: 0 } }
+    const lines = await said('apply_ops', { ops: [drop, drop] })
+    expect(lines).toEqual([
+      expect.stringContaining(t('aiScopeSlide', { n: 1 })),
+      expect.stringContaining(t('aiScopeSlide', { n: 2 })),
     ])
   })
 

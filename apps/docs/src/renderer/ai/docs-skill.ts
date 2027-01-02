@@ -244,7 +244,7 @@ export function createDocsSkill(
   selectionOnly?: () => boolean | AiScopeRange | null,
   /** the selection a queued question was typed with, where a run is not limited to one */
   heldSelection?: () => AiScopeRange | null,
-): AgentSkill {
+): AgentSkill & { frozenSelection(): FrozenSelection | null } {
   // Selection frozen per run: tools act on the range the prompt described,
   // not on wherever the user's live selection has wandered mid-run. The doc
   // snapshot bounds the freeze's validity (see FrozenSelection).
@@ -270,6 +270,8 @@ export function createDocsSkill(
     return kind === 'none' ? '' : PROTECTION_NOTES[kind]
   }
   return {
+    /** the selection this run's tools act on */
+    frozenSelection: () => frozen,
     id: 'docx',
     // live: the predicate is re-read before every model request
     get systemPrompt() {

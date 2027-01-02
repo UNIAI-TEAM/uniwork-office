@@ -412,6 +412,78 @@ describe('Word’s Mind port under a card of "ask"', () => {
     ])
   })
 
+  it('reads each op of a batch against what the ones before it leave', async () => {
+    const w = wired()
+    const para = (text: string) => ({ type: 'docParagraph', content: [{ type: 'text', text }] })
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [para('Alpha'), para('Beta'), para('Gamma')],
+    })
+    const gone = (text: string) => mindText(getLang(), 'willDeleteText', { text })
+    const ops = [
+      { op: 'deleteBlocks', target: { blockIndexes: [0] } },
+      { op: 'deleteBlocks', target: { blockIndexes: [0] } },
+    ]
+
+    expect(await said(w, 'apply_ops', { ops })).toEqual([gone('Alpha'), gone('Beta')])
+    // nothing was changed to find that out
+    expect(w.editor.state.doc.childCount).toBe(3)
+  })
+
+  it('names the rows and columns a table loses', async () => {
+    const w = wired()
+    const cell = (text: string) => ({
+      type: 'docTableCell',
+      content: [{ type: 'docParagraph', content: [{ type: 'text', text }] }],
+    })
+    const row = (...texts: string[]) => ({ type: 'docTableRow', content: texts.map(cell) })
+    w.editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'docTable',
+          content: [row('Item', 'Qty'), row('Apple', '1'), row('Pear', '2'), row('Lime', '3')],
+        },
+      ],
+    })
+    const target = { blockIndexes: [0] }
+    const goes = (key: 'willDeleteRow' | 'willDeleteColumn', text: string) =>
+      mindText(getLang(), key, { text })
+
+    const ops = [
+      { op: 'deleteTableRow', target, row: 1 },
+      { op: 'deleteTableRow', target, row: 1 },
+      { op: 'deleteTableColumn', target, col: 1 },
+    ]
+    expect(await said(w, 'apply_ops', { ops })).toEqual([
+      goes('willDeleteRow', 'Apple'),
+      goes('willDeleteRow', 'Pear'),
+      goes('willDeleteColumn', 'Qty'),
+    ])
+  })
+
+  it('shows no card for an edit that an earlier one of the card moves', () => {
+    const w = wired()
+    const remove = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteBlocks', target: { blockIndexes: [0] } }] },
+    }
+    const replace = (at: number) => ({
+      id: 'b',
+      name: 'replace_blocks',
+      input: { startBlockIndex: at, endBlockIndex: at, html: '<p>x</p>' },
+    })
+
+    expect(() => w.port.describe!(replace(1), [remove])).toThrow('read the document again')
+    // an edit above the one before it is where its number says
+    const below = {
+      ...remove,
+      input: { ops: [{ op: 'deleteBlocks', target: { blockIndexes: [2] } }] },
+    }
+    expect(() => w.port.describe!(replace(0), [below])).not.toThrow()
+  })
+
   it('says a picture goes where the new blocks leave it out', async () => {
     const w = wired()
     const png =
