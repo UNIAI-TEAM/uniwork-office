@@ -22,6 +22,7 @@ import {
   unionBounds,
   type ChartGridValue,
 } from './chart-sync-pending'
+import { isViewOnly } from './capabilities'
 import { recordChartEdit, recordVisualEdit, removeVisualAdd, updateVisualAdd } from './edit-journal'
 import { t } from './i18n/locale'
 import {
@@ -447,6 +448,13 @@ export function applyShapeEdit(
           : t('appChartMoved')
         : t('appVisualNotEditable'),
     )
+    return
+  }
+  // The handles and the format pane of a view-only workbook still ask: nothing
+  // changes, and the object is drawn again where it was.
+  if (state.file.readOnly || isViewOnly()) {
+    ctx.setMessage(t('appWebViewOnly'))
+    ctx.refreshLazyVisuals(state)
     return
   }
   const chartPath = state.file.visuals.find((candidate) => candidate.id === visualId)?.chartPath

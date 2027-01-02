@@ -7904,7 +7904,11 @@ export function App({
         key={picturePaneTarget.id}
         visual={picturePaneTarget}
         frame={visualFrameInfo(lazyWorkbookRef.current, picturePaneTarget.id)}
-        disabled={selectedVisual?.id !== picturePaneTarget.id}
+        disabled={
+          selectedVisual?.id !== picturePaneTarget.id ||
+          workbookFile?.readOnly === true ||
+          isViewOnly()
+        }
         onSize={(result) => applySizeResult(picturePaneTarget, result)}
         onEdit={(changes) => shapeEditRef.current(picturePaneTarget.id, changes)}
         onClose={() => setPicturePaneId(null)}
