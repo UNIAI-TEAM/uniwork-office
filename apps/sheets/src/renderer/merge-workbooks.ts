@@ -34,7 +34,9 @@ export interface MergeWorkbooksDeps {
   lazyWorkbookRef: { readonly current: LazyWorkbookState | null }
   setMessage: (message: string) => void
   /** another workbook was opened since: nothing more is imported */
-  left?: () => boolean
+  left?: (() => boolean) | undefined
+  /** the sheets come one by one: a save and a close wait for them */
+  working?: ((work: () => Promise<void>) => Promise<void>) | undefined
 }
 
 /** Excel's sheet-name cap; the save path's sheetNameSchema enforces the same limit. */
@@ -329,7 +331,8 @@ export async function mergeWorkbooksIntoCurrent(deps: MergeWorkbooksDeps): Promi
       setMessage(t('appOpenCanceled'))
       return
     }
-    await mergeSourcesIntoCurrent(deps, sources)
+    const merge = async (): Promise<void> => void (await mergeSourcesIntoCurrent(deps, sources))
+    await (deps.working?.(merge) ?? merge())
   } catch (error: unknown) {
     setMessage(error instanceof Error ? error.message : t('appMergeWorkbooksFailed'))
   }

@@ -331,6 +331,7 @@ export function trackSlidesWebContents(wc: WebContents): void {
     pendingByWc.delete(wc.id)
     reloadingByWc.delete(wc.id)
     forgetClient(wc.id)
+    textDrafts.delete(wc.id)
     closeSaveWaiters.get(wc.id)?.(false)
     closeSaveWaiters.delete(wc.id)
     autoSavePrefByWc.delete(wc.id)
@@ -656,6 +657,12 @@ ipcMain.on('slides:autosave-pref', (event, on: unknown) => {
   autoSavePrefByWc.set(event.sender.id, on === true)
 })
 
+/** windows with words in an open text box that are not in the deck yet */
+const textDrafts = new Set<number>()
+ipcMain.on('slides:text-draft', (event, changed: unknown) => {
+  if (changed === true) textDrafts.add(event.sender.id)
+  else textDrafts.delete(event.sender.id)
+})
 ipcMain.on('slides:close-save-result', (event, ok: unknown) => {
   const waiter = closeSaveWaiters.get(event.sender.id)
   if (!waiter) return
@@ -683,7 +690,7 @@ function requestRendererSave(
 
 export function slidesIsDirty(webContentsId: number): boolean {
   const session = sessions.get(webContentsId)
-  return !!session && sessionDirty(session)
+  return !!session && (sessionDirty(session) || textDrafts.has(webContentsId))
 }
 
 /**
@@ -720,9 +727,12 @@ async function checkSlidesClose(
   if (!slidesIsDirty(contents.id) || contents.isDestroyed()) return true
   // A shared session stays alive in another EDITOR window; this window can leave
   // without a save prompt — the changes are not being discarded. View-only
-  // attachments (presenter audience) don't count: they cannot save.
+  // attachments (presenter audience) don't count: they cannot save. Words in a
+  // text box of this window alone are not in the session, so they are asked about.
   const shared = sessions.get(contents.id)
-  if (shared && editorAttachedIds(shared).some((id) => id !== contents.id && !leaving.has(id))) {
+  const elsewhere = (): boolean =>
+    !!shared && editorAttachedIds(shared).some((id) => id !== contents.id && !leaving.has(id))
+  if (elsewhere() && !textDrafts.has(contents.id)) {
     leaving.add(contents.id)
     onDiscard?.()
     return true
@@ -752,7 +762,9 @@ async function checkSlidesClose(
   if (!stillCurrent() || response === 2) return false
   if (response === 1) {
     // User explicitly discarded changes: also delete the recovery copy, so the next open does not show a pointless recovery prompt
-    discardSlidesRecovery(contents)
+    // (not while another editor has the deck: the copy is of its work too)
+    if (elsewhere()) leaving.add(contents.id)
+    else discardSlidesRecovery(contents)
     onDiscard?.()
     return true
   }

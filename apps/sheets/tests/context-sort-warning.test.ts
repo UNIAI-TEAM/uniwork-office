@@ -190,6 +190,20 @@ describe('right-click Sort ascending / descending on part of a block of data', (
     expect(h.messages).toEqual([])
   })
 
+  it('expand: takes the grid that is there after a save, not the one it was asked on', async () => {
+    const h = setup(PEOPLE)
+    h.select('B1:B3')
+    await h.click(ASC)
+    const api = FUniver.newAPI(univer!)
+    const data = { ...structuredClone(api.getActiveWorkbook()!.save()), id: 'written' }
+    api.disposeUnit('wb')
+    api.createWorkbook(data)
+    univer!.__getInjector().get(IUniverInstanceService).focusUnit('written')
+    await h.answer(true)
+    expect(api.getActiveWorkbook()!.getActiveRange()?.getA1Notation()).toBe('A1:C3')
+    expect(h.messages).toEqual([])
+  })
+
   it('expand: the current cell stays, and with it the column sorted by', async () => {
     const h = setup(PEOPLE)
     // B1:C3 dragged from C2: the engine sorts by C

@@ -168,6 +168,34 @@ describe('ribbon Sort A to Z / Z to A on part of a block of data', () => {
     expect(first.messages).toEqual([t('appSortedDescBy', { col: 'A' })])
   })
 
+  it.each([true, false])('sorts the grid that is there after a save (expand: %s)', (expand) => {
+    const { ctx, questions, select } = setup(PEOPLE, fileState({}))
+    const api = ctx.univerRef.current!.univerAPI
+    select('B1:B3')
+    handleRibbonCommand(ctx, 'sort:asc')
+    const old = api.getActiveWorkbook()!
+    const data = { ...structuredClone(old.save()), id: 'written' }
+    api.disposeUnit('wb')
+    api.createWorkbook(data)
+    univer!.__getInjector().get(IUniverInstanceService).focusUnit('written')
+    ;(ctx.lazyWorkbookRef as { current: unknown }).current = {}
+    questions[0]!(expand)
+    const now = api.getActiveWorkbook()!.getActiveSheet().getRange('A1:B3').getValues()
+    expect(now.map(([name, score]) => [name, score])).toEqual(
+      expand
+        ? [
+            ['Cara', 70],
+            ['Bob', 80],
+            ['Ann', 90],
+          ]
+        : [
+            ['Cara', 70],
+            ['Ann', 80],
+            ['Bob', 90],
+          ],
+    )
+  })
+
   it('continue: sorts the selection alone, as before', () => {
     const h = setup(PEOPLE)
     h.select('B1:B3')

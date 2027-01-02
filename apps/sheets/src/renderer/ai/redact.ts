@@ -217,50 +217,46 @@ export function buildRedactionIndex(
  * cell inside it has two marks covering one cell. Summing the intersections
  * would count that cell twice, and the caller subtracts this from a fill band's
  * repetition count — an over-count there drops real cells out of the range.
- * A scanline over the covered rows, merging the column intervals on each, is
- * exact and stays cheap because the loop is bounded by the marks' own extent.
+ * A sweep from one edge of a mark to the next, merging the column intervals
+ * between them, is exact, and a selection over thousands of short runs stays
+ * cheap: each of them is looked at where it lies, not on every row.
  */
 export function countWithheldIn(
   marks: readonly CellMark[],
   bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
 ): number {
-  let firstRow = Number.POSITIVE_INFINITY
-  let lastRow = Number.NEGATIVE_INFINITY
-  for (const mark of marks) {
-    if (mark.endRow < bounds.startRow || mark.startRow > bounds.endRow) continue
-    if (mark.endColumn < bounds.startColumn || mark.startColumn > bounds.endColumn) continue
-    firstRow = Math.min(firstRow, Math.max(mark.startRow, bounds.startRow))
-    lastRow = Math.max(lastRow, Math.min(mark.endRow, bounds.endRow))
-  }
-  if (firstRow > lastRow) return 0
-
-  const intervals: [number, number][] = []
+  const inside = marks
+    .filter(
+      (mark) =>
+        mark.endRow >= bounds.startRow &&
+        mark.startRow <= bounds.endRow &&
+        mark.endColumn >= bounds.startColumn &&
+        mark.startColumn <= bounds.endColumn,
+    )
+    .map((mark) => ({
+      from: Math.max(mark.startRow, bounds.startRow),
+      to: Math.min(mark.endRow, bounds.endRow) + 1,
+      start: Math.max(mark.startColumn, bounds.startColumn),
+      end: Math.min(mark.endColumn, bounds.endColumn) + 1,
+    }))
+    .sort((left, right) => left.from - right.from)
+  const edges = [...new Set(inside.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b)
   let total = 0
-  for (let row = firstRow; row <= lastRow; row += 1) {
-    intervals.length = 0
-    for (const mark of marks) {
-      if (row < mark.startRow || row > mark.endRow) continue
-      const start = Math.max(mark.startColumn, bounds.startColumn)
-      const end = Math.min(mark.endColumn, bounds.endColumn)
-      if (end >= start) intervals.push([start, end])
+  let next = 0
+  let open: typeof inside = []
+  edges.forEach((edge, index) => {
+    open = open.filter((mark) => mark.to > edge)
+    while (next < inside.length && inside[next]!.from === edge) open.push(inside[next++]!)
+    if (open.length === 0) return
+    open.sort((left, right) => left.start - right.start)
+    let columns = 0
+    let covered = bounds.startColumn
+    for (const { start, end } of open) {
+      columns += Math.max(0, end - Math.max(start, covered))
+      covered = Math.max(covered, end)
     }
-    if (intervals.length === 0) continue
-    intervals.sort((left, right) => left[0] - right[0])
-    const [firstStart, firstEnd] = intervals[0]!
-    let start = firstStart
-    let end = firstEnd
-    for (let i = 1; i < intervals.length; i += 1) {
-      const [nextStart, nextEnd] = intervals[i]!
-      if (nextStart <= end + 1) {
-        end = Math.max(end, nextEnd)
-      } else {
-        total += end - start + 1
-        start = nextStart
-        end = nextEnd
-      }
-    }
-    total += end - start + 1
-  }
+    total += columns * (edges[index + 1]! - edge)
+  })
   return total
 }
 
