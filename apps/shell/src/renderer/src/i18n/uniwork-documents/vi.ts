@@ -30,6 +30,7 @@ export const vi = {
   uwPickOpening: 'Đang mở “{title}”…',
 
   uwErrNotSignedIn: 'Hãy đăng nhập UniWork để tiếp tục.',
+  uwNotSent: 'Chưa gửi {count} mục vì bạn đã chuyển tài khoản hoặc tổ chức.',
   uwErrSessionExpired: 'Phiên đăng nhập UniWork đã hết hạn. Hãy đăng nhập lại.',
   uwErrWrongDeployment: 'Tài khoản này thuộc một máy chủ UniWork khác.',
   uwErrForbidden: 'Bạn không có quyền thực hiện thao tác này.',

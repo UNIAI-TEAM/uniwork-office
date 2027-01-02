@@ -256,6 +256,20 @@ describe('ai.start handoff (UNI-2264)', () => {
     expect(await r.api.consumeAiPreset()).toBeNull()
   })
 
+  it('while one job waits, a second is answered busy and the first keeps its id', async () => {
+    const r = rig()
+    r.listen()
+    const second = { handoffId: 'h2', text: 'Another job' }
+    await r.ai.startHandoff({ handoffId: 'h1', text: JOB })
+    await expect(r.ai.startHandoff(second)).rejects.toMatchObject({ code: 'busy' })
+    expect(r.presets.map((p) => p.text)).toEqual([JOB])
+    r.answer(() => ok({ remaining: 0 }))
+    await r.run(() => r.stream(r.question(JOB)))
+    expect(r.posts.map((p) => p.handoff)).toEqual(['h1'])
+    // its run went out: nothing waits, and the next job is taken
+    await expect(r.ai.startHandoff(second)).resolves.toEqual({ queued: true })
+  })
+
   it('after an idle run with remaining 1 a continuation preset goes out and its question carries the header', async () => {
     const r = rig()
     r.listen()

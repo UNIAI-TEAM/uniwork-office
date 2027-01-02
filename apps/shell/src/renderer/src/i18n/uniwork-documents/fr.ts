@@ -30,6 +30,7 @@ export const fr = {
   uwPickOpening: 'Ouverture de “{title}”…',
 
   uwErrNotSignedIn: 'Connectez-vous à UniWork pour continuer.',
+  uwNotSent: 'Non envoyés : {count}. Vous avez changé de compte ou d’organisation.',
   uwErrSessionExpired: 'Votre connexion à UniWork a expiré. Reconnectez-vous.',
   uwErrWrongDeployment: 'Ce compte appartient à un autre serveur UniWork.',
   uwErrForbidden: 'Vous n’avez pas l’autorisation d’effectuer cette action.',

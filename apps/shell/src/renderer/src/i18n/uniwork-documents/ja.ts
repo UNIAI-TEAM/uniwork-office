@@ -30,6 +30,7 @@ export const ja = {
   uwPickOpening: '「{title}」を開いています…',
 
   uwErrNotSignedIn: '続行するには UniWork にサインインしてください。',
+  uwNotSent: '{count} 件は送信されていません。アカウントまたは組織が切り替えられました。',
   uwErrSessionExpired: 'UniWork のサインインの有効期限が切れました。再度サインインしてください。',
   uwErrWrongDeployment: 'このアカウントは別の UniWork サーバーのものです。',
   uwErrForbidden: 'その操作を行う権限がありません。',

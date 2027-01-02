@@ -138,6 +138,7 @@ export function UniworkFolderTree({
   onRenameEdit,
   tagOf,
   checkLabel,
+  rootTitle: rootName,
   idPrefix = 'uwf-tree',
   hideRoot = false,
   afterFirstRootRow,
@@ -168,6 +169,8 @@ export function UniworkFolderTree({
   /** SAVE-01 State 2: the selected row carries a check with this accessible name */
   checkLabel?: string
   idPrefix?: string
+  /** the root row's name; "Tài liệu (gốc)" without it */
+  rootTitle?: string
   /** no root row: the top-level folders at the first level (the picker and dialogs keep it) */
   hideRoot?: boolean
   /** UNI-2195 (D2): rendered directly after the first top-level row (My Folder) inside the sidebar */
@@ -183,7 +186,7 @@ export function UniworkFolderTree({
 }) {
   const { t } = useI18n()
   // `t` is not referentially stable: the memo keys on the translated string
-  const rootTitle = t('ufRoot')
+  const rootTitle = rootName ?? t('ufRoot')
   const myFolderLabel = t(MY_FOLDER_LABEL_KEY)
   const workspaceTitle = t('ufWorkspaceFolder')
   const drawWorkspaceNode = hideRoot && workspaceNode !== undefined

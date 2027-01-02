@@ -11,22 +11,27 @@ import {
   UniAiMark,
   useMindSession,
   useOverlayDock,
+  type MindBoxContents,
   type MindDocumentHost,
+  type UniworkNotice,
 } from '@genoffice/ui'
 
 import { useI18n } from '../i18n/locale'
 import { NARROW_VIEWPORT_MAX_PX } from '../narrow-layout'
-import { scopeLabel } from './AiChatPanel'
+import { IconCollapse, scopeLabel } from './AiChatPanel'
 import { describeFootprint, type ApplyFootprint } from './apply-footprint'
 import { ClarifyCard } from './ClarifyCard'
 import type { ClarifyQa } from './clarify-receipts'
 import type { SheetsPoint } from './mind-port'
+import { holdFrameRun } from './use-sheets-mind'
 import type { ClarifyQuestion } from './tools'
 import { usePanelWidth } from './use-panel-width'
 
 export interface SheetsMindPanelProps {
   readonly host: MindDocumentHost
   readonly port: MindEditorPort<SheetsPoint>
+  /** the window's Mind notice: what its card says and whether Send is held */
+  readonly notice: UniworkNotice
   /** the open workbook's name */
   readonly documentName: string
   readonly isOpen: boolean
@@ -58,33 +63,46 @@ export interface SheetsMindPanelProps {
   readonly onDraftTaken: () => void
   /** set while the panel is mounted: the shell's presets and ribbon runs ask through it */
   readonly askRef: MutableRefObject<((text: string) => void) | null>
+  /** set while the panel is mounted: stops the running turn, for the frame's host */
+  readonly stopRef: MutableRefObject<(() => void) | null>
 }
 
 export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element {
   const { t, lang } = useI18n()
   const asideRef = useRef<HTMLElement | null>(null)
-  const { isOpen, scopeRange, scopeColumns, clarify, askRef } = props
+  const { isOpen, scopeRange, scopeColumns, clarify, askRef, stopRef } = props
+
+  /** one look at the selection gives both the words and the range */
+  const heldSelection = (): MindBoxContents => {
+    const { range, columns, apply } = props.holdScope()
+    return {
+      ...(range === null ? {} : { label: scopeLabel(range, columns, t) }),
+      apply,
+      restore: () => {},
+    }
+  }
 
   const session = useMindSession({
     host: props.host,
     editor: props.port,
     lang,
+    notice: props.notice,
     box: {
       empty: () => true,
-      // a question is about the selection it was typed with, however long it waits in the queue
-      // one look at the selection gives both the words and the range
-      take: () => {
-        const { range, columns, apply } = props.holdScope()
-        return {
-          ...(range === null ? {} : { label: scopeLabel(range, columns, t) }),
-          apply,
-          restore: () => {},
-        }
-      },
+      // a question is about the selection it was typed with, however long it waits in the queue,
+      // and so is a preset, about the selection it was asked for with
+      take: heldSelection,
+      preset: heldSelection,
     },
   })
 
   const { request, compose } = session
+  stopRef.current = session.stream.stop
+  // a turn left running and followed again starts no run of the editor's, and is one all the same
+  useEffect(() => {
+    if (!session.joined) return
+    return holdFrameRun(() => stopRef.current?.())
+  }, [session.joined, stopRef])
   useEffect(() => {
     askRef.current = (text) => void request(text)
     return () => {
@@ -135,10 +153,21 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
         session={session}
         documentName={props.documentName}
         headerExtra={
-          <AiPanelSideButton
-            lang={lang}
-            onMove={(side) => window.desktopApi.setAiPanelPrefs({ side })}
-          />
+          <>
+            <AiPanelSideButton
+              lang={lang}
+              onMove={(side) => window.desktopApi.setAiPanelPrefs({ side })}
+            />
+            <button
+              type="button"
+              className="ai-header-btn ai-panel-collapse"
+              onClick={props.onCollapse}
+              data-tip={t('aiCollapsePanel')}
+              aria-label={t('aiCollapsePanel')}
+            >
+              <IconCollapse size={15} />
+            </button>
+          </>
         }
         chips={
           scopeRange === null ? undefined : (

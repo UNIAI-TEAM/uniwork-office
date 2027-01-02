@@ -13,6 +13,7 @@ export const pt = {
   // S8 disclosure
   aiUniworkDisclosure:
     'O Mind lê o que está aberto neste documento, incluindo alterações não salvas, e envia ao UniWork e ao provedor do modelo para responder. Cada execução usa créditos de IA de {org}. O Mind nunca salva por você: revise e depois pressione Salvar.',
+  aiUniworkItsOrg: 'quem é dono do documento',
   aiUniworkDisclosureLabel: 'O que o Mind recebe',
   aiUniworkDisclosureShort:
     'Envia o conteúdo aberto (incluindo não salvo) ao UniWork · créditos de {org}',

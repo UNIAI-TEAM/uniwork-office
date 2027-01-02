@@ -28,15 +28,19 @@ export function sourcePrimary(
 
 /**
  * Its menu, as the web's: a document only opens; a file opens first when it can be read here,
- * then downloads. A page has no bytes to download.
+ * then downloads. A page has no bytes to download. A file the server can copy (`canSave`) is saved
+ * into a folder last.
  */
 export function sourceMenuItems(
   source: UniworkSourceFile,
   t: ReturnType<typeof useI18n>['t'],
   onOpen: (source: UniworkSourceFile) => void,
   onDownload: (source: UniworkSourceFile) => void,
+  /** absent: a shell without the call offers no Save */
+  onSave?: (source: UniworkSourceFile) => void,
 ): FolderMenuItem[] {
   const action = sourceOpenAction(source)
+  const bytes = action !== 'document' && source.kind !== 'page'
   return [
     ...(action === 'download'
       ? []
@@ -47,9 +51,12 @@ export function sourceMenuItems(
             onSelect: () => onOpen(source),
           },
         ]),
-    ...(action === 'document' || source.kind === 'page'
-      ? []
-      : [{ id: 'download', label: t('uhSourceDownload'), onSelect: () => onDownload(source) }]),
+    ...(bytes
+      ? [{ id: 'download', label: t('uhSourceDownload'), onSelect: () => onDownload(source) }]
+      : []),
+    ...(bytes && source.canSave && onSave
+      ? [{ id: 'save', label: t('uhSourceSave'), onSelect: () => onSave(source) }]
+      : []),
   ]
 }
 
@@ -77,6 +84,7 @@ export function DocumentsSourceRow({
   onMenuOpenChange,
   onOpen,
   onDownload,
+  onSave,
   facts,
 }: {
   source: UniworkSourceFile
@@ -88,6 +96,7 @@ export function DocumentsSourceRow({
   onMenuOpenChange: (open: boolean) => void
   onOpen: (source: UniworkSourceFile) => void
   onDownload: (source: UniworkSourceFile) => void
+  onSave?: (source: UniworkSourceFile) => void
 }) {
   const { t, dateLocale } = useI18n()
   const compact = useCompactTable()
@@ -183,7 +192,7 @@ export function DocumentsSourceRow({
           >
             <FolderMenu
               label={t('ufActionsFor', { name: source.name })}
-              items={sourceMenuItems(source, t, onOpen, onDownload)}
+              items={sourceMenuItems(source, t, onOpen, onDownload, onSave)}
               dataFor={`source:${source.id}`}
               tabbable
               open={menuOpen}

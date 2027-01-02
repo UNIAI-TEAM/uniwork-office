@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { useI18n, type StringKey } from '../locale'
 import { ActionModal } from '../UniworkDocActions'
 import { copyDocument } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 import { DOC_NAME_ERROR_KEYS, UNIWORK_ERROR_KEYS } from '../uniwork-docs-model'
 import type { UniworkDocErrorCode } from '../../../shared/home-api'
 import './doc-copy-dialog.css'
@@ -49,6 +50,8 @@ export function DocCopyDialog({
   const [title, setTitle] = useState('')
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
+  // UNI-3045: who it opened for: the copy is sent for nobody else
+  const [owner] = useState(writeOwner)
   const [error, setError] = useState<StringKey | null>(null)
   // one in-flight copy at a time, even before React re-renders the disabled button
   const sending = useRef(false)
@@ -68,6 +71,7 @@ export function DocCopyDialog({
     if (!key.current || key.current.title !== sent) key.current = { value: newKey(), title: sent }
     try {
       const res = await copyDocument({
+        ...owner,
         documentId: doc.id,
         ...(sent ? { title: sent } : {}),
         idempotencyKey: key.current.value,

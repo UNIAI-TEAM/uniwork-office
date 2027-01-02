@@ -54,7 +54,11 @@ describe('UniWork AI disclosure ack across the first save of an untitled documen
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    const stubs: Record<string, unknown> = { capabilities: { platform: 'desktop' } }
+    const stubs: Record<string, unknown> = {
+      capabilities: { platform: 'desktop' },
+      // the shell's answer: a file on this computer
+      uniworkState: async () => ({ bound: false, readOnly: false }),
+    }
     ;(window as any).desktop = new Proxy(stubs, {
       get(target, prop: string) {
         if (!(prop in target)) {

@@ -4,6 +4,7 @@
  * it holds when the chat is elsewhere, when Mind cannot answer here, and on a card waiting.
  */
 import { useEffect, useRef, useState } from 'react'
+import type { UniworkSendGate } from '../ai-uniwork-composer/send-gate'
 import { useChatRunQueue, type ChatRunQueue } from '../chat-run-queue'
 import { askUniEnding } from '../ask-uni/queue'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
@@ -38,6 +39,8 @@ export interface MindQueueOptions {
   blocked: boolean
   /** the last answer left a card waiting for the person */
   cardWaiting: boolean
+  /** a queued message stays for whom it was typed: for anyone else it waits for the person */
+  gate: Pick<UniworkSendGate, 'permit' | 'under'>
   /** words that came with the chat from a panel that is gone; `ready` once they can be placed */
   initial?: MindCarriedQueue | undefined
   ready: boolean
@@ -69,6 +72,7 @@ export function useMindQueue(options: MindQueueOptions): {
     bound: stream.state.conversationId ?? '',
     draft: stream.resets,
     accepted: stream.state.started,
+    gate: options.gate,
     ending: () => {
       const { started, status } = stream.state
       // a turn the server never took up gives its message back, whatever else holds the queue

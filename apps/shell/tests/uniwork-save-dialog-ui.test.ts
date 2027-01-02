@@ -27,6 +27,7 @@ import { uniworkFolderStrings } from '../src/renderer/src/i18n/strings-uniwork-f
 import { uniworkDocumentStrings } from '../src/renderer/src/i18n/strings-uniwork-documents'
 import { setCurrentWorkbenchBucket } from '../src/renderer/src/workbench-bucket'
 import { writeActiveWorkspaceId } from '../src/renderer/src/active-workspace'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 /**
  * SAVE-01 §4 (AC-1, AC-3, AC-5): the first-save SaveDialog against a typed
@@ -364,6 +365,8 @@ describe('SaveDialog State 1 "Đặt tên tài liệu"', () => {
     await click($('.uws-save'))
     expect(api.uniworkFirstSave).toHaveBeenCalledTimes(1)
     expect(api.uniworkFirstSave).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       tabPath: TAB_PATH,
       title: 'Họp tuần 44.docx',
       workspaceId: 'w1',
@@ -406,6 +409,7 @@ describe('SaveDialog refusals (role=alert field pattern)', () => {
     ['first_save_flush_failed', en.usErrFlushFailed],
     ['not_found', en.usErrNotFound],
     ['conflict', en.usErrAlreadyBound],
+    ['first_save_made_earlier', en.usErrMadeEarlier],
     ['idempotency_mismatch', docEn.uwErrIdempotencyMismatch],
     ['network', docEn.uwErrNetwork],
     ['too_large', docEn.uwErrTooLarge],
@@ -575,6 +579,8 @@ describe('SaveDialog State 2 "Chọn nơi lưu" (AC-3)', () => {
     })
     await flush()
     expect(api.uniworkCreateFolder).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'w1',
       parentId: 'h',
       title: 'Phụ lục',
@@ -932,5 +938,51 @@ describe('SaveDialog while a first save runs (FE-S01-R1-1, -2, -6)', () => {
     await settle(named('first_save_orphaned'))
     expect(alertText()).toBe(namedText('usErrOrphaned'))
     expect(liveAlert()).toBe('')
+  })
+})
+
+describe('UNI-3045: the dialog stays open', () => {
+  afterEach(nobodyOnScreen)
+
+  it('saves for who it opened for, not who is on screen at Lưu', async () => {
+    onScreen('acc-a', 'org-1')
+    await render()
+    await push()
+    onScreen('acc-b', 'org-2')
+    await click($('.uws-save'))
+    expect(api.uniworkFirstSave).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
+    )
+  })
+
+  it('opened before the sign-in, it saves for who signs in', async () => {
+    // as main answers: a save goes out only for the one signed in now
+    firstSaveAnswer = async () => {
+      const sent = api.uniworkFirstSave.mock.lastCall![0]
+      return sent.accountId === 'acc-a' && sent.organizationId === 'org-1'
+        ? ok(summary('d1', 'Biên bản họp tuần 43.docx'))
+        : { ok: false, error: 'not_signed_in' }
+    }
+    await render()
+    await push()
+    await click($('.uws-save'))
+    expect($('.uws-dialog')).not.toBeNull()
+    expect(alertText()).toBe(uniworkDocumentStrings.vi.uwErrNotSignedIn)
+    onScreen('acc-a', 'org-1')
+    await click($('.uws-save'))
+    expect(api.uniworkFirstSave).toHaveBeenCalledTimes(2)
+    // saved: the same dialog closes
+    expect($('.uws-dialog')).toBeNull()
+  })
+
+  it('opened before the sign-in, it stays with the first one who signs in', async () => {
+    await render()
+    await push()
+    onScreen('acc-a', 'org-1')
+    onScreen('acc-b', 'org-2')
+    await click($('.uws-save'))
+    expect(api.uniworkFirstSave).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acc-a', organizationId: 'org-1' }),
+    )
   })
 })

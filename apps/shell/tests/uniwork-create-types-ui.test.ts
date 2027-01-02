@@ -225,6 +225,8 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     await pick('md')
     expect(api.uniworkCreateDocument).toHaveBeenCalledTimes(1)
     expect(api.uniworkCreateDocument).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       folderId: 'f-mine',
       name: 'Markdown chưa đặt tên.md',
@@ -249,6 +251,8 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
     await mount('vi')
     await pick('page')
     expect(api.uniworkCreatePage).toHaveBeenCalledWith({
+      accountId: '',
+      organizationId: '',
       workspaceId: 'ws-1',
       folderId: 'f-mine',
       name: 'UniNote mới',
@@ -330,7 +334,10 @@ describe('UW-CREATE-TYPES (UNI-1953) DocumentsHome', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     await flush()
-    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('page-md', 'Ideas')
+    expect(api.uniworkRenameDocument).toHaveBeenCalledWith('page-md', 'Ideas', {
+      accountId: '',
+      organizationId: '',
+    })
   })
 
   it('an openNote that answers false shows the failure toast', async () => {

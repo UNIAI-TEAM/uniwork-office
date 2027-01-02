@@ -30,6 +30,8 @@ export const it = {
     '“{title}” (ID {id}) è stato creato ma non è stato possibile collegarlo a questa scheda. Il documento è stato spostato nel cestino e può essere ripristinato.',
   usErrOrphaned:
     '“{title}” (ID {id}) è stato creato in UniWork ma non è stato possibile collegarlo a questa scheda né spostarlo nel cestino. Elimina o usa quel documento in UniWork.',
+  usErrMadeEarlier:
+    'Un salvataggio precedente ha già creato questo documento in UniWork. Aprilo da UniWork oppure salva con un altro nome per crearne uno nuovo.',
   usErrAlreadyBound: 'Questa scheda è già collegata a un documento UniWork. Salva come al solito.',
   usErrNotFound:
     'Il file da salvare o la cartella scelta non è stato trovato. Scegli di nuovo dove salvare e riprova.',

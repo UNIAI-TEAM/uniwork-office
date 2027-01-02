@@ -28,18 +28,23 @@ import {
   AiQueueStrip,
   AI_QUEUE_LABELS,
   AiUsageChip,
-  ack as ackUniworkDisclosure,
   addTokenUsage,
-  isAcked as isUniworkDisclosureAcked,
   type AiTokenUsageView,
   useChatRunQueue,
   clearSentText,
   withoutSentFiles,
-  useUniworkDisclosureAck,
+  useSendLeftBehind,
+  useTimedNotice,
+  useUniworkNotice,
+  type PendingSend,
+  belowDraft,
+  useHandedQuestion,
+  type HandedQuestions,
+  UniworkDisclosureShort,
   useUniworkSendGate,
   useOverlayDock,
 } from '@genoffice/ui'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '@genoffice/ui/ai-uniwork-composer.css'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@genoffice/docx-engine'
@@ -285,9 +290,13 @@ export interface AiPanelProps {
     displayText?: string
     /** a web host's job: it runs only while the panel is on UniWork AI (read when it would run) */
     uniworkOnly?: boolean
+    /** the start's question lets the panel open first */
+    delayMs?: number
   } | null
-  /** the last preset nonce taken, kept by App so a remounted panel (a new document key) never runs it again */
-  presetSeen?: { current: number | null }
+  /** App's line of handed-over questions; this panel only says when each is run */
+  handed?: { current: HandedQuestions<NonNullable<AiPanelProps['preset']>> }
+  /** false while the window still loads its document */
+  presetReady?: boolean
   /** false shows only the collapsed rail; the component stays mounted so panel state survives */
   open?: boolean
   /** the dock is hidden by the frame (Read Mode): it is not an active dialog, whatever `open` says */
@@ -350,7 +359,8 @@ export function AiPanel({
   docEmpty,
   numIdFallback,
   preset,
-  presetSeen,
+  handed,
+  presetReady,
   open = true,
   dockHidden = false,
   hideRail = false,
@@ -394,6 +404,7 @@ export function AiPanel({
       !!loopRef.current &&
       !loopRef.current.busy &&
       !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const runSkillsRef = useRef<PreparedSkillMessage | null>(null)
   const [runBusy, setBusy] = useState(false)
@@ -409,6 +420,7 @@ export function AiPanel({
     scope: AiScopeQuoteData | null
   }>({
     busy,
+    gate: uniworkGate,
     submit: (text, meta) => {
       const loop = loopRef.current
       if (needModelHint !== null || !loop || loop.busy || pendingSendRef.current) return false
@@ -425,8 +437,8 @@ export function AiPanel({
   })
   /** Wall-clock start of the current run, drives the elapsed badge */
   const runStartedAtRef = useRef(0)
-  /** a send waiting on a phased open's tail; Stop / New chat abort it before it runs */
-  const pendingSendRef = useRef<{ aborted: boolean } | null>(null)
+  /** the send being prepared: no other one starts until it starts or ends without a run */
+  const pendingSendRef = useRef<PendingSend | null>(null)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** the ask-before-saving card of the last run (a never-saved document it changed); one per run */
   const [saveOffer, setSaveOffer] = useState<{ name: string } | null>(null)
@@ -463,7 +475,7 @@ export function AiPanel({
   )
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
-  const [attachNotice, setAttachNotice] = useState<string | null>(null)
+  const [attachNotice, setAttachNotice] = useTimedNotice()
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
     chat,
@@ -532,17 +544,10 @@ export function AiPanel({
   numIdFallbackRef.current = numIdFallback
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments
-  /** attachments consumed by the most recent send — retry resends the same set */
+  /** attachments of the last turn that started — retry resends the same set */
   const lastAttachmentsRef = useRef<AttachmentMeta[]>([])
-  /** the scope quote of the last send, so a retry reuses it instead of re-reading the live selection */
+  /** the scope quote of the last turn that started, so a retry reuses it instead of re-reading the live selection */
   const lastScopeRef = useRef<AiScopeQuoteData | undefined>(undefined)
-  /** composer attachments plus everything already sent this session (deduped by path) */
-  const availableAttachments = (): AttachmentMeta[] => {
-    const seen = new Set<string>()
-    return [...sentAttachmentsRef.current, ...attachmentsRef.current].filter((a) =>
-      seen.has(a.path) ? false : (seen.add(a.path), true),
-    )
-  }
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
   const boundRef = useRef(bound)
@@ -593,7 +598,7 @@ export function AiPanel({
     }
     return k
   }
-  /** last sent instruction, for one-click retry */
+  /** instruction of the last turn that started, for one-click retry */
   const lastInstructionRef = useRef('')
   /** Tool activity of the whole run (with args/output, accumulated across turns) — for full
       transcript persistence, and so persisting needn't do side effects inside a setState updater */
@@ -645,7 +650,9 @@ export function AiPanel({
           })),
         )
         // restore model context: follow-ups after reopening a file continue the previous conversation (only when the loop is idle with no history)
-        loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        loopRef.current?.restore(
+          uniworkGate.conversation.restored(msgs).map((m) => ({ role: m.role, text: m.text })),
+        )
       })
       .catch(() => {
         /* history load failures are silent */
@@ -716,6 +723,7 @@ export function AiPanel({
             }
           : {}),
         ...(scope ? { scope: storedScopeQuote(scope) } : {}),
+        ...uniworkGate.conversation.sign(role),
       })
       .catch(() => {
         /* silent */
@@ -845,7 +853,7 @@ export function AiPanel({
           }),
           () => scopedRunRef.current,
         ),
-        createFilesSkill(availableAttachments),
+        createFilesSkill(() => sentAttachmentsRef.current),
       ]),
       captureSnapshot: () => captureRunSnapshot(editorRef.current, sideStateRef.current),
       events: {
@@ -1005,28 +1013,31 @@ export function AiPanel({
     })
   }
 
-  // one question per preset: StrictMode's second effect run and a remount find it taken
-  const ownPresetSeen = useRef<number | null>(null)
-  const presetNonceRef = presetSeen ?? ownPresetSeen
-  useEffect(() => {
-    if (!preset || presetNonceRef.current === preset.nonce) return
-    presetNonceRef.current = preset.nonce
-    // a preset that does not run waits in the composer, word for word; the composer takes focus once
-    // the chat pane shows, unless a refusal moved it to the UniWork AI disclosure (acknowledge first)
-    const toComposer = (refused: boolean) => {
-      setInput(preset.text)
-      if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
-    }
-    // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
-    // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the composer
-    const take = () => {
+  const notice = useUniworkNotice<UniworkCloudSnapshotLike>(window.desktop, filePath)
+  useSendLeftBehind(pendingSendRef, uniworkGate, notice)
+  const cloudSnapshot = notice.status
+
+  const dropHandedQuestions = useHandedQuestion({
+    question: preset,
+    store: handed,
+    notice,
+    ready: presetReady,
+    delayMs: (first) => first.delayMs,
+    take: (preset, { held, mayRun }) => {
+      // a preset that does not run waits in the composer, word for word (below a draft if it was
+      // held); the composer takes focus once the chat pane shows, unless a refusal moved it to the
+      // UniWork AI disclosure (acknowledge first)
+      const toComposer = (refused: boolean) => {
+        setInput((draft) => (held || refused ? belowDraft(draft, preset.text) : preset.text))
+        if (!(refused && uniworkGate.isBlocked())) inputRef.current?.focus()
+      }
+      // the text goes out word for word (a host job is recognised by it, UNI-2264). One that cannot
+      // run now (busy, no model yet, the UniWork AI disclosure not acknowledged) waits in the
+      // composer
       if (!preset.autoRun) toComposer(false)
-      else if (!runWith(preset.text, preset.displayText ?? preset.text)) toComposer(true)
-    }
-    // a host job runs on UniWork AI, the one provider
-    take()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce])
+      else if (!mayRun || !runWith(preset.text, preset.displayText ?? preset.text)) toComposer(true)
+    },
+  })
 
   // keep the scope hint & quick actions in sync with the editor selection
   // (skip while collapsed — dock stays mounted but must not re-render per keystroke)
@@ -1154,7 +1165,6 @@ export function AiPanel({
     }
     if (failures.length > 0) {
       setAttachNotice(failures.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
     return images
   }
@@ -1164,7 +1174,54 @@ export function AiPanel({
     scope?.only === true && !keptAiScope(editorRef.current, scope.keep)
   const showScopeGone = () => {
     setAttachNotice(t('aiScopeOnlyGone'))
-    window.setTimeout(() => setAttachNotice(null), 5000)
+  }
+
+  /** what goes with a conversation; the last `keep` entries stay */
+  const leaveConversation = (keep: number) => {
+    loopRef.current?.reset()
+    setChat((prev) => prev.slice(prev.length - keep))
+    // Restored history is painted above the live turn: without this the
+    // previous conversation survives "New chat" on screen (#195).
+    setHistoricChat([])
+    sentAttachmentsRef.current = []
+  }
+
+  /** a question of the conversation on screen from here on, and saved as one */
+  const joinConversation = (
+    instruction: string,
+    files: AttachmentMeta[],
+    scope: AiScopeQuoteData | undefined,
+  ) => {
+    uniworkGate.conversation.begin(() => {
+      dropHandedQuestions(true)
+      // this turn's own question and its reply
+      leaveConversation(2)
+    })
+    persistMessage('user', instruction, undefined, files, scope)
+  }
+
+  /**
+   * A turn starts, here and nowhere else: right before loop.run, after the last comparison. What
+   * Mind may read and what Retry sends belong to turns that started.
+   */
+  const startTurn = (
+    instruction: string,
+    files: AttachmentMeta[],
+    scope: AiScopeQuoteData | undefined,
+  ) => {
+    pendingSendRef.current = null
+    joinConversation(instruction, files, scope)
+    const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
+    sentAttachmentsRef.current = [
+      ...sentAttachmentsRef.current,
+      ...files.filter((a) => !seen.has(a.path)),
+    ]
+    lastAttachmentsRef.current = files
+    lastScopeRef.current = scope
+    lastInstructionRef.current = instruction
+    if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
+    // read by the docs skill as the run builds its context, from the same selection
+    scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
   }
 
   const runWith = (
@@ -1184,20 +1241,13 @@ export function AiPanel({
       return false
     // presets, retry and continue refuse like Send until the UniWork disclosure is acknowledged
     if (uniworkGate.refuse()) return false
+    const permit = prepared?.permit ?? uniworkGate.permit()
     runSkillsRef.current = prepared ?? null
     if (boxFiles) setInput(clearSentText(instruction))
     // A send from the box consumes the composer attachments: they ride along (echoed on the
     // bubble, images multimodal, files via the files skill) and the composer clears.
     const sentAtts = attachmentsOverride ?? boxFiles ?? []
-    if (!attachmentsOverride && sentAtts.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...sentAtts.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments(withoutSentFiles(sentAtts))
-    }
-    lastAttachmentsRef.current = sentAtts
+    if (!attachmentsOverride && sentAtts.length > 0) setAttachments(withoutSentFiles(sentAtts))
     // the queue batch and the continue action carry their own display text: no selection quote
     const scope =
       retryScope !== undefined
@@ -1211,12 +1261,9 @@ export function AiPanel({
       showScopeGone()
       return false
     }
-    lastScopeRef.current = scope
     // the popover input / composer own the DOM selection now: keep the targeted range visible until the run ends
     if (scope && (!scope.only || selectionInScope(editor, scope.keep)))
       setInactiveSelectionShown(editor, true)
-    if (instruction !== DOCS_CONTINUE_INSTRUCTION) instructionRef.current = instruction
-    lastInstructionRef.current = instruction
     runToolsRef.current = []
     runSnapshotRef.current = null
     runUsageRef.current = undefined
@@ -1238,45 +1285,56 @@ export function AiPanel({
     )
     runStartedAtRef.current = Date.now()
     setBusy(true)
-    // claimed before the async image read so Stop / New chat can flag this send at any point
+    // claimed before the async image read so Stop / New chat can end this send at any point
     const generation = currentDocGeneration()
-    const pending = { aborted: false }
+    /** every way it ends without a run, New chat and the panel's end apart */
+    const end = () => {
+      pendingSendRef.current = null
+      setBusy(false)
+      const given = permit()
+      if (given === 'same') {
+        // stopped, or what it was about is gone: the question stays on screen, without a reply
+        joinConversation(instruction, sentAtts, scope)
+        setChat((prev) => prev.slice(0, -1))
+        return
+      }
+      // for another organization or file than the conversation on screen: nothing of it stays
+      setChat((prev) => prev.slice(0, -2))
+      if (given === 'stranger') return
+      prepared?.restore()
+      if (instruction !== DOCS_CONTINUE_INSTRUCTION)
+        setInput((draft) => belowDraft(draft, instruction))
+      if (sentAtts.length > 0)
+        setAttachments((prev) => [
+          ...prev,
+          ...sentAtts.filter((a) => !prev.some((p) => p.path === a.path)),
+        ])
+    }
+    const pending: PendingSend = {
+      end,
+      permit,
+      keep: () => joinConversation(instruction, sentAtts, scope),
+    }
     pendingSendRef.current = pending
-    persistMessage('user', instruction, undefined, sentAtts, scope)
     // a rejected image read must not strand the run (busy would stay true forever): degrade to a no-image send
     void collectImageAttachments(sentAtts)
       .catch((): AgentImage[] => {
         setAttachNotice(t('aiImagesSendFailed'))
-        window.setTimeout(() => setAttachNotice(null), 5000)
         return []
       })
       // a phased open still streaming its tail: the context must describe the whole document
       .then(async (images) => {
         await waitForFullContent()
-        // a newer send (after New chat) owns the panel now: leave its state alone
-        if (pendingSendRef.current !== pending) return
-        pendingSendRef.current = null
-        // the panel went meanwhile (another account, another document): nothing may start
-        if (!mountedRef.current) return
-        // the wait ended because another document replaced this one, or the
-        // user stopped / reset the chat meanwhile: nothing to run
-        if (
-          pending.aborted ||
-          currentDocGeneration() !== generation ||
-          (prepared && !prepared.isCurrent()) ||
-          scopeGone(scope)
-        ) {
-          if (!pending.aborted && scope?.only) showScopeGone()
-          setChat((prev) =>
-            prev.filter(
-              (m, i) => !(i === prev.length - 1 && m.role === 'assistant' && m.streaming),
-            ),
-          )
-          setBusy(false)
+        // stopped, a new chat, or the panel went (another account): nothing may start
+        if (!mountedRef.current || pendingSendRef.current !== pending) return
+        // the organization, the file or what was selected is not that of Send: nothing to run
+        const given = permit()
+        if (given !== 'same' || currentDocGeneration() !== generation || scopeGone(scope)) {
+          if (given === 'same' && scope?.only) showScopeGone()
+          end()
           return
         }
-        // read by the docs skill as the run builds its context, from the same selection
-        scopedRunRef.current = scope?.only ? keptAiScope(editorRef.current, scope.keep) : null
+        startTurn(instruction, sentAtts, scope)
         return loop.run(
           prepared?.instruction ?? instruction,
           images,
@@ -1290,9 +1348,9 @@ export function AiPanel({
   }
 
   const cancel = () => {
+    pendingSendRef.current?.end()
     skillAttachments.cancel()
     msgQueue.hold()
-    if (pendingSendRef.current) pendingSendRef.current.aborted = true
     dismissClarify()
     loopRef.current?.cancel()
     inputRef.current?.focus()
@@ -1303,8 +1361,9 @@ export function AiPanel({
     const loop = loopRef.current
     if (!loop || loop.busy || editQueue.length === 0) return
     const entries = liveItems(resolveQueue(editorRef.current, editQueue))
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear?.()
+      setAttachNotice(t('aiQueueOrphan'))
       return
     }
     const instruction = buildQueueInstruction(entries)
@@ -1342,40 +1401,25 @@ export function AiPanel({
     // snapshot + consume the composer attachments exactly like a send does: the
     // queued message owns them, and pump time hands them to runWith as an override
     const attachments = attachmentsRef.current
-    if (attachments.length > 0) {
-      const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
-      sentAttachmentsRef.current = [
-        ...sentAttachmentsRef.current,
-        ...attachments.filter((a) => !seen.has(a.path)),
-      ]
-      setAttachments([])
-    }
+    if (attachments.length > 0) setAttachments([])
     msgQueue.enqueue(text, { attachments, scope: selectionScopeQuote() ?? null })
     setInput('')
   }
 
   const newChat = () => {
+    dropHandedQuestions()
     skillAttachments.clear()
     msgQueue.clear()
-    if (pendingSendRef.current) {
-      pendingSendRef.current.aborted = true
-      pendingSendRef.current = null
-    }
+    pendingSendRef.current = null
     abandonWriter()
     dismissClarify()
-    loopRef.current?.reset()
+    uniworkGate.conversation.forget()
+    leaveConversation(0)
     setBusy(false)
-    setChat([])
     setSaveOffer(null)
-    // Restored history is painted above the live turn: without this the
-    // previous conversation survives "New chat" on screen (#195).
-    setHistoricChat([])
-    // Unsent composer attachments would otherwise ride into the next chat's
-    // file context (availableAttachments merges sent + live). The typed
-    // draft itself is kept — only staged files are dropped.
+    // The typed draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)
-    sentAttachmentsRef.current = []
     inputRef.current?.focus()
   }
 
@@ -1395,7 +1439,6 @@ export function AiPanel({
     }
     if (result.rejected.length > 0) {
       setAttachNotice(result.rejected.join(';'))
-      window.setTimeout(() => setAttachNotice(null), 5000)
     }
   }
 
@@ -1502,26 +1545,7 @@ export function AiPanel({
     )
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudSnapshotLike | null>(null)
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
@@ -1529,26 +1553,9 @@ export function AiPanel({
   })
   // the disclosure gate must not depend on the composer being mounted (collapsed rail): the panel
   // reads the same ack key itself, so a ribbon action that fires while collapsed is refused too
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: filePath ?? 'local',
-  })
-  // The ack key holds the document path, and an untitled document's first Save gives it one: the
-  // same document must not be asked again, so the ack of the untitled key moves to the new path
-  // (layout effect: the card never paints for the one render in between)
-  const ackPathRef = useRef(filePath)
-  useLayoutEffect(() => {
-    const previous = ackPathRef.current
-    ackPathRef.current = filePath
-    if (previous || !filePath) return
-    const account = cloudSnapshot?.accountId ?? ''
-    const org = cloudSnapshot?.orgId ?? ''
-    if (isUniworkDisclosureAcked({ account, org, document: 'local' })) {
-      ackUniworkDisclosure({ account, org, document: filePath })
-    }
-  }, [filePath, cloudSnapshot])
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** the last turn on screen may be sent again */
+  const canRetry = !busy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(open, onExpand)
   useEffect(() => {
@@ -1960,7 +1967,7 @@ export function AiPanel({
                   chip={chip}
                   lang={lang}
                   waiting={Boolean(entry.waitLine)}
-                  onRetry={isLast && !busy && lastInstructionRef.current ? retry : undefined}
+                  onRetry={isLast && canRetry && lastInstructionRef.current ? retry : undefined}
                   onSignIn={() => void readUniworkCloudStatus()?.signIn?.()}
                   onAskAgain={isLast && !busy ? () => inputRef.current?.focus() : undefined}
                 />
@@ -1998,7 +2005,7 @@ export function AiPanel({
                     </button>
                   )}
                   {isLast &&
-                    !busy &&
+                    canRetry &&
                     lastInstructionRef.current &&
                     !isUniworkRefusalErrorKey(entry.errorKey) &&
                     // the labelled "Thử lại" under the error line is the retry of an error turn
@@ -2041,7 +2048,7 @@ export function AiPanel({
                   )}
                 </div>
               )}
-              {entry.turnLimit && isLast && !busy && (
+              {entry.turnLimit && isLast && canRetry && (
                 <button className="ai-continue-btn" onClick={continueRun}>
                   {t('aiContinue')}
                 </button>
@@ -2076,6 +2083,7 @@ export function AiPanel({
             }}
             onSkip={dismissClarify}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       <div className="ai-composer" style={activeClarify ? { display: 'none' } : undefined}>
@@ -2245,15 +2253,7 @@ export function AiPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: filePath ?? 'local',
-              },
-              variant: filePath ? 'document' : 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           plus={
             <>

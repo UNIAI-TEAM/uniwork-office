@@ -72,8 +72,11 @@ export interface UploadSessionStore {
   /** the saved session of that key, or null when there is none to resume */
   get(key: string): Promise<UploadSessionRecord | null>
   put(key: string, record: UploadSessionRecord): Promise<StoreWriteResult>
-  /** a session that finished or was cancelled leaves nothing behind */
-  remove(key: string): Promise<void>
+  /**
+   * A session that finished or was cancelled leaves nothing behind. With `sessionId` the record
+   * goes only while it is still that session's: another upload of the file may have put its own.
+   */
+  remove(key: string, sessionId?: string): Promise<void>
 }
 
 const isStr = (value: unknown): value is string => typeof value === 'string' && value.length > 0
@@ -135,6 +138,15 @@ function decodeRecord(raw: unknown): UploadSessionRecord | null {
   }
 }
 
+/** the record in these stored bytes, or null when this build cannot read one */
+function readRecord(value: Uint8Array): UploadSessionRecord | null {
+  try {
+    return decodeRecord(JSON.parse(Buffer.from(value).toString('utf8')))
+  } catch {
+    return null
+  }
+}
+
 export function createUploadSessionStore(
   source: StoreRecords | Pick<SyncStoreAccess, 'open'>,
 ): UploadSessionStore {
@@ -152,12 +164,7 @@ export function createUploadSessionStore(
       const resolved = await resolveRecords()
       if (resolved.kind !== 'ok') return null
       const read = await resolved.records.read(key)
-      if (read.kind !== 'ok') return null
-      try {
-        return decodeRecord(JSON.parse(Buffer.from(read.value).toString('utf8')))
-      } catch {
-        return null
-      }
+      return read.kind === 'ok' ? readRecord(read.value) : null
     },
 
     async put(key, record) {
@@ -166,10 +173,13 @@ export function createUploadSessionStore(
       return resolved.records.write(key, Buffer.from(JSON.stringify(record), 'utf8'))
     },
 
-    async remove(key) {
+    async remove(key, sessionId) {
       const resolved = await resolveRecords()
       if (resolved.kind !== 'ok') return
-      await resolved.records.delete(key)
+      await resolved.records.delete(
+        key,
+        sessionId === undefined ? undefined : (value) => readRecord(value)?.sessionId === sessionId,
+      )
     },
   }
 }

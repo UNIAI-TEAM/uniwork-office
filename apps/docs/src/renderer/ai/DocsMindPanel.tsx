@@ -15,8 +15,10 @@ import {
   truncateCardName,
   UniAiMark,
   useCloudSignedIn,
+  useHandedQuestion,
   useMindSession,
   useOverlayDock,
+  useUniworkNotice,
   type MindDocumentHost,
 } from '@genoffice/ui'
 
@@ -57,7 +59,9 @@ export interface DocsMindPanelProps extends Pick<
   | 'docEmpty'
   | 'numIdFallback'
   | 'preset'
-  | 'presetSeen'
+  | 'handed'
+  | 'presetReady'
+  | 'filePath'
   | 'open'
   | 'dockHidden'
   | 'hideRail'
@@ -348,10 +352,12 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
     }
   }
 
+  const uniworkNotice = useUniworkNotice(window.desktop, props.filePath)
   const session = useMindSession({
     host: props.host,
     editor: portRef.current,
     lang,
+    notice: uniworkNotice,
     box: {
       empty: () => attachmentsRef.current.length === 0,
       // a preset's scope is that of the moment it is asked for, whenever it goes out
@@ -429,15 +435,18 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   }, [running, port])
 
   // a preset of the ribbon, the start screen or the context menu: once each
-  const ownSeen = useRef<number | null>(null)
-  const presetSeen = props.presetSeen ?? ownSeen
-  const { preset } = props
-  useEffect(() => {
-    if (!preset || presetSeen.current === preset.nonce) return
-    presetSeen.current = preset.nonce
-    if (preset.autoRun) request(preset.text)
-    else compose(preset.text)
-  }, [preset, presetSeen, request, compose])
+  useHandedQuestion({
+    question: props.preset,
+    store: props.handed,
+    notice: uniworkNotice,
+    ready: props.presetReady ?? true,
+    delayMs: (first) => first.delayMs,
+    take: (preset, { mayRun }) => {
+      // one handed over for another file or person only goes into the box
+      if (preset.autoRun && mayRun) request(preset.text)
+      else compose(preset.text)
+    },
+  })
 
   // a Save of the person's accepts the AI marker, as with the earlier panel; an autosave does not
   useEffect(() => {

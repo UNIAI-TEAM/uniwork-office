@@ -12,6 +12,7 @@ export const th = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind อ่านเนื้อหาที่เปิดอยู่ในเอกสารนี้ รวมถึงการเปลี่ยนแปลงที่ยังไม่บันทึก และส่งไปยัง UniWork และผู้ให้บริการโมเดลเพื่อตอบ การทำงานแต่ละครั้งใช้เครดิต AI ของ {org} Mind ไม่บันทึกแทนคุณ โปรดตรวจทานแล้วกดบันทึก',
+  aiUniworkItsOrg: 'องค์กรของเอกสารนี้',
   aiUniworkDisclosureLabel: 'สิ่งที่ Mind ได้รับ',
   aiUniworkDisclosureShort:
     'ส่งเนื้อหาที่เปิดอยู่ (รวมที่ยังไม่บันทึก) ไปยัง UniWork · เครดิตของ {org}',

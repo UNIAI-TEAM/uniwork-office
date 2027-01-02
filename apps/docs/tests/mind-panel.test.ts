@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Editor } from '@tiptap/core'
+import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
 
 import { answer, clientTools, fakeHost } from '../../../packages/ui/tests/mind-document-kit'
 import { mindText } from '../../../packages/ui/src/strings-mind-document'
@@ -32,6 +33,11 @@ beforeAll(() => {
 })
 beforeEach(() => {
   vi.useFakeTimers()
+  // the person is signed in and has confirmed the Mind notice
+  ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
+    get: async () => ({ signedIn: true, accountId: 'a', orgId: 'o', orgName: 'O' }),
+  }
+  ack({ account: 'a', org: 'o' })
   el = document.createElement('div')
   document.body.append(el)
   root = createRoot(el)

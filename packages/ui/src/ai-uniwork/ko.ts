@@ -12,6 +12,7 @@ export const ko = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind는 저장하지 않은 변경 사항을 포함해 이 문서에 열려 있는 내용을 읽고, 답변을 위해 UniWork와 모델 제공자에게 보냅니다. 실행할 때마다 {org}의 AI 크레딧을 사용합니다. Mind는 대신 저장하지 않으니 검토한 후 저장을 누르세요.',
+  aiUniworkItsOrg: '문서 소속 조직',
   aiUniworkDisclosureLabel: 'Mind가 받는 내용',
   aiUniworkDisclosureShort: '열린 콘텐츠(저장 안 된 내용 포함)를 UniWork로 보냄 · {org} 크레딧',
   aiUniworkLocalFile:

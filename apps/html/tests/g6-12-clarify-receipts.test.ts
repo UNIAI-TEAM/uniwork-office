@@ -32,6 +32,7 @@ vi.mock('@genoffice/agent-core', async (orig) => {
 
 import { AiPanel, type HtmlAiDeps } from '../src/renderer/ai/AiPanel'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
+import { noticeLineInView } from '../../../packages/ui/tests/helpers/uniwork-notice-journey'
 
 const flush = async (): Promise<void> => {
   await act(async () => {
@@ -48,6 +49,8 @@ describe('answered clarify receipts (html)', () => {
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     const stubs: Record<string, ReturnType<typeof vi.fn>> = {}
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'htmlApi',
       new Proxy(stubs, {
@@ -100,7 +103,7 @@ describe('answered clarify receipts (html)', () => {
     root = createRoot(container)
     const render = (filePath: string | null) => {
       // every turn runs on UniWork AI: its disclosure is acknowledged for the document first
-      readyUniworkAi(filePath)
+      readyUniworkAi()
       act(() =>
         root!.render(
           createElement(
@@ -131,6 +134,7 @@ describe('answered clarify receipts (html)', () => {
     await flush()
     const radio = container!.querySelector<HTMLElement>('.ai-clarify-opt')
     expect(radio, 'the card is shown').not.toBeNull()
+    expect(noticeLineInView(container!), 'the sentence stays under the card').toBe(true)
     await act(async () => radio!.click())
     await act(async () => container!.querySelector<HTMLElement>('.ai-clarify-submit')!.click())
     await flush()

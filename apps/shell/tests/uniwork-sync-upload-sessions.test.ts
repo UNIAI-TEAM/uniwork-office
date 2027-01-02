@@ -94,6 +94,25 @@ describe('createUploadSessionStore', () => {
     expect(await store.get(key)).toBeNull()
   })
 
+  it('removes a record only while it is of the named session', async () => {
+    const opened = await makeLayer().open(SCOPE)
+    if (opened.kind !== 'ok') throw new Error(`store did not open: ${opened.kind}`)
+    const records = opened.store.records(UPLOAD_SESSIONS_STORE_REGISTRATION.name)
+    const store = createUploadSessionStore(records)
+    await store.put('k', record())
+    await store.remove('k', 'ups_2')
+    expect(await store.get('k')).toEqual(record())
+    await store.remove('k', 'ups_1')
+    expect(await store.get('k')).toBeNull()
+
+    // one this build cannot read is nobody's it can name
+    for (const unread of ['{not json', JSON.stringify({ sessionId: 'ups_1' })]) {
+      await records.write('k', Buffer.from(unread))
+      await store.remove('k', 'ups_1')
+      expect((await records.read('k')).kind).toBe('ok')
+    }
+  })
+
   it('reads a record whose parts are already complete, and drops a malformed one', async () => {
     const layer = makeLayer()
     const opened = await layer.open(SCOPE)
