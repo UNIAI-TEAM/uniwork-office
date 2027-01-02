@@ -5,6 +5,7 @@
  */
 import {
   materializeSlide,
+  syncDiagramFrames,
   parseClrMap,
   parseTheme,
   patchBodyPrAutofit,
@@ -36,6 +37,8 @@ export function buildAllRenderSlides(opened: OpenedPptx, fitWidthPx: number): Re
   // Read presentation.xml + its rels ONCE for the whole deck: a per-slide slideIdOfPath
   // would re-parse them for every slide, making a full-deck rebuild O(N^2).
   const sldIds = slideIdsByPath(opened)
+  // an edit that did not go through the executor may have left a diagram behind its frame
+  syncDiagramFrames(opened)
   return opened.deck.slides.map((s, i) => renderPage(opened, fitWidthPx, s, i, sldIds.get(s.path)))
 }
 
@@ -52,6 +55,7 @@ function renderPage(
     metrics: getFontMetrics(),
     slideNo: index + 1,
     sldId,
+    now: new Date(),
   })
 }
 
@@ -181,6 +185,7 @@ export function makeMediaResolver(opened: OpenedPptx, slidePath?: string) {
 export function rebuildSlide(session: Session, slideIndex: number): RenderSlide | null {
   const slide = session.opened.deck.slides[slideIndex]
   if (!slide) return null
+  syncDiagramFrames(session.opened)
   return renderPage(
     session.opened,
     session.fitWidthPx,

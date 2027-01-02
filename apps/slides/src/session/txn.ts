@@ -3,13 +3,18 @@
  * an entry in the session's op journal for every applied batch.
  */
 import { runTxn, type TxnRequest, type TxnResult } from '@genoffice/pptx-ops'
+import { sessionPlatform } from './platform'
 import {
+  attachedIds,
   journalOps,
   pushHistory,
   scheduleDeckBroadcast,
   type OpLogEntry,
   type Session,
 } from './state'
+
+const READ_ONLY_ERROR =
+  'The presentation is open read-only. Nothing was changed; the reader has to choose Edit Anyway first.'
 
 /**
  * The single funnel for non-dry transactions: every applied batch lands in the
@@ -20,6 +25,13 @@ export function journaledTxn(
   source: Exclude<OpLogEntry['source'], 'reset'>,
   req: TxnRequest,
 ): TxnResult {
+  if (session.readOnly && !req.dryRun) {
+    sessionPlatform().events.readOnlyBlocked?.(attachedIds(session))
+    return {
+      applied: false,
+      failures: req.ops.map((op, index) => ({ index, op, error: READ_ONLY_ERROR })),
+    }
+  }
   const r = runTxn(session.opened, req)
   if (r.applied) {
     journalOps(session, source, r.records ?? [])

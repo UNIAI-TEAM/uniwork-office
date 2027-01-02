@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { EventEmitter } from 'node:events'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

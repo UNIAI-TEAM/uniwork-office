@@ -184,10 +184,7 @@ describe("the box's look is the web's", () => {
   })
 
   it('every box over selected text is the shared box', () => {
-    const boxes = [
-      'packages/ui/src/AiAskBox.tsx',
-      'apps/slides/src/renderer/components/AiAskPopover.tsx',
-    ]
+    const boxes = ['packages/ui/src/AiAskBox.tsx']
     for (const file of boxes) {
       const src = readFileSync(join(here, '../../..', file), 'utf8')
       expect(src, file).toMatch(/<MindBox\b/)

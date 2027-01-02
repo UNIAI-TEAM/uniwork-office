@@ -68,22 +68,27 @@ vi.mock('../src/main/shaped-metrics', () => ({
 }))
 
 import {
+  addMedia,
   addPicture,
   addElement,
-  addMedia,
   addModel3d,
   copySlide,
   createBlankPptx,
   duplicateSlide,
+  elementSpid,
+  getSlideAnimations,
   openPptx,
   savePptx,
   replacePictureBytes,
   setSlideBackgroundImage,
+  setSlideAnimations,
+  type GroupElement,
   type PictureElement,
   type SlideBundle,
   type TextElement,
 } from '@genoffice/pptx-engine'
 import { appClipboard, lastSlidePaste } from '../src/session/app-clipboard'
+import { runTxn } from '@genoffice/pptx-ops'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import {
   buildAllRenderSlides,
@@ -1341,5 +1346,79 @@ describe('slide media IPC payload', () => {
     })
     expect(printHtml).not.toContain('genoffice-slide-media:')
     expect(printHtml).toContain('data:image/png;base64,AAAA')
+  })
+
+  it('reads the bytes of a video that is a member of a group inside a group', () => {
+    const { opened } = session
+    const slide = () => opened.deck.slides[0]!
+    const box = (x: number) => ({ x, y: 0, cx: 914400, cy: 914400 })
+    const clip = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])
+    const video = addMedia(opened, 0, { kind: 'video', bytes: clip, ext: 'mp4', offset: box(0) })!
+    const card = addElement(slide(), { kind: 'rect', offset: box(1e6) })
+    const r = runTxn(opened, {
+      ops: [{ op: 'groupElements', target: { slide: 0 }, els: [video.elementId, card.id] }],
+    })
+    expect(r.failures).toBeUndefined()
+    const top = slide().elements.find((e) => e.type === 'group') as GroupElement
+    const member = top.children.find((c) => c.type === 'picture')!
+    // the same group once more around its members: the video two groups down
+    top.children = [{ ...top, id: 'inner' }]
+    expect(slide().elements.some((e) => e.id === member.id)).toBe(false)
+
+    const data = call('slides:media-data', 0, member.id)
+    expect(data).toEqual({
+      kind: 'video',
+      dataUrl: `data:video/mp4;base64,${Buffer.from(clip).toString('base64')}`,
+    })
+    expect(call('slides:media-data', 0, top.id)).toBeNull()
+    expect(call('slides:media-data', 0, 'nobody')).toBeNull()
+  })
+
+  it('grouping a video takes its media effects off in the same step, and the show is told which media have one', () => {
+    const { opened } = session
+    const slide = () => opened.deck.slides[0]!
+    const box = (x: number) => ({ x, y: 0, cx: 914400, cy: 914400 })
+    for (const x of [0, 2e6]) {
+      addMedia(opened, 0, { kind: 'video', bytes: new Uint8Array([1]), ext: 'mp4', offset: box(x) })
+    }
+    addElement(slide(), { kind: 'rect', offset: box(4e6) })
+    const [a, b, card] = slide().elements.map((el) => el.id) as [string, string, string]
+    const play = (id: string) => ({
+      spid: elementSpid(slide().elements.find((el) => el.id === id)!)!,
+      effect: 'mediaPlay' as const,
+      trigger: 'onClick' as const,
+      durationMs: 0,
+      delayMs: 0,
+      mediaKind: 'video' as const,
+    })
+    const [playA, playB] = [play(a), play(b)]
+    setSlideAnimations(slide(), [playA, playB])
+    expect(
+      (call('slides:get-show-timing', 0) as unknown as { mediaCallIds?: string[] }).mediaCallIds,
+    ).toEqual([a, b])
+
+    const grouped = call('slides:group-elements', {
+      slideIndex: 0,
+      sourceIds: [a, card],
+    }) as unknown as {
+      groupId?: string
+    }
+    expect(grouped.groupId).toBeTruthy()
+    expect(getSlideAnimations(slide())).toMatchObject([{ spid: playB.spid }])
+    expect(
+      (call('slides:get-show-timing', 0) as unknown as { mediaCallIds?: string[] }).mediaCallIds,
+    ).toHaveLength(1)
+    call('slides:undo')
+    expect(slide().elements.map((el) => el.type)).toEqual(['picture', 'picture', 'shape'])
+    expect(getSlideAnimations(slide())).toHaveLength(2)
+
+    // an effect written against the member, as a file from elsewhere can carry
+    call('slides:redo')
+    const top = slide().elements.find((el) => el.type === 'group') as GroupElement
+    const member = top.children.find((c) => c.type === 'picture')!
+    setSlideAnimations(slide(), [{ ...playB, spid: Number(member.nvId) }])
+    expect(
+      (call('slides:get-show-timing', 0) as unknown as { mediaCallIds?: string[] }).mediaCallIds,
+    ).toEqual([member.id])
   })
 })

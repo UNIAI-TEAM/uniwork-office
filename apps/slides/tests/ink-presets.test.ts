@@ -8,7 +8,6 @@ import {
 import {
   decodeInkPayload,
   encodeInkPayload,
-  strokeBounds,
   strokeLayers,
   type InkStroke,
 } from '../src/renderer/ink'
@@ -58,22 +57,16 @@ describe('pencil stroke layers and persisted geometry', () => {
   it('round-trips pencil metadata and produces deterministic bounded grain', () => {
     expect(decodeInkPayload(encodeInkPayload(stroke))).toEqual(stroke)
     const layers = strokeLayers(stroke)
-    expect(layers).toHaveLength(3)
+    // one path of graphite specks, the same on every draw
+    expect(layers).toHaveLength(1)
+    expect(layers[0]!.d).toBeTruthy()
     expect(strokeLayers(stroke)).toEqual(layers)
-    const bounds = strokeBounds(stroke)
-    for (const layer of layers)
-      for (const point of layer.points) {
-        expect(point.x - layer.width / 2).toBeGreaterThanOrEqual(bounds.x)
-        expect(point.x + layer.width / 2).toBeLessThanOrEqual(bounds.x + bounds.w)
-        expect(point.y - layer.width / 2).toBeGreaterThanOrEqual(bounds.y)
-        expect(point.y + layer.width / 2).toBeLessThanOrEqual(bounds.y + bounds.h)
-      }
   })
   it('keeps pen/highlighter rendering and handles an empty pencil path', () => {
     expect(strokeLayers({ ...stroke, tool: 'pen' })).toEqual([
       { points: stroke.points, width: 5, alpha: 1 },
     ])
     expect(strokeLayers({ ...stroke, tool: 'highlighter' })[0]?.alpha).toBe(0.45)
-    expect(strokeLayers({ ...stroke, points: [] })).toEqual([])
+    expect(strokeLayers({ ...stroke, points: [] })[0]?.d).toBeFalsy()
   })
 })

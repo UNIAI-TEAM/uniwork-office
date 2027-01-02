@@ -7,6 +7,7 @@
  * now-unreachable resource subgraph.
  */
 import type { Slide } from './types'
+import { dgmDrawingRelId } from './dgm-model'
 import { partNameKey, xmlAttr } from './xml-utils'
 import { PackageArchive, relsPathFor, resolveTarget } from './zip'
 
@@ -155,6 +156,12 @@ function packageRelationshipGraph(archive: PackageArchive): {
   return { outgoing, incoming }
 }
 
+/** Whether any relationship of the package leads to `target`, however it is spelled. */
+export function isReferencedPart(archive: PackageArchive, target: string): boolean {
+  const key = partNameKey(target)
+  return [...packageRelationshipGraph(archive).incoming.keys()].some((t) => partNameKey(t) === key)
+}
+
 /** Whether a relationship of some part other than `sourcePart` leads to `target`. */
 export function isReferencedByAnotherPart(
   archive: PackageArchive,
@@ -240,6 +247,14 @@ function removeUnreferencedOwnedParts(
   }
 }
 
+/** Collect the given owned parts that no retained package part points at any more. */
+export function collectUnreferencedOwnedParts(
+  archive: PackageArchive,
+  candidates: Iterable<string>,
+): ResourceCleanupStats {
+  return removeUnreferencedOwnedParts(archive, candidates)
+}
+
 /**
  * Remove selected relationship rows and collect their now-unreferenced owned
  * targets. The package graph is rebuilt after the rows are removed, so another
@@ -295,6 +310,20 @@ export function cleanupSupersededSlideResources(
   const rels = archive.readRels(slide.path)
   const previousValues = attributeValues(previousXml)
   const currentValues = attributeValues(currentXml)
+  // a diagram's cached drawing is related to the slide but named by its data part: it
+  // leaves with the last frame whose data part names it
+  const drawingRidsOf = (xml: string): string[] =>
+    [...xml.matchAll(/\br:dm\s*=\s*(["'])(.*?)\1/g)].flatMap(([, , dataRid]) => {
+      const rel = dataRid ? rels.get(dataRid) : undefined
+      const data =
+        rel && rel.targetMode !== 'External'
+          ? archive.readText(resolveTarget(slide.path, rel.target))
+          : null
+      const drawingRid = data ? dgmDrawingRelId(data) : undefined
+      return drawingRid ? [drawingRid] : []
+    })
+  for (const id of drawingRidsOf(previousXml)) previousValues.add(id)
+  for (const id of drawingRidsOf(currentXml)) currentValues.add(id)
   const liveSlideXml = new Map(
     opened.deck.slides.map((deckSlide) => [deckSlide.path, currentSlideXml(deckSlide)]),
   )
