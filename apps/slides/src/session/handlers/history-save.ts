@@ -9,13 +9,12 @@ import {
   endHistoryBatch,
   registerAiSnapshot,
   restoreAiSnapshot,
-  restoreSnapshot,
   scheduleDeckBroadcast,
   scheduleHistoryNotify,
   sessionDirty,
   sessions,
   settleStaleHistoryBatch,
-  takeSnapshot,
+  stepHistory,
   type Session,
 } from '../state'
 
@@ -92,11 +91,27 @@ async function persistDeck(
   }
 }
 
+/**
+ * One Undo or Redo. A batch still open is closed first, so the step takes what it holds; one whose
+ * owner is still at work is opened again, or what it goes on to do would be a step per edit.
+ */
+function stepAfterRun(
+  session: Session,
+  from: Session['undoStack'],
+  to: Session['undoStack'],
+): boolean {
+  const held = session.historyBatch?.held ? session.historyBatch.depth : 0
+  settleStaleHistoryBatch(session)
+  const moved = stepHistory(session, from, to)
+  for (let depth = 0; depth < held; depth++) beginHistoryBatch(session, true)
+  return moved
+}
+
 export const historySaveHandlers = {
-  'slides:history-batch-begin': (ctx: HandlerContext) => {
+  'slides:history-batch-begin': (ctx: HandlerContext, held?: boolean) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return false
-    beginHistoryBatch(session)
+    beginHistoryBatch(session, held === true)
     return true
   },
 
@@ -120,10 +135,7 @@ export const historySaveHandlers = {
     const session = sessions.get(ctx.clientId)
     // Undo disabled in master view: the masterEdit.slide model cannot roll back with snapshots (v1 trade-off; undoable after exiting)
     if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.undoStack.length === 0) return null
-    session.redoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.undoStack.pop()!)
+    if (!stepAfterRun(session, session.undoStack, session.redoStack)) return null
     keepView(session)
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
@@ -133,10 +145,7 @@ export const historySaveHandlers = {
   'slides:redo': (ctx: HandlerContext) => {
     const session = sessions.get(ctx.clientId)
     if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.redoStack.length === 0) return null
-    session.undoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.redoStack.pop()!)
+    if (!stepAfterRun(session, session.redoStack, session.undoStack)) return null
     keepView(session)
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
