@@ -30,6 +30,7 @@ export const hu = {
     'A UniWork Office által nem támogatott formátum miatt elrejtett fájlok: {count}',
   uwPickOpening: '„{title}” megnyitása…',
   uwErrNotSignedIn: 'A folytatáshoz jelentkezzen be a UniWorkbe.',
+  uwNotSent: 'Nem lett elküldve: {count}. Másik fiókra vagy szervezetre váltott.',
   uwErrSessionExpired: 'Lejárt a UniWork-munkamenete. Jelentkezzen be újra.',
   uwErrWrongDeployment: 'A fiók másik UniWork-kiszolgálóhoz tartozik.',
   uwErrForbidden: 'Nincs engedélye erre a műveletre.',

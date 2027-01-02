@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MindDocumentHost } from '@genoffice/ui'
 
 import { FakeMindServer, done, runFrame } from '../../../packages/agent-core/tests/mind-fake-server'
+import { CONFIRMED } from '../../../packages/ui/tests/mind-document-kit'
 import { SheetsMindPanel } from '../src/renderer/ai/SheetsMindPanel'
 import type { SheetsPoint } from '../src/renderer/ai/mind-port'
 import type { MindEditorPort } from '@genoffice/agent-core'
@@ -53,14 +54,22 @@ async function type(text: string): Promise<void> {
 /** the panel over a server's turns; `selection.now` is what the person has selected */
 function mountPanel(
   server: FakeMindServer,
-  options: { opened?: Promise<void>; onCollapse?: () => void } = {},
+  options: {
+    opened?: Promise<void>
+    onCollapse?: () => void
+    /** a turn left running on the server from before this panel */
+    liveTurn?: { id: string; segment: number; state: 'running' }
+  } = {},
 ) {
   server.conversationId = 'c1'
   const host = {
     routes: server,
     open: async () => {
       await options.opened
-      return { conversation: null, messages: [] }
+      const { liveTurn } = options
+      return liveTurn
+        ? { conversation: { id: 'c1', title: 't' }, messages: [], liveTurn }
+        : { conversation: null, messages: [] }
     },
     older: async () => ({ messages: [] }),
     take: async () => ({ epoch: 1 }),
@@ -85,6 +94,7 @@ function mountPanel(
         createElement(SheetsMindPanel, {
           host,
           port,
+          notice: CONFIRMED,
           documentName: 'a.xlsx',
           isOpen: true,
           hideRail: false,
@@ -162,5 +172,23 @@ describe('the panel’s header', () => {
     await act(async () => el.querySelector<HTMLButtonElement>('.ai-panel-collapse')!.click())
 
     expect(onCollapse).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a turn left running from before', () => {
+  it('is an AI run of the frame while it is followed, which the new-version reload waits for', async () => {
+    const mindRun = vi.fn()
+    Object.assign(window.desktopApi, { mindRun })
+    let over = (): void => {}
+    const held = new Promise<void>((resolve) => (over = resolve))
+    const server = new FakeMindServer([{ frames: [runFrame(1), done(2, 'xong')], after: held }])
+    const panel = mountPanel(server, { liveTurn: { id: 'T1', segment: 0, state: 'running' } })
+    await panel.draw('A1:A5', false)
+    await settle()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true])
+
+    over()
+    await settle(2_000)
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false])
   })
 })

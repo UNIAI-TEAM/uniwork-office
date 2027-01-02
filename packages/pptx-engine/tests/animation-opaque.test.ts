@@ -23,15 +23,15 @@ const both = buildTimingXml([first, last]).replace(
 )
 const partial = both.replace(
   'presetID="10" presetClass="entr" presetSubtype="0"',
-  'presetID="2" presetClass="entr" presetSubtype="9"',
+  'presetID="2" presetClass="entr" presetSubtype="5"',
 )
 
 it('echoes an unsupported subtype without treating an explicit gallery replacement as the same animation', () => {
   const rows = readSlideTimingXml(partial)
-  expect(rows[0]).toMatchObject({ effect: 'flyIn', preset: { id: 2, sub: 9, cls: 'entr' } })
+  expect(rows[0]).toMatchObject({ effect: 'flyIn', preset: { id: 2, sub: 5, cls: 'entr' } })
   expect(patchSlideTimingIncrementalXml(partial, rows)).toBe(partial)
   const replaced = patchSlideTimingIncrementalXml(partial, [{ ...first, effect: 'flyIn' }, last])!
-  expect(replaced).not.toContain('presetSubtype="9"')
+  expect(replaced).not.toContain('presetSubtype="5"')
   expect(replaced).toContain(hidden)
 })
 

@@ -32,8 +32,10 @@ import {
 import { loadFolderTree, onTreeChanged } from '../uniwork-library-api'
 import { announce } from '../uniwork-live'
 import { currentWorkbenchBucket, isWorkbenchBucketCleared } from '../workbench-bucket'
+import { writeOwner } from '../write-owner'
 import { FirstSaveShare } from './FirstSaveShare'
 import { FolderNameDialog } from './FolderNameDialog'
+import { Spinner } from './Spinner'
 import { UniworkFolderPicker, type PickedFolder } from './UniworkFolderPicker'
 import { FolderGlyph, MyFolderGlyph } from './UniworkFolderTree'
 import {
@@ -163,7 +165,11 @@ function startFirstSave(
       // that did not change is a share-only PATCH
       if (result.ok && share) {
         const shared = await window.aiOffice
-          .uniworkRenameDocument(result.value.id, result.value.title, { shareWithWorkspace: true })
+          .uniworkRenameDocument(result.value.id, result.value.title, {
+            accountId: input.accountId,
+            organizationId: input.organizationId,
+            shareWithWorkspace: true,
+          })
           .catch((): UniworkDocActionResult<UniworkDocSummary> => ({ ok: false, error: 'network' }))
         if (shared.ok) announceShared(input.workspaceId, result.value.id)
         else setShareNotice(share.sayFailure(shared.error))
@@ -190,24 +196,6 @@ export function resetFirstSavesForTests(): void {
   watching.clear()
   setUnshown([])
   setShareNotice(null)
-}
-
-function Spinner() {
-  return (
-    <svg className="uw-spinner" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        fill="none"
-        strokeDasharray="26"
-        strokeDashoffset="18"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
 }
 
 /** the file name split into the editable name and its fixed extension (".docx") */
@@ -246,6 +234,8 @@ export function firstSaveErrorText(failure: SaveFailure, t: TFn, dateLocale: str
       return t('usErrBindFailed', named)
     case 'first_save_orphaned':
       return t('usErrOrphaned', named)
+    case 'first_save_made_earlier':
+      return t('usErrMadeEarlier')
     case 'conflict':
       return t('usErrAlreadyBound')
     case 'not_found':
@@ -263,9 +253,12 @@ export function firstSaveErrorText(failure: SaveFailure, t: TFn, dateLocale: str
             dateLocale,
           )
         : t(UNIWORK_ERROR_KEYS.too_large)
+    // source_not_saveable, document_shelved: a source row's Save answers them, a first save never does
     case 'folder_name_taken':
     case 'move_name_taken':
     case 'upload_cancelled':
+    case 'source_not_saveable':
+    case 'document_shelved':
       return t('uwDocActionFailed')
     default: {
       const key: StringKey | undefined = UNIWORK_ERROR_KEYS[failure.error]
@@ -301,6 +294,8 @@ export function SaveDialog({
   const { t, dateLocale } = useI18n()
   const id = useId()
   const [{ base, ext }] = useState(() => nameParts(path))
+  // UNI-3045: who it opened for: the save and its share are sent for nobody else
+  const [owner] = useState(writeOwner)
   const [step, setStep] = useState<'name' | 'pick'>('name')
   const [name, setName] = useState(base)
   const [target, setTarget] = useState<ShownTarget>({ kind: 'my_folder' })
@@ -453,7 +448,7 @@ export function SaveDialog({
     setSaving(true)
     setFailure(null)
     void startFirstSave(
-      { tabPath: path, title, workspaceId: ws, target: wire },
+      { tabPath: path, title, workspaceId: ws, target: wire, ...owner },
       (refused) => firstSaveErrorText(refused, t, dateLocale),
       shareOn ? { sayFailure: (error) => t(shareFailureKey(error)) } : undefined,
     ).then(settle)

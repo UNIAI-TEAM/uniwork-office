@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { StyleInfo } from '@genoffice/docx-engine'
+import type { StyleInfo, StyleParaProps } from '@genoffice/docx-engine'
 import { Dropdown } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { setParaAttrs, activeParaAttrs } from './ribbon-tabs'
@@ -9,6 +9,8 @@ import { effectiveSizeHalfPoints } from '../editor/text-style-resolve'
 import { textHasCjk } from '../line-metrics'
 import { runUiOps } from '../ai/ops'
 import { useModalKeys } from './modal-keys'
+import { paragraphDefaultProps, paragraphNewDocProps } from './paragraph-default-props'
+import { ParagraphDefaultScope, type ParagraphDefaultScopeChoice } from './ParagraphDefaultScope'
 import { LengthInput } from './LengthInput'
 import { useMeasurement } from '../use-measurement'
 import {
@@ -106,6 +108,7 @@ export function ParagraphDialog({
   onClose,
   styles,
   pageWidth = DEFAULT_PAGE_WIDTH,
+  onSetDefault,
 }: {
   editor: Editor
   onClose: () => void
@@ -113,10 +116,20 @@ export function ParagraphDialog({
   styles?: Map<string, StyleInfo>
   /** twips; Word lets indents go negative down to the page width */
   pageWidth?: number
+  /** Set As Default: what this document's default paragraph style takes from the
+   *  dialog, and what new blank documents keep (the same, with the direction);
+   *  null when the default is for this document only */
+  onSetDefault?: (pPr: StyleParaProps, newDocs: StyleParaProps | null) => void
 }) {
   const { t } = useI18n()
   const measure = useMeasurement()
   const modalKeys = useModalKeys(onClose)
+  const [askingScope, setAskingScope] = useState(false)
+  const defaultButton = useRef<HTMLButtonElement>(null)
+  const leaveScope = () => {
+    setAskingScope(false)
+    defaultButton.current?.focus()
+  }
   const attrs = activeParaAttrs(editor)
   const [tab, setTab] = useState<Tab>('indents')
   const paraStyle =
@@ -137,6 +150,7 @@ export function ParagraphDialog({
   const [align, setAlign] = useState<AlignValue>(
     (attrs.align as AlignValue | null) ?? (attrs.bidi === true ? 'right' : 'left'),
   )
+  const [initAlign] = useState(align)
   const [line, setLine] = useState<LineSpacingState>(() => lineSpacingFromAttrs(attrs))
   const twipsToPt = (v: unknown) => Math.round((Number(v) || 0) * PT_PER_TWIP)
   const [indentLeft, setIndentLeft] = useState(Number(attrs.indentLeft) || 0)
@@ -150,6 +164,32 @@ export function ParagraphDialog({
   })
   const [spaceBefore, setSpaceBefore] = useState(twipsToPt(attrs.spaceBefore))
   const [spaceAfter, setSpaceAfter] = useState(twipsToPt(attrs.spaceAfter))
+
+  /** the paragraph's own formatting and what the dialog changed; the rest of the style stays */
+  const defaultInput = () => ({
+    attrs,
+    align,
+    line: lineSpacingAttrs(line),
+    indentLeft,
+    indentRight,
+    firstLine: specialIndentAttrs(special, (effectiveSizeHalfPoints(editor, styles) ?? 20) * 10)
+      .indentFirstLine,
+    spaceBefore: spaceBefore > 0 ? Math.round(spaceBefore / PT_PER_TWIP) : 0,
+    spaceAfter: spaceAfter > 0 ? Math.round(spaceAfter / PT_PER_TWIP) : 0,
+    flags,
+    initialFlags,
+    rtl: attrs.bidi === true || attrs.bidiInferred === true,
+  })
+
+  const setDefault = (scope: ParagraphDefaultScopeChoice) => {
+    const input = defaultInput()
+    const pPr = paragraphDefaultProps(input)
+    const newDocs =
+      scope === 'newDocuments' ? paragraphNewDocProps({ ...input, initialAlign: initAlign }) : null
+    apply()
+    onClose()
+    onSetDefault?.(pPr, newDocs)
+  }
 
   const apply = () => {
     if (!editor.isEditable) {
@@ -281,7 +321,7 @@ export function ParagraphDialog({
                   onPick={(choice) => setLine((prev) => pickLineSpacing(prev, choice))}
                 />
               </label>
-              <label>
+              <label className="para-outline">
                 {t('appParaOutlineLevel')}
                 <Dropdown
                   value={String(outline)}
@@ -410,6 +450,17 @@ export function ParagraphDialog({
           </>
         )}
         <div className="modal-actions">
+          {onSetDefault && (
+            <button
+              className="btn-ghost"
+              ref={defaultButton}
+              disabled={!editor.isEditable}
+              onClick={() => setAskingScope(true)}
+              style={{ marginInlineEnd: 'auto' }}
+            >
+              {t('ribbonSetAsDefault')}
+            </button>
+          )}
           <button className="btn-ghost" onClick={onClose}>
             {t('appCancel')}
           </button>
@@ -418,6 +469,7 @@ export function ParagraphDialog({
           </button>
         </div>
       </div>
+      {askingScope && <ParagraphDefaultScope onPick={setDefault} onCancel={leaveScope} />}
     </div>
   )
 }

@@ -335,6 +335,8 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       expect(api.uniworkCreateDocument).toHaveBeenCalledTimes(1)
       const sent = api.uniworkCreateDocument.mock.calls[0]![0]
       expect(sent).toEqual({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: 'Markdown chưa đặt tên.md',
@@ -373,7 +375,13 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       await click(row('page'))
       expect(api.uniworkCreatePage).toHaveBeenCalledTimes(1)
       const sent = api.uniworkCreatePage.mock.calls[0]![0]
-      expect(sent).toEqual({ workspaceId: 'ws-1', folderId: 'f-mine', name: NAMES_VI.page })
+      expect(sent).toEqual({
+        workspaceId: 'ws-1',
+        folderId: 'f-mine',
+        name: NAMES_VI.page,
+        accountId: '',
+        organizationId: '',
+      })
       expect(api.uniworkCreateDocument).not.toHaveBeenCalled()
       expect(openNote).toHaveBeenCalledWith('ws-1', 'new-page')
       expect(onOpenDocument).not.toHaveBeenCalled()
@@ -496,7 +504,13 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       await click(document.querySelector('.uw-act button[type="submit"]'))
       expect(api.uniworkCreateFolder).toHaveBeenCalledTimes(1)
       const sent = api.uniworkCreateFolder.mock.calls[0]![0]
-      expect(sent).toEqual({ workspaceId: 'ws-1', parentId: 'f-plain', title: NAMES_VI.folder })
+      expect(sent).toEqual({
+        workspaceId: 'ws-1',
+        parentId: 'f-plain',
+        title: NAMES_VI.folder,
+        accountId: '',
+        organizationId: '',
+      })
       expect(sent).not.toHaveProperty('visibility')
     })
   })
@@ -507,6 +521,8 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       await openMenu()
       await click(row('xlsx'))
       expect(api.uniworkCreateDocument.mock.calls[0]![0]).toEqual({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: 'Bảng tính chưa đặt tên.xlsx',
@@ -521,6 +537,8 @@ describe('UW-NEW-MENU (UNI-1959) DocumentsHome', () => {
       await openMenu()
       await click(row('page'))
       expect(api.uniworkCreatePage).toHaveBeenCalledWith({
+        accountId: '',
+        organizationId: '',
         workspaceId: 'ws-1',
         folderId: 'f-mine',
         name: NAMES_VI.page,

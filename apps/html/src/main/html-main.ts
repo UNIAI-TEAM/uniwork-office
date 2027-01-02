@@ -7,6 +7,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkPeekLocked,
   uniworkIsReadOnly,
@@ -773,6 +774,9 @@ const HTML2DOCX_VIEWPORT = { width: 794, height: 1123, deviceScaleFactor: 2 }
 // the hidden conversion window.
 const HTML_EXPORT_TIMEOUT_MS = 180_000
 
+/** The text is written as UTF-8 whatever charset the page declares; the BOM outranks the declaration. */
+const utf8Page = (text: string): string => `\ufeff${text.replace(/^\ufeff/, '')}`
+
 /** Print the document in a hidden script-free window (sheets-style). Relative assets
  * resolve through html-asset:// against the document's folder, exactly as in the preview. */
 async function renderPrintPdf(
@@ -782,7 +786,7 @@ async function renderPrintPdf(
 ): Promise<Buffer> {
   const base = docPath ? assetBaseHref(dirname(docPath)) : null
   const htmlPath = join(workDir, 'print.html')
-  await writeFile(htmlPath, buildPreviewDocument(html, base), 'utf8')
+  await writeFile(htmlPath, utf8Page(buildPreviewDocument(html, base)), 'utf8')
   const printWin = new BrowserWindow({
     show: false,
     webPreferences: { sandbox: true, javascript: false },
@@ -1191,6 +1195,7 @@ function registerHtmlIpc(): void {
     return {
       bound: uniworkIsBound(path),
       readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
       // a query, not a refused action: it must not raise the shell's view-only hint
       ...(uniworkPeekLocked(path) ? { locked: true } : {}),
     }
@@ -1582,7 +1587,7 @@ function registerHtmlIpc(): void {
         const docPath = savePathByWc.get(e.sender.id)
         const base = docPath ? assetBaseHref(dirname(docPath)) : null
         const htmlPath = join(workDir, 'export.html')
-        await writeFile(htmlPath, buildPreviewDocument(request.html, base), 'utf8')
+        await writeFile(htmlPath, utf8Page(buildPreviewDocument(request.html, base)), 'utf8')
         driver = await ElectronBrowserDriver.create(HTML2DOCX_VIEWPORT)
         // AI-generated markup with a script that never yields keeps
         // executeJavaScript pending forever, which would strand the hidden

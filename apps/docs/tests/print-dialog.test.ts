@@ -239,6 +239,12 @@ describe('PrintDialog printer, copies, collate, and duplex controls (FE-W1-02)',
       offsetWidth: { value: 1123 },
       offsetHeight: { value: 794 },
     })
+    // the other selected sheet lies the same way: a range of both orientations turns
+    // the landscape sheets onto portrait paper instead (print-turn.test.ts)
+    Object.defineProperties(preview.children[2] as HTMLElement, {
+      offsetWidth: { value: 1056 },
+      offsetHeight: { value: 816 },
+    })
     const fitSize = () => ['--pv-job-w', '--pv-job-h'].map((k) => preview.style.getPropertyValue(k))
     let sizeDuringPrint: string[] | undefined
     const print = vi.fn(async () => {

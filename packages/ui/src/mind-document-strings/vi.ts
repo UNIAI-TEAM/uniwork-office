@@ -37,6 +37,8 @@ export const vi = {
   noUndo: 'Không hoàn tác được thay đổi này từ đây.',
   undoKeysDocument: 'Muốn hoàn tác, bấm vào tài liệu rồi nhấn {keys}.',
   undoKeysSheet: 'Muốn hoàn tác, bấm vào bảng tính rồi nhấn {keys}.',
+  undoKeysDocumentTimes: 'Muốn hoàn tác, bấm vào tài liệu rồi nhấn {keys} {count} lần.',
+  undoKeysSheetTimes: 'Muốn hoàn tác, bấm vào bảng tính rồi nhấn {keys} {count} lần.',
   undoKeysLater: '{undo} Phần bạn sửa sau đó sẽ được hoàn tác trước.',
   undoFailed: 'Không hoàn tác được.',
   pendingQuestion: 'Soạn nội dung: {title}',

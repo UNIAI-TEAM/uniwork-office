@@ -73,6 +73,7 @@ vi.mock('react-konva', () => {
 import { AiPanel } from '../src/renderer/ai/AiPanel'
 import { type AiSettings, type AttachmentMeta } from '../src/shared/ipc'
 import { readyUniworkAi, resetUniworkAi } from '../../../packages/ui/tests/helpers/uniwork-ack'
+import { noticeLineInView } from '../../../packages/ui/tests/helpers/uniwork-notice-journey'
 
 const settings: AiSettings = {
   provider: 'uniwork',
@@ -83,7 +84,7 @@ const mountedRoots: Array<{ root: Root; container: HTMLElement }> = []
 
 function mount(element: React.ReactElement): { root: Root; container: HTMLElement } {
   // every turn runs on UniWork AI: its disclosure is acknowledged for the deck first
-  readyUniworkAi('/tmp/deck.pptx', null)
+  readyUniworkAi()
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -263,6 +264,7 @@ describe('AiPanel agent run lifecycle (slides)', () => {
     act(() => {
       result = ask()
     })
+    expect(noticeLineInView(container), 'the sentence stays under the card').toBe(true)
     vi.useFakeTimers()
     try {
       click('.ai-clarify-opt:nth-child(1)')

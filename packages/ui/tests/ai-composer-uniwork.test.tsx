@@ -271,7 +271,7 @@ describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6
     )
   })
 
-  const ackKey: UniworkAckKey = { account: 'user-1', org: 'org-acme', document: 'doc-42' }
+  const ackKey: UniworkAckKey = { account: 'user-1', org: 'org-acme' }
 
   it('renders disclosure region with role="region", aria-label, tabIndex=-1, and does not steal focus on appear', () => {
     const outsideInput = document.createElement('input')
@@ -320,7 +320,7 @@ describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6
   })
 
   it('shows local-file disclosure + conversation-restart notice (G05BE-6) when variant="local"', () => {
-    const localKey: UniworkAckKey = { account: 'user-1', org: 'org-acme', document: 'local' }
+    const localKey: UniworkAckKey = { account: 'user-1', org: 'org-acme' }
     renderComposer({
       lang: 'vi',
       uniwork: {
@@ -390,7 +390,7 @@ describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6
     expect(document.activeElement).toBe(region)
   })
 
-  it('collapses to permanent aiUniworkDisclosureShort sub-line after clicking Ack and enables Send; re-prompts when document or org changes', () => {
+  it('collapses to permanent aiUniworkDisclosureShort sub-line after clicking Ack and enables Send; re-prompts when the org changes', () => {
     const onSend = vi.fn()
     renderComposer({
       lang: 'vi',
@@ -427,14 +427,14 @@ describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6
     })
     expect(onSend).toHaveBeenCalledTimes(1)
 
-    // Changing document or org re-prompts the full disclosure
+    // Changing the org re-prompts the full disclosure
     renderComposer({
       lang: 'vi',
       value: 'Hello',
       onSend,
       uniwork: {
         disclosure: {
-          ackKey: { ...ackKey, document: 'doc-99' },
+          ackKey: { ...ackKey, org: 'org-99' },
           orgName: 'Acme Corp',
           variant: 'document',
         },
@@ -448,7 +448,7 @@ describe('AiComposer — First-use disclosure & local-file variant (S8 + G05BE-6
 })
 
 describe('AiComposer — disclosure ack with an unscoped key (RF3-1)', () => {
-  const unscoped: UniworkAckKey = { account: '', org: '', document: 'doc-42' }
+  const unscoped: UniworkAckKey = { account: '', org: '' }
 
   function renderUnscoped(key: UniworkAckKey, onSend = vi.fn()) {
     renderComposer({
@@ -484,9 +484,9 @@ describe('AiComposer — disclosure ack with an unscoped key (RF3-1)', () => {
     expect(localStorage.getItem('uniwork.office.ai.disclosure.ack.v1')).toBeNull()
     expect(isAcked(unscoped)).toBe(false)
 
-    // another document, org or the account arriving later: ack required again
+    // another org or the account arriving later: ack required again
     for (const next of [
-      { ...unscoped, document: 'doc-99' },
+      { ...unscoped, org: 'org-99' },
       { ...unscoped, org: 'org-2' },
     ]) {
       renderUnscoped(next, onSend)
@@ -506,15 +506,15 @@ describe('AiComposer — disclosure ack with an unscoped key (RF3-1)', () => {
       host.querySelector<HTMLButtonElement>('[role="region"] button')!.click()
     })
     expect(host.querySelector('[role="region"]')).toBeNull()
-    renderUnscoped({ account: 'acc-1', org: '', document: 'doc-42' })
+    renderUnscoped({ account: 'acc-1', org: '' })
     expect(host.querySelector('[role="region"]')).not.toBeNull()
     expect(sendBtn().getAttribute('aria-disabled')).toBe('true')
   })
 })
 
 describe('AiComposer — send-blocked report and shared unscoped ack (RF4-1, RF4-2)', () => {
-  const unscoped: UniworkAckKey = { account: '', org: '', document: 'doc-42' }
-  const scoped: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-42' }
+  const unscoped: UniworkAckKey = { account: '', org: '' }
+  const scoped: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
 
   function renderWith(
     key: UniworkAckKey,
@@ -605,7 +605,7 @@ describe('AiComposer — send-blocked report and shared unscoped ack (RF4-1, RF4
 })
 
 describe('AiComposer — shared send gate for preset, retry and continue entries (core4b)', () => {
-  const scoped: UniworkAckKey = { account: 'acc-1', org: 'org-1', document: 'doc-42' }
+  const scoped: UniworkAckKey = { account: 'acc-1', org: 'org-1' }
 
   function Harness({ gate, announce }: { gate: UniworkSendGate; announce: (t: string) => void }) {
     return createElement(AiComposer, {
@@ -723,7 +723,7 @@ describe('createUniworkSendGate — refusal while the panel is collapsed (RF5-1)
 })
 
 describe('AiComposer — Send/Stop labels, polite live announcements, Escape guard & coarse pointer (S9)', () => {
-  const ackKey: UniworkAckKey = { account: 'u1', org: 'o1', document: 'd1' }
+  const ackKey: UniworkAckKey = { account: 'u1', org: 'o1' }
 
   beforeEach(() => {
     ack(ackKey)

@@ -1,169 +1,79 @@
 /**
- * Anchored "Ask AI" popover opened from the selection markup bar: captures one
- * instruction about the selected passage and sends it immediately as a normal
- * selection-scoped run (pdf deliberately has no edit queue — pending notes are
- * the durable way to mark work for later).
+ * The box over a selected passage, opened from the selection markup bar: one
+ * instruction about it, sent to Mind as a selection-scoped run (pdf deliberately
+ * has no edit queue — pending notes are the durable way to mark work for later).
  *
- * Mounted at the app root with fixed positioning; the anchor rect is captured
- * when the popover opens (the native selection collapses once the input takes
- * focus, so nothing here re-reads the live selection).
+ * The box itself is the shared one every editor draws (`AiAskBox`). The anchor
+ * is captured when it opens: the native selection collapses once the field takes
+ * focus, so nothing here re-reads the live selection.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useImeEnterGuard, MindBox } from '@genoffice/ui'
+import { AiAskBox, aiAskStartsRtl, type AiAskAnchor, type AiAskIconName } from '@genoffice/ui'
 import { useI18n, type StringKey } from './i18n/locale'
-import { isCancelKey, isConfirmKey } from './shortcuts'
 
-export interface AskAnchorRect {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
+export type AskAnchorRect = AiAskAnchor
 
-const WIDTH = 340
-const GAP = 8
-const EDGE = 8
-const EST_HEIGHT = 150
 const INSTRUCTION_MAX = 500
 
-const READ_CHIPS: StringKey[] = ['aiChipExplain', 'aiChipTranslate', 'aiChipSummarizePassage']
+interface QuickAction {
+  icon: AiAskIconName
+  /** what the menu says */
+  label: StringKey
+  /** the instruction Mind gets; it fills the field, where it can be qualified */
+  prompt: StringKey
+}
+
+const READ_ACTIONS: QuickAction[] = [
+  { icon: 'explain', label: 'aiAskExplain', prompt: 'aiChipExplain' },
+  { icon: 'translate', label: 'aiAskTranslate', prompt: 'aiChipTranslate' },
+  { icon: 'summarize', label: 'aiAskSummarize', prompt: 'aiChipSummarizePassage' },
+]
+const REWRITE: QuickAction = {
+  icon: 'rewrite',
+  label: 'aiAskRewrite',
+  prompt: 'aiChipRewritePassage',
+}
 
 export function AiAskPopover({
   rect,
   excerpt,
   readOnly,
+  draft,
+  onDraft,
   onSend,
   onClose,
 }: {
   rect: AskAnchorRect
   excerpt: string
-  /** encrypted documents hide the edit-oriented chip */
+  /** encrypted documents hide the edit-oriented action */
   readOnly: boolean
+  /** a request typed earlier and left unsent */
+  draft?: string | undefined
+  onDraft?: ((text: string) => void) | undefined
   onSend: (text: string) => void
   onClose: () => void
 }): ReactElement {
   const { t } = useI18n()
-  const [text, setText] = useState('')
-  const boxRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const ime = useImeEnterGuard()
-  // real height measured before first paint — placing by the estimate and
-  // re-reading offsetHeight on later renders would make the box jump/flip
-  const [measuredH, setMeasuredH] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    setMeasuredH(boxRef.current?.offsetHeight ?? null)
-  }, [])
-
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
-
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
-      if (boxRef.current?.contains(e.target as Node)) return
-      onCloseRef.current()
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
-  }, [])
-
-  const canSubmit = text.trim().length > 0
-  const submit = useCallback(() => {
-    const value = text.trim()
-    if (value) onSend(value)
-  }, [text, onSend])
-
-  const height = measuredH ?? EST_HEIGHT
-  const below = rect.bottom + GAP
-  const above = rect.top - GAP - height
-  const top =
-    below + height <= window.innerHeight - EDGE
-      ? below
-      : above >= EDGE
-        ? above
-        : Math.max(EDGE, window.innerHeight - EDGE - height)
-  const left = Math.min(
-    Math.max(EDGE, (rect.left + rect.right) / 2 - WIDTH / 2),
-    Math.max(EDGE, window.innerWidth - WIDTH - EDGE),
-  )
-  const chips = readOnly ? READ_CHIPS : [...READ_CHIPS, 'aiChipRewritePassage' as StringKey]
-  const shortExcerpt = excerpt.replace(/\s+/g, ' ').trim()
-
+  const actions = readOnly ? READ_ACTIONS : [...READ_ACTIONS, REWRITE]
   return (
-    <MindBox
-      ref={boxRef}
-      className="ai-ask-pop"
-      style={{ left, top, width: WIDTH }}
-      role="dialog"
-      onKeyDown={(e) => {
-        if (isCancelKey(e, 'ask')) {
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-        }
-      }}
-    >
-      <button
-        type="button"
-        className="ai-ask-pop-close"
-        data-tip={t('noteClose')}
-        aria-label={t('noteClose')}
-        onClick={onClose}
-      >
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" aria-hidden>
-          <path
-            d="M6 6l12 12M18 6L6 18"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-      </button>
-      <div className="ai-ask-pop-title">{t('aiAskTitle')}</div>
-      {shortExcerpt && (
-        <div className="ai-ask-pop-sub">
-          {shortExcerpt.length > 60 ? `${shortExcerpt.slice(0, 60)}…` : shortExcerpt}
-        </div>
-      )}
-      <input
-        ref={inputRef}
-        className="mind-box-field ai-ask-pop-input"
-        value={text}
-        maxLength={INSTRUCTION_MAX}
-        placeholder={t('aiAskPlaceholder')}
-        onChange={(e) => setText(e.target.value)}
-        onCompositionStart={ime.handleCompositionStart}
-        onCompositionEnd={ime.handleCompositionEnd}
-        onKeyDown={(e) => {
-          if (isConfirmKey(e, 'ask') && !ime.isImeConfirm(e.nativeEvent)) {
-            e.preventDefault()
-            submit()
-          }
-        }}
-      />
-      <div className="ai-ask-pop-chips">
-        {chips.map((key) => (
-          <button
-            key={key}
-            className="ai-ask-chip"
-            // filling rather than submitting: the shorthand almost always wants a qualifier
-            onClick={() => {
-              setText(t(key))
-              inputRef.current?.focus()
-            }}
-          >
-            {t(key)}
-          </button>
-        ))}
-      </div>
-      <div className="ai-ask-pop-foot">
-        <button className="mind-cta ai-ask-confirm" disabled={!canSubmit} onClick={submit}>
-          {t('aiSend')}
-        </button>
-      </div>
-    </MindBox>
+    <AiAskBox
+      anchor={rect}
+      rtl={aiAskStartsRtl(excerpt)}
+      label={t('aiAskTitle')}
+      excerpt={excerpt}
+      closeLabel={t('noteClose')}
+      placeholder={t('aiAskPlaceholder')}
+      sendLabel={t('aiSend')}
+      maxLength={INSTRUCTION_MAX}
+      initialText={draft}
+      actions={actions.map(({ icon, label, prompt }) => ({
+        icon,
+        label: t(label),
+        prompt: t(prompt),
+      }))}
+      onDraft={onDraft}
+      onSend={onSend}
+      onClose={onClose}
+    />
   )
 }

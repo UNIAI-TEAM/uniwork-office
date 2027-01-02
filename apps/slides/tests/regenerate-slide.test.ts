@@ -55,6 +55,49 @@ describe('regenerate_slide', () => {
     expect(r.output).toContain('page 2')
   })
 
+  it('a page that is ready after Stop or New chat is not written', async () => {
+    const regenerateSlide = vi.fn(async () => ({ ok: true }))
+    const stop = new AbortController()
+    let ready!: () => void
+    const generatePageCloud = vi.fn(
+      (_args: { signal?: AbortSignal }) =>
+        new Promise<{ ok: boolean; marker: string }>(
+          (resolve) => (ready = () => resolve({ ok: true, marker: 'cloudpptx:/tmp/p.pptx' })),
+        ),
+    )
+    const skill = createSlidesSkill(
+      mkAccess([page], { regenerateSlide, generatePageCloud, retryBackoffMs: 0 }),
+    )
+    const done = skill.executeTool!(
+      call('regenerate_slide', { slideIndex: 0, brief: 'x' }),
+      stop.signal,
+    )
+    await vi.waitFor(() => expect(generatePageCloud).toHaveBeenCalled())
+    expect(generatePageCloud.mock.calls[0]![0].signal).toBe(stop.signal)
+    stop.abort()
+    ready()
+    expect((await done).mutated).toBe(false)
+    expect(regenerateSlide).not.toHaveBeenCalled()
+  })
+
+  it('Stop ends its attempts', async () => {
+    const stop = new AbortController()
+    const generatePageLocal = vi.fn(async () => {
+      stop.abort()
+      return { ok: false, error: 'stopped' }
+    })
+    const skill = createSlidesSkill(
+      mkAccess([page], {
+        regenerateSlide: vi.fn(async () => ({ ok: true })),
+        generatePageLocal,
+        isCloudPageGenEnabled: async () => false,
+        retryBackoffMs: 0,
+      }),
+    )
+    await skill.executeTool!(call('regenerate_slide', { slideIndex: 0, brief: 'x' }), stop.signal)
+    expect(generatePageLocal).toHaveBeenCalledTimes(1)
+  })
+
   it('slideIndex out of range → errors without invoking the pipeline', async () => {
     const regenerateSlide = vi.fn(async () => ({ ok: true }))
     const skill = createSlidesSkill(

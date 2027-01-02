@@ -1214,3 +1214,17 @@ describe('createPracticeProject', () => {
     expect(summary?.practice?.facets.client).toBe('ABC')
   })
 })
+
+describe('whom a message was for', () => {
+  it('is kept with the message, and older records without it are still read', () => {
+    const tmpDir = makeTempDir()
+    const askedFor = { account: 'acct-1', org: 'org-1' }
+    const store = new ProjectStore(tmpDir)
+    store.appendChatMessage('default', 'chat', { role: 'user', text: 'old' })
+    store.appendChatMessage('default', 'chat', { role: 'assistant', text: 'new', askedFor })
+    expect(
+      new ProjectStore(tmpDir).loadChat('default', 'chat').map((message) => message.askedFor),
+    ).toEqual([undefined, askedFor])
+    rmSync(tmpDir, { recursive: true, force: true })
+  })
+})

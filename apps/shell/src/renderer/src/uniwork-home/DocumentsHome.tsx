@@ -92,6 +92,7 @@ import {
   searchDocuments,
   uploadDocument,
 } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 import { openNativePage } from '../uniwork-page-web'
 import { publishUniworkNotice } from '../uniwork-notice-bus'
 import { announce } from '../uniwork-live'
@@ -217,6 +218,7 @@ import { DocumentsSourceRow } from './DocumentsSourceRow'
 import { FromOtherStrip, isRefusedRead, OtherSourceSegment } from '../doclist/from-other'
 import { SourceGlyph } from '../doclist/source-glyph'
 import { useDocCopy } from './use-doc-copy'
+import { useSaveSource } from './use-save-source'
 import { useBulkMove } from './use-bulk-move'
 import { useDocPurge } from './use-doc-purge'
 import { ListState } from '../doclist/ListState'
@@ -456,6 +458,8 @@ export interface DocumentsHomeProps {
   viewerName?: string
   /** their account id, for the colour of their face */
   viewerId?: string
+  /** steps up when another account or organization takes over; an open save dialog closes */
+  ownerEpoch?: number
   /** false while an editor tab is in front of Home */
   homeActive?: boolean
   onOpenDocument: (doc: UniworkDocSummary) => void
@@ -523,6 +527,7 @@ export function DocumentsHome({
   organizationName,
   viewerName,
   viewerId,
+  ownerEpoch,
   homeActive = true,
   onOpenDocument,
   openingId,
@@ -660,6 +665,12 @@ export function DocumentsHome({
   const focusSearch = () => searchInputRef.current?.focus()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [uploadModal, setUploadModal] = useState(false)
+  // UNI-3045: who the upload dialog opened for
+  const uploadOwner = useRef(writeOwner())
+  const openUpload = () => {
+    uploadOwner.current = writeOwner()
+    setUploadModal(true)
+  }
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const uploadIdRef = useRef<string | null>(null)
   const uploadRunRef = useRef(0)
@@ -1732,6 +1743,17 @@ export function DocumentsHome({
     })
   }
 
+  // UNI-3045: a source row's Lưu vào thư mục
+  const sourceSave = useSaveSource({
+    ownerEpoch,
+    workspaceId,
+    onSaved: (message) => {
+      announce(message)
+      setToast({ message, tone: 'ok' })
+      setListTick((n) => n + 1)
+    },
+  })
+
   // UNI-1993: a source row's Open (view only): main downloads a temp copy and opens it in its
   // editor tab as a view-only source; nothing is said when it works, each failure follows the
   // contract (3.4). A click burst (click, click, dblclick) opens one tab, not a stack of them.
@@ -1844,6 +1866,8 @@ export function DocumentsHome({
   // then opens it. No name dialog: the name is asked on the first save.
   const createNow = async (kind: NewDocKind): Promise<void> => {
     if (creatingRef.current || unavailableKinds.has(kind)) return
+    // UNI-3045: no dialog: who is on screen at the press, not after My Folder is made
+    const owner = writeOwner()
     creatingRef.current = true
     setCreating(true)
     try {
@@ -1854,11 +1878,13 @@ export function DocumentsHome({
       const res =
         kind === 'page'
           ? await createPage({
+              ...owner,
               workspaceId: target.workspaceId,
               folderId: folderIdToUse,
               name,
             })
           : await createDocument({
+              ...owner,
               workspaceId: target.workspaceId,
               folderId: folderIdToUse,
               name,
@@ -1898,6 +1924,7 @@ export function DocumentsHome({
 
   const handleUploadDoc = async (
     input: DocTarget & { path: string; name: string },
+    owner = uploadOwner.current,
   ): Promise<ActionOutcome> => {
     const run = ++uploadRunRef.current
     let targetFolderId = input.folderId
@@ -1915,6 +1942,7 @@ export function DocumentsHome({
     uploadIdRef.current = uploadId
     setUploadProgress({ name: input.name, loaded: 0, total: 0 })
     const res = await uploadDocument({
+      ...owner,
       workspaceId: input.workspaceId,
       folderId: targetFolderId,
       path: input.path,
@@ -1966,7 +1994,7 @@ export function DocumentsHome({
 
   // a dropped file that is alone and has no bridge to go through keeps the one-file upload; its refusals have no dialog field, so they are toasts
   const dropSingleFile = async (file: { path: string; name: string }): Promise<void> => {
-    const outcome = await handleUploadDoc({ ...activeTargetFolder, ...file })
+    const outcome = await handleUploadDoc({ ...activeTargetFolder, ...file }, writeOwner())
     if (outcome.ok || outcome.error === 'failed') return
     const error = outcome.error
     setToast({
@@ -2078,7 +2106,7 @@ export function DocumentsHome({
       return
     }
     setDocRename({ doc, error: null, busy: true })
-    const res = await renameDocument(doc.id, fullTitle)
+    const res = await renameDocument(doc.id, fullTitle, writeOwner())
     if (res.ok) {
       setDocRename(null)
       setRenameTick((tick) => tick + 1)
@@ -3792,14 +3820,14 @@ export function DocumentsHome({
                   className="btn btn-secondary dh-toolbar-btn dh-btn-upload"
                   label={t('uhUpload')}
                   withIcon
-                  onPickFiles={() => setUploadModal(true)}
+                  onPickFiles={openUpload}
                   onPickFolder={() => void folderUpload.pick(activeTargetFolder, 'folder')}
                 />
               ) : (
                 <button
                   type="button"
                   className="btn btn-secondary dh-toolbar-btn dh-btn-upload"
-                  onClick={() => setUploadModal(true)}
+                  onClick={openUpload}
                 >
                   <svg
                     width="15"
@@ -4298,6 +4326,7 @@ export function DocumentsHome({
                             onUnstar={starToggle && ((doc) => void handleFavorite(doc, false))}
                             onOpenSource={(source) => void openSourceFile(source)}
                             onDownloadSource={(source) => void downloadSourceFile(source)}
+                            onSaveSource={sourceSave.open}
                             factsFor={otherView ? (id) => otherFacts.get(id) : undefined}
                             rename={
                               docRename
@@ -4383,6 +4412,7 @@ export function DocumentsHome({
                                 }
                                 onOpen={(src) => void openSourceFile(src)}
                                 onDownload={(src) => void downloadSourceFile(src)}
+                                onSave={sourceSave.open}
                               />
                             )}
                           />
@@ -4456,7 +4486,7 @@ export function DocumentsHome({
                     </svg>
                     <span>{t('uhDropRow')}</span>
                     <span aria-hidden="true">·</span>
-                    <button type="button" onClick={() => setUploadModal(true)}>
+                    <button type="button" onClick={openUpload}>
                       {t('uhDropRowPick')}
                     </button>
                   </div>
@@ -4475,7 +4505,9 @@ export function DocumentsHome({
           loadTree={loadFolderTree}
           pickFile={pickUploadFile}
           pickFiles={
-            folderUpload.available ? (target) => folderUpload.pick(target, 'files') : undefined
+            folderUpload.available
+              ? (target) => folderUpload.pick(target, 'files', uploadOwner.current)
+              : undefined
           }
           onUpload={handleUploadDoc}
           progress={uploadProgress}
@@ -4518,6 +4550,7 @@ export function DocumentsHome({
       {docCopy.dialog}
 
       {bulkMove.dialog}
+      {sourceSave.dialog}
       {docPurge.dialog}
 
       {shelvedTrashTarget && (

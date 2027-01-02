@@ -101,6 +101,49 @@ describe('readSections enumerates all sections', () => {
     )
   })
 
+  it('the page vertical alignment is written in schema order, replaced and removed', async () => {
+    const { sectionSettingsFromXml } = await import('../src/index')
+    const sectPr =
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>' +
+      '<w:cols w:space="720"/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>'
+    const settings = sectionSettingsFromXml(sectPr)
+    expect(applySectionSettings(sectPr, settings)).toBe(sectPr)
+    const centred = applySectionSettings(sectPr, { ...settings, vAlign: 'center' })
+    expect(centred).toContain('<w:cols w:space="720"/><w:vAlign w:val="center"/><w:titlePg/>')
+    const read = sectionSettingsFromXml(centred)
+    expect(read.vAlign).toBe('center')
+    const bottom = applySectionSettings(centred, { ...read, vAlign: 'bottom' })
+    expect(bottom.match(/<w:vAlign/g)).toHaveLength(1)
+    expect(bottom).toContain('<w:vAlign w:val="bottom"/>')
+    expect(applySectionSettings(bottom, { ...read, vAlign: 'top' })).toBe(sectPr)
+    expect(applySectionSettings(bottom, { ...read, vAlign: undefined })).toBe(sectPr)
+  })
+
+  it('w:rtlGutter puts the gutter in the right margin; the section direction alone does not', () => {
+    const sectPr = (flags: string) =>
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720" w:gutter="1440"/>' +
+      `<w:cols w:space="720"/>${flags}</w:sectPr>`
+    const rtl = sectionSettingsFromXml(sectPr('<w:bidi/><w:rtlGutter/>'))
+    expect(rtl).toMatchObject({
+      marginLeft: 1800,
+      marginRight: 1800 + 1440,
+      gutter: 1440,
+      rtlGutter: true,
+    })
+    expect(applySectionSettings(sectPr('<w:bidi/><w:rtlGutter/>'), rtl)).toContain(
+      'w:right="1800" w:bottom="1440" w:left="1800"',
+    )
+    expect(applySectionSettings(sectPr('<w:rtlGutter/>'), { ...rtl, marginRight: 100 })).toContain(
+      'w:right="0"',
+    )
+    const bidiOnly = sectionSettingsFromXml(sectPr('<w:bidi/>'))
+    expect(bidiOnly).toMatchObject({ marginLeft: 1800 + 1440, marginRight: 1800 })
+    expect(bidiOnly.rtlGutter).toBeUndefined()
+    const atTop = sectionSettingsFromXml(sectPr('<w:rtlGutter/>'), { gutterAtTop: true })
+    expect(atTop).toMatchObject({ marginTop: 1440 + 1440, marginLeft: 1800, marginRight: 1800 })
+  })
+
   it('negative pgMar top/bottom: absolute value, marked fixed, sign restored on save; gutter widens the left margin', () => {
     const sectPr =
       '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="-1530" w:right="1710" w:bottom="-1710" w:left="4003" w:header="720" w:footer="720" w:gutter="245"/></w:sectPr>'

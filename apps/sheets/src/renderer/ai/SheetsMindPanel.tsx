@@ -13,6 +13,7 @@ import {
   useOverlayDock,
   type MindBoxContents,
   type MindDocumentHost,
+  type UniworkNotice,
 } from '@genoffice/ui'
 
 import { useI18n } from '../i18n/locale'
@@ -22,12 +23,15 @@ import { describeFootprint, type ApplyFootprint } from './apply-footprint'
 import { ClarifyCard } from './ClarifyCard'
 import type { ClarifyQa } from './clarify-receipts'
 import type { SheetsPoint } from './mind-port'
+import { holdFrameRun } from './use-sheets-mind'
 import type { ClarifyQuestion } from './tools'
 import { usePanelWidth } from './use-panel-width'
 
 export interface SheetsMindPanelProps {
   readonly host: MindDocumentHost
   readonly port: MindEditorPort<SheetsPoint>
+  /** the window's Mind notice: what its card says and whether Send is held */
+  readonly notice: UniworkNotice
   /** the open workbook's name */
   readonly documentName: string
   readonly isOpen: boolean
@@ -82,6 +86,7 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
     host: props.host,
     editor: props.port,
     lang,
+    notice: props.notice,
     box: {
       empty: () => true,
       // a question is about the selection it was typed with, however long it waits in the queue,
@@ -93,6 +98,11 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
 
   const { request, compose } = session
   stopRef.current = session.stream.stop
+  // a turn left running and followed again starts no run of the editor's, and is one all the same
+  useEffect(() => {
+    if (!session.joined) return
+    return holdFrameRun(() => stopRef.current?.())
+  }, [session.joined, stopRef])
   useEffect(() => {
     askRef.current = (text) => void request(text)
     return () => {

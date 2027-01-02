@@ -116,7 +116,7 @@ describe('a Selection only message of the PDF panel', () => {
   const pill = () => container.querySelector<HTMLButtonElement>('.ai-scope-only-btn')!
 
   async function mount(sel: Sel) {
-    readyUniworkAi('/docs/doc.pdf')
+    readyUniworkAi()
     ;(window as { pdfApi?: unknown }).pdfApi = {
       getAiSettings: async () => defaultAiSettings(),
       onAiSettingsChanged: () => () => {},

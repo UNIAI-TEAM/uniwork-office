@@ -6066,6 +6066,12 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
           { from: 200, cell: 1, child: 0, tail: true, dy: 10 },
           { from: 200, cell: 1, child: 0, clipTop: 120 },
         ],
+        // where each cell resumes: cell 0 at the turn itself, cell 1 one line
+        // box (40px) above it, so its gap is lifted to the same strip
+        cuts: [
+          { from: 200, cell: 0, lineY: 160, liftPx: 0, beforePx: 0 },
+          { from: 200, cell: 1, lineY: 120, liftPx: 40, beforePx: 0 },
+        ],
       },
     ])
   })
@@ -6111,7 +6117,7 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
       [0, 200],
       [200, 340],
     ])
-    expect(out.rowFills).toEqual([{ blockTop: 0, row: 1, targetPx: 310, extraPx: 10 }])
+    expect(out.rowFills).toEqual([{ blockTop: 0, row: 1, targetPx: 310, extraPx: 10, padPx: 0 }])
     expect(out.rowSplits![0].rules.filter((r) => r.cell === 1)).toEqual([
       { from: 40, cell: 1, child: 2, clipBottom: 150 },
       { from: 40, cell: 1, child: 3, tail: true, hide: true },
@@ -6124,14 +6130,14 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
       [
         makeTableBlock(0, [
           { height: 40 },
-          { height: 310, contentBottom: 300, cells, splitExtra: 10 },
+          { height: 310, contentBottom: 300, cells, splitExtra: 10, splitPad: 0 },
         ]),
       ],
       page,
       350,
       again,
     )
-    expect(again.rowFills).toEqual([{ blockTop: 0, row: 1, targetPx: 310, extraPx: 10 }])
+    expect(again.rowFills).toEqual([{ blockTop: 0, row: 1, targetPx: 310, extraPx: 10, padPx: 0 }])
     expect(again.rowSplits).toEqual(out.rowSplits)
   })
 
@@ -6218,6 +6224,12 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
         { from: 60, cell: 0, child: 1, tail: true, hide: true },
         { from: 80, cell: 0, child: 0, tail: true, dy: 20 },
         { from: 80, cell: 0, child: 0, clipTop: 60 },
+      ],
+      // the second page holds no line of the pair: the cell resumes at the same
+      // line again, lifted over the page it left empty
+      cuts: [
+        { from: 60, cell: 0, lineY: 60, liftPx: 0, beforePx: 0 },
+        { from: 80, cell: 0, lineY: 60, liftPx: 20, beforePx: 0 },
       ],
     })
     // pages that never hold two lines: the rule yields after one held page (no stall)
@@ -6384,7 +6396,7 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
       { from: 400, cell: 1, child: 0, tail: true, dy: 100 },
       { from: 400, cell: 1, child: 0, clipTop: 300 },
     ])
-    expect(out.rowFills).toEqual([{ blockTop: 0, row: 0, targetPx: 550, extraPx: 50 }])
+    expect(out.rowFills).toEqual([{ blockTop: 0, row: 0, targetPx: 550, extraPx: 50, padPx: 0 }])
   })
 
   it('a row whose lines fit but whose bottom cell margin hangs over is not kept: it moves whole when no cell can split', () => {
@@ -6447,6 +6459,7 @@ describe('computeSectionedSlicesF2 — multi-cell rows split per cell (Word row 
       lastFragment: 90,
       target: 90,
       rules: [],
+      cuts: [],
     })
   })
 
@@ -6899,7 +6912,7 @@ describe('row splits cut between line boxes (box-relative clips)', () => {
       { from: 210, cell: 0, child: 0, tail: true, dy: 20 },
       { from: 210, cell: 0, child: 0, clipTop: 160 },
     ])
-    expect(out.rowFills).toEqual([{ blockTop: 0, row: 1, targetPx: 220, extraPx: 20 }])
+    expect(out.rowFills).toEqual([{ blockTop: 0, row: 1, targetPx: 220, extraPx: 20, padPx: 0 }])
   })
 
   it('without a header the boundary at the page bottom leaves the continuation a plain clip', () => {

@@ -41,17 +41,15 @@ async function open(props: Props = {}, focusOpener = true) {
   const element = (p: Props) =>
     createElement(StaticTextDialog, {
       t,
-      titleKey: 'insertTextTitle',
+      title: 'insertTextTitle',
+      undrawable: false,
       text: '',
       size: 14,
       color: '#111111',
-      colorOpen: false,
       align: 'left',
-      colorFieldRef: { current: null },
       onText: () => {},
       onSize: () => {},
       onColor: () => {},
-      onColorOpen: () => {},
       onAlign: () => {},
       onCancel: () => {},
       onConfirm: () => {},
@@ -89,22 +87,20 @@ describe('StaticTextDialog', () => {
     expect(ok.disabled).toBe(false)
   })
 
-  it('cancels on Escape unless the color popover is open, and on backdrop click', async () => {
+  it('cancels on Escape unless the color popover is open, and stays on a backdrop click', async () => {
     const onCancel = vi.fn()
-    const { container, rerender } = await open({ onCancel })
+    const { container } = await open({ onCancel })
     const esc = () =>
       act(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       })
     await esc()
     expect(onCancel).toHaveBeenCalledTimes(1)
-    await rerender({ colorOpen: true })
+    await act(async () => container.querySelector<HTMLElement>('[aria-haspopup]')!.click())
     await esc()
     expect(onCancel).toHaveBeenCalledTimes(1)
-    await act(async () => {
-      container.querySelector<HTMLElement>('.pdf-modal-mask')!.click()
-    })
-    expect(onCancel).toHaveBeenCalledTimes(2)
+    await act(async () => container.querySelector<HTMLElement>('.modal-backdrop')!.click())
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
   it('hands the focus back to the opener on close', async () => {

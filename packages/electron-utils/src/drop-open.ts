@@ -137,7 +137,9 @@ const INSTALLED = Symbol.for('genoffice.drop-open-installed')
  * arbitrary paths because payload construction happens here in the preload
  * world only.
  */
-export function installDropOpenBridge(): void {
+export function installDropOpenBridge(
+  getTargetTabId?: (target: EventTarget | null) => string | undefined,
+): void {
   const holder = globalThis as Record<symbol, boolean | undefined>
   if (typeof window === 'undefined' || holder[INSTALLED]) return
   holder[INSTALLED] = true
@@ -156,12 +158,20 @@ export function installDropOpenBridge(): void {
     const paths = resolveFiles(files, (file) => webUtils.getPathForFile(file))
     if (paths.length) ipcRenderer.send(USER_FILE_PATHS_SEEN_CHANNEL, paths)
   }
-  window.addEventListener('drop', (ev) => {
-    if (ev.isTrusted) record(ev.dataTransfer?.files)
-  }, true)
-  window.addEventListener('paste', (ev) => {
-    if (ev.isTrusted) record(ev.clipboardData?.files)
-  }, true)
+  window.addEventListener(
+    'drop',
+    (ev) => {
+      if (ev.isTrusted) record(ev.dataTransfer?.files)
+    },
+    true,
+  )
+  window.addEventListener(
+    'paste',
+    (ev) => {
+      if (ev.isTrusted) record(ev.clipboardData?.files)
+    },
+    true,
+  )
 
   window.addEventListener('drop', (ev: DragEvent) => {
     // first: something in the page already claimed this drop (image insert,
@@ -174,6 +184,9 @@ export function installDropOpenBridge(): void {
     const payload = paths.filter((p) => OPENABLE_DOC_RE.test(p) || KNOWN_UNSUPPORTED_DOC_RE.test(p))
     ev.preventDefault()
     if (payload.length === 0) return
-    ipcRenderer.send(DROP_OPEN_CHANNEL, payload.slice(0, MAX_DROPPED_FILES))
+    const pathsToOpen = payload.slice(0, MAX_DROPPED_FILES)
+    const targetTabId = getTargetTabId?.(ev.target)
+    if (targetTabId) ipcRenderer.send(DROP_OPEN_CHANNEL, pathsToOpen, targetTabId)
+    else ipcRenderer.send(DROP_OPEN_CHANNEL, pathsToOpen)
   })
 }

@@ -1,6 +1,6 @@
 import type { ParsedDoc, TableModel } from '@genoffice/docx-engine'
 import { resolveDeclaredFace } from './font-resolve'
-import { textHasCjk } from './line-metrics'
+import { embeddedFaceLoaded, textHasCjk } from './line-metrics'
 import { BUNDLED_FONTS, cssFontFamily, isBundledFont } from './text-layout/font-rules'
 
 const GENERIC = new Set(['serif', 'sans-serif', 'monospace'])
@@ -194,28 +194,41 @@ function fontAliases(name: string): string[] {
 function declaredFontPresent(cx: CanvasRenderingContext2D, name: string): boolean {
   const aliases = fontAliases(name)
   if (aliases.length > 1) return aliases.some((alias) => declaredFontPresent(cx, alias))
-  if (!isBundledFont(name)) return fontAvailableIn(cx, name)
   const face = resolveDeclaredFace(name)
-  if (!face || face.substituted) return false
-  return face.source === 'installed' || face.source === 'embedded'
+  // an embedded subset can hold none of the glyphs the canvas probe draws (genoffice#3496)
+  if (embeddedFaceLoaded(name) || (face?.source === 'embedded' && !face.substituted)) return true
+  if (!isBundledFont(name)) return fontAvailableIn(cx, name)
+  return !!face && !face.substituted && face.source === 'installed'
 }
 
 export interface FontSubstitution {
   name: string
   /** first available family in the fallback chain, null = only bundled fallback left */
   substitute: string | null
+  /** the substitute is the user's pick in Font Substitution, not the app's own choice */
+  chosen?: true
 }
 
 /**
  * Declared fonts that don't resolve on this system, with the family that
  * actually renders instead (substitution used to be silent).
  */
-export function checkMissingFonts(names: string[]): FontSubstitution[] {
+export function checkMissingFonts(
+  names: string[],
+  /** the stand-in the user picked for a missing font, if any */
+  chosen: (name: string) => string | null = () => null,
+): FontSubstitution[] {
   if (typeof document === 'undefined') return []
   const cx = ctx2d()
   if (!cx) return []
   const out: FontSubstitution[] = []
   for (const name of names) {
+    // a picked stand-in answers to the missing font's name, so the probe below would call it installed
+    const pick = chosen(name)
+    if (pick) {
+      out.push({ name, substitute: pick, chosen: true })
+      continue
+    }
     if (declaredFontPresent(cx, name)) continue
     const chain = cssFontFamily(name)
       .split(',')

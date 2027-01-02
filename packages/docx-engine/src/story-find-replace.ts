@@ -1,4 +1,4 @@
-import { decodeXmlText as decodeEntities } from './xml-attributes'
+import { decodeEntities } from './parse-xml-text'
 import { escapeXmlText } from './xml-utils'
 
 export interface StoryFindReplaceResult {

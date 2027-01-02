@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from '../src/renderer/App'
+import { SAVE_REFUSED_LABELS } from '@genoffice/ui'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 
 vi.mock('../src/renderer/ai/AiPanel', () => ({
@@ -286,5 +287,45 @@ describe('markdown App on a UniWork copy', () => {
     expect(h.api.save).toHaveBeenCalledTimes(1)
     await press({ key: 'F12', code: 'F12' })
     expect(h.api.save.mock.calls.at(-1)?.[0]).toMatchObject({ mode: 'saveAs' })
+  })
+})
+
+describe('markdown App when the file refuses the write (S01)', () => {
+  const REFUSED = { ok: false, error: "EACCES: permission denied, open 'notes.md'" }
+  const modes = (h: Harness) =>
+    h.api.save.mock.calls.map((call) => (call[0] as { mode: string }).mode)
+  const ctrlS = async () => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
+    })
+    await settle()
+  }
+
+  it('goes on to Save As once when the person asked for the Save', async () => {
+    const h = await mount({ bound: false, readOnly: false })
+    open.push(h)
+    h.api.save.mockResolvedValueOnce(REFUSED).mockResolvedValue({ ok: true, path: PATH })
+    await ctrlS()
+    expect(modes(h)).toEqual(['save', 'saveAs'])
+  })
+
+  it('keeps the reason in the status bar when Save As is cancelled too', async () => {
+    const h = await mount({ bound: false, readOnly: false }, REFUSED)
+    open.push(h)
+    await ctrlS()
+    expect(modes(h)).toEqual(['save', 'saveAs'])
+    expect(h.container.querySelector('.status-save')?.textContent).toBe(SAVE_REFUSED_LABELS.en)
+  })
+
+  it("only reports when a tool's unattended save is refused", async () => {
+    const h = await mount({ bound: false, readOnly: false }, REFUSED)
+    open.push(h)
+    const request = { id: 4, unattended: true, reply: vi.fn() }
+    await act(async () =>
+      (h.saveRequest() as unknown as (mode: string, r: typeof request) => void)('save', request),
+    )
+    await settle()
+    expect(modes(h)).toEqual(['save'])
+    expect(request.reply).toHaveBeenCalledWith(false)
   })
 })

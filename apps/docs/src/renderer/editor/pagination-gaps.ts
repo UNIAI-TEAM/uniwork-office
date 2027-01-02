@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { LineAnchor } from '../pagination'
 import type { RowFillPatch } from '../pagination-types'
 import { rangeSlot } from '../dom-range'
+import { stripResizeChrome } from './table-resize-cursor'
 import { additiveParagraphSpacing, autoLineMultOf } from '../line-metrics'
 import type { PlanOf } from '../pagination-plan'
 import {
@@ -19,11 +20,18 @@ import {
 } from '../pagination-cuts'
 import { pageOfY as pageOfCut } from '../pagination-slices'
 import { TopLevelPositions } from './top-level-pos'
+import { unobserved } from './unobserved'
 import { appliedFloatShift, floatShiftTarget, layoutHealth, writeFloatShift } from './layout-health'
 
 const anchorRange = rangeSlot()
 
 const key = new PluginKey<DecorationSet>('paginationGaps')
+
+/** where the page gaps stand in the document, ascending */
+export function pageGapPositions(state: EditorState): number[] {
+  const gaps = key.getState(state)?.find(undefined, undefined, (spec) => spec.gapKind != null)
+  return (gaps ?? []).map((d) => d.from).sort((x, y) => x - y)
+}
 
 /**
  * The decoration metas of one pagination pass, dispatched as a single
@@ -210,7 +218,13 @@ export function rowFillAttrs(
   targetPx: number,
   extraPx = 0,
   gapPx = 0,
-): { style: string; 'data-row-fill': '1'; 'data-split-extra'?: string } {
+  padPx?: number,
+): {
+  style: string
+  'data-row-fill': '1'
+  'data-split-extra'?: string
+  'data-split-pad'?: string
+} {
   // the target is a row pitch (tr top to tr top, table edge for an edge row): the
   // part outside the tr box would otherwise be added once per pass
   const h = Math.round(targetPx - gapPx)
@@ -221,6 +235,7 @@ export function rowFillAttrs(
     style: `height:${h}px`,
     'data-row-fill': '1',
     ...(extra > 0 ? { 'data-split-extra': extra.toFixed(1) } : {}),
+    ...(extra > 0 && padPx !== undefined ? { 'data-split-pad': padPx.toFixed(1) } : {}),
   }
 }
 
@@ -273,20 +288,25 @@ export function rowFillsSig(fills: readonly RowFillPatch[]): string {
 /** Apply/replace the split-row height patches (an empty list clears them). */
 export function setRowFills(
   view: EditorView,
-  fills: Array<{ el: Element; targetPx: number; extraPx?: number }>,
+  fills: Array<{ el: Element; targetPx: number; extraPx?: number; padPx?: number }>,
   batch?: LayoutBatch,
   zoomFactor = 1,
 ): void {
   const decos: Decoration[] = []
   for (const [i, fill] of fills.entries()) {
-    const attrs = rowFillAttrs(fill.targetPx, fill.extraPx, rowGapPx(fill.el, zoomFactor))
+    const attrs = rowFillAttrs(
+      fill.targetPx,
+      fill.extraPx,
+      rowGapPx(fill.el, zoomFactor),
+      fill.padPx,
+    )
     try {
       const $inside = view.state.doc.resolve(view.posAtDOM(fill.el, 0))
       for (let d = $inside.depth; d > 0; d--) {
         if ($inside.node(d).type.name !== 'docTableRow') continue
         decos.push(
           Decoration.node($inside.before(d), $inside.after(d), attrs, {
-            key: `row-fill-${i}-${attrs.style}-${attrs['data-split-extra'] ?? ''}`,
+            key: `row-fill-${i}-${attrs.style}-${attrs['data-split-extra'] ?? ''}-${attrs['data-split-pad'] ?? ''}`,
           }),
         )
         break
@@ -624,6 +644,12 @@ export function isPageTurn(el: Element): boolean {
   return el.classList.contains('page-gap') && !el.classList.contains('page-gap-carry')
 }
 
+export function gapWidgetTops(pm: HTMLElement, origin: number, factor: number): number[] {
+  return Array.from(pm.querySelectorAll<HTMLElement>(PAGE_TURN_SEL)).map(
+    (el) => (el.getBoundingClientRect().top - origin) / factor,
+  )
+}
+
 /** one read after setPageGaps: where the page-turn widgets landed, in flow px
  *  from `origin` (the first page's content top on screen) */
 export function stampGapFlowTops(
@@ -632,11 +658,29 @@ export function stampGapFlowTops(
   origin: number,
   factor: number,
 ): void {
-  const tops = Array.from(pm.querySelectorAll<HTMLElement>(PAGE_TURN_SEL)).map(
-    (el) => (el.getBoundingClientRect().top - origin) / factor,
-  )
+  const tops = gapWidgetTops(pm, origin, factor)
   if (!learnGapFlowTops(cuts, tops))
     pageReaderShadow.report('gapCount', tops.length, cuts.filter((c) => c.gap).length)
+}
+
+/**
+ * The space a page lead loses on screen once its margin-top is zeroed: its
+ * margin less the part the previous block's own space after already covers,
+ * which stays above the gap. `flowSpacePx` is the space between the two as
+ * measured in the single natural flow (BlockBox.flowSpaceAfterPx); where the
+ * pass has none, the two margins collapse to the larger. The margins are read
+ * while the natural measuring state keeps the lead's declared one.
+ */
+export function droppedLeadSpacePx(
+  el: HTMLElement,
+  prev: HTMLElement | undefined,
+  flowSpacePx: number | undefined,
+): number {
+  const mt = parseFloat(getComputedStyle(el).marginTop) || 0
+  if (mt <= 0.5 || !prev) return 0
+  const kept = Math.max(0, parseFloat(getComputedStyle(prev).marginBottom) || 0)
+  const drop = Math.min(mt, (flowSpacePx ?? Math.max(mt, kept)) - kept)
+  return drop > 0.5 ? drop : 0
 }
 
 /** gap builder output → PageCut gap facts (applyGapLedger); carry spacers have no page */
@@ -646,7 +690,7 @@ export function gapLedgerOf(
 ): GapLedgerEntry[] {
   const out: GapLedgerEntry[] = []
   for (const gap of gaps) {
-    if (gap.page === undefined || ('el' in gap && gap.carryPx !== undefined)) continue
+    if (gap.page === undefined || gap.peer || ('el' in gap && gap.carryPx !== undefined)) continue
     const m = gap.metrics
     const kind: GapKind = 'el' in gap ? 'block' : (gap.kind ?? 'inline')
     const cut = kind === 'cut'
@@ -660,8 +704,9 @@ export function gapLedgerOf(
       ...(!cut && m.sectionMarginTop !== undefined
         ? { topPushPx: Math.max(0, m.marginTop - m.sectionMarginTop) }
         : {}),
-      pullUpPx: cut || kind === 'table' ? 0 : (gap.pullUp ?? 0),
+      pullUpPx: cut || (kind === 'table' && gap.columnTopPx === undefined) ? 0 : (gap.pullUp ?? 0),
       repeatHeaderPx: gap.repeatHeaderPx ?? 0,
+      ...(!cut && gap.leadDropPx ? { leadDropPx: gap.leadDropPx } : {}),
       ...(gap.floatGap ? { floatGap: true } : {}),
       ...(m.pageLeft !== undefined && m.pageWidth !== undefined
         ? { pageBox: { left: m.pageLeft, width: m.pageWidth } }
@@ -712,7 +757,10 @@ export function makeGapEl(m: GapMetrics, kind: GapKind, cols?: number): HTMLElem
     // painting can leak the neighboring row's border/fill through a cell-less
     // display:table-row, leaving a colored remnant in the gray page gutter.
     gap.className = 'page-gap page-gap-inline page-gap-table'
+    // a row that is not a header row, for the table styles' header-run selector
+    gap.setAttribute('data-gap-row', '')
     const cell = document.createElement('td')
+    cell.className = 'page-gap-table-cell'
     // colSpan must equal the table's real column count: a larger span widens the
     // column grid, and in a fixed-layout table WITHOUT a <colgroup> (AI-inserted
     // tables carry no colWidthsPct) Chromium then splits width:100% across all
@@ -758,6 +806,8 @@ export type PageGapSpec = {
   /** page forced by an explicit break (w:br page / pageBreakBefore): Word drops the
    *  lead block's space-before, so a node decoration zeroes its margin-top */
   suppressLeadMt?: boolean
+  /** how far suppressLeadMt lifts the flow below the gap (px, droppedLeadSpacePx) */
+  leadDropPx?: number
   /** page forced by the lead's own break that keeps part of its space before:
    *  a node decoration sets its margin-top to this (px) */
   leadMtPx?: number
@@ -776,11 +826,32 @@ export type PageGapSpec = {
   page?: number
   /** rendered height of the repeated header clones below a table gap */
   repeatHeaderPx?: number
+  /** in-table gap of a table painted through several columns (ColumnTableShape):
+   *  the gap's top from the top of the table's container */
+  columnTopPx?: number
   /** in-table gap of a split floating table: moves the float, not the flow */
   floatGap?: true
   /** table gaps: the host table's real column count (the spanning cell's colSpan
    *  must not widen the column grid — see makeGapEl) */
   cols?: number
+  /** in-cell gap of a row split over cells: how far the cell's next line sits
+   *  above the page turn, and the space-before it keeps below the page top (px).
+   *  Both are margins, so every cell's band covers the same strip */
+  liftPx?: number
+  beforePx?: number
+  /** another cell's gap of the same page turn: drawn, but no page of its own */
+  peer?: true
+  /** the widget sits after its position (a gap closing the paragraph before
+   *  the one the page opens with, whose first line keeps its indent and marker) */
+  after?: true
+  /** in-cell gap of a split row in a table that repeats header rows: the height
+   *  their clones take below the gap in every cell (px); the turn's own gap
+   *  draws them (repeatHeaderEls) on the table's column grid (repeatCols) */
+  repeatPx?: number
+  repeatCols?: Element | null
+  /** in-cell gap: the split row's extent from the gap's left edge (px) and the
+   *  borders closing it at the page foot and reopening it at the next head */
+  rowEdge?: { left: number; width: number; foot: string; head: string }
 } & (
   | {
       el: HTMLElement
@@ -796,16 +867,70 @@ function gapContentKey(gap: PageGapSpec): string {
   const m = gap.metrics
   // boundaryY in the key: a reused widget must not keep a stale boundary
   // (cols too: a table-structure edit must rebuild the spanning cell)
-  const mKey = `${m.marginTop},${m.marginBottom},${m.bodyMarginBottom ?? -1},${m.marginLeft},${m.marginRight},${Math.round(gap.pullUp ?? 0)},${gap.turnPull === undefined ? '' : Math.round(gap.turnPull)},${Math.round(gap.boundaryY ?? -1)},${gap.cols ?? 0},${Math.round(m.pageLeft ?? -1)}`
-  return `${mKey}${gap.notesKey ? `-${gap.notesKey}` : ''}${gap.hfKey ? `-${gap.hfKey}` : ''}`
+  const mKey = `${m.marginTop},${m.marginBottom},${m.bodyMarginBottom ?? -1},${m.marginLeft},${m.marginRight},${Math.round(gap.pullUp ?? 0)},${gap.turnPull === undefined ? '' : Math.round(gap.turnPull)},${Math.round(gap.boundaryY ?? -1)},${gap.cols ?? 0},${Math.round(m.pageLeft ?? -1)},${(gap.leadDropPx ?? 0).toFixed(1)}${gap.columnTopPx === undefined ? '' : `,c${gap.columnTopPx.toFixed(1)}`}`
+  const split =
+    gap.liftPx === undefined
+      ? ''
+      : `,${gap.liftPx.toFixed(1)},${(gap.beforePx ?? 0).toFixed(1)}${gap.peer ? 'p' : ''}${gap.after ? 'a' : ''}`
+  const e = gap.rowEdge
+  const edge = e ? `,${Math.round(e.left)},${Math.round(e.width)},${e.foot},${e.head}` : ''
+  const repeat =
+    gap.repeatPx === undefined ? '' : `,r${gap.repeatPx.toFixed(1)}-${gap.repeatHeaderKey ?? ''}`
+  return `${mKey}${split}${edge}${repeat}${gap.notesKey ? `-${gap.notesKey}` : ''}${gap.hfKey ? `-${gap.hfKey}` : ''}`
 }
 
 /** A gap's element: the band plus its footnote area and header/footer strips */
 function buildGapEl(gap: PageGapSpec, as: GapKind): HTMLElement {
   const el = makeGapEl(gap.metrics, as, gap.cols)
-  // margins don't apply to table-rows and cuts are zero-height markers;
-  // tables inside mixed-column regions are out of scope anyway (v1)
+  // margins don't apply to table-rows and cuts are zero-height markers; a table
+  // running on through columns takes its rows' pull into its own flow height
   if (gap.pullUp && as !== 'cut' && as !== 'table') el.style.marginTop = `-${gap.pullUp}px`
+  if (gap.leadDropPx) el.dataset.leadDrop = gap.leadDropPx.toFixed(1)
+  if (gap.columnTopPx !== undefined && as === 'table') {
+    el.classList.add('page-gap-coltable')
+    el.style.setProperty('--ct-gap-y', `${Math.round(gap.columnTopPx * 100) / 100}px`)
+  }
+  if (gap.liftPx !== undefined && as === 'cell') {
+    el.classList.add('page-gap-split')
+    el.style.setProperty('--gap-lift', `${gap.liftPx.toFixed(1)}px`)
+    // below the repeated header when there is one (the spacer carries it)
+    const before = gap.repeatPx === undefined ? (gap.beforePx ?? 0) : 0
+    el.style.setProperty('--gap-before', `${before.toFixed(1)}px`)
+    // a peer draws the band in its own cell but is no page turn: every reader
+    // of `.page-gap` counts one gap per page
+    if (gap.peer) el.classList.replace('page-gap', 'page-gap-peer')
+  }
+  if (gap.rowEdge && as === 'cell') {
+    const { left, width, foot, head } = gap.rowEdge
+    const headerRows = gap.repeatPx !== undefined ? gap.repeatHeaderEls : undefined
+    if (headerRows?.length) {
+      // not a <table>: its rows must not read as rows of a table of their own
+      const grid = document.createElement('div')
+      grid.className = 'page-repeat-grid'
+      grid.style.left = `${left.toFixed(1)}px`
+      grid.style.width = `${width.toFixed(1)}px`
+      if (gap.repeatCols) grid.appendChild(gap.repeatCols.cloneNode(true))
+      // a hidden last row, so the header's own last row keeps its inside border
+      const tail = document.createElement('tr')
+      tail.className = 'page-repeat-header'
+      tail.hidden = true
+      grid.append(...headerRows, tail)
+      el.appendChild(grid)
+    }
+    for (const [side, border] of [
+      ['foot', foot],
+      // the repeated header opens the next page with its own top border
+      ['head', headerRows?.length ? '' : head],
+    ] as const) {
+      if (!border) continue
+      const line = document.createElement('div')
+      line.className = `page-gap-row-edge page-gap-row-${side}`
+      line.style.left = `${left.toFixed(1)}px`
+      line.style.width = `${width.toFixed(1)}px`
+      line.style.setProperty('--row-edge', border)
+      el.appendChild(line)
+    }
+  }
   if (gap.turnPull !== undefined && as === 'inline') {
     el.classList.add('page-gap-turn')
     el.style.setProperty('--gap-turn-mt', `${Math.round(-gap.turnPull * 100) / 100 || 0}px`)
@@ -829,6 +954,9 @@ export function setPageGaps(
    *  (not page-gap: page-boundary consumers must not count it as a page) */
   firstPageEls?: { els: HTMLElement[]; key: string },
   batch?: LayoutBatch,
+  /** the last page's floating footer pictures (earlier pages get theirs via the
+   *  gap under them): a zero-height page-float-host widget at the document end */
+  lastPageEls?: { els: HTMLElement[]; key: string },
 ): void {
   const positions = new TopLevelPositions(view)
   const decos: Decoration[] = []
@@ -847,11 +975,27 @@ export function setPageGaps(
       ),
     )
   }
+  if (lastPageEls?.els.length) {
+    decos.push(
+      Decoration.widget(
+        view.state.doc.content.size,
+        () => {
+          const wrap = document.createElement('div')
+          wrap.className = 'page-float-host page-last-floats'
+          wrap.contentEditable = 'false'
+          for (const el of lastPageEls.els) wrap.appendChild(el)
+          return wrap
+        },
+        { side: 1, key: `page-last-floats-${lastPageEls.key}` },
+      ),
+    )
+  }
   let ordinal = -1
   for (const gap of gaps) {
     ordinal++
     let pos: number
     let kind: GapKind
+    let side = -1
     if ('el' in gap) {
       kind = 'block'
       try {
@@ -906,10 +1050,11 @@ export function setPageGaps(
     } else {
       pos = gap.pos
       kind = gap.kind ?? 'inline'
+      if (gap.after) side = 1
     }
     const toDOM = () => buildGapEl(gap, kind)
     const spec: GapWidgetSpec = {
-      side: -1,
+      side,
       // keyed by page ordinal, NOT pos: edits above a gap shift its mapped
       // position without changing the page, so an ordinal key lets sameGaps
       // skip the dispatch entirely and lets PM reuse the widget DOM when a
@@ -922,6 +1067,28 @@ export function setPageGaps(
       stopEvent: inOpenStrip,
     }
     decos.push(Decoration.widget(pos, toDOM, spec))
+    if (kind === 'cell' && gap.repeatPx !== undefined) {
+      const { repeatPx, beforePx = 0, peer } = gap
+      decos.push(
+        Decoration.widget(
+          pos,
+          () => {
+            // the room the repeated header rows take in this cell; a peer's is
+            // drawn only, like its gap
+            const spacer = document.createElement('div')
+            spacer.className = `page-gap-inline page-repeat-spacer${peer ? ' page-gap-peer' : ''}`
+            spacer.contentEditable = 'false'
+            spacer.style.height = `${repeatPx.toFixed(1)}px`
+            spacer.style.marginBottom = `${beforePx.toFixed(1)}px`
+            return spacer
+          },
+          {
+            side,
+            key: `page-gap-rs-${ordinal}-${repeatPx.toFixed(1)}-${beforePx.toFixed(1)}-${peer ? 'p' : ''}`,
+          },
+        ),
+      )
+    }
     // repeated header rows (w:tblHeader) directly after the table gap: one widget per
     // cloned tr, side 0 so they land between the gap (side -1) and the split row
     if (kind === 'table' && gap.repeatHeaderEls?.length) {
@@ -1830,8 +1997,9 @@ function fitPhantomRows(
     cells: Array<[HTMLTableCellElement, number, number]>
   }> = []
   for (const tr of Array.from(table.rows)) {
+    if (tr.classList.contains('doc-col-seam-turn')) continue
     if (isPhantom(tr)) {
-      const isGap = tr.classList.contains('page-gap')
+      const isGap = tr.matches('.page-gap, .doc-col-seam')
       let col = 0
       let host: HTMLTableCellElement | null = null
       let hostCol = 0
@@ -1912,6 +2080,7 @@ function fitPhantomRows(
       )
       if (!copy) {
         copy = td.cloneNode(true) as HTMLElement
+        stripResizeChrome(copy)
         copy.hidden = false
         copy.removeAttribute('id')
         copy.classList.add('page-rh-over')
@@ -1938,6 +2107,7 @@ export function syncPhantomRowspans(root: HTMLElement): void {
   const isPhantom = (tr: HTMLTableRowElement) =>
     tr.classList.contains('page-gap') || tr.classList.contains('page-repeat-header')
   const grown = new Set<HTMLTableCellElement>()
+  const cutSpans: Array<[HTMLTableCellElement, HTMLTableRowElement, HTMLTableRowElement]> = []
   const withPhantoms: HTMLTableElement[] = []
   for (const table of Array.from(root.querySelectorAll('table'))) {
     const real: HTMLTableRowElement[] = []
@@ -1946,6 +2116,8 @@ export function syncPhantomRowspans(root: HTMLElement): void {
     let pending = 0
     let hasPhantom = false
     for (const tr of Array.from(table.rows)) {
+      // it stands in for the gap row beside it, never next to it in the grid
+      if (tr.classList.contains('doc-col-seam-turn')) continue
       if (isPhantom(tr)) {
         pending++
         hasPhantom = true
@@ -1962,9 +2134,14 @@ export function syncPhantomRowspans(root: HTMLElement): void {
         if (base <= 1) continue
         // phantoms strictly inside the span [start, start+base): each boundary counts once
         let extra = 0
-        for (let r = start + 1; r < Math.min(start + base, real.length); r++)
+        let resume = -1
+        for (let r = start + 1; r < Math.min(start + base, real.length); r++) {
+          if (resume < 0 && phantomsBefore[r] > 0 && hasGapBefore(real[r])) resume = r
           extra += phantomsBefore[r]
+        }
         if (extra === 0) continue
+        if (resume >= 0 && !table.classList.contains('doc-col-table'))
+          cutSpans.push([td, tr, real[resume]])
         if (td.getAttribute('data-base-rowspan') !== String(base))
           td.setAttribute('data-base-rowspan', String(base))
         if (td.rowSpan !== base + extra) td.rowSpan = base + extra
@@ -1982,6 +2159,136 @@ export function syncPhantomRowspans(root: HTMLElement): void {
   }
   // after the restore: the occupancy below reads the final rowspans
   for (const table of withPhantoms) fitPhantomRows(table, isPhantom)
+  // collapsed gap rows have no height to read
+  if (root.classList.contains('measuring-natural')) return
+  const placed = new Set<HTMLTableCellElement>()
+  for (const [td, tr, resume] of cutSpans) if (placeCutSpan(td, tr, resume)) placed.add(td)
+  for (const td of Array.from(root.querySelectorAll<HTMLTableCellElement>('[data-vm-cut]')))
+    if (!placed.has(td)) clearCutSpan(td)
+}
+
+function hasGapBefore(tr: HTMLTableRowElement): boolean {
+  for (let p = tr.previousElementSibling; p; p = p.previousElementSibling) {
+    if (p.classList.contains('page-gap')) return true
+    if (!p.classList.contains('page-repeat-header')) return false
+  }
+  return false
+}
+
+/** Word aligns a merged cell inside its part above the page cut (`room`); blocks that do not fit open the next part */
+export function cutSpanPlacement(
+  align: 'top' | 'middle' | 'bottom',
+  room: number,
+  blocks: ReadonlyArray<{ top: number; bottom: number }>,
+): { fit: number; lead: number } {
+  let fit = 0
+  while (fit < blocks.length && blocks[fit].bottom <= room + 0.5) fit++
+  const slack = Math.max(0, room - (fit > 0 ? blocks[fit - 1].bottom : 0))
+  return { fit, lead: align === 'middle' ? slack / 2 : align === 'bottom' ? slack : 0 }
+}
+
+function clearCutSpan(td: HTMLElement): void {
+  td.removeAttribute('data-vm-cut')
+  for (const v of ['--vm-lead', '--vm-over', '--vm-gap']) td.style.removeProperty(v)
+  for (const el of Array.from(td.querySelectorAll(':scope > [data-vm-part]')))
+    el.removeAttribute('data-vm-part')
+}
+
+function placeCutSpan(
+  td: HTMLTableCellElement,
+  row: HTMLTableRowElement,
+  resume: HTMLTableRowElement,
+): boolean {
+  let gapTop: HTMLElement = resume
+  for (let p = resume.previousElementSibling; p instanceof HTMLTableRowElement;) {
+    if (!p.classList.contains('page-gap') && !p.classList.contains('page-repeat-header')) break
+    gapTop = p
+    p = p.previousElementSibling
+  }
+  const zoom = td.offsetHeight > 0 ? td.getBoundingClientRect().height / td.offsetHeight : 0
+  if (!(zoom > 0)) return false
+  const y = gapTop.getBoundingClientRect().top
+  return stampCutSpan(
+    td,
+    (y - row.getBoundingClientRect().top) / zoom,
+    (resume.getBoundingClientRect().top - y) / zoom,
+  )
+}
+
+/** `above`: cell top to the cut; `gap`: what the canvas draws between the two parts */
+function stampCutSpan(td: HTMLTableCellElement, above: number, gap: number): boolean {
+  const win = td.ownerDocument.defaultView
+  if (!win || above <= 0 || td.querySelector('.page-gap')) return false
+  const flow = Array.from(td.children).filter((el): el is HTMLElement => {
+    if (!(el instanceof HTMLElement) || el.offsetHeight <= 0) return false
+    const pos = win.getComputedStyle(el).position
+    return pos !== 'absolute' && pos !== 'fixed'
+  })
+  if (flow.length === 0) return false
+  const cs = win.getComputedStyle(td)
+  const origin = flow[0].offsetTop - (parseFloat(win.getComputedStyle(flow[0]).marginTop) || 0)
+  const blocks = flow.map((el) => ({
+    top: el.offsetTop - origin,
+    bottom: el.offsetTop - origin + el.offsetHeight,
+  }))
+  const va = td.style.verticalAlign
+  const align = va === 'middle' || va === 'bottom' ? va : 'top'
+  const room = above - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+  const { fit, lead } = cutSpanPlacement(align, room, blocks)
+  if (fit === blocks.length && lead < 0.05) return false
+  const setVar = (name: string, px: number) => {
+    const v = `${px.toFixed(1)}px`
+    if (td.style.getPropertyValue(name) !== v) td.style.setProperty(name, v)
+  }
+  if (!td.hasAttribute('data-vm-cut')) td.setAttribute('data-vm-cut', '')
+  setVar('--vm-lead', lead)
+  setVar('--vm-over', fit < blocks.length ? above - blocks[fit].top : 0)
+  setVar('--vm-gap', gap)
+  for (const el of Array.from(td.querySelectorAll(':scope > [data-vm-part]')))
+    if (!flow.includes(el as HTMLElement)) el.removeAttribute('data-vm-part')
+  flow.forEach((el, i) => {
+    const part = i < fit ? 'fit' : 'over'
+    if (el.getAttribute('data-vm-part') !== part) el.setAttribute('data-vm-part', part)
+  })
+  return true
+}
+
+/** the print preview's canvas has no gap rows: cells a page start crosses between rows are stamped before cloning */
+export function stampCutSpansAt(
+  root: HTMLElement,
+  pageStarts: readonly number[],
+  yOf: (clientY: number) => number,
+): void {
+  unobserved(root, () => stampCutSpans(root, pageStarts, yOf))
+}
+
+function stampCutSpans(
+  root: HTMLElement,
+  pageStarts: readonly number[],
+  yOf: (clientY: number) => number,
+): void {
+  const placed = new Set<HTMLElement>()
+  const cells = pageStarts.length
+    ? Array.from(root.querySelectorAll<HTMLTableCellElement>('td[rowspan], th[rowspan]'))
+    : []
+  for (const td of cells) {
+    const tr = td.parentElement
+    if (td.rowSpan <= 1 || !(tr instanceof HTMLTableRowElement)) continue
+    const rect = td.getBoundingClientRect()
+    const top = yOf(rect.top)
+    const bottom = yOf(rect.bottom)
+    const cut = pageStarts.find((y) => y > top + 1 && y < bottom - 1)
+    if (cut === undefined) continue
+    let row: Element | null = tr.nextElementSibling
+    for (let n = 1; n < td.rowSpan && row; n++, row = row.nextElementSibling) {
+      const rowTop = yOf(row.getBoundingClientRect().top)
+      if (Math.abs(rowTop - cut) > 2) continue
+      if (stampCutSpan(td, rowTop - top, 0)) placed.add(td)
+      break
+    }
+  }
+  for (const td of Array.from(root.querySelectorAll<HTMLTableCellElement>('[data-vm-cut]')))
+    if (!placed.has(td)) clearCutSpan(td)
 }
 
 const decoKey = (d: Decoration) => `${d.from}:${(d.spec as { key?: string }).key ?? ''}`
@@ -2042,8 +2349,9 @@ export function syncFloatShifts(
     )) {
       if (insideFloatTable(el)) continue
       const r = el.getBoundingClientRect()
-      gaps.push({ v: (r.top - origin - acc) / factor, h: r.height })
-      acc += r.height
+      const h = r.height - (parseFloat(el.dataset.leadDrop ?? '') || 0) * factor
+      gaps.push({ v: (r.top - origin - acc) / factor, h })
+      acc += h
     }
     return gaps
   }
@@ -2092,31 +2400,43 @@ export function syncFloatShifts(
     return f.top + (f.height ?? 0) <= cut.end + cut.padPx + 1
   }
   const curTops = floats.map((f) => f.el.getBoundingClientRect().top)
-  floats.forEach((f, i) => {
-    // page-absolute V boxes render on their ANCHOR's page at the page-relative
-    // Y (Word): pinned tops already are page coords, pageRelV tops carry the
-    // anchor position. Flow-positioned boxes keep their virtual Y, offset by
-    // the gaps above their anchor (or above the box itself once it spills).
-    const abs = !!(f.pinned || f.pageRelV)
-    const ref = abs || anchorPageHolds(f) ? (f.anchorTop ?? f.top) + 0.5 : f.top
-    const place = layout ? fromCuts(ref, abs) : fromDom(ref, abs)
-    if (layout && gaps) {
-      const dom = fromDom(ref, abs)
-      const widgetTop = place.widgetTop ?? place.pageStart
-      if (Math.abs(dom.pageStart - widgetTop) >= 0.5 || Math.abs(dom.above - place.above) > 1)
-        pageReaderShadow.report(
-          'floatShift',
-          `${dom.pageStart.toFixed(1)}+${dom.above.toFixed(1)}`,
-          `${widgetTop.toFixed(1)}+${place.above.toFixed(1)}`,
-          `ref ${ref.toFixed(1)}`,
-        )
-    }
-    const { above, pageStart, pagePush } = place
-    // page-edge V offsets count from the pgMar top, not the header-pushed flow start
-    const rel = f.pageRelV ? f.top - (f.anchorTop ?? 0) - (f.pageRelFromPage ? pagePush : 0) : f.top
-    const desired = origin + (pageStart + rel) * factor + above
-    writeFloatShift(f.el, appliedFloatShift(f.el) + (desired - curTops[i]) / factor)
-  })
+  // tops are measured in the single flow: a box that follows its paragraph
+  // moves with the column block that carries it
+  const columnShiftOf = (el: HTMLElement): number => {
+    const block = el.closest<HTMLElement>('.doc-col-block')
+    return block ? parseFloat(getComputedStyle(block).getPropertyValue('--col-dy')) || 0 : 0
+  }
+  // A floating frame is an editable paragraph. Observed style writes to
+  // its DOM would reparse it and undo the page shift.
+  unobserved(pm, () =>
+    floats.forEach((f, i) => {
+      // page-absolute V boxes render on their ANCHOR's page at the page-relative
+      // Y (Word): pinned tops already are page coords, pageRelV tops carry the
+      // anchor position. Flow-positioned boxes keep their virtual Y, offset by
+      // the gaps above their anchor (or above the box itself once it spills).
+      const abs = !!(f.pinned || f.pageRelV)
+      const ref = abs || anchorPageHolds(f) ? (f.anchorTop ?? f.top) + 0.5 : f.top
+      const place = layout ? fromCuts(ref, abs) : fromDom(ref, abs)
+      if (layout && gaps) {
+        const dom = fromDom(ref, abs)
+        const widgetTop = place.widgetTop ?? place.pageStart
+        if (Math.abs(dom.pageStart - widgetTop) >= 0.5 || Math.abs(dom.above - place.above) > 1)
+          pageReaderShadow.report(
+            'floatShift',
+            `${dom.pageStart.toFixed(1)}+${dom.above.toFixed(1)}`,
+            `${widgetTop.toFixed(1)}+${place.above.toFixed(1)}`,
+            `ref ${ref.toFixed(1)}`,
+          )
+      }
+      const { above, pageStart, pagePush } = place
+      // page-edge V offsets count from the pgMar top, not the header-pushed flow start
+      const rel = f.pageRelV
+        ? f.top - (f.anchorTop ?? 0) - (f.pageRelFromPage ? pagePush : 0)
+        : f.top
+      const desired = origin + (pageStart + rel + (abs ? 0 : columnShiftOf(f.el))) * factor + above
+      writeFloatShift(f.el, appliedFloatShift(f.el) + (desired - curTops[i]) / factor)
+    }),
+  )
 }
 
 /**
@@ -2178,7 +2498,9 @@ export function syncAnchorBands(pm: HTMLElement, factor: number, modernLayout = 
     if (minHeight === own) {
       if (el.dataset.bandAdj === undefined) return
       delete el.dataset.bandAdj
-      el.style.minHeight = own > 0 ? `${own}px` : ''
+      // what the wrapper's own markup reserves: its band, else its inline drawing
+      const rest = own || parseFloat(el.dataset.inlineH ?? '') || 0
+      el.style.minHeight = rest > 0 ? `${rest}px` : ''
       return
     }
     if (el.dataset.bandAdj === String(minHeight)) return
@@ -2286,7 +2608,8 @@ export function syncAnchorBands(pm: HTMLElement, factor: number, modernLayout = 
       // next to the boxes.
       let floor = 0
       for (const el of run) {
-        const line = lineHeightOf(el)
+        // an inline drawing is on the line: the line is as tall as the drawing
+        const line = Math.max(lineHeightOf(el), parseFloat(el.dataset.inlineH ?? '') || 0)
         // the anchor's own line stays put when earlier bands barely graze it
         // (Word excludes text lines from wrap bands; the half-line tolerance
         // absorbs our taller-than-Word line boxes) and otherwise drops below
@@ -2360,6 +2683,8 @@ export function syncAnchorBands(pm: HTMLElement, factor: number, modernLayout = 
   for (const [strut, drop] of drops) {
     const next = drop > 0 ? `${drop}px` : ''
     if (strut.style.paddingTop !== next) strut.style.paddingTop = next
+    // the pad is now this layout's: the wrap pass must not take it for its own
+    if (drop > 0) delete strut.dataset.obsDrop
   }
 }
 
@@ -2564,6 +2889,64 @@ export function pinPageRelXPictures(
   })
 }
 
+/** left edge (px from the text area's left) of a side-wrapped block picture lying wholly in a page margin */
+export function marginStripPictureX(el: HTMLElement, textWidthPx: number): number | null {
+  const x = parseFloat(el.dataset.pagePinX ?? '')
+  const w = parseFloat(el.dataset.pagePinW ?? '')
+  if (!Number.isFinite(x) || !(w > 0)) return null
+  const ml =
+    el.dataset.pagePinFrom === 'page'
+      ? parseFloat(getComputedStyle(el).getPropertyValue('--doc-margin-left')) || 0
+      : 0
+  const left = x - ml
+  return left + w <= 0.5 || left >= textWidthPx - 0.5 ? left : null
+}
+
+/**
+ * A margin picture floats from its anchor's column, a column offset away from
+ * its page position: store the measured difference in --page-pin-dx.
+ * Idempotent: the applied shift is added back before measuring.
+ */
+export function pinMarginStripPictures(
+  pm: HTMLElement,
+  factor: number,
+  cuts?: readonly PageCut[],
+): void {
+  const els = Array.from(
+    pm.querySelectorAll<HTMLElement>(':scope > .doc-protected-image[data-page-pin-x]'),
+  )
+  if (els.length === 0) return
+  const pmRect = pm.getBoundingClientRect()
+  const firstMl = parseFloat(getComputedStyle(pm).paddingLeft) || 0
+  const pages = paperTopsOf(pm, factor, cuts)
+  const measured = els.map((el) => {
+    const r = el.querySelector(':scope > .doc-img-wrap')?.getBoundingClientRect()
+    const applied = parseFloat(el.dataset.pagePinDx ?? '') || 0
+    return r && r.height > 0 ? { left: r.left + applied * factor, top: r.top, applied } : null
+  })
+  els.forEach((el, i) => {
+    const m = measured[i]
+    if (!m) return
+    const idx = paperPageAt(pages, m.top)
+    const mr = parseFloat(getComputedStyle(el).getPropertyValue('--doc-margin-right')) || 0
+    // a narrower page is centred on the shared paper by --page-cx; a later
+    // page's gap margin already counts it, the canvas padding does not
+    const cx = parseFloat(getComputedStyle(el).getPropertyValue('--page-cx')) || 0
+    const bodyLeft = idx < 0 ? firstMl + cx : pages[idx].ml
+    const x = marginStripPictureX(el, pm.offsetWidth - bodyLeft - mr - cx)
+    const pin = x === null ? 0 : (m.left - pmRect.left) / factor - bodyLeft - x
+    if (Math.abs(pin) <= 0.5) {
+      if (el.dataset.pagePinDx) {
+        delete el.dataset.pagePinDx
+        el.style.removeProperty('--page-pin-dx')
+      }
+    } else if (Math.abs(pin - m.applied) > 0.5 || !el.dataset.pagePinDx) {
+      el.style.setProperty('--page-pin-dx', `${pin.toFixed(1)}px`)
+      el.dataset.pagePinDx = String(pin)
+    }
+  })
+}
+
 /**
  * Run-anchored front/behind pictures with a paragraph-relative Y: Word measures
  * wp:posOffset from the paragraph top including w:spacing before, but the host
@@ -2718,8 +3101,10 @@ export function alignGapHfStrips(pm: HTMLElement, bodyLeftPx: number, factor: nu
 
 /** remove all float display shifts (leaving print view) */
 export function clearFloatShifts(pm: HTMLElement): void {
-  for (const el of Array.from(pm.querySelectorAll<HTMLElement>('[data-page-float-dy]'))) {
-    floatShiftTarget(el).style.removeProperty('--page-float-dy')
-    delete el.dataset.pageFloatDy
-  }
+  unobserved(pm.querySelector('.ProseMirror') ?? pm, () => {
+    for (const el of Array.from(pm.querySelectorAll<HTMLElement>('[data-page-float-dy]'))) {
+      floatShiftTarget(el).style.removeProperty('--page-float-dy')
+      delete el.dataset.pageFloatDy
+    }
+  })
 }

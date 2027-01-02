@@ -34,6 +34,7 @@ import { INTENT_STORE_REGISTRATION, createIntentStore } from '../src/main/uniwor
 import { createSafeStorageKeyProvider } from '../src/main/uniwork-sync/keys'
 import { PARKED_STORE_REGISTRATION, createParkedStore } from '../src/main/uniwork-sync/queue/parked'
 import { SIGN_OUT_RECEIPT_WAIT_MS } from '../src/main/uniwork-sync/queue/limits'
+import { FEED_CURSORS_REGISTRATION } from '../src/main/uniwork-sync/runtime'
 import {
   SYNC_STORE_REGISTRATIONS,
   createSyncStoreAccess,
@@ -143,6 +144,8 @@ function setup(
     fetch?: (url: string, init?: RequestInit) => Promise<Response>
     /** wires the service's own no-prompt close (lockSession step 3) to the open set */
     closeNow?: boolean
+    /** runs while a write of the sync store has its temp file and not yet its record */
+    storeWriting?: (tempFile: string) => Promise<void>
   } = {},
 ) {
   const statuses: UniworkDocStatus[] = []
@@ -160,6 +163,15 @@ function setup(
     keys: createSafeStorageKeyProvider({ safeStorage, dir: join(dir, 'uniwork-sync', 'keys') }),
     budgetBytes: opts.budgetBytes ?? 1 << 20,
     clock: () => 1_700_000_000_000,
+    ...(opts.storeWriting
+      ? {
+          fs: {
+            syncFile: async (path: string) => {
+              if (path.endsWith('.tmp')) await opts.storeWriting!(path)
+            },
+          },
+        }
+      : {}),
   })
   for (const reg of SYNC_STORE_REGISTRATIONS) layer.register(reg)
 
@@ -797,6 +809,96 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     releaseUpload?.()
     await Promise.resolve()
     expect(existsSync(docDir())).toBe(false)
+  })
+
+  it.each([
+    ['queued', 1, 'signed-out'],
+    ['reconciling', 5, 'reconciling'],
+  ] as const)(
+    'UNI-3045: a switch that comes while a save writes %s keeps the intent and its key',
+    async (state, nth, shown) => {
+      const path = seedWorkingCopy({ bytes: 'v4 restored', baseBytes: 'v3 base', state: 'dirty' })
+      let writes = 0
+      let locking: Promise<unknown> | undefined
+      const ctx = setup({
+        // the lock waits for the save, up to its limit, as in the app
+        sleep: (ms) => new Promise((resolve) => void setTimeout(resolve, ms).unref()),
+        // queued, validating, uploading, committing, and reconciling as the answer is lost
+        storeWriting: async (tempFile) => {
+          if (!tempFile.includes(INTENT_STORE_REGISTRATION.name)) return
+          writes += 1
+          if (writes !== nth) return
+          ctx.setAccount('acc_2')
+          locking = ctx.service.lockSession(ownerA, undefined, { switch: true })
+          await Promise.race([
+            vi.waitFor(() => expect(existsSync(tempFile)).toBe(false), 200).catch(() => undefined),
+            locking,
+          ])
+        },
+      })
+      const answer = vi.mocked(ctx.fetch).getMockImplementation()!
+      vi.mocked(ctx.fetch).mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/versions/commit')) throw new TypeError('fetch failed')
+        return answer(url, init)
+      })
+      const mint = vi.spyOn(
+        ctx.service.coordinator as unknown as {
+          mintIntent(...args: unknown[]): { idempotencyKey: string }
+        },
+        'mintIntent',
+      )
+      expect((await ctx.service.coordinator.save(path))?.binding.state).toBe(shown)
+      expect(await locking).toEqual({ ok: true, captureFailed: [] })
+
+      const reopen = await ctx.layer.open(ownerA)
+      if (reopen.kind !== 'ok') throw new Error(reopen.kind)
+      const intents = createIntentStore(reopen.store.records(INTENT_STORE_REGISTRATION.name))
+      const kept = await intents.get(DOC)
+      expect(mint).toHaveBeenCalledTimes(1)
+      expect(kept?.intent).toMatchObject({
+        state,
+        idempotencyKey: mint.mock.results[0]!.value.idempotencyKey,
+      })
+      expect(Buffer.from(kept!.payload).toString()).toBe('v4 restored')
+    },
+  )
+
+  it('UNI-3045: a switch closes the clean document and the store though a write hangs', async () => {
+    const path = seedWorkingCopy({ state: 'saved' })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const ctx = setup({
+      openPaths: [path],
+      closeNow: true,
+      storeWriting: (tempFile) =>
+        tempFile.includes(FEED_CURSORS_REGISTRATION.name) ? held : Promise.resolve(),
+    })
+    const opened = await ctx.service.openSyncStore()
+    if (opened.kind !== 'ok') throw new Error(opened.kind)
+    const cursors = opened.records(FEED_CURSORS_REGISTRATION.name)
+    const writing = cursors.write('cursor', enc('1'))
+    const cursorDir = join(dir, 'uniwork-sync', 'store', 'default', 'acc_1')
+    await vi.waitFor(() =>
+      expect(readdirSync(join(cursorDir, FEED_CURSORS_REGISTRATION.name))).toHaveLength(1),
+    )
+
+    ctx.setAccount('acc_2')
+    ctx.service.noteSessionIdentity()
+    const plan = ctx.service.planSignOut(ownerA)
+    const locking = plan.then(() => ctx.service.lockSession(ownerA, undefined, { switch: true }))
+    try {
+      await vi.waitFor(async () => {
+        expect(ctx.openSet.has(path)).toBe(false)
+        expect(await cursors.read('cursor')).toEqual({ kind: 'interrupted' })
+      })
+      expect(existsSync(docDir())).toBe(false)
+    } finally {
+      release()
+    }
+    expect(await writing).toEqual({ kind: 'interrupted' })
+    expect(await locking).toEqual({ ok: true, captureFailed: [] })
   })
 
   it('5b. in-flight commit that answers within the 30s bound settles committed before lock', async () => {

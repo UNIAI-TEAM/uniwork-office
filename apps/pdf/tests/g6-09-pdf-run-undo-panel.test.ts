@@ -77,7 +77,7 @@ describe('pdf AI panel: Undo this run', () => {
   })
 
   async function mount(initial: RunState) {
-    readyUniworkAi('/docs/a.pdf')
+    readyUniworkAi()
     Element.prototype.scrollTo = () => {}
     const settings = defaultAiSettings()
     ;(window as any).pdfApi = {

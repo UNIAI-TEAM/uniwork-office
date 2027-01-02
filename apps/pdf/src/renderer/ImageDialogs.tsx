@@ -8,20 +8,108 @@
  * Crop: drag 8 handles (or drag inside the box to move); applying returns the cropped
  * pixels plus the kept-region fractions so App can shrink the page footprint to match.
  */
-import { useEffect, useRef } from 'react'
-import type { CSSProperties, ReactElement, ReactNode } from 'react'
-import { useCropPreview, useCutoutPreview } from '@genoffice/ui'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { dialogTitle, fieldLabel, rangeAt, useCropPreview, useCutoutPreview } from '@genoffice/ui'
 import type { CropFractions } from './image-bake'
-import type { TFunc } from './i18n/locale'
-import { isCancelKey, isConfirmKey } from './shortcuts'
+import type { StringKey, TFunc } from './i18n/locale'
+import { isTopDialog, useModalDialog } from './modal-dialog'
+import { isConfirmKey } from './shortcuts'
 
 /** Longest side of the preview canvas (px) */
 const PREVIEW_MAX = 520
-const CROP_HANDLE_GUTTER = 6
+/** Window width and height around the crop preview: dialog margins and padding, title, hint, buttons */
+const CROP_CHROME = { w: 108, h: 282 }
 
-/** Checkerboard backdrop: visualizes transparent areas (theme-neutral, like docs/slides) */
-const CHECKERBOARD: CSSProperties = {
-  background: 'repeating-conic-gradient(#d5d5d5 0% 25%, #ffffff 0% 50%) 0 0 / 16px 16px',
+const fitPreview = (
+  naturalWidth: number,
+  naturalHeight: number,
+  maxWidth: number,
+  maxHeight: number,
+): { w: number; h: number } => {
+  const scale = Math.min(1, maxWidth / naturalWidth, maxHeight / naturalHeight)
+  return {
+    w: Math.max(1, Math.round(naturalWidth * scale)),
+    h: Math.max(1, Math.round(naturalHeight * scale)),
+  }
+}
+
+interface PictureSize {
+  width: number
+  height: number
+}
+
+/** The size a PNG states in its header: the preview has its room before the picture is decoded */
+export function pngSize(b64: string): PictureSize | null {
+  try {
+    const head = Uint8Array.from(atob(b64.slice(0, 32)), (ch) => ch.charCodeAt(0))
+    const view = new DataView(head.buffer)
+    if (view.getUint32(0) !== 0x89504e47 || view.getUint32(12) !== 0x49484452) return null
+    const width = view.getUint32(16)
+    const height = view.getUint32(20)
+    return width && height ? { width, height } : null
+  } catch {
+    return null
+  }
+}
+
+const cropView = ({ width, height }: PictureSize): { w: number; h: number } =>
+  fitPreview(
+    width,
+    height,
+    Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - CROP_CHROME.w)),
+    Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - CROP_CHROME.h)),
+  )
+
+/** A sentence about the result under the preview; one that blocks is shown as what went wrong is */
+interface StageNote {
+  key: StringKey
+  blocks: boolean
+}
+
+/** The preview, and under it the room for what went wrong: the dialog has one height in every state */
+function PictureStage({
+  t,
+  title,
+  loaded,
+  error,
+  note,
+  children,
+}: {
+  t: TFunc
+  title: string
+  loaded: boolean
+  error: StringKey | null
+  note?: StageNote | null
+  children: ReactNode
+}) {
+  const errorId = useId()
+  // what went wrong comes first: there is no result to say anything about
+  const said = error ? { key: error, blocks: true } : (note ?? null)
+  return (
+    <>
+      <div
+        className={`pdf-picture-stage${said?.blocks ? ' failed' : ''}`}
+        role="group"
+        aria-label={title}
+        aria-describedby={said ? errorId : undefined}
+      >
+        {children}
+        {!loaded && !error && <span className="pdf-picture-loading">{t('imageLoading')}</span>}
+      </div>
+      <div className="pdf-picture-error-slot">
+        {said && (
+          <p
+            id={errorId}
+            className={said.blocks ? 'pdf-picture-error' : 'pdf-picture-note'}
+            role={said.blocks ? 'alert' : 'status'}
+          >
+            {t(said.key)}
+          </p>
+        )}
+      </div>
+    </>
+  )
 }
 
 const toDataUrl = (b64: string): string => `data:image/png;base64,${b64}`
@@ -44,124 +132,91 @@ export function CutoutDialog({
   onApply: (png: string) => void
   onCancel: () => void
 }): ReactElement {
-  const { tolerance, loaded, error, removedPct, applying, guard, canvasRef, onTolerance, apply } =
-    useCutoutPreview(toDataUrl(image), (url) => onApply(toBase64(url)))
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const previouslyFocused = useRef<HTMLElement | null>(null)
+  const {
+    tolerance,
+    loaded,
+    error: failed,
+    removedPct,
+    applying,
+    guard,
+    canvasRef,
+    onTolerance,
+    apply,
+  } = useCutoutPreview(toDataUrl(image), (url) => onApply(toBase64(url)))
+  const error: StringKey | null =
+    failed && (failed === 'loadFailed' ? 'imageLoadFail' : 'imageProcessFail')
+  // Cancel is off while applying, and so is Escape
+  const dialogRef = useModalDialog(onCancel, { escape: !applying })
+  const sliderRef = useRef<HTMLInputElement>(null)
 
-  // Focus the first field on mount; return focus to the opener on unmount
-  useEffect(() => {
-    previouslyFocused.current = document.activeElement as HTMLElement | null
-    const root = dialogRef.current
-    if (root && !root.contains(document.activeElement)) {
-      root.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
-    }
-    return () => {
-      previouslyFocused.current?.focus?.()
-    }
-  }, [])
+  const [room] = useState(() => {
+    const size = pngSize(image)
+    return size && fitPreview(size.width, size.height, PREVIEW_MAX, PREVIEW_MAX)
+  })
 
+  // the slider is the first field, but it cannot take the focus until the picture is there
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isCancelKey(e)) {
-        e.preventDefault()
-        onCancel()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
+    if (loaded && document.activeElement?.closest('.modal-actions')) sliderRef.current?.focus()
+  }, [loaded])
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="modal-backdrop">
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="modal dlg pdf-cutout-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t('imageCutout')}
-        style={{ maxWidth: PREVIEW_MAX + 48 }}
-        onClick={(e) => e.stopPropagation()}
+        aria-label={dialogTitle(t('imageCutout'))}
       >
-        <div className="pdf-modal-title">{t('imageCutout')}</div>
-        <div
-          style={{
-            ...CHECKERBOARD,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 160,
-            maxHeight: PREVIEW_MAX,
-            borderRadius: 4,
-            overflow: 'hidden',
-          }}
-        >
-          {error ? (
-            <span
-              role="alert"
-              style={{
-                color: 'var(--pdf-error)',
-                background: 'var(--surface)',
-                padding: '4px 10px',
-                borderRadius: 4,
-              }}
-            >
-              {t(error === 'loadFailed' ? 'imageLoadFail' : 'imageProcessFail')}
-            </span>
-          ) : (
+        <h2>{dialogTitle(t('imageCutout'))}</h2>
+        <div className="dlg-body">
+          <PictureStage
+            t={t}
+            title={dialogTitle(t('imageCutout'))}
+            loaded={loaded}
+            error={error}
+            note={guard && { key: 'imageCutoutAlmostAll', blocks: guard === 'block' }}
+          >
             <canvas
               ref={canvasRef}
-              style={{
-                maxWidth: '100%',
-                maxHeight: PREVIEW_MAX,
-                display: loaded ? 'block' : 'none',
-              }}
+              width={room?.w}
+              height={room?.h}
+              hidden={!loaded && !room}
+              style={{ visibility: loaded ? undefined : 'hidden' }}
             />
-          )}
-          {!loaded && !error && (
-            <span style={{ color: 'var(--text-dim)' }}>{t('imageLoading')}</span>
-          )}
+          </PictureStage>
+          <label className="pdf-cutout-tolerance">
+            <span className="dlg-label">{fieldLabel(t('imageCutoutTolerance'))}</span>
+            <input
+              ref={sliderRef}
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={tolerance}
+              style={rangeAt(tolerance, 0, 100)}
+              disabled={!loaded || applying}
+              onChange={(e) => onTolerance(Number(e.target.value))}
+            />
+            <span className="pdf-cutout-value">{tolerance}</span>
+          </label>
+          <p className="pdf-dlg-note">
+            {t('imageCutoutHint')}
+            {/* no result, no percentage; its room stays */}
+            <span style={{ visibility: loaded && !error ? undefined : 'hidden' }}>
+              {t('imageCutoutRemoved', { pct: removedPct })}
+            </span>
+          </p>
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
-          <span style={{ whiteSpace: 'nowrap' }}>{t('imageCutoutTolerance')}</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={tolerance}
-            disabled={!loaded || applying}
-            onChange={(e) => onTolerance(Number(e.target.value))}
-            style={{ flex: 1 }}
-          />
-          <span style={{ width: 32, textAlign: 'right' }}>{tolerance}</span>
-        </label>
-        <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-          {t('imageCutoutHint', { pct: removedPct })}
-        </div>
-        {guard && (
-          <div
-            id="cutout-guard"
-            className="cutout-guard"
-            role={guard === 'block' ? 'alert' : 'status'}
-            style={{
-              fontSize: 12,
-              marginTop: 4,
-              color: guard === 'block' ? 'var(--pdf-error)' : 'var(--text-dim)',
-            }}
-          >
-            {t('imageCutoutAlmostAll')}
-          </div>
-        )}
-        <div className="pdf-modal-actions">
-          <button className="pdf-modal-btn" onClick={onCancel} disabled={applying}>
+        <div className="modal-actions">
+          <button type="button" onClick={onCancel} disabled={applying}>
             {t('cancel')}
           </button>
           <button
-            className="pdf-modal-btn primary"
+            type="button"
+            className="btn-primary"
             onClick={apply}
             disabled={!loaded || !!error || applying || guard === 'block'}
-            aria-describedby={guard ? 'cutout-guard' : undefined}
           >
             {applying ? t('imageProcessing') : t('imageApply')}
           </button>
@@ -178,230 +233,160 @@ type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move'
 export function CropDialog({
   t,
   image,
-  onApply,
-  onCancel,
   title,
   extraFooter,
+  onApply,
+  onCancel,
 }: {
   t: TFunc
   /** Source pixels (base64 PNG, no data: prefix) */
   image: string
-  /** Apply: cropped PNG (base64) + kept-region fractions (for the footprint shrink) */
+  /** Dialog heading (defaults to the image-crop title) */
+  title?: string
+  /** Extra controls between the hint and the action buttons */
+  extraFooter?: ReactNode
+  /** Apply: cropped PNG (base64) + kept-region fractions (0..1, l<r, t<b) */
   onApply: (png: string, crop: CropFractions) => void
   onCancel: () => void
-  /** Dialog title; defaults to the image-crop label */
-  title?: string
-  /** Extra controls rendered between the hint and the action buttons (e.g. a scope checkbox) */
-  extraFooter?: ReactNode
 }): ReactElement {
-  const { loaded, error, crop, view, startDrag, apply } = useCropPreview(
+  const {
+    loaded,
+    error: failed,
+    crop,
+    view: decoded,
+    startDrag,
+    apply,
+  } = useCropPreview(
     toDataUrl(image),
     'image/png',
     (url, region) => onApply(toBase64(url), region),
+    undefined,
+    CROP_CHROME,
   )
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const previouslyFocused = useRef<HTMLElement | null>(null)
+  const error: StringKey | null =
+    failed && (failed === 'loadFailed' ? 'imageLoadFail' : 'imageProcessFail')
+  // the preview has its room before the picture is decoded
+  const size = pngSize(image)
+  const view = decoded ?? (size && cropView(size))
+  const applyRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useModalDialog(onCancel)
 
-  // Focus the first field on mount; return focus to the opener on unmount
+  // Apply cannot take the focus until the picture is there; a control reached by then keeps it
+  const openFocus = useRef<Element | null>(null)
   useEffect(() => {
-    previouslyFocused.current = document.activeElement as HTMLElement | null
-    const root = dialogRef.current
-    if (root && !root.contains(document.activeElement)) {
-      root.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
-    }
-    return () => {
-      previouslyFocused.current?.focus?.()
-    }
+    openFocus.current = document.activeElement
   }, [])
+  useEffect(() => {
+    if (loaded && document.activeElement === openFocus.current) applyRef.current?.focus()
+  }, [loaded])
 
-  // Esc cancels / Enter applies
+  // Enter applies from anywhere but a button, which it presses. The dialog has already answered
+  // an Enter in the checkbox: that one arrives here prevented.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isCancelKey(e)) {
-        e.preventDefault()
-        onCancel()
-      } else if (
-        isConfirmKey(e) &&
-        loaded &&
-        !error &&
-        !(e.target as Element | null)?.closest?.('button')
-      ) {
-        e.preventDefault()
-        apply()
-      }
+      if (!isConfirmKey(e) || e.defaultPrevented || !loaded || error) return
+      if (!isTopDialog(dialogRef.current) || (e.target as Element).closest?.('button')) return
+      e.preventDefault()
+      apply()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel, apply, loaded, error])
-
-  const handleStyle = (pos: CropHandle): CSSProperties => {
-    const base: CSSProperties = {
-      position: 'absolute',
-      width: 10,
-      height: 10,
-      background: 'var(--surface)',
-      border: '1.5px solid var(--accent)',
-      borderRadius: 2,
-      boxSizing: 'border-box',
-      zIndex: 2,
-    }
-    const cursors: Record<string, string> = {
-      nw: 'nwse-resize',
-      se: 'nwse-resize',
-      ne: 'nesw-resize',
-      sw: 'nesw-resize',
-      n: 'ns-resize',
-      s: 'ns-resize',
-      e: 'ew-resize',
-      w: 'ew-resize',
-    }
-    base.cursor = cursors[pos]
-    if (pos.includes('n')) base.top = -5
-    if (pos.includes('s')) base.bottom = -5
-    if (pos.includes('w')) base.left = -5
-    if (pos.includes('e')) base.right = -5
-    if (pos === 'n' || pos === 's') {
-      base.left = '50%'
-      base.marginLeft = -5
-    }
-    if (pos === 'e' || pos === 'w') {
-      base.top = '50%'
-      base.marginTop = -5
-    }
-    return base
-  }
+  }, [apply, loaded, error, dialogRef])
 
   const HANDLES: CropHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+  const heading = dialogTitle(title ?? t('imageCrop'))
+  const px = (v: number, total: number) => Math.round(v * total)
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="modal-backdrop">
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="modal dlg pdf-crop-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t('imageCrop')}
-        style={{
-          width: PREVIEW_MAX + 48 + CROP_HANDLE_GUTTER * 2,
-          maxWidth: 'calc(100vw - 32px)',
-          maxHeight: 'calc(100vh - 32px)',
-          boxSizing: 'border-box',
-          overflowY: 'auto',
-        }}
-        onClick={(e) => e.stopPropagation()}
+        aria-label={heading}
       >
-        <div className="pdf-modal-title">{title ?? t('imageCrop')}</div>
-        <div
-          style={{
-            ...CHECKERBOARD,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 160,
-            borderRadius: 4,
-            padding: CROP_HANDLE_GUTTER,
-            boxSizing: 'border-box',
-            overflow: 'hidden',
-          }}
-        >
-          {error ? (
-            <span
-              role="alert"
-              style={{
-                color: 'var(--pdf-error)',
-                background: 'var(--surface)',
-                padding: '4px 10px',
-                borderRadius: 4,
-              }}
-            >
-              {t(error === 'loadFailed' ? 'imageLoadFail' : 'imageProcessFail')}
-            </span>
-          ) : loaded && view ? (
-            <div
-              style={{ position: 'relative', width: view.w, height: view.h, userSelect: 'none' }}
-            >
-              <img
-                src={toDataUrl(image)}
-                width={view.w}
-                height={view.h}
-                draggable={false}
-                style={{ display: 'block' }}
-                alt=""
-              />
-              {/* the four masks outside the crop box */}
-              {(() => {
-                const px = (v: number, total: number) => Math.round(v * total)
-                const dim: CSSProperties = {
-                  position: 'absolute',
-                  background: 'rgba(0,0,0,0.45)',
-                }
-                return (
-                  <>
+        <h2>{heading}</h2>
+        <div className="dlg-body">
+          <PictureStage t={t} title={heading} loaded={loaded} error={error}>
+            {!loaded && view && <div style={{ width: view.w, height: view.h }} />}
+            {loaded && view && (
+              <div className="pdf-crop-view" style={{ width: view.w, height: view.h }}>
+                <img
+                  src={toDataUrl(image)}
+                  width={view.w}
+                  height={view.h}
+                  draggable={false}
+                  alt=""
+                />
+                {/* the four masks outside the crop box */}
+                <div
+                  className="pdf-crop-shade"
+                  style={{ left: 0, top: 0, width: '100%', height: px(crop.t, view.h) }}
+                />
+                <div
+                  className="pdf-crop-shade"
+                  style={{
+                    left: 0,
+                    bottom: 0,
+                    width: '100%',
+                    height: view.h - px(crop.b, view.h),
+                  }}
+                />
+                <div
+                  className="pdf-crop-shade"
+                  style={{
+                    left: 0,
+                    top: px(crop.t, view.h),
+                    width: px(crop.l, view.w),
+                    height: px(crop.b, view.h) - px(crop.t, view.h),
+                  }}
+                />
+                <div
+                  className="pdf-crop-shade"
+                  style={{
+                    right: 0,
+                    top: px(crop.t, view.h),
+                    width: view.w - px(crop.r, view.w),
+                    height: px(crop.b, view.h) - px(crop.t, view.h),
+                  }}
+                />
+                <div
+                  className="pdf-crop-box"
+                  style={{
+                    left: `${crop.l * 100}%`,
+                    top: `${crop.t * 100}%`,
+                    width: `${(crop.r - crop.l) * 100}%`,
+                    height: `${(crop.b - crop.t) * 100}%`,
+                  }}
+                  onMouseDown={startDrag('move')}
+                >
+                  {HANDLES.map((pos) => (
                     <div
-                      style={{ ...dim, left: 0, top: 0, width: '100%', height: px(crop.t, view.h) }}
+                      key={pos}
+                      className="pdf-crop-handle"
+                      data-handle={pos}
+                      onMouseDown={startDrag(pos)}
                     />
-                    <div
-                      style={{
-                        ...dim,
-                        left: 0,
-                        bottom: 0,
-                        width: '100%',
-                        height: view.h - px(crop.b, view.h),
-                      }}
-                    />
-                    <div
-                      style={{
-                        ...dim,
-                        left: 0,
-                        top: px(crop.t, view.h),
-                        width: px(crop.l, view.w),
-                        height: px(crop.b, view.h) - px(crop.t, view.h),
-                      }}
-                    />
-                    <div
-                      style={{
-                        ...dim,
-                        right: 0,
-                        top: px(crop.t, view.h),
-                        width: view.w - px(crop.r, view.w),
-                        height: px(crop.b, view.h) - px(crop.t, view.h),
-                      }}
-                    />
-                  </>
-                )
-              })()}
-              {/* crop box + handles */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: `${crop.l * 100}%`,
-                  top: `${crop.t * 100}%`,
-                  width: `${(crop.r - crop.l) * 100}%`,
-                  height: `${(crop.b - crop.t) * 100}%`,
-                  border: '1.5px solid var(--accent)',
-                  boxSizing: 'border-box',
-                  cursor: 'move',
-                }}
-                onMouseDown={startDrag('move')}
-              >
-                {HANDLES.map((pos) => (
-                  <div key={pos} style={handleStyle(pos)} onMouseDown={startDrag(pos)} />
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : (
-            <span style={{ color: 'var(--text-dim)' }}>{t('imageLoading')}</span>
-          )}
+            )}
+          </PictureStage>
+          <p className="pdf-dlg-note">{t('imageCropHint')}</p>
+          {extraFooter && <div className="dlg-check-list">{extraFooter}</div>}
         </div>
-        <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 8 }}>
-          {t('imageCropHint')}
-        </div>
-        {extraFooter}
-        <div className="pdf-modal-actions">
-          <button className="pdf-modal-btn" onClick={onCancel}>
+        <div className="modal-actions">
+          <button type="button" onClick={onCancel}>
             {t('cancel')}
           </button>
-          <button className="pdf-modal-btn primary" onClick={apply} disabled={!loaded || !!error}>
+          <button
+            ref={applyRef}
+            type="button"
+            className="btn-primary"
+            onClick={apply}
+            disabled={!loaded || !!error}
+          >
             {t('imageApply')}
           </button>
         </div>

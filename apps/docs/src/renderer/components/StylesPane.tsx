@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useState,
@@ -20,7 +21,7 @@ import {
   collectAllUsedStyleIds,
   collectUsedStyleIds,
   defaultParagraphStyleId,
-  quickStyleEntries,
+  offeredQuickStyles,
   styleInstanceRanges,
   styleKeyOf,
   styleLabel,
@@ -29,6 +30,8 @@ import {
 } from '../style-gallery'
 import { addMultiSelectRanges, clearMultiSelect } from '../editor/multi-select'
 import { unstyleDocument } from '../editor/style-delete'
+import { directFormatting } from '../editor/direct-format'
+import { StyleGuides, guideColour, styleGuideNumbers } from './StyleGuides'
 import { IconClearFormat, IconClose } from './icons'
 import type { RibbonFormatState } from './ribbon-format-state'
 import {
@@ -54,6 +57,27 @@ const FORMAT_FIELDS = new Set<keyof StyleFormValues>([
   'spaceAfterPt',
   'lineSpacing',
 ])
+
+const NO_STYLES: StyleMap = new Map()
+
+/** Show styles guides, as left when the pane was last closed */
+let guidesWereOn = false
+
+/** the direct formatting at the caret, kept up as the caret moves within one style */
+function useDirectFormatting(editor: Editor, styles: StyleMap, defaults: DocDefaults | undefined) {
+  const { t } = useI18n()
+  const [text, setText] = useState('')
+  useEffect(() => {
+    const read = () => {
+      if (!editor.isDestroyed)
+        setText(directFormatting(editor.state, styles, defaults, t).join(', '))
+    }
+    read()
+    editor.on('transaction', read)
+    return () => void editor.off('transaction', read)
+  }, [editor, styles, defaults, t])
+  return text
+}
 
 /** what the selection looks like (direct formatting over its styles), as dialog values */
 function selectionFormValues(
@@ -99,6 +123,8 @@ function selectionFormValues(
 interface Props {
   editor: Editor
   styles: StyleMap | undefined
+  /** Word's own styles the document does not define: listed all the same */
+  builtIns?: StyleMap
   docDefaults?: DocDefaults
   /** the open file: its name and the bytes its styles part is read from */
   docName: string
@@ -107,6 +133,10 @@ interface Props {
   canEdit: boolean
   /** definitions already queued for the save (the live map catches up asynchronously) */
   pending: Readonly<Record<string, StyleUpsert>>
+  /** the document's zoom: the styles guides follow the text it moves */
+  zoom?: number
+  /** a style picked in the list; the host also defines a built-in one the document lacks */
+  onApply?: (info: StyleInfo) => void
   /** pending style definition, written to styles.xml on save; returns an error message or null */
   onUpsert: (up: StyleUpsert) => string | null
   onNotice: (message: string) => void
@@ -127,12 +157,15 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
   {
     editor,
     styles,
+    builtIns = NO_STYLES,
     docDefaults,
     docName,
     docBytes,
     fs,
     canEdit,
     pending,
+    zoom = 100,
+    onApply,
     onUpsert,
     onNotice,
     onClose,
@@ -164,14 +197,15 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
     for (const up of Object.values(pending)) if (up.remove) live.delete(up.styleId)
     return live
   }, [styles, pending])
+  const known = useMemo<StyleMap>(() => new Map([...builtIns, ...map]), [builtIns, map])
   const used = useMemo(() => collectUsedStyleIds(fs.doc, map), [fs.doc, map])
   const entries = useMemo(() => {
-    if (show === 'recommended') return quickStyleEntries(map, used)
-    const all = allStyleEntries(map)
+    if (show === 'recommended') return offeredQuickStyles(map, builtIns, used)
+    const all = allStyleEntries(known)
     if (show === 'all') return all
-    const inUse = collectAllUsedStyleIds(fs.doc, map)
+    const inUse = collectAllUsedStyleIds(fs.doc, known)
     return all.filter((s) => inUse.has(s.styleId))
-  }, [map, show, used, fs.doc])
+  }, [map, builtIns, known, show, used, fs.doc])
   const needle = query.trim().toLowerCase()
   const shown = needle
     ? entries.filter(
@@ -183,14 +217,36 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
     : entries
   const active = activeStyleKey(fs, styles)
   const current = useMemo(
-    () => [...map.values()].find((s) => styleKeyOf(s) === active) ?? null,
-    [map, active],
+    () => [...known.values()].find((s) => styleKeyOf(s) === active) ?? null,
+    [known, active],
   )
+  const direct = useDirectFormatting(fs.sub ?? editor, known, docDefaults)
+  const currentName = current ? styleLabel(current, t) : active.slice(active.indexOf(':') + 1)
+  const currentText = direct ? `${currentName} + ${direct}` : currentName
+
+  const [guides, setGuides] = useState(guidesWereOn)
+  const numbers = useMemo(
+    () => (guides ? styleGuideNumbers(fs.doc, known) : null),
+    [guides, fs.doc, known],
+  )
+  const guideTag = (info: StyleInfo | null) => {
+    if (!numbers) return null
+    const n = info && info.type !== 'character' ? numbers.get(info.styleId) : undefined
+    return (
+      <span
+        className="style-guide-tag"
+        style={n ? { background: guideColour(n) } : undefined}
+        aria-hidden="true"
+      >
+        {n}
+      </span>
+    )
+  }
   const kindGlyph = (info: StyleInfo) => (info.type === 'character' ? 'a' : '¶')
 
   /** Word's Select All: the live selection takes the first instance, the rest join as added ranges */
   const selectInstances = (info: StyleInfo) => {
-    const ranges = fs.sub ? [] : styleInstanceRanges(editor.state.doc, info, map)
+    const ranges = fs.sub ? [] : styleInstanceRanges(editor.state.doc, info, known)
     if (ranges.length === 0) {
       onNotice(t('appStyleNoInstances', { name: styleLabel(info, t) }))
       return
@@ -209,7 +265,7 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
     )
   }
   const instanceCount = (info: StyleInfo) =>
-    fs.sub ? 0 : styleInstanceRanges(editor.state.doc, info, map).length
+    fs.sub ? 0 : styleInstanceRanges(editor.state.doc, info, known).length
 
   /** Word's rule: only a style the user made can go, and never the default one */
   const deletable = (info: StyleInfo | null): info is StyleInfo =>
@@ -264,7 +320,7 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
       const level = pendingHeadingLevel(
         up.styleId,
         (id) => (id === up.styleId ? up : pending[id]),
-        (id) => map.get(id),
+        (id) => known.get(id),
       )
       applyParagraphStyleId(editor, up.styleId, level ?? null)
     }
@@ -286,17 +342,18 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
       </div>
       <div className="styles-pane-section">{t('ribbonStylesCurrent')}</div>
       <div className="style-card style-pane-row styles-pane-current" aria-live="polite">
-        {current ? (
-          <>
-            <span className="style-card-preview" style={stylePreviewCss(current, docDefaults)}>
-              {styleLabel(current, t)}
-            </span>
-            <span className="style-pane-kind" aria-hidden="true">
-              {kindGlyph(current)}
-            </span>
-          </>
-        ) : (
-          <span className="style-card-preview">{active.slice(active.indexOf(':') + 1)}</span>
+        {guideTag(current)}
+        <span
+          className="style-card-preview"
+          style={current ? stylePreviewCss(current, docDefaults) : undefined}
+          title={direct ? currentText : undefined}
+        >
+          {currentText}
+        </span>
+        {current && (
+          <span className="style-pane-kind" aria-hidden="true">
+            {kindGlyph(current)}
+          </span>
         )}
       </div>
       <div className="styles-pane-actions">
@@ -377,9 +434,14 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
               disabled={!canEdit || (info.type !== 'character' && !!fs.sub)}
               data-style-id={info.styleId}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => applyGalleryStyle(editor, fs.sub, info, styles, fs.charStyleId)}
+              onClick={() =>
+                onApply
+                  ? onApply(info)
+                  : applyGalleryStyle(editor, fs.sub, info, styles, fs.charStyleId)
+              }
               onContextMenu={(e) => openMenu(e, info)}
             >
+              {guideTag(info)}
               <span className="style-card-preview" style={stylePreviewCss(info, docDefaults)}>
                 {label}
               </span>
@@ -401,6 +463,18 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
           </select>
         </label>
       </div>
+      <label className="styles-pane-guides">
+        <input
+          type="checkbox"
+          checked={guides}
+          onChange={(e) => {
+            guidesWereOn = e.target.checked
+            setGuides(e.target.checked)
+          }}
+        />
+        {t('ribbonStylesGuides')}
+      </label>
+      {numbers && <StyleGuides editor={editor} styles={known} numbers={numbers} zoom={zoom} />}
       {menu && (
         <div
           className="styles-pane-menu-backdrop"
@@ -481,7 +555,7 @@ export const StylesPane = forwardRef<StylesPaneHandle, Props>(function StylesPan
         <StyleDialog
           target={dialog.target}
           initial={dialog.initial}
-          styles={map}
+          styles={known}
           pending={pending}
           onSubmit={submitDialog}
           onClose={() => setDialog(null)}

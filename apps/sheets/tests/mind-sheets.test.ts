@@ -1,11 +1,11 @@
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import { createSheetsMindPort, type SheetsMindHost } from '../src/renderer/ai/mind-port'
-import { withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
+import { holdFrameRun, withFrameRun, withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
 import { planChanges, previewCall } from '../src/renderer/ai/mind-preview'
 import type { SheetsSkillDeps } from '../src/renderer/ai/tools'
 
@@ -237,6 +237,15 @@ describe('the sheet as the Mind sees it', () => {
     expect([...between.undone, ...after.undone]).toEqual([])
   })
 
+  it('names no key once the person typed between two writes of a turn', async () => {
+    const s = sheet()
+    const point = s.port.captureSnapshot!()
+    await s.apply()
+    s.type()
+    await s.apply()
+    expect(s.port.undoKeys!(point)).toBeUndefined()
+  })
+
   it('takes back nothing when the stack no longer keeps all of a turn', async () => {
     const s = sheet()
     const point = s.port.captureSnapshot!()
@@ -258,6 +267,8 @@ describe('the sheet as the Mind sees it', () => {
     expect(s.port.undoable!(point)).toBe(true)
     await s.call({ mutated: true })
 
+    // nor is the workbook's key named for it
+    expect(s.port.undoKeys!(point)).toBeUndefined()
     expect(s.port.undoable!(point)).toBe(false)
     await expect(s.port.undo!(point)).rejects.toThrow()
     expect(s.undone).toEqual([])
@@ -309,5 +320,45 @@ describe('the sheet as the Mind sees it', () => {
     expect(s.port.skill.tools).toHaveLength(1)
     s.lock()
     expect(s.port.skill.tools).toHaveLength(0)
+  })
+})
+
+describe('a Mind turn as an AI run of the frame', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('stays one until the tool a stop did not wait for is through', async () => {
+    const mindRun = vi.fn()
+    vi.stubGlobal('window', { desktopApi: { mindRun } })
+    let finish = (): void => {}
+    const held = new Promise<void>((resolve) => (finish = resolve))
+    const port = withFrameRun(
+      {
+        skill: {
+          id: 's',
+          systemPrompt: '',
+          tools: [],
+          executeTool: () => held.then(() => ({ output: '', summary: '' })),
+        },
+      },
+      () => {},
+    )
+    port.runStarted!({ question: 'q' })
+    const call = port.skill.executeTool(
+      { id: 'c', name: 'propose_operations', input: {} },
+      new AbortController().signal,
+    )
+    port.runEnded!({ mutated: false })
+    await Promise.resolve()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true])
+
+    // a turn followed meanwhile holds the same run: neither ends it for the other
+    const followed = holdFrameRun(() => {})
+    finish()
+    await call
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, true])
+
+    followed()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, true, false])
   })
 })

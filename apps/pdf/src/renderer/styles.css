@@ -28,6 +28,10 @@
   /* content-side constants: pages are paper, page overlays sit on paper —
    * these never follow the theme */
   --pdf-paper: #fff;
+  /* night mode is a screen-only inversion of the page, the same in both themes */
+  --pdf-night-paper: #000;
+  --pdf-night-workspace: #1e1e1e;
+  --pdf-night-shadow-page: 0 1px 4px rgb(0 0 0 / 55%);
   --pdf-on-accent: #fff;
   --pdf-select: #c43e1c;
   --pdf-select-glow: rgb(196 62 28 / 90%);
@@ -929,11 +933,21 @@ button {
   transform: translateX(-50%);
   display: flex;
   gap: 2px;
-  padding: 4px;
+  padding: 5px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: var(--pdf-shadow-popup);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-menu);
+}
+
+.pdf-del-popup .pdf-opacity-menu button {
+  padding: 6px 9px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.pdf-del-popup .pdf-opacity-menu button.active {
+  background: var(--active-bg);
 }
 
 /* ── Transient toast (deleted annotation + undo) ── */
@@ -1290,9 +1304,10 @@ button {
   margin-bottom: 16px;
 }
 
-/* Night reading: invert the page bitmap; embedded raster images are redrawn un-inverted above it,
-   overlays (markup/form/drawing) are separate in the DOM */
-.pdf-night .pdf-page-content canvas:not(.pdf-night-images) {
+/* Night reading: invert the page bitmap while keeping embedded raster image overlays and DOM overlays in original colors */
+.pdf-night .pdf-page-content canvas:not(.pdf-night-images),
+.pdf-night .pdf-thumb-box > canvas:not(.pdf-night-images),
+.pdf-night .pdf-thumb-livepreview {
   filter: invert(1) hue-rotate(180deg);
 }
 
@@ -1307,12 +1322,17 @@ button {
   height: 100%;
 }
 
-.pdf-night {
-  background: #1e1e1e;
+.pdf-scroll.pdf-night {
+  background: var(--pdf-night-workspace);
 }
 
 .pdf-night .pdf-page {
-  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+  background: var(--pdf-night-paper);
+  box-shadow: var(--pdf-night-shadow-page);
+}
+
+.pdf-night .pdf-thumb-box {
+  background: var(--pdf-night-paper);
 }
 
 .pdf-sign-drop {
@@ -1454,6 +1474,9 @@ button {
   white-space: nowrap;
 }
 .pdf-comment-replies {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   flex-shrink: 0;
   margin-left: auto;
   font-size: 11px;
@@ -1513,14 +1536,6 @@ button {
   gap: 0;
   border: none;
   box-shadow: var(--pdf-shadow-modal-gs);
-}
-
-.pdf-pwd-dialog h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--color-text-primary);
 }
 
 .pdf-pwd-desc {
@@ -1872,12 +1887,6 @@ button {
   min-width: 0;
 }
 
-/* Two-sided by hand: the prompt to turn the stack over between the passes */
-.pdf-duplex-dialog {
-  width: min(460px, calc(100vw - 32px));
-  margin-top: 120px;
-}
-
 .pdf-duplex-picture {
   align-self: center;
   color: var(--text-secondary);
@@ -1891,12 +1900,6 @@ button {
   gap: 6px;
   font-size: 13px;
   color: var(--text);
-}
-
-/* Page Setup, as macOS draws it: the sheet on the left, the fields on the right */
-.pdf-page-setup {
-  width: min(660px, calc(100vw - 32px));
-  margin-top: 120px;
 }
 
 .pdf-page-setup-title {
@@ -2209,18 +2212,6 @@ button {
   min-width: 0;
 }
 
-/* Bates preview: a page outline with the number strips where the position puts them.
- * The preview is a sheet of paper so every ink colour choice stays readable in dark. */
-.pdf-bates-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--pdf-paper);
-}
-
 .pdf-bates-preview-page {
   height: 64px;
   border: 1px dashed var(--pdf-thumb-border-hover);
@@ -2290,13 +2281,17 @@ button {
 
 /* on the web the host's dialogs and the frame dialogs use the brand-blue primary: Sign, Add text and the
    other in-app dialogs follow it (the desktop keeps the Genspark DS black above) */
-html[data-web-frame] .pdf-modal-btn.primary {
+html[data-web-frame] .pdf-modal-btn.primary,
+html[data-web-frame] .modal.dlg > .modal-actions :is(.primary, .btn-primary),
+html[data-web-frame] .gs-controls .gs-btn.primary {
   border-color: var(--color-dialog-primary);
   background: var(--color-dialog-primary);
   color: var(--color-dialog-primary-text);
 }
 
-html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
+html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled),
+html[data-web-frame] .modal.dlg > .modal-actions :is(.primary, .btn-primary):hover:not(:disabled),
+html[data-web-frame] .gs-controls .gs-btn.primary:hover:not(:disabled) {
   border-color: var(--color-dialog-primary-hover);
   background: var(--color-dialog-primary-hover);
   color: var(--color-dialog-primary-text);
@@ -2569,6 +2564,8 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
 }
 
 .pdf-note-card-close {
+  display: inline-flex;
+  align-items: center;
   border: none;
   background: none;
   color: var(--text-muted);
@@ -3078,6 +3075,39 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   cursor: pointer;
 }
 
+/* the font and size fields are .gs-controls (@genoffice/ui/dialog.css), as high as the buttons */
+.pdf-textedit-bar.gs-controls {
+  --ctl-height: 22px;
+  --ctl-radius: 4px;
+  --ctl-inset: 6px;
+  --ctl-font-size: 12px;
+}
+
+.pdf-textedit-bar .number-spin {
+  width: 60px;
+}
+
+/* the font list wears the ribbon menus' look; .gs-dd in each selector outranks
+   the dialog lists' rules .gs-controls brings (dialog.css loads later) */
+.pdf-textedit-bar.gs-controls .gs-dd .gs-dd-pop {
+  padding: 5px;
+  border-color: var(--border-strong);
+  border-radius: 6px;
+}
+
+.pdf-textedit-bar.gs-controls .gs-dd .gs-dd-item {
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.pdf-textedit-bar.gs-controls .gs-dd .gs-dd-item.active {
+  background: var(--hover);
+}
+
+.pdf-textedit-bar.gs-controls .gs-dd .gs-dd-item.selected {
+  background: var(--active-bg);
+}
+
 .pdf-textedit-toggle-i {
   font-style: italic;
   font-weight: 400;
@@ -3254,6 +3284,22 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
 }
 
 .pdf-night .pdf-page-livepreview {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* The pictures of a patch, laid over it uninverted like the page's own pictures */
+.pdf-night .pdf-livepreview-pictures {
+  filter: none;
+}
+
+/* Pending text edits are page content drawn in DOM, so they invert with the page */
+.pdf-night .pdf-textedit-cover,
+.pdf-night .pdf-textedit-preview,
+.pdf-night .pdf-textedit-input,
+.pdf-night .pdf-textedit-ghost,
+.pdf-night .pdf-textinsert-preview,
+.pdf-night .pdf-textinsert-placement-preview,
+.pdf-night .pdf-textblock-ghost {
   filter: invert(1) hue-rotate(180deg);
 }
 
@@ -5365,11 +5411,6 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-.pdf-sig-dialog {
-  min-width: 520px;
-  max-width: 640px;
-}
-
 .pdf-sig-card {
   display: flex;
   flex-direction: column;
@@ -5446,10 +5487,6 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   margin-top: 6px;
 }
 
-.pdf-cert-dialog {
-  min-width: 500px;
-}
-
 .pdf-cert-file {
   flex: 1;
   min-width: 0;
@@ -5458,10 +5495,6 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.pdf-cert-page {
-  flex: 0 0 64px;
 }
 
 .pdf-cert-error {
@@ -5940,6 +5973,7 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
   display: flex;
   gap: 6px;
   justify-content: flex-end;
+  margin-top: 4px;
 }
 
 .pdf-formdesign-actions .pdf-formdesign-remove {
@@ -5997,4 +6031,10 @@ html[data-web-frame] .pdf-modal-btn.primary:hover:not(:disabled) {
     --pdf-formdesign-fill: color-mix(in srgb, var(--accent) 10%, transparent);
     --pdf-formdesign-fill-selected: color-mix(in srgb, var(--accent) 22%, transparent);
   }
+}
+
+.thumb-menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
 }

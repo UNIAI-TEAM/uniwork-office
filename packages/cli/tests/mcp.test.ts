@@ -328,8 +328,9 @@ describe('mcp server', () => {
       expect(forbiddenConstructs(schema), tool.name).toEqual([])
     }
     const bytes = JSON.stringify(list).length
-    // 92 KB: the docs catalog grew with set_properties (the document properties op)
-    expect(bytes).toBeLessThanOrEqual(92 * 1024)
+    // 92 KB: the docs catalog grew with set_properties (the document properties op).
+    // 120 KB, as upstream: the slides catalog grew with the SmartArt ops of the snapshot port
+    expect(bytes).toBeLessThanOrEqual(120 * 1024)
     expect(bytes).toBeGreaterThan(60 * 1024)
   })
 

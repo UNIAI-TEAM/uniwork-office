@@ -34,7 +34,9 @@ import type {
   ThemeFonts,
 } from './types'
 import type { AutoSpace } from './types'
-import { resolveThemeColor } from './theme'
+import { BUILT_IN_THEME_FONTS, resolveThemeColor } from './theme'
+
+export { BUILT_IN_THEME_FONTS }
 import { isOn } from './checkbox-control'
 
 /** No run un-hides itself and nothing anchors here (bookmarks, comments, sectPr,
@@ -391,6 +393,9 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
 export const SIMPLE_INLINE_FIELD_RE =
   /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|NOTEREF|PAGE)\b/
 
+/** Word's formula field (`=SUM(ABOVE)`, a circled number): its cached result is the text */
+export const FORMULA_FIELD_RE = /^\s*=/
+
 /** Header/footer references retain their instruction for page-aware display and F9. */
 export const HF_REFERENCE_FIELD_RE = /^\s*(STYLEREF|REF|PAGEREF|NOTEREF)\b/i
 
@@ -440,12 +445,14 @@ export function onlyOleFields(xml: string): boolean {
 
 function fieldsNested(xml: string): boolean {
   let depth = 0
-  const re = /<w:fldChar\b[^>]*\bw:fldCharType=["'](begin|end)["']/g
+  const re = /<w:fldChar\b[^>]*\bw:fldCharType=["'](begin|end)["']|<w:fldSimple[\s/>]/g
   let m: RegExpExecArray | null
   while ((m = re.exec(xml)) !== null) {
     if (m[1] === 'begin') {
       if (++depth > 1) return true
-    } else depth--
+    } else if (m[1] === 'end') depth--
+    // a simple field written inside a complex one is nested too
+    else if (depth > 0) return true
   }
   return false
 }
@@ -583,7 +590,8 @@ export function onlyXeFields(xml: string): boolean {
   if (!deletedFieldsWhole(xml) || hasDeletionInsideField(xml)) return false
   // an instruction-less field stays editable unless it nests another field,
   // which the empty-instruction run could not carry through a save
-  if (instrs.some((text) => text.trim() === '') && fieldsNested(xml)) return false
+  const nested = fieldsNested(xml)
+  if (nested && instrs.some((text) => text.trim() === '')) return false
   const simpleOk = simple.every((match) => {
     const text = simpleInstruction(match[1])
     if (text === undefined) return false
@@ -607,6 +615,7 @@ export function onlyXeFields(xml: string): boolean {
       /^\s*REF\s/.test(text) ||
       ZOTERO_INLINE_FIELD_RE.test(text) ||
       SIMPLE_INLINE_FIELD_RE.test(text) ||
+      (!nested && FORMULA_FIELD_RE.test(text)) ||
       MERGEFIELD_INSTR_RE.test(text) ||
       convertibleHyperlink(text) !== null
     )
@@ -774,9 +783,19 @@ export function resolveCharIndents(
 
 /**
  * w:sz governing a run-less paragraph's line height: the paragraph-mark rPr
- * (pPr/w:rPr), else the last run's rPr — those runs are all empty and get
- * dropped, but Word still sizes the empty line by them (1pt spacer lines).
+ * (pPr/w:rPr), else the last break run's rPr. A run holding nothing (an empty
+ * w:t, a page-break hint) never sizes the line (Word probe 2026-11-26: sz 40 / sz 4 empty
+ * runs under an 11pt mark lay the 11pt line, in a cell too).
  */
+function isEmptyRun(r: XNode): boolean {
+  return childrenOf(r).every((c) => {
+    const name = nameOf(c)
+    return (
+      name === 'w:rPr' || name === 'w:lastRenderedPageBreak' || (name === 'w:t' && textOf(c) === '')
+    )
+  })
+}
+
 export function emptyParaSizeHalfPoints(
   pNode: XNode,
   pPr: XNode | undefined,
@@ -799,6 +818,7 @@ export function emptyParaSizeHalfPoints(
   let sz = pPr ? sizeOf(findChild(pPr, 'w:rPr'), true) : undefined
   if (!sz && !markOnly) {
     for (const r of findChildren(pNode, 'w:r')) {
+      if (isEmptyRun(r)) continue
       const v = sizeOf(findChild(r, 'w:rPr'))
       if (v) sz = v
     }
@@ -829,6 +849,7 @@ export function emptyParaMarkFont(
   let font = pPr ? pick(findChild(pPr, 'w:rPr')) : undefined
   if (!font && !markOnly) {
     for (const r of findChildren(pNode, 'w:r')) {
+      if (isEmptyRun(r)) continue
       const v = pick(findChild(r, 'w:rPr'))
       if (v) font = v
     }
@@ -1023,6 +1044,15 @@ export function themeLangEaSlotFont(
   return byLang ? (eaRef === 'majorEastAsia' ? byLang.major : byLang.minor) : undefined
 }
 
+/** BUILT_IN_THEME_FONTS under the document's w:themeFontLang */
+export function builtInThemeFonts(lang?: Pick<ThemeFonts, 'eaLang' | 'bidiLang'>): ThemeFonts {
+  return {
+    ...BUILT_IN_THEME_FONTS,
+    ...(lang?.eaLang ? { eaLang: lang.eaLang } : {}),
+    ...(lang?.bidiLang ? { bidiLang: lang.bidiLang } : {}),
+  }
+}
+
 /** w:rFonts with theme references resolved: theme attrs supersede same-slot literal
  * values (ECMA-376 §17.3.2.26). Unresolvable references fall back to the literal,
  * except an empty eastAsia theme slot: Word keeps the theme's authority and renders
@@ -1030,7 +1060,7 @@ export function themeLangEaSlotFont(
  * A filled EA slot still yields to the script table's themeFontLang face (themeScriptEaFont). */
 export function themedRFonts(
   attrs: Record<string, string | undefined>,
-  fonts: ThemeFonts | null | undefined,
+  docFonts: ThemeFonts | null | undefined,
 ): {
   ascii?: string
   hAnsi?: string
@@ -1039,6 +1069,7 @@ export function themedRFonts(
   eaSlotEmpty?: boolean
   themed?: { ascii?: boolean; hAnsi?: boolean; eastAsia?: boolean }
 } {
+  const fonts = docFonts ?? BUILT_IN_THEME_FONTS
   const themeVal = (ref: string | undefined): string | undefined => {
     if (!ref || !fonts) return undefined
     switch (ref) {
@@ -1133,6 +1164,7 @@ function sameStyle(a: Run, b: Run): boolean {
     a.sizeHalfPoints === b.sizeHalfPoints &&
     a.font === b.font &&
     a.fontAscii === b.fontAscii &&
+    a.metricFace === b.metricFace &&
     a.csFont === b.csFont &&
     a.highlight === b.highlight &&
     a.vertAlign === b.vertAlign &&

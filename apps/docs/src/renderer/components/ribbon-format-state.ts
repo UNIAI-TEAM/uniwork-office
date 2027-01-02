@@ -1,3 +1,4 @@
+import { shapeArrowsOf, type ShapeArrows } from '../editor/shape-style'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
@@ -5,8 +6,9 @@ import { isInTable, mergeCells, selectedRect, splitCell } from '@tiptap/pm/table
 import type { DocDefaults, Run, StyleInfo, TextboxDisplay } from '@genoffice/docx-engine'
 import { getActiveSubEditor } from '../editor/active-editor'
 import { shapeWrapOf } from '../editor/floating-z-order'
+import { changePictureEditor, pictureEditSource } from '../editor/picture-bytes'
 import { selectedBoxIndex } from '../editor/selected-box'
-import { tableCellsSelection } from '../editor/table-ops'
+import { commandCellsSelection } from '../editor/table-ops'
 import { effectiveBidi, selectionHasBidi } from '../editor/direction'
 import {
   effectiveSizeHalfPoints,
@@ -37,6 +39,10 @@ export interface RibbonFormatState {
   imageSelected: boolean
   /** the selected picture is an inline run picture (table / header cell): Size only */
   inlinePicture: boolean
+  /** Change Picture has a picture it can put new bytes in */
+  pictureChangeable: boolean
+  /** Crop and Remove Background can open on the selected picture */
+  pictureEditable: boolean
   /** the selected picture is a photo box of a multi-drawing paragraph: Arrange only */
   pictureBox: boolean
   imageDataUrl: string | null
@@ -55,6 +61,10 @@ export interface RibbonFormatState {
   /** outline width of the selected shape in CSS px (a:ln w; null = Word's own default) */
   shapeBorderWidthPx: number | null
   shapePrst: string | null
+  shapeFillGradient: TextboxDisplay['fillGradient'] | null
+  /** solid, or the a:prstDash value of the outline */
+  shapeDash: string
+  shapeArrows: ShapeArrows
   /**
    * What the selected shape's own text agrees on, for the Shape Format Text
    * group. Selecting a shape as an object leaves no text selection for a mark to
@@ -118,6 +128,8 @@ export const EMPTY_FORMAT_STATE: RibbonFormatState = {
   canSplitTable: false,
   imageSelected: false,
   inlinePicture: false,
+  pictureChangeable: false,
+  pictureEditable: false,
   pictureBox: false,
   imageDataUrl: null,
   imageWrap: null,
@@ -133,6 +145,9 @@ export const EMPTY_FORMAT_STATE: RibbonFormatState = {
   shapeBorderColor: null,
   shapeBorderWidthPx: null,
   shapePrst: null,
+  shapeFillGradient: null,
+  shapeDash: 'solid',
+  shapeArrows: 'none',
   shapeHasText: false,
   shapeTextBold: false,
   shapeTextItalic: false,
@@ -255,7 +270,7 @@ export function computeFormatState(
   const ed = sub ?? editor
 
   // Select Table / the move handle: the ribbon reads a selected table as every cell selected (Word)
-  const cells = sub ? null : tableCellsSelection(editor.state)
+  const cells = sub ? null : commandCellsSelection(editor.state)
   const tableState = cells ? editor.state.apply(editor.state.tr.setSelection(cells)) : editor.state
   const inTable = !sub && isInTable(tableState)
   let cellKey: number | null = null
@@ -327,6 +342,8 @@ export function computeFormatState(
     canSplitTable,
     imageSelected,
     inlinePicture: !!inlinePic,
+    pictureChangeable: imageSelected && changePictureEditor(editor) !== null,
+    pictureEditable: imageSelected && pictureEditSource(editor) !== null,
     pictureBox,
     imageDataUrl: inlinePic
       ? str(inlinePic.dataUrl)
@@ -343,8 +360,8 @@ export function computeFormatState(
     imageHeightPx: num(
       inlinePic ? inlinePic.heightPx : pictureBox ? box?.heightPx : protAttrs.imageHeightPx,
     ),
-    imageFlipH: !!protAttrs.imageFlipH,
-    imageFlipV: !!protAttrs.imageFlipV,
+    imageFlipH: inlinePic ? !!inlinePic.flipH : !!protAttrs.imageFlipH,
+    imageFlipV: inlinePic ? !!inlinePic.flipV : !!protAttrs.imageFlipV,
     imageHasDocxIndex: protAttrs.docxIndex != null,
     imageKey: imageSelected ? ed.state.selection.from : null,
     textboxSelected: !!box && !pictureBox,
@@ -352,6 +369,9 @@ export function computeFormatState(
     shapeBorderColor: str(box?.borderColor),
     shapeBorderWidthPx: num(box?.borderWidthPx),
     shapePrst: str(box?.prst),
+    shapeFillGradient: box?.fillGradient ?? null,
+    shapeDash: box?.borderDashStyle ?? 'solid',
+    shapeArrows: box ? shapeArrowsOf(box) : 'none',
     ...shapeTextStateOf(box),
     cellKey,
     cellHeightTwips,

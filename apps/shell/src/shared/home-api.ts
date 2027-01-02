@@ -606,6 +606,16 @@ export interface UniworkSourceDownloadInput {
   name: string
 }
 
+/** UNI-3045: "Lưu vào thư mục": a copy of one source file in a folder of the workspace on screen */
+export interface UniworkSaveSourceInput extends UniworkWriteOwner {
+  workspaceId: string
+  sourceId: string
+  /** null: the root of the workspace */
+  folderId: string | null
+  /** one key per file and folder, so a press tried again copies once */
+  idempotencyKey: string
+}
+
 /**
  * UNI-2066: what putting a folder in the trash would move
  * (`GET /documents/{id}/archive-impact`, behind the same manage gate). A subtree
@@ -669,7 +679,17 @@ export interface UniworkSearchQuery {
 export type UniworkSearchPage = UniworkFolderChildren
 
 /** FD-11: create one folder in a workspace (root when `parentId` is null) */
-export interface UniworkCreateFolderInput {
+/**
+ * UNI-3045: who started a write: the account and organization on screen when its window opened, or
+ * at the press where there is none. Main sends nothing for any other, nor for a write that names
+ * nobody.
+ */
+export interface UniworkWriteOwner {
+  accountId: string
+  organizationId: string
+}
+
+export interface UniworkCreateFolderInput extends UniworkWriteOwner {
   workspaceId: string
   parentId: string | null
   title: string
@@ -679,14 +699,14 @@ export interface UniworkCreateFolderInput {
  * UNI-2078: the input of a plain copy. A blank `title` is left out (the server names the copy);
  * `idempotencyKey` is minted per dialog open so a retry of the same open replays safely.
  */
-export interface UniworkCopyDocumentInput {
+export interface UniworkCopyDocumentInput extends UniworkWriteOwner {
   documentId: string
   title?: string
   idempotencyKey?: string
 }
 
 /** FD-11: move a document/folder under another folder (null = the workspace root) */
-export interface UniworkMoveDocumentInput {
+export interface UniworkMoveDocumentInput extends UniworkWriteOwner {
   documentId: string
   parentId: string | null
 }
@@ -807,7 +827,7 @@ export type UniworkDocNameError = 'name_empty' | 'name_too_long' | 'folder_name_
  * disk (refused or timed out), so nothing was created. `first_save_bind_failed`
  * = the document was created but the local bind failed; the created document
  * was archived to the trash (restorable). `first_save_orphaned` = the create
- * landed and the compensating archive failed too; both carry `documentId` /
+ * landed and the document stayed where it is; both carry `documentId` /
  * `documentTitle` so the dialog can tell the person where the document is.
  */
 export type UniworkDocActionError =
@@ -817,9 +837,15 @@ export type UniworkDocActionError =
   | 'upload_cancelled'
   | 'my_folder_locked'
   | 'invalid_destination'
+  // UNI-3045: the server will not copy this source file into Documents (422)
+  | 'source_not_saveable'
+  // UNI-3045: the folder chosen for a save is archived (409), told apart only for that save
+  | 'document_shelved'
   | 'first_save_flush_failed'
   | 'first_save_bind_failed'
   | 'first_save_orphaned'
+  // UNI-3045: an earlier try made the document, and it is not as that try left it
+  | 'first_save_made_earlier'
 export type UniworkDocActionResult<T> =
   | { ok: true; value: T }
   | {
@@ -859,7 +885,7 @@ export type UniworkDocActionResult<T> =
 /** the file formats D's blank route generates (UNI-1953: the Office three plus md / html / pdf; UNI-2046: txt) */
 export type UniworkDocNewFormat = 'docx' | 'xlsx' | 'pptx' | 'md' | 'txt' | 'html' | 'pdf'
 
-export interface UniworkCreateDocInput {
+export interface UniworkCreateDocInput extends UniworkWriteOwner {
   workspaceId: string
   /** ULID of the parent folder/page; null = the workspace root */
   folderId: string | null
@@ -868,14 +894,14 @@ export interface UniworkCreateDocInput {
 }
 
 /** UNI-1953: a UniNote is a page, not a file format: it has its own create call */
-export interface UniworkCreatePageInput {
+export interface UniworkCreatePageInput extends UniworkWriteOwner {
   workspaceId: string
   /** ULID of the parent folder/page; null = the caller's My Folder */
   folderId: string | null
   name: string
 }
 
-export interface UniworkUploadDocInput {
+export interface UniworkUploadDocInput extends UniworkWriteOwner {
   workspaceId: string
   folderId: string | null
   /** the local file main's dialog returned; main reads the bytes and uploads them */
@@ -908,7 +934,7 @@ export type UniworkFirstSaveTarget = { kind: 'my_folder' } | { kind: 'folder'; f
  * parent_id) and binds the tab to the answer, so the next save is a plain
  * bound commit with no dialog.
  */
-export interface UniworkFirstSaveInput {
+export interface UniworkFirstSaveInput extends UniworkWriteOwner {
   tabPath: string
   title: string
   workspaceId: string
@@ -1611,6 +1637,10 @@ export interface HomeApi {
   uniworkDownloadSource(
     input: UniworkSourceDownloadInput,
   ): Promise<UniworkResult<{ path: string | null }>>
+  /** UNI-3045: a copy of a source file in a folder; absent on a main that predates it */
+  uniworkSaveSource(
+    input: UniworkSaveSourceInput,
+  ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /**
    * UNI-2068: the bulk bar's Download as one zip (or one plain file); the save dialog opens in
    * main. Absent on a main that predates it: the renderer then hides the action.
@@ -1675,7 +1705,7 @@ export interface HomeApi {
      * same PATCH (manager of a not-yet-shared document only; main applies the rule), and an
      * unchanged title still sends it
      */
-    options?: { shareWithWorkspace?: boolean },
+    options: UniworkWriteOwner & { shareWithWorkspace?: boolean },
   ): Promise<UniworkDocActionResult<UniworkDocSummary>>
   /** S18: archive a document (never a hard delete) */
   uniworkArchiveDocument(documentId: string): Promise<UniworkDocActionResult<UniworkDocSummary>>
@@ -2379,6 +2409,8 @@ export const UNIWORK_DOC_CHANNELS = {
   listOtherWorkspaces: 'uniwork-doc:list-other-workspaces',
   /** invoke(input) -> save one source file through the save dialog (UNI-1961) */
   downloadSource: 'uniwork-doc:download-source',
+  /** invoke(input) -> a copy of one source file in a folder (UNI-3045) */
+  saveSource: 'uniwork-doc:save-source',
   /** invoke(documentId) -> the properties panel of one document */
   documentProperties: 'uniwork-doc:document-properties',
   /** invoke(input) -> create a blank document (S18) */

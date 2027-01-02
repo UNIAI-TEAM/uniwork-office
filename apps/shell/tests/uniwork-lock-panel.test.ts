@@ -1,6 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -1012,5 +1014,60 @@ describe('S11 lock panel (signed out)', () => {
     expect(title()!.textContent).toBe(syncStrings.vi.uwLockSignedOutTitle)
     expect(region()!.textContent).toContain(syncStrings.vi.uwLockSignedOut)
     expect(actionButton().textContent).toBe(syncStrings.vi.uwActSignIn)
+  })
+})
+
+describe('the look of the panel (UNI-3045)', () => {
+  const keys = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+  const mouse = () => window.dispatchEvent(new Event('pointerdown'))
+  const ringed = () => title()!.hasAttribute('data-uw-keyboard')
+  const css = readFileSync(resolve(__dirname, '../src/renderer/src/tabbar.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+  const rule = (selector: string): string =>
+    css.match(
+      new RegExp(`(?:^|})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`),
+    )?.[1] ?? ''
+
+  it.each([
+    ['nothing pressed in this window', () => undefined, false],
+    ['the mouse', () => (keys(), mouse()), false],
+    ['the keyboard', () => (mouse(), keys()), true],
+    [
+      'a key pressed before the focus left for an editor',
+      () => (keys(), window.dispatchEvent(new Event('blur'))),
+      false,
+    ],
+  ])('draws a frame on the focused title only for the keyboard: %s', async (_name, came, frame) => {
+    await mount()
+    await act(async () => void came())
+    await act(async () => pushLock!(lock('Plan.docx')))
+    await flush()
+    expect(document.activeElement).toBe(title())
+    expect(ringed()).toBe(frame)
+  })
+
+  it('styles the frame by that mark, not by focus-visible', () => {
+    expect(rule('.uw-lock-title:focus')).toContain('outline: none')
+    expect(rule('.uw-lock-title[data-uw-keyboard]:focus')).toContain('outline: 2px solid')
+    expect(css).not.toContain('.uw-lock-title:focus-visible')
+  })
+
+  it('paints its button as the other dialogs paint theirs, over the later dark .btn-primary', () => {
+    const button = rule('.uw-lock-panel .uw-lock-action')
+    expect(button).toContain('background: var(--color-dialog-primary)')
+    expect(button).toContain('color: var(--color-dialog-primary-text)')
+    expect(button).toContain('border-radius: 8px')
+    expect(rule(".uw-lock-panel .uw-lock-action:hover:not([aria-disabled='true'])")).toContain(
+      'var(--color-dialog-primary-hover)',
+    )
+  })
+
+  // .btn-primary casts a blue glow, at rest and on hover; the ring of :focus-visible is a shadow too
+  it('casts no glow from its button and leaves the keyboard ring alone', () => {
+    expect(css).toMatch(
+      /\.uw-lock-panel \.uw-lock-action:not\(:focus-visible\),\s*\.uw-lock-panel \.uw-lock-action:hover:not\(:focus-visible\):not\(\[aria-disabled='true'\]\)\s*\{\s*box-shadow: none;\s*\}/,
+    )
   })
 })

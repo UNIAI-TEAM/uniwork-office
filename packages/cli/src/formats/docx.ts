@@ -91,6 +91,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    docUtils,
     exportMarkdown,
   ] = await Promise.all([
     import('@tiptap/core'),
@@ -108,6 +109,7 @@ async function docsModules() {
     import('../../../../apps/docs/src/renderer/ai/floating-ops'),
     import('../../../../apps/docs/src/renderer/ai/note-ops'),
     import('../../../../apps/docs/src/renderer/ai/table-ops'),
+    import('../../../../apps/docs/src/renderer/ai/doc-utils'),
     import('../../../../apps/docs/src/renderer/export-markdown'),
   ])
   locale.setModuleLang('en')
@@ -126,6 +128,7 @@ async function docsModules() {
     floating,
     noteOps,
     tableOps,
+    docUtils,
     exportMarkdown,
   }
 }
@@ -651,7 +654,9 @@ export function describeDocument(
             kind: protectedKind(node.attrs),
             ...(node.attrs.label ? { label: String(node.attrs.label) } : {}),
           }
-        : {}),
+        : doc.mods.docUtils.isPictureParagraph(node)
+          ? { kind: 'image' }
+          : {}),
       ...(chart ? { chart: chartData(chart, maxChars === Infinity) } : {}),
       ...(node.type.name === 'docTable' ? { table: doc.mods.tableOps.describeTable(node) } : {}),
       ...(contentControlOf(doc, node) ? { contentControl: contentControlOf(doc, node)! } : {}),

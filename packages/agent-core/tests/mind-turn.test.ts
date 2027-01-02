@@ -161,6 +161,22 @@ describe('mind turn', () => {
     expect(h.spies.onError).not.toHaveBeenCalled()
   })
 
+  it('tries a lost start again only while the question may still go', async () => {
+    const server = new FakeMindServer()
+    server.lose.start = 1
+    const h = harness(server)
+    let may = true
+    const run = h.turn.send('hello', { permitted: () => may })
+    await vi.advanceTimersByTimeAsync(0)
+    may = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    await run
+
+    // the first try may have arrived: it is not taken for never asked
+    expect(server.starts).toHaveLength(1)
+    expect(h.spies.onError).toHaveBeenCalledWith('connection_lost', 'connection_lost')
+  })
+
   it('stops a tool when the chat moved', async () => {
     const server = new FakeMindServer([
       {

@@ -66,7 +66,15 @@ export interface MindSendOptions {
    * read. Nothing is asked if the run ends meanwhile.
    */
   prepare?(requestKey: string): MindPrepared | void | Promise<MindPrepared | void>
+  /**
+   * Asked right before the question is sent, after everything it waited for: false means it may
+   * not go any more, and it fails as `MIND_NOT_PERMITTED` without having been asked
+   */
+  permitted?(): boolean
 }
+
+/** the code of a question the editor no longer allowed to go as it was about to be sent */
+export const MIND_NOT_PERMITTED = 'mind_not_permitted'
 
 export interface MindPrepared {
   skills?: MindSkill[]
@@ -340,11 +348,17 @@ export class MindTurn<TSnapshot = unknown> {
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
-    prepared?.asked?.()
+    let told = false
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(
-      () => routes.start(request),
+      () => {
+        // before every try: what it waited for, and the wait between tries, may take long
+        if (options.permitted && !options.permitted()) throw new MindRouteError(MIND_NOT_PERMITTED)
+        if (!told) prepared?.asked?.()
+        told = true
+        return routes.start(request)
+      },
       signal,
       () => (lost = true),
       left,
@@ -358,7 +372,10 @@ export class MindTurn<TSnapshot = unknown> {
       if (known && left() && (await this.stopOnServer(known))) return null
       // a try that got no answer may have opened the turn, whatever the next one says
       if (!known) this.unsure = true
-      throw err instanceof MindRouteError ? err : new MindRouteError('connection_lost')
+      // an earlier try may have arrived: that it may not be tried again does not unask it
+      throw err instanceof MindRouteError && err.code !== MIND_NOT_PERMITTED
+        ? err
+        : new MindRouteError('connection_lost')
     })
     if (!started) {
       run.stopHeard?.(true)

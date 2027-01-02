@@ -104,6 +104,7 @@ export function DocGrid({
   onOpen,
   onOpenSource,
   onDownloadSource,
+  onSaveSource,
   onStar,
   onUnstar,
   onShare,
@@ -130,6 +131,7 @@ export function DocGrid({
   onOpen: (doc: DocumentsHomeDoc) => void
   onOpenSource: (source: UniworkSourceFile) => void
   onDownloadSource: (source: UniworkSourceFile) => void
+  onSaveSource?: (source: UniworkSourceFile) => void
   onStar?: (doc: DocumentsHomeDoc) => void
   onUnstar?: (doc: DocumentsHomeDoc) => void
   /** absent when this shell has no Share bridge: no button */
@@ -221,7 +223,7 @@ export function DocGrid({
               <span className="dh-grid-menu">
                 <FolderMenu
                   label={t('ufActionsFor', { name: source.name })}
-                  items={sourceMenuItems(source, t, onOpenSource, onDownloadSource)}
+                  items={sourceMenuItems(source, t, onOpenSource, onDownloadSource, onSaveSource)}
                   dataFor={menuId}
                   tabbable
                   open={openMenuId === menuId}

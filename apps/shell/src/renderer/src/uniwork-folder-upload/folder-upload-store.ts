@@ -98,6 +98,18 @@ export function resetFolderUploadStore(): void {
   early.clear()
 }
 
+/**
+ * UNI-3045: forget every run, its report and the events kept for a start: they name files, which
+ * are not for the next account or organization. The bridge stays; an event of a forgotten run
+ * names none the store holds.
+ */
+export function forgetFolderUploadRuns(): void {
+  early.clear()
+  if (runs.length === 0) return
+  runs = NO_RUNS
+  emit()
+}
+
 /** The runs of this bridge; the same array until something changes (a stable snapshot for React) */
 export function folderUploadRuns(
   bridge: FolderUploadBridge | null,

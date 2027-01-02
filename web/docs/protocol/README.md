@@ -183,7 +183,8 @@ URL must widen `connect-src` in the CSP it serves (`csp.json`) for that origin.
   Where `mindDocument` is effective `aiStart` is not: the server runs the file's waiting job itself.
 - `aiStart`: the host can hand an approved job to the AI panel with `ai.start`. The frame claims it once its AI
   panel runs UniWork AI; effective = host grant AND frame claim. `host.startAi(payload)` rejects `unsupported`
-  without sending when the InitAck has no `aiStart`; a frame without a handler answers `unknown_type`.
+  without sending when the InitAck has no `aiStart`; a frame without a handler answers `unknown_type`. While
+  one job still waits to run, another `ai.start` is answered `busy`.
 - `save` answers keep the existing codes and `SaveResult`; `PROTOCOL_VERSION` stays 1.
 
 ### Server comments (`comments`, additive, G8-08)

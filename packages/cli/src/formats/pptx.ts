@@ -5,20 +5,27 @@ import { isAbsolute, resolve } from 'node:path'
 import {
   builtinTableStyleName,
   createBlankPptx,
+  getSlideActions,
   getSlideComments,
   getSlideLinks,
   getSlideNotes,
   listSlideLayouts,
   openPptx,
+  readCustomShows,
   savePptx,
+  type ActionTarget,
+  type ElementAction,
+  type Fill,
   type LinkTarget,
   type OpenedPptx,
   type Paragraph,
   type Slide,
   type SlideElement,
+  type Stroke,
 } from '@genoffice/pptx-engine'
 import {
   elementDurableId,
+  equationLatex,
   listSlideAnimations,
   runTxn,
   slideDurableId,
@@ -26,17 +33,21 @@ import {
   type Op,
   type TxnResult,
 } from '@genoffice/pptx-ops'
+import { formatDateField } from '@genoffice/pptx-render'
 import { CliError, EXIT } from '../result'
 import { clipText } from '../preview'
 import { fromEmu, type ReadUnit } from '../length-units'
+import { imageSize } from './image-size'
 import { chartData, type ChartData } from './chart-data'
 
 const EMU_PER_INCH = 914400
+const EMU_PER_POINT = 12700
 /** Image/media ops that take bytes, with the (possibly nested) field each one reads. A local file path there is read for the caller. */
 const BYTES_FIELDS: Record<string, string[]> = {
   addPicture: ['bytes'],
   replacePicture: ['bytes'],
   addMedia: ['bytes', 'poster.bytes'],
+  setOleObjectData: ['bytes', 'preview.png'],
   setImageFill: ['source.bytes'],
   setBackground: ['source.bytes'],
 }
@@ -150,6 +161,21 @@ export interface EffectiveStyle {
   src: Record<string, string>
 }
 
+/** The source file of a picture: its path inside the deck and its own pixel size. */
+export interface PictureSource {
+  file: string
+  width?: number
+  height?: number
+  /** where `slides read --pictures <dir>` saved the file */
+  path?: string
+}
+
+export type FillSummary =
+  | { type: 'solid'; color: string }
+  | { type: 'gradient'; colors: string[] }
+  | { type: 'pattern'; color: string; background: string }
+  | ({ type: 'image' } & PictureSource)
+
 export interface ElementSummary {
   id: string | null
   type: string
@@ -157,18 +183,48 @@ export interface ElementSummary {
   name?: string
   placeholder?: string
   box: { x: number; y: number; cx: number; cy: number; unit?: ReadUnit }
+  /** preset geometry of a shape: rect, ellipse, roundRect, line ... */
+  shape?: string
+  fill?: FillSummary
+  line?: { color?: string; widthPt: number }
+  /** a picture's source file, with the fraction the frame crops from each edge */
+  picture?: PictureSource & { crop?: { l: number; t: number; r: number; b: number } }
+  /** `--full`: a table's text by row and column; a cell covered by a merge is "" */
+  cells?: string[][]
   text?: string
   /** the text was clipped to the preview length; `--full` or `--max-chars` returns the rest */
   truncated?: true
+  /** the equations in the text, in order: LaTeX where one can be derived, else the reading `text` has */
+  equations?: string[]
   effective?: EffectiveStyle
   /** whole-element hyperlink: url, slide jump or named show action (`setLink` writes it) */
   link?: LinkTarget
+  /** Action Settings beyond the click's link: a mouse-over action, a sound, the highlight (`setAction` writes them) */
+  actions?: { click?: ActionSummary; hover?: ActionSummary }
   rows?: number
   cols?: number
   style?: { id: string; name: string | null; flags: string[] }
   /** charts: title, category labels, series names and values */
   chart?: ChartData
   children?: ElementSummary[]
+  /**
+   * a diagram whose items can be edited: `edit` is "text" when only their text can
+   * (`editSmartArtNode` with `setText`), and each item's `id` names it in `editSmartArtNode`
+   */
+  diagram?: { layout?: string; edit: 'all' | 'text'; items: DiagramItemSummary[] }
+}
+
+export interface DiagramItemSummary {
+  id?: string
+  text: string
+  children?: DiagramItemSummary[]
+}
+
+export interface ActionSummary {
+  link: ActionTarget | null
+  /** the sound's file name */
+  sound?: string
+  highlight?: true
 }
 
 export interface LayoutSummary {
@@ -182,6 +238,7 @@ export const PREVIEW_CHARS = 300
 export interface SlideSummary {
   index: number
   id: string
+  background?: FillSummary
   elements: ElementSummary[]
   /** the page timeline in play order; absent when the slide has no animations */
   animations?: AnimationEntry[]
@@ -209,6 +266,8 @@ export interface DeckSummary {
   size: { cx: number; cy: number; unit?: ReadUnit; inches: { width: number; height: number } }
   emu_per_inch: number
   layouts?: LayoutSummary[]
+  /** the deck's custom shows; a `setAction` link `{kind:"customshow",id}` names one by `id` */
+  customShows?: Array<{ id: number; name: string; slides: number[] }>
   pages: SlideSummary[]
 }
 
@@ -232,6 +291,11 @@ export function describeDeck(
     .map(({ slide, index }) => summarizeSlide(opened, slide, index, full, maxChars))
   if (unit !== 'emu')
     for (const page of pages) for (const el of page.elements) convertBoxes(el, unit)
+  const customShows = readCustomShows(opened).map((s) => ({
+    id: s.id,
+    name: s.name,
+    slides: s.slideIndexes,
+  }))
   return {
     slides: deck.slides.length,
     size: {
@@ -245,6 +309,7 @@ export function describeDeck(
     },
     emu_per_inch: EMU_PER_INCH,
     ...(layouts ? { layouts: describeLayouts(opened) } : {}),
+    ...(customShows.length ? { customShows } : {}),
     pages,
   }
 }
@@ -315,10 +380,26 @@ function summarizeSlide(
   maxChars: number,
 ): SlideSummary {
   const links = new Map(getSlideLinks(opened, index).map((l) => [l.elementId, l.target]))
+  const actions = new Map(getSlideActions(opened, index).map((a) => [a.elementId, a]))
+  const background = fillSummary(opened, slide.background)
   const out: SlideSummary = {
     index,
     id: slideDurableId(slide),
-    elements: slide.elements.map((el) => summarizeElement(el, full, maxChars, links)),
+    ...(background ? { background } : {}),
+    elements: slide.elements.map((el) => {
+      const summary = summarizeElement(opened, el, full, maxChars, links, background)
+      const { click, hover } = actions.get(el.id) ?? {}
+      const own = click?.link?.kind
+      // these three are not links `setLink` knows: only `actions` can show them
+      const beyondLink = own === 'customshow' || own === 'file' || own === 'presentation'
+      if (hover || click?.sound || click?.highlight || beyondLink) {
+        summary.actions = {
+          ...(click ? { click: actionSummary(click) } : {}),
+          ...(hover ? { hover: actionSummary(hover) } : {}),
+        }
+      }
+      return summary
+    }),
   }
   const animations = listSlideAnimations(slide)
   if (animations.length) out.animations = animations
@@ -331,11 +412,50 @@ function summarizeSlide(
   return out
 }
 
+function actionSummary(action: ElementAction): ActionSummary {
+  return {
+    link: action.link,
+    ...(action.sound ? { sound: action.sound.name } : {}),
+    ...(action.highlight ? { highlight: true as const } : {}),
+  }
+}
+
+function pictureSource(opened: OpenedPptx, file: string): PictureSource {
+  const bytes = opened.archive.readBytes(file)
+  const size = bytes && imageSize(bytes)
+  return { file, ...(size ? { width: size.width, height: size.height } : {}) }
+}
+
+function fillSummary(opened: OpenedPptx, fill: Fill | undefined): FillSummary | undefined {
+  switch (fill?.type) {
+    case 'solid':
+      return { type: 'solid', color: fill.color }
+    case 'gradient':
+      return { type: 'gradient', colors: fill.stops.map((s) => s.color) }
+    case 'pattern':
+      return { type: 'pattern', color: fill.fg, background: fill.bg }
+    case 'image':
+      return { type: 'image', ...pictureSource(opened, fill.mediaRef) }
+    default:
+      return undefined
+  }
+}
+
+function lineSummary(stroke: Stroke | undefined): ElementSummary['line'] {
+  if (!stroke || stroke.fill.type === 'none') return undefined
+  return {
+    ...(stroke.fill.type === 'solid' ? { color: stroke.fill.color } : {}),
+    widthPt: round(stroke.width / EMU_PER_POINT),
+  }
+}
+
 function summarizeElement(
+  opened: OpenedPptx,
   el: SlideElement,
   full: boolean,
   maxChars: number,
   links: Map<string, LinkTarget>,
+  pageFill: FillSummary | undefined,
 ): ElementSummary {
   const { offset } = el.transform
   const out: ElementSummary = {
@@ -353,10 +473,27 @@ function summarizeElement(
       const { text, truncated } = clipText(paragraphsText(el.text?.paragraphs ?? []), maxChars)
       if (text) out.text = text
       if (truncated) out.truncated = true
+      const equations = (el.text?.paragraphs ?? [])
+        .flatMap((p) => p.runs)
+        .filter((r) => r.rawXml)
+        .map((r) => equationLatex(r) ?? r.text)
+      if (equations.length) out.equations = equations
       const effective = effectiveStyle(el.text?.paragraphs ?? [])
       if (effective) out.effective = effective
+      if (el.type === 'shape' && el.presetGeometry) out.shape = el.presetGeometry
+      // as the renderer paints it: the page background wins over a style fill kept as a fallback
+      const fill = (el.useBgFill && pageFill) || fillSummary(opened, el.fill)
+      if (fill) out.fill = { ...fill }
+      const line = lineSummary(el.stroke)
+      if (line) out.line = line
       break
     }
+    case 'picture':
+      out.picture = {
+        ...pictureSource(opened, el.mediaRef),
+        ...(el.srcRect ? { crop: el.srcRect } : {}),
+      }
+      break
     case 'table': {
       out.rows = el.rows.length
       out.cols = el.colWidths.length
@@ -370,17 +507,15 @@ function summarizeElement(
         }
       }
       let clipped = !full && el.rows.length > 3
-      out.text = (full ? el.rows : el.rows.slice(0, 3))
-        .map((r) =>
-          r
-            .map((c) => {
-              const cell = clipText(paragraphsText(c.text?.paragraphs ?? []), maxChars)
-              clipped ||= cell.truncated
-              return cell.text
-            })
-            .join(' | '),
-        )
-        .join('\n')
+      const cells = (full ? el.rows : el.rows.slice(0, 3)).map((r) =>
+        r.map((c) => {
+          const cell = clipText(paragraphsText(c.text?.paragraphs ?? []), maxChars)
+          clipped ||= cell.truncated
+          return cell.text
+        }),
+      )
+      out.text = cells.map((r) => r.join(' | ')).join('\n')
+      if (full) out.cells = cells
       if (clipped) out.truncated = true
       break
     }
@@ -388,10 +523,30 @@ function summarizeElement(
       out.chart = chartData(el.chart, full)
       break
     case 'group':
-      out.children = el.children.map((child) => summarizeElement(child, full, maxChars, links))
+      out.children = el.children.map((child) =>
+        summarizeElement(opened, child, full, maxChars, links, pageFill),
+      )
       break
     case 'passthrough':
       out.kind = el.kind
+      if (el.diagram) {
+        const ids = [...(el.diagram.ids ?? [])]
+        const list = (items: typeof el.diagram.items): DiagramItemSummary[] =>
+          items.map((item) => {
+            const id = ids.shift()
+            const children = list((item.children ?? []) as typeof el.diagram.items)
+            return {
+              ...(id ? { id } : {}),
+              text: item.text,
+              ...(children.length ? { children } : {}),
+            }
+          })
+        out.diagram = {
+          ...(el.diagram.layout ? { layout: el.diagram.layout } : {}),
+          edit: el.diagram.textOnly ? 'text' : 'all',
+          items: list(el.diagram.items),
+        }
+      }
       break
   }
   return out
@@ -414,8 +569,16 @@ function effectiveStyle(paragraphs: Paragraph[]): EffectiveStyle | undefined {
   }
 }
 
-function paragraphsText(paragraphs: { runs: { text: string }[] }[]): string {
-  return paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\n')
+/** A date field reads as the app shows it: the date now, not the text the file cached. */
+function paragraphsText(
+  paragraphs: { runs: { text: string; field?: string; lang?: string }[] }[],
+  now = new Date(),
+): string {
+  return paragraphs
+    .map((p) =>
+      p.runs.map((r) => (r.field && formatDateField(r.field, now, r.lang)) || r.text).join(''),
+    )
+    .join('\n')
 }
 
 function round(n: number): number {

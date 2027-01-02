@@ -17,8 +17,8 @@ const show = (image: string) =>
       }),
     ),
   )
-const applyButton = () => host.querySelector<HTMLButtonElement>('button.primary')!
-const box = () => host.querySelector<HTMLElement>('[style*="cursor: move"]')!
+const applyButton = () => host.querySelector<HTMLButtonElement>('button.btn-primary')!
+const box = () => host.querySelector<HTMLElement>('.pdf-crop-box')!
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -57,7 +57,7 @@ it('disables Apply until the replacement picture has decoded', () => {
 it('keeps a picture narrower than the drag minimum inside its original bounds', () => {
   show('tiny')
   act(() => decodes.shift()!())
-  const west = box().querySelector<HTMLElement>('[style*="left: -5px"][style*="top: 50%"]')!
+  const west = box().querySelector<HTMLElement>('[data-handle="w"]')!
   act(() => {
     west.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0 }))
   })

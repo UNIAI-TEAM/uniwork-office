@@ -66,7 +66,7 @@ describe('uniwork save string shards', () => {
     expect(en.usMyFolder).toBe('My Folder')
     expect(vi.usDialogTitle).toBe('Đặt tên tài liệu')
     expect(vi.usHint).toBe(
-      'Lần lưu đầu tiên. Các lần lưu sau giữ nguyên tên; dùng “Lưu thành” nếu muốn đổi.',
+      'Lần lưu đầu tiên. Các lần lưu sau giữ nguyên tên; dùng “Lưu dưới dạng” nếu muốn đổi.',
     )
     expect(vi.usName).toBe('Tên')
     expect(vi.usLocation).toBe('Nơi lưu')

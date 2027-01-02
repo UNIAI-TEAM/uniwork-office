@@ -71,7 +71,7 @@ describe('pdf AI panel: ask before saving an untitled blank', () => {
   })
 
   async function mount(offer: string | null) {
-    readyUniworkAi('/docs/Untitled.pdf')
+    readyUniworkAi()
     Element.prototype.scrollTo = () => {}
     const settings = defaultAiSettings()
     const save = vi.fn(async () => ({ ok: true }))

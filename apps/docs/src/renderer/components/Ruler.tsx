@@ -293,7 +293,8 @@ function paragraphIndents(editor: Editor): ParagraphIndents {
     typeof v === 'number' && Number.isFinite(v) ? v : null
   let left = num(attrs.indentLeft)
   let right = num(attrs.indentRight)
-  let firstLine = num(attrs.indentFirstLine)
+  // a character-unit indent is laid out from the text size: read it off the page
+  let firstLine = Number(attrs.indentFirstLineChars) > 0 ? null : num(attrs.indentFirstLine)
   if (left === null || right === null || firstLine === null) {
     const el = caretParagraphDom(editor)
     const cs = el ? getComputedStyle(el) : null
