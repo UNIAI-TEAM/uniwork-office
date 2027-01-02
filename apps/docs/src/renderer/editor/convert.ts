@@ -5,7 +5,7 @@ import { fileFlips, shapeArrowsOf, takesArrows } from './shape-style'
 import { typedFieldCode } from './field-codes'
 import { inlineDrawingRun, pictureParagraphAttrs } from './inline-drawing-run'
 import { parseOtfAttr } from './run-typography'
-import { newPictureBytes, embeddedPictureToken } from './persistable-image'
+import { newPictureBytes, embeddedPictureToken, type NewPictureBytes } from './persistable-image'
 import {
   mergePPrFormat,
   parseLazyMediaUrl,
@@ -53,6 +53,7 @@ import {
   setPictureHyperlink,
   type PictureHyperlink,
   type RunPictureGeometry,
+  NEW_PICTURE_SVG_SUFFIX,
   NEW_PICTURE_TOKEN_PREFIX,
   symbolGlyph,
   symbolPuaChar,
@@ -145,6 +146,7 @@ export {
 import type { PictureLayer } from './image-rotation'
 import { tableFloatSideRoom } from './anchor-geometry'
 import { frameTextSide } from './para-frame'
+import { pictureVectorAltOf, pictureVectorAttr, pictureVectorOf } from './picture-vectors'
 
 export { holdsDeclaredWidth }
 
@@ -590,6 +592,7 @@ function blockToPmNode(
           previewText: block.previewText ?? '',
           imageDataUrl: block.imageDataUrl ?? null,
           vmlExtraPictures: block.vmlExtraPictures ?? null,
+          imageVector: pictureVectorAttr(block.imageDataUrl, block.imageVectorUrl),
           imageDrawingRun:
             block.type === 'image' && block.originalXml
               ? inlineDrawingRun(
@@ -1833,6 +1836,7 @@ export function runsToInline(runs: Run[]): PmNode[] {
         ...(imgMarks.length > 0 ? { marks: imgMarks } : {}),
         attrs: {
           dataUrl: run.image.dataUrl,
+          vector: pictureVectorAttr(run.image.dataUrl, run.image.vectorUrl),
           widthPx: run.image.widthPx ?? null,
           heightPx: run.image.heightPx ?? null,
           xml: run.image.xml,
@@ -2201,7 +2205,7 @@ export interface SavePlan {
   deletedCount: number
   totalOriginal: number
   /** cell pictures inserted by the editor, for SaveOptions.newPictures */
-  newPictures: Record<string, { base64: string; mime: NewImage['mime'] }>
+  newPictures: Record<string, NewPictureBytes>
   /** the trailing sectPr's tracked change was accepted / rejected in the editor */
   trailingSectPrChange?: 'accept' | 'reject'
 }
@@ -2850,6 +2854,9 @@ export function pmDocToSavePlan(
                   replaceImage: {
                     base64: imageReplace.base64,
                     mime: imageReplace.mime as NewImage['mime'],
+                    ...(pictureVectorOf(imageReplace.base64)
+                      ? { svgBase64: pictureVectorOf(imageReplace.base64) }
+                      : {}),
                   },
                 }
               : {}),
@@ -3073,6 +3080,8 @@ export function pmDocToSavePlan(
       } else if (node.attrs?.genImage) {
         changedCount++
         const image = { ...(node.attrs.genImage as NewImage) }
+        const svgBase64 = pictureVectorOf(image.base64)
+        if (svgBase64) image.svgBase64 = svgBase64
         if (node.attrs.imageWidthPx) image.widthPx = Number(node.attrs.imageWidthPx)
         if (node.attrs.imageHeightPx) image.heightPx = Number(node.attrs.imageHeightPx)
         const align = node.attrs.imageAlign as NewImage['align'] | null
@@ -3363,8 +3372,12 @@ function imageFromProtectedAttrs(node: PmNode): NewImage | null {
   const image: NewImage = lazy
     ? { base64: '', mime: 'image/png', sourcePart: lazy.partPath, widthPx, heightPx }
     : { base64: m![2], mime: m![1] as NewImage['mime'], widthPx, heightPx }
+  const svgBase64 = pictureVectorOf(image.base64)
+  if (svgBase64) image.svgBase64 = svgBase64
   const align = node.attrs?.imageAlign as NewImage['align'] | null
   if (align) image.align = align
+  const vectorAlt = pictureVectorAltOf(image.base64)
+  if (vectorAlt) image.altText = vectorAlt
   if (node.attrs?.imageAlt) image.altText = String(node.attrs.imageAlt)
   applyImageFloatAttrs(image, node.attrs)
   if (node.attrs?.imageZOrder != null) image.zOrder = Number(node.attrs.imageZOrder)
@@ -4602,7 +4615,7 @@ function nodeBookmarks(
 }
 
 /** pictures the editor placed in cells this save: placeholder token -> bytes (see SaveOptions.newPictures) */
-const newPictures = new Map<string, { base64: string; mime: NewImage['mime'] }>()
+const newPictures = new Map<string, NewPictureBytes>()
 let newPictureSeq = 0
 // the same node is converted more than once per save (signatures, text, save)
 let newPictureTokenOf = new WeakMap<PmNode, string>()
@@ -4654,10 +4667,11 @@ export function heldPictureXml(picture: {
   const token = heldPictureToken()
   return inlinePictureDrawingXml({
     rId: token,
+    svgRId: bytes.svgBase64 ? token + NEW_PICTURE_SVG_SUFFIX : undefined,
     docPrId: token,
     widthPx: picture.widthPx,
     heightPx: picture.heightPx,
-    altText: picture.altText,
+    altText: picture.altText ?? pictureVectorAltOf(bytes.base64),
   })
 }
 
@@ -4682,9 +4696,11 @@ function newPictureXml(node: PmNode): string {
   newPictures.set(token, bytes)
   return inlinePictureDrawingXml({
     rId: token,
+    svgRId: bytes.svgBase64 ? token + NEW_PICTURE_SVG_SUFFIX : undefined,
     docPrId: token,
     widthPx,
     heightPx,
+    altText: pictureVectorAltOf(bytes.base64),
     rotDeg: node.attrs?.rotDeg ? Number(node.attrs.rotDeg) : undefined,
     flipH: !!node.attrs?.flipH,
     flipV: !!node.attrs?.flipV,
