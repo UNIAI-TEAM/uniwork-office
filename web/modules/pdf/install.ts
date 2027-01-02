@@ -126,17 +126,17 @@ export const bridge = installModuleBridge({
   },
   capabilities: { defaults: PDF_WEB_CAPABILITIES, grants: pdfGrants, on: ['pdfApi'] },
   globals: {
-    pdfApi: (ctx) => ({
-      ...createPdfWebApi(ctx.client, {
+    pdfApi: (ctx) => {
+      const web = createPdfWebApi(ctx.client, {
         capabilities: ctx.capabilities,
         core: async () => {
           await webEnv()
           return loadPdfCore()
         },
         ensureFonts: async () => (await webEnv()).ensureFonts(),
-      }).api,
-      ...pdfMindMembers(ctx.client),
-    }),
+      })
+      return { ...web.api, ...pdfMindMembers(ctx.client, web.versionId) }
+    },
   },
 })
 

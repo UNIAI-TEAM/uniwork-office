@@ -157,6 +157,7 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
         askClarification: (questions, signal) => clarify.ask(questions, signal),
       }),
       marksRedactions: () => cap('redaction'),
+      serverPageRef: (load) => appOfNow().serverPageRef?.(load) ?? null,
     }),
     () => hostRef.current,
   )
@@ -217,7 +218,10 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    reportMindRun(window.pdfApi, true, () => stopRef.current())
+    // the third word tells the web frame this run was joined; the app has no such word to hear
+    const stop = () => stopRef.current()
+    if (window.pdfApi?.mindRun) window.pdfApi.mindRun(true, stop, true)
+    else reportMindRun(window.pdfApi, true, stop)
     return () => reportMindRun(window.pdfApi, false)
   }, [session.joined])
 
@@ -314,12 +318,15 @@ export function PdfMindPanel(props: PdfMindPanelProps): React.JSX.Element | null
                 onToggleOnly={() => setSelectionOnly((v) => !v)}
                 onClear={() => props.onClearSelection?.()}
               />
-              {/* said before the question goes out: Mind is sent no picture of the place */}
-              {scoped.region && !scoped.text.trim() && (
-                <p className="mind-doc-note" role="status">
-                  {t('aiRegionNoText')}
-                </p>
-              )}
+              {/* said before the question goes out: Mind is sent no picture of the place, and
+                  has no read of UniWork's own text of it either */}
+              {scoped.region &&
+                !scoped.text.trim() &&
+                (selectionOnly || !props.api.serverPageRef?.(scoped.region.load)) && (
+                  <p className="mind-doc-note" role="status">
+                    {t('aiRegionNoText')}
+                  </p>
+                )}
             </>
           ) : undefined
         }

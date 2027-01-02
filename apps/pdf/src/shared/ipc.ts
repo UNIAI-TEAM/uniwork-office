@@ -1473,8 +1473,15 @@ export interface PdfApi {
   mindHost?(path: string): Promise<unknown>
   /** which file `path` is, whatever it is named now */
   mindKey?(path: string): string | null
-  /** a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
-  mindRun?(running: boolean, stop?: () => void): void
+  /** the ref Mind's server-side `read` opens the file at `path` by; null where UniWork holds none */
+  mindReadRef?(path: string): string | null
+  /** the server version of the file's bytes as the host last named it; undefined where it named none */
+  mindFileVersion?(): string | undefined
+  /** the version of the file now on screen, which `mindReadRef` and a turn's start go by */
+  mindShows?(version: string | undefined): void
+  /** a Mind turn is at the document; `stop` ends it (the new-version bar asks). `joined`: one
+   *  followed again, which was not asked from here */
+  mindRun?(running: boolean, stop?: () => void, joined?: boolean): void
   /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>

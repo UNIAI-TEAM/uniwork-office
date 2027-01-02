@@ -119,6 +119,8 @@ export interface PdfAiDeps {
       height: number
       /** a picture of the region exists (it holds no extractable text) */
       picture: boolean
+      /** which read of the file it was marked on */
+      load?: number
     }
   } | null
   /** the run about to start is limited to the selection ("Selection only", genoffice#3161) */
@@ -203,6 +205,10 @@ export interface PdfAiDeps {
   /** another value after every change of the file on screen, a save's own rewrite aside: a Mind
    *  card waiting for a press goes by it */
   contentRevision?(): string
+  /** what Mind's `read` tool opens the document by, while what UniWork holds is what is on
+   *  screen; null otherwise, and for a page number taken on an earlier read of the file (`load`).
+   *  Only the Mind panel has that tool */
+  serverPageRef?(load?: number): string | null
   textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
   pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null
@@ -1426,6 +1432,11 @@ function pageRanges(pages: readonly number[]): string {
   return runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ')
 }
 
+/** for a page, or a marked part of it, with no text here that UniWork has read */
+export function scanReadNote(ref: string, page: number): string {
+  return `(a scan or picture on page ${page} with no text here. If you have the read tool, ref "${ref}" with range "${page}" gives that page as UniWork read it; if you do not, say that you cannot see it.)`
+}
+
 async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promise<ToolExecution> {
   const doc = deps.doc()
   if (!doc) return err('Document not ready', t('aiToolReadPages', { start: '?', end: '?' }))
@@ -1460,7 +1471,11 @@ async function readPages(deps: PdfAiDeps, input: Record<string, unknown>): Promi
     if (isUnread(deps, n - 1, text)) {
       const picture = pictured ? pictured.has(n - 1) : null
       // a few words on a page with no picture are all it holds
-      if (picture !== false || !text.trim()) text = `${text}\n${noTextNote(deps, picture)}`
+      if (picture !== false || !text.trim()) {
+        // what UniWork has read of the saved file is better than saying the page cannot be read
+        const ref = picture === false ? null : deps.serverPageRef?.()
+        text = `${text}\n${ref ? scanReadNote(ref, n) : noTextNote(deps, picture)}`
+      }
     } else if (deps.ocrText(n - 1)?.trim()) {
       text = `(recovered by OCR; may contain recognition errors)\n${text}`
     }

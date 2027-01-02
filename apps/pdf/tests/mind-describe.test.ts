@@ -24,6 +24,17 @@ const said = (name: string, input: Record<string, unknown>): string[] =>
   describeEdit({ id: 'c', name, input }, deps).map((line) => line.where)
 
 describe('the card of a PDF edit', () => {
+  it('says a page goes as a page, and a highlight as a highlight', () => {
+    expect(said('apply_ops', { ops: [{ op: 'deletePage', page: 3 }] })).toEqual(['Delete page 1'])
+    expect(said('markup_text', { page: 3, text: 'Total due', type: 'highlight' })).toEqual([
+      'Highlight “Total due”, page 1',
+    ])
+    // another markup keeps the general word: no other is said to be a highlight
+    expect(said('markup_text', { page: 3, text: 'Total due', type: 'strikeout' })[0]).not.toContain(
+      'Highlight',
+    )
+  })
+
   it('names every deletion of a batch beside what else it does', () => {
     const ops = [
       { op: 'rotatePages', pages: [1, 2], dir: 90 },
@@ -35,7 +46,7 @@ describe('the card of a PDF edit', () => {
 
     expect(said('apply_ops', { ops })).toEqual([
       'Edit content, pages 2-3',
-      'Delete content, page 1',
+      'Delete page 1',
       'Delete content, page 2',
       'Delete content, page 3',
       'Delete content, page 4',
@@ -79,7 +90,7 @@ describe('the card of a PDF edit', () => {
   it('goes by the pages of a call an id means nothing to', () => {
     const ops = [{ op: 'deletePage', page: 1, id: 'Tt2' }]
 
-    expect(said('apply_ops', { ops })).toEqual(['Delete content, page 2'])
+    expect(said('apply_ops', { ops })).toEqual(['Delete page 2'])
   })
 
   it('does not spread a range over pages the file has not got', () => {
@@ -102,7 +113,7 @@ describe('the card of a PDF edit', () => {
 
   it('counts pages as they stand on screen', () => {
     expect(said('markup_text', { page: 3, text: 'x', type: 'highlight' })).toEqual([
-      'Change the formatting of “x”, page 1',
+      'Highlight “x”, page 1',
     ])
     expect(said('delete_inserted_text', { id: 't1' })).toEqual(['Delete content, page 3'])
     expect(said('extract_pages', { pages: '1-2' })).toEqual(['Create a new file, pages 2-3'])
