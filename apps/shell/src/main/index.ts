@@ -7315,6 +7315,9 @@ function registerTabsIpc(): void {
         title: tab.title,
         // only where another open tab has the same name
         folder: tabFolderLabels(tabManager?.list() ?? []).get(tab.id),
+        // where the file is, which the strip's tooltip said before the card took its place
+        path: tab.filePath,
+        note: tab.dormant ? tTabMenu(currentLang(), 'cardTabSleeping') : undefined,
         lang: htmlLang(currentLang()),
       },
       request,
