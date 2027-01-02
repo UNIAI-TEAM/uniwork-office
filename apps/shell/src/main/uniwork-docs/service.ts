@@ -3816,7 +3816,8 @@ export class UniworkDocsService {
         const { path } = taken
         this.armedCaptures.delete(pathKey(path))
         const exists = this.store.exists(path)
-        if (!taken.landed && exists) {
+        // a changed file is the capture only where one was asked for
+        if (taken.dirty && !taken.landed && exists) {
           taken.landed = sha256Hex(new Uint8Array(readFileSync(path))) !== taken.before
         }
         if (taken.dirty && (!taken.landed || !exists)) captureFailedKeys.add(basename(dir))
@@ -3886,10 +3887,24 @@ export class UniworkDocsService {
         }
         lostKeys.add(key)
       }
+      /** what there is of a document whose page can still write: its file and the copy newer than it */
+      const look = (path: string): string => {
+        let mtimeMs: number | null = null
+        try {
+          mtimeMs = statSync(path).mtimeMs
+        } catch {
+          // no file
+        }
+        const newer = this.findNewestRecoveryBytes(path, mtimeMs)
+        return `${fileHash(path)} ${newer && sha256Hex(newer)}`
+      }
+      const judged = new Map<string, string>()
       const park = async (dir: string, binding: Binding): Promise<void> => {
         const key = basename(dir)
         const path = join(dir, binding.filename)
         const taken = captures.get(dir)
+        const isOpen = this.deps.isPathOpen(path)
+        if (isOpen) judged.set(dir, look(path))
         const diskExists = this.store.exists(path)
         let diskMtimeMs: number | null = null
         let diskBytes: Uint8Array | null = null
@@ -3903,18 +3918,16 @@ export class UniworkDocsService {
             // unreadable working copy
           }
         }
-        if (taken && !taken.landed) {
-          // d1-1: the capture did not land, or the page never said whether it has edits: a
-          // recovery copy newer than disk is parked. Without one the file is judged as below.
-          const recoveryBytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
-          if (recoveryBytes) {
-            if (!(await parkBytes(key, binding, recoveryBytes))) {
-              await parkRefused(dir, key, binding, recoveryBytes, [
-                diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null,
-              ])
-            }
-            return
+        // d1-1: whatever the page said, a recovery copy newer than its file is the newest there
+        // is, and it goes with the tab. Without one the file is judged as below.
+        const recoveryBytes = isOpen ? this.findNewestRecoveryBytes(path, diskMtimeMs) : null
+        if (recoveryBytes) {
+          if (!(await parkBytes(key, binding, recoveryBytes))) {
+            await parkRefused(dir, key, binding, recoveryBytes, [
+              diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null,
+            ])
           }
+          return
         }
         if (!diskBytes || diskHash === null) return
         const { byteLength } = diskBytes
@@ -3942,10 +3955,6 @@ export class UniworkDocsService {
         } else if (taken?.landed) {
           // the disk still holds only the base bytes: the capture did not land
           captureFailedKeys.add(key)
-          const recoveryBytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
-          if (recoveryBytes && !(await parkBytes(key, binding, recoveryBytes))) {
-            await parkRefused(dir, key, binding, recoveryBytes, [])
-          }
         }
       }
       for (const [dir, binding] of bindings) {
@@ -3976,6 +3985,19 @@ export class UniworkDocsService {
         if (!storeHangs) putAway.add(dir)
       }
       recoveryPaths.push(...(await step(this.sweepRecoveryPaths(target, parked))))
+      // what a page or a save under way wrote since its document was parked: again, until
+      // nothing changed, for from here to the closing of the tabs nothing is waited for
+      for (let changed = parked !== null; changed;) {
+        changed = false
+        for (const [dir, binding] of bindings) {
+          if (!binding || !judged.has(dir) || parkFailedDirs.has(dir)) continue
+          if (look(join(dir, binding.filename)) === judged.get(dir)) continue
+          changed = true
+          putAway.delete(dir)
+          await park(dir, binding)
+          putAway.add(dir)
+        }
+      }
     })
     if (switching) {
       for (const dir of dirs) {
@@ -4350,6 +4372,21 @@ export class UniworkDocsService {
       if ((copy.binding.minStoreLevel ?? APP_STORE_LEVEL) > APP_STORE_LEVEL) {
         this.refusedParkedKeys.add(refusal)
         continue
+      }
+      // A switch kept this folder because the document was still written after it was parked:
+      // the folder has the newer of the two.
+      if (this.keeping.has(dir)) continue
+      const kept = await this.store.readDir(dir)
+      const inPlace = kept && join(dir, kept.filename)
+      if (inPlace && this.store.exists(inPlace)) {
+        const hash = sha256Hex(new Uint8Array(await readFile(inPlace)))
+        if (
+          hash !== sha256Hex(copy.bytes) &&
+          (KEEP_LOCAL_STATES.has(kept.state) || hash !== kept.baseChecksum)
+        ) {
+          await parked.remove(key)
+          continue
+        }
       }
       const written = await this.store.write(dir, {
         ...copy.binding,

@@ -1199,6 +1199,97 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(await parkedBytes(ctx)).toBe(newest)
     })
 
+    describe('the newest text there is of a document survives', () => {
+      type Page = 'clean' | 'dirty' | 'silent' | 'cannot say'
+      type File = 'unchanged' | 'changed while asked' | 'changed while parked'
+      type Copy = 'none' | 'older' | 'newer'
+      const pages: Page[] = ['clean', 'dirty', 'silent', 'cannot say']
+      const files: File[] = ['unchanged', 'changed while asked', 'changed while parked']
+      const copies: Copy[] = ['none', 'older', 'newer']
+      const rows = pages.flatMap((page) =>
+        files.flatMap((file) => copies.map((copy) => ({ page, file, copy, hangs: false }))),
+      )
+      const late = copies.map((copy) => ({
+        page: 'dirty' as Page,
+        file: 'changed while parked' as File,
+        copy,
+        hangs: true,
+      }))
+
+      it.each([...rows, ...late])(
+        'page $page, file $file, recovery copy $copy, second parking hangs: $hangs',
+        async ({ page, file, copy, hangs }) => {
+          const parks = file === 'changed while parked'
+          const path = seedWorkingCopy(
+            parks ? { bytes: 'version A', baseBytes: 'v3 base' } : { state: 'saved' },
+          )
+          const recovery = recoveryOf(path)
+          mkdirSync(dirname(recovery), { recursive: true })
+          const at = Date.now() / 1000
+          utimesSync(path, at - 60, at - 60)
+          let newest = parks ? 'version A' : 'v3 base'
+          const write = (target: string, text: string, time: number) => {
+            writeFileSync(target, text)
+            utimesSync(target, time, time)
+          }
+          if (copy === 'older') write(recovery, 'an old copy', at - 120)
+          const addCopy = (time: number) => {
+            if (copy === 'newer') write(recovery, (newest = 'version C'), time)
+          }
+          if (file === 'unchanged') addCopy(at - 30)
+          let changed = false
+          const change = () => {
+            if (changed) return
+            changed = true
+            write(path, (newest = 'version B'), at - 20)
+            addCopy(at - 10)
+          }
+          let parkings = 0
+          let answer!: () => void
+          const held = new Promise<void>((resolve) => (answer = resolve))
+          const ctx = setup({
+            openPaths: [path],
+            closeNow: true,
+            switchWaitMs: page === 'silent' || hangs ? 1_500 : 10_000,
+            editorStateOf: async () => {
+              if (file === 'changed while asked') change()
+              if (page === 'silent') return never()
+              const dirty = page === 'cannot say' ? null : page === 'dirty'
+              return { dirty, aiRunning: false, aiEpoch: 0 }
+            },
+            requestModuleSave: () => true,
+            storeWriting: async (temp) => {
+              if (!temp.includes(PARKED_STORE_REGISTRATION.name)) return
+              parkings += 1
+              if (parks) change()
+              if (hangs && parkings > 1) await held
+            },
+            onClosed: () => rmSync(recovery, { force: true }),
+          })
+          await ctx.service.lockSession(ownerA, undefined, { switch: true })
+          expect(ctx.openSet.has(path)).toBe(false)
+          expect(changed).toBe(file !== 'unchanged')
+          if (hangs) expect(existsSync(path)).toBe(true)
+          const inPlace = () => (existsSync(path) ? readFileSync(path, 'utf8') : null)
+          answer()
+          if (newest === 'v3 base') {
+            // nothing unsaved: the folder goes, and the server has the text
+            expect([await parkedBytes(ctx), inPlace()]).toEqual([null, null])
+            return
+          }
+          if (!existsSync(path)) expect(await parkedBytes(ctx)).toBe(newest)
+          else await vi.waitFor(() => expect(inPlace()).toBe(newest))
+          // and its owner gets that one back, not the one that was parked before it
+          await vi.waitFor(async () => {
+            await ctx.service.restoreParked(ownerA)
+            expect(await parkedBytes(ctx)).toBeNull()
+          })
+          expect(inPlace()).toBe(newest)
+          expect(readFileSync(join(docDir(), BINDING_FILE), 'utf8')).toContain('"dirty"')
+        },
+      )
+    })
+
     it('a sign-out right after waits for a recovery copy that is still being put away', async () => {
       const path = seedWorkingCopy({ state: 'saved' })
       const recovery = recoveryOf(path)
