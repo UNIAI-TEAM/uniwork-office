@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { ActionModal } from '../UniworkDocActions'
 import { useI18n } from '../locale'
-import { failureReasonMessage, hasRetryable, pluralKey } from './copy'
+import { failureReasonMessage, hasRetryable, pluralKey, runErrorMessage } from './copy'
 import type { FolderUploadRun } from './use-folder-upload'
 import './folder-upload.css'
 
@@ -21,7 +21,11 @@ export function FolderUploadReport({
   // a run that failed as a whole left nothing at the server to retry
   const canRetry = run.phase === 'done' && hasRetryable(run.failures)
   // the retry cannot help a final failure: say what to do, also next to the ones it can
-  const needsFix = !canRetry || run.failures.some((failure) => !failure.retryable)
+  const needsFix = run.failures.some(
+    // UNI-3045: nothing is wrong with a file that was stopped
+    (failure) => failure.code !== 'not_signed_in' && !(canRetry && failure.retryable),
+  )
+  const stopped = run.error?.code === 'not_signed_in'
   return (
     <ActionModal
       labelledBy={`${id}-title`}
@@ -31,10 +35,12 @@ export function FolderUploadReport({
     >
       <h3 id={`${id}-title`}>{t('fuRepTitle')}</h3>
       <p id={`${id}-desc`} className="fu-desc">
-        {t(pluralKey('fuRepDescription', run.failures.length), {
-          name: run.name,
-          count: run.failures.length,
-        })}
+        {stopped
+          ? runErrorMessage(t, run.error, run)
+          : t(pluralKey('fuRepDescription', run.failures.length), {
+              name: run.name,
+              count: run.failures.length,
+            })}
       </p>
       <ul className="fu-failures" aria-label={t('fuRepList')} data-testid="folder-upload-failures">
         {run.failures.map((failure, index) => (

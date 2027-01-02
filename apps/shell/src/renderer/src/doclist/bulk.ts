@@ -57,6 +57,8 @@ export interface BulkResult {
   /** ids that went through, in input order */
   ok: string[]
   failed: Array<{ id: string; error: string }>
+  /** UNI-3045: how many were never sent, because the batch stopped; absent when none */
+  unsent?: number
 }
 
 export interface BulkOptions {
@@ -98,7 +100,7 @@ export async function runBulk<T extends { id: string }>(
   options: BulkOptions = {},
 ): Promise<BulkResult> {
   const sleep = options.sleep ?? wait
-  const outcomes: BulkWorkResult[] = new Array(items.length)
+  const outcomes: (BulkWorkResult | undefined)[] = new Array(items.length)
   let next = 0
   let ended = false
   const lane = async () => {
@@ -108,6 +110,8 @@ export async function runBulk<T extends { id: string }>(
       let outcome = await attempt(item, work)
       if (!outcome.ok && isThrottled(outcome)) {
         await sleep(RETRY_DELAY_MS)
+        // another lane was refused meanwhile; the throttled call did nothing
+        if (ended) return
         outcome = await attempt(item, work)
       }
       outcomes[index] = outcome
@@ -119,9 +123,9 @@ export async function runBulk<T extends { id: string }>(
 
   const result: BulkResult = { total: items.length, ok: [], failed: [] }
   items.forEach((item, index) => {
-    // an item never started has no outcome: it ended as the one that stopped the batch
-    const outcome: BulkWorkResult = outcomes[index] ?? { ok: false, error: 'not_signed_in' }
-    if (outcome.ok) result.ok.push(item.id)
+    const outcome = outcomes[index]
+    if (!outcome) result.unsent = (result.unsent ?? 0) + 1
+    else if (outcome.ok) result.ok.push(item.id)
     else result.failed.push({ id: item.id, error: outcome.error })
   })
   return result
@@ -181,8 +185,8 @@ export function bulkRowsFor(
 /** a batch's counts with the rows it left out: "3/5", the rest refused */
 export function withSkipped(result: BulkResult, skipped: readonly { id: string }[]): BulkResult {
   return {
+    ...result,
     total: result.total + skipped.length,
-    ok: result.ok,
     failed: [...result.failed, ...skipped.map((doc) => ({ id: doc.id, error: 'forbidden' }))],
   }
 }
@@ -262,13 +266,16 @@ const DONE_KEYS: Record<BulkWorkActionId, StringKey> = {
   purge: 'dlBulkDonePurge',
 }
 
-/** the toast of a finished batch: "3/5" counts, plus the commonest reason when some failed */
+/** the toast of a finished batch: "3/5" counts, plus what was not sent or the commonest reason */
 export function bulkSummary(
   action: BulkWorkActionId,
   result: BulkResult,
   t: TFunc,
 ): { message: string; tone: 'ok' | 'error' } {
   const done = t(DONE_KEYS[action], { ok: result.ok.length, total: result.total })
+  if (result.unsent) {
+    return { message: `${done}. ${t('uwNotSent', { count: result.unsent })}`, tone: 'error' }
+  }
   if (result.failed.length === 0) return { message: done, tone: 'ok' }
   const counts = new Map<string, number>()
   for (const { error } of result.failed) counts.set(error, (counts.get(error) ?? 0) + 1)

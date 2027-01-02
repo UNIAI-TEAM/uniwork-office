@@ -41,7 +41,11 @@ interface Run {
 export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUploadRunnerPort {
   const runs = new Map<string, Run>()
 
-  function report(run: Run, phase: FolderUploadRunProgress['phase']): void {
+  function report(
+    run: Run,
+    phase: FolderUploadRunProgress['phase'],
+    error?: FolderUploadRunProgress['error'],
+  ): void {
     const failures: BatchUploadFailure[] = run.failures.map(({ file, code, retryable }) => ({
       path: file.path,
       code,
@@ -55,11 +59,13 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
       sentBytes: run.sentBytes,
       totalBytes: run.plan.totals.bytes,
       ...(failures.length > 0 ? { failures } : {}),
+      ...(error ? { error } : {}),
     })
   }
 
   async function uploadAll(run: Run, files: readonly PlannedFile[]): Promise<void> {
     run.running = true
+    let unsent = false
     report(run, 'uploading')
     for (const [position, file] of files.entries()) {
       if (run.canceled) break
@@ -88,8 +94,7 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
         })
         // UNI-3045: no longer the one who started the run: the rest of it is not sent
         if (code === 'not_signed_in') {
-          const rest = files.slice(position + 1)
-          run.failures.push(...rest.map((left) => ({ file: left, code, retryable: false })))
+          unsent = position < files.length - 1
           break
         }
       }
@@ -97,8 +102,9 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
     }
     run.running = false
     // nothing to retry or dismiss afterwards: let the run go
-    if (run.canceled || run.failures.length === 0) runs.delete(run.opts.runId)
-    report(run, run.canceled ? 'canceled' : 'done')
+    if (run.canceled || unsent || run.failures.length === 0) runs.delete(run.opts.runId)
+    if (unsent && !run.canceled) report(run, 'failed', { code: 'not_signed_in' })
+    else report(run, run.canceled ? 'canceled' : 'done')
   }
 
   return {

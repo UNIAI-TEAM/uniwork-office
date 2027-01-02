@@ -30,6 +30,7 @@ export const cs = {
   uwPickOpening: 'Otevírání „{title}“…',
 
   uwErrNotSignedIn: 'Pro pokračování se přihlaste do UniWork.',
+  uwNotSent: 'Neodesláno: {count}. Přepnuli jste účet nebo organizaci.',
   uwErrSessionExpired: 'Vaše přihlášení do UniWork vypršelo. Přihlaste se znovu.',
   uwErrWrongDeployment: 'Tento účet patří k jinému serveru UniWork.',
   uwErrForbidden: 'Na tuto akci nemáte oprávnění.',

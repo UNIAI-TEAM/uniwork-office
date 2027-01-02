@@ -12,6 +12,7 @@ import {
   type UniworkTransport,
 } from '../src/main/uniwork-auth/transport'
 import { createSequentialRunner } from '../src/main/uniwork-docs/folder-upload/sequential-runner'
+import type { FolderUploadRunProgress } from '../src/main/uniwork-docs/folder-upload/runner-port'
 import type { AppFolderUploadPlan } from '../src/main/uniwork-docs/folder-upload/scan'
 import { UniworkDocsService, type ConflictUi } from '../src/main/uniwork-docs/service'
 import { FIRST_SAVES_STORE_REGISTRATION } from '../src/main/uniwork-sync/first-saves'
@@ -650,7 +651,7 @@ describe('a write goes out for the person and organization that started it', () 
       cancelOne: () => undefined,
       newUploadId: () => `up_${++uploads}`,
     })
-    const done = new Promise<{ failed: number; failures?: { code: string }[] }>((resolve) => {
+    const ended = new Promise<FolderUploadRunProgress>((resolve) => {
       runner.start(
         {
           files,
@@ -664,21 +665,24 @@ describe('a write goes out for the person and organization that started it', () 
           ...OWNER,
           filePath: (index) => paths[index]!,
           onProgress: (progress) => {
-            if (progress.phase === 'done') resolve(progress)
+            if (progress.phase !== 'uploading') resolve(progress)
           },
         },
       )
     })
-    const report = await done
+    const report = await ended
     expect(made.writes()).toHaveLength(1)
     // the rest of the batch is not even tried
     expect(uploads).toBe(1)
-    expect(report.failed).toBe(3)
-    expect(report.failures?.map((failure) => failure.code)).toEqual([
-      'not_signed_in',
-      'not_signed_in',
-      'not_signed_in',
-    ])
+    // what was never sent did not fail
+    expect(report).toMatchObject({
+      phase: 'failed',
+      error: { code: 'not_signed_in' },
+      done: 0,
+      failed: 1,
+      total: 3,
+      failures: [{ path: 'one.docx', code: 'not_signed_in', retryable: false }],
+    })
   })
 
   it('an organization selected in the account manager stops a move already under way', async () => {

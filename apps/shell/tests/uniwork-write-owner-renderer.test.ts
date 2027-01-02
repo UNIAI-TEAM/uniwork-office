@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AccountStatus } from '../src/shared/home-api'
-import { runBulk } from '../src/renderer/src/doclist/bulk'
+import {
+  bulkSummary,
+  runBulk,
+  withSkipped,
+  type BulkWorkResult,
+} from '../src/renderer/src/doclist/bulk'
+import type { TFunc } from '../src/renderer/src/locale'
 import { noteWriteOwner, watchWriteOwner, writeOwner } from '../src/renderer/src/write-owner'
 import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
@@ -33,12 +39,6 @@ describe('UNI-3045: who is on screen', () => {
     expect(writeOwner()).toEqual({ accountId: 'acc-b', organizationId: '' })
   })
 
-  it('a push that came first wins over the slower first read', async () => {
-    let push: (next: AccountStatus) => void = () => undefined
-    let answer: (next: AccountStatus) => void = () => undefined
-    ;(globalThis as { window?: unknown }).window = {
-      aiOffice: {
-        onAccountStatus: (listener: (next: AccountStatus) => void) => {
   it('a window that opened before it was known takes the first one once', () => {
     const opened = writeOwner()
     noteWriteOwner(status('acc-a'))
@@ -57,6 +57,12 @@ describe('UNI-3045: who is on screen', () => {
     expect(opened).toEqual({ accountId: 'acc-a', organizationId: '' })
   })
 
+  it('a push that came first wins over the slower first read', async () => {
+    let push: (next: AccountStatus) => void = () => undefined
+    let answer: (next: AccountStatus) => void = () => undefined
+    ;(globalThis as { window?: unknown }).window = {
+      aiOffice: {
+        onAccountStatus: (listener: (next: AccountStatus) => void) => {
           push = listener
         },
         accountStatus: () => new Promise<AccountStatus>((resolve) => (answer = resolve)),
@@ -82,7 +88,45 @@ describe('UNI-3045: a batch that is no longer the person’s', () => {
       { concurrency: 1 },
     )
     expect(sent).toEqual(['d1'])
-    expect(result.ok).toEqual([])
-    expect(result.failed).toEqual(['d1', 'd2', 'd3'].map((id) => ({ id, error: 'not_signed_in' })))
+    expect(result).toEqual({
+      total: 3,
+      ok: [],
+      failed: [{ id: 'd1', error: 'not_signed_in' }],
+      unsent: 2,
+    })
+  })
+
+  it('does not send a throttled item again once another lane was refused', async () => {
+    const sent: string[] = []
+    let wake: () => void = () => undefined
+    const run = runBulk(
+      [{ id: 'd1' }, { id: 'd2' }],
+      async (item): Promise<BulkWorkResult> => {
+        sent.push(item.id)
+        if (item.id === 'd1') return { ok: false, error: 'rate_limited' }
+        return { ok: false, error: 'not_signed_in' }
+      },
+      { concurrency: 2, sleep: () => new Promise((resolve) => (wake = resolve)) },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sent).toEqual(['d1', 'd2'])
+    wake()
+    const result = await run
+    expect(sent).toEqual(['d1', 'd2'])
+    expect(result).toMatchObject({ failed: [{ id: 'd2' }], unsent: 1 })
+  })
+
+  it('says how many were not sent, and why', () => {
+    const t = (key: string, params?: object) => (params ? `${key} ${JSON.stringify(params)}` : key)
+    const stopped = {
+      total: 5,
+      ok: ['d1'],
+      failed: [{ id: 'd2', error: 'not_signed_in' }],
+      unsent: 2,
+    }
+    expect(bulkSummary('move', withSkipped(stopped, [{ id: 'd5' }]), t as TFunc)).toEqual({
+      message: 'dlBulkDoneMove {"ok":1,"total":6}. uwNotSent {"count":2}',
+      tone: 'error',
+    })
   })
 })

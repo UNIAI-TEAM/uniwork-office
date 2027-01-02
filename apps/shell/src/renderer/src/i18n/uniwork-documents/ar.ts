@@ -30,6 +30,7 @@ export const ar = {
   uwPickOpening: 'جارٍ فتح “{title}”…',
 
   uwErrNotSignedIn: 'سجّل الدخول إلى UniWork للمتابعة.',
+  uwNotSent: 'لم يُرسل {count} من العناصر لأنك بدّلت الحساب أو المؤسسة.',
   uwErrSessionExpired: 'انتهت صلاحية تسجيل الدخول إلى UniWork. سجّل الدخول مرة أخرى.',
   uwErrWrongDeployment: 'هذا الحساب تابع لخادم UniWork آخر.',
   uwErrForbidden: 'ليست لديك صلاحية للقيام بذلك.',

@@ -999,6 +999,53 @@ describe('folder / multi-file upload screens', () => {
       expect(d.textContent).toContain('Đã hết dung lượng lưu trữ.')
     })
 
+    it('UNI-3045: a stopped run says how many were not sent and why, and asks for no repair', async () => {
+      await mount()
+      await stage(preflightOf({ mode: 'files', rootName: undefined }))
+      await click(buttonNamed('Tải lên', dialog()!))
+      await act(async () =>
+        bridge.emit(
+          progressOf({
+            phase: 'failed',
+            done: 2,
+            failed: 1,
+            total: 5,
+            error: { code: 'not_signed_in' },
+            failures: [{ path: 'c.docx', code: 'not_signed_in', retryable: false }],
+          }),
+        ),
+      )
+      const words = 'Chưa gửi 2 mục vì bạn đã chuyển tài khoản hoặc tổ chức.'
+      expect(bars()[0]!.textContent).toContain(words)
+      await click(buttonNamed('Xem', bars()[0]!))
+      const d = dialog()!
+      expect(d.textContent).toContain(words)
+      expect(d.textContent).not.toContain('Các tệp còn lại đã được giữ nguyên')
+      // the one under way may have arrived: it is named, and not as a broken file
+      expect(d.querySelectorAll('.fu-failures li')).toHaveLength(1)
+      expect(d.textContent).toContain('Lượt tải tệp này đã bị dừng.')
+      expect(d.textContent).not.toContain('Sửa các tệp này')
+    })
+
+    it('UNI-3045: the last file of a stopped run is not called broken either', async () => {
+      await mount()
+      await stage(preflightOf({ mode: 'files', rootName: undefined }))
+      await click(buttonNamed('Tải lên', dialog()!))
+      await act(async () =>
+        bridge.emit(
+          progressOf({
+            phase: 'done',
+            done: 39,
+            failed: 1,
+            failures: [{ path: 'c.docx', code: 'not_signed_in', retryable: false }],
+          }),
+        ),
+      )
+      await click(buttonNamed('Xem', bars()[0]!))
+      expect(dialog()!.textContent).toContain('Lượt tải tệp này đã bị dừng.')
+      expect(dialog()!.textContent).not.toContain('Sửa các tệp này')
+    })
+
     it('a mixed report keeps the retry and still says what to do about the final failures (RV-FE #10)', async () => {
       await partial()
       await click(buttonNamed('Xem', bars()[0]!))
