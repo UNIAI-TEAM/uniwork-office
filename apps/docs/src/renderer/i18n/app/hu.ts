@@ -278,7 +278,7 @@ export const hu = {
   appRemoveSplit: 'Felosztás megszüntetése',
   appExitReadMode: 'Kilépés az olvasómódból (Esc)',
   appExitReadModeName: 'Kilépés az olvasómódból',
-  appExpandAiPanel: 'A Mind-szerkesztőpanel kibontása',
+  appExpandAiPanel: 'Mind megnyitása',
   appAiRail: 'Mind',
   appPageOf: 'Oldal: {current}/{total}',
   appWordCountTitle: 'Szavak száma',

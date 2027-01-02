@@ -274,7 +274,7 @@ export const cs = {
   appRemoveSplit: 'Odebrat rozdělení',
   appExitReadMode: 'Ukončit režim čtení (Esc)',
   appExitReadModeName: 'Ukončit režim čtení',
-  appExpandAiPanel: 'Rozbalit panel úprav Mind',
+  appExpandAiPanel: 'Otevřít Mind',
   appAiRail: 'Mind',
   appPageOf: 'Stránka {current} z {total}',
   appWordCountTitle: 'Počet slov',

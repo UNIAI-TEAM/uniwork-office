@@ -278,7 +278,7 @@ export const ru = {
   appRemoveSplit: 'Снять разделение',
   appExitReadMode: 'Выйти из режима чтения (Esc)',
   appExitReadModeName: 'Выйти из режима чтения',
-  appExpandAiPanel: 'Развернуть панель редактирования Mind',
+  appExpandAiPanel: 'Открыть Mind',
   appAiRail: 'Mind',
   appPageOf: 'Страница {current} из {total}',
   appWordCountTitle: 'Статистика',

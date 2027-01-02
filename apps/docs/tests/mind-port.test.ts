@@ -3,6 +3,7 @@
 // place, so it is offered only while everything it would replace is as the turn left it.
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
+import { closeHistory, history } from '@tiptap/pm/history'
 import type { AgentSkill } from '@genoffice/agent-core'
 
 import { createDocsMindPort, type DocsMindHost } from '../src/renderer/ai/mind-port'
@@ -89,6 +90,79 @@ describe('Word’s Mind port', () => {
     expect(w.port.undoable!(point)).toBe(false)
     expect(() => w.port.undo!(point)).toThrow()
     expect(w.editor.state.doc.textContent).toBe('Before after')
+  })
+
+  /** the person types, as a step of the history of their own */
+  const type = (editor: Editor, text: string) => {
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    append(editor, text)
+  }
+  /** a write that no undo step holds, as a save or the long writer makes */
+  const outsideHistory = (editor: Editor, write: (tr: Editor['state']['tr']) => void) => {
+    const tr = editor.state.tr.setMeta('addToHistory', false)
+    write(tr)
+    editor.view.dispatch(tr)
+  }
+
+  it('points to the undo key while pressing it still gets back to before the turn', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => void append(w.editor, ' after'))
+    await w.end()
+    type(w.editor, ' typed')
+    // a save renumbers the blocks: not anything the person wrote
+    outsideHistory(w.editor, (tr) => tr.setNodeAttribute(0, 'docxIndex', 3))
+    expect(w.port.undoable!(point)).toBe(false)
+    expect(w.port.undoKeys!(point)).toBe('document')
+
+    w.editor.commands.undo()
+    expect(w.port.undoKeys!(point)).toBe('document')
+    w.editor.commands.undo()
+    expect(w.editor.state.doc.textContent).toBe('Before')
+    // taken back already: there is nothing to press for
+    expect(w.port.undoKeys!(point)).toBeUndefined()
+  })
+
+  it.each([
+    [
+      'changed the header too',
+      (w: ReturnType<typeof wired>) => {
+        append(w.editor, ' after')
+        w.header.set('AI header')
+      },
+    ],
+    [
+      'wrote a footnote too',
+      (w: ReturnType<typeof wired>) => {
+        append(w.editor, ' after')
+        w.notes.list = ['note']
+      },
+    ],
+    [
+      'wrote outside the history',
+      (w: ReturnType<typeof wired>) => outsideHistory(w.editor, (tr) => tr.insertText(' draft', 7)),
+    ],
+  ])('does not point to the undo key for a turn that %s', async (_, work) => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => work(w))
+    await w.end()
+    type(w.editor, ' typed')
+    expect(w.port.undoKeys!(point)).toBeUndefined()
+  })
+
+  it('does not point to the undo key once the history was dropped', async () => {
+    const w = wired()
+    const point = w.turn()
+    await w.run(() => void append(w.editor, ' after'))
+    await w.end()
+    type(w.editor, ' typed')
+    expect(w.port.undoKeys!(point)).toBe('document')
+
+    // what a reload does, without changing the document
+    w.editor.unregisterPlugin('history')
+    w.editor.registerPlugin(history())
+    expect(w.port.undoKeys!(point)).toBeUndefined()
   })
 
   it('offers none for a write that came between two tools of the turn', async () => {

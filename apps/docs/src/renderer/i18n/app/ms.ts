@@ -279,7 +279,7 @@ export const ms = {
   appRemoveSplit: 'Buang Pemisahan',
   appExitReadMode: 'Keluar Mod Baca (Esc)',
   appExitReadModeName: 'Keluar Mod Baca',
-  appExpandAiPanel: 'Kembangkan panel penyuntingan Mind',
+  appExpandAiPanel: 'Buka Mind',
   appAiRail: 'Mind',
   appPageOf: 'Halaman {current} daripada {total}',
   appWordCountTitle: 'Kiraan Perkataan',

@@ -280,7 +280,7 @@ export const pl = {
   appRemoveSplit: 'Usuń podział',
   appExitReadMode: 'Zamknij widok do czytania (Esc)',
   appExitReadModeName: 'Zamknij widok do czytania',
-  appExpandAiPanel: 'Rozwiń panel edycji Mind',
+  appExpandAiPanel: 'Otwórz Mind',
   appAiRail: 'Mind',
   appPageOf: 'Strona {current} z {total}',
   appWordCountTitle: 'Statystyka wyrazów',

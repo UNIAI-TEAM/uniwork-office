@@ -275,7 +275,7 @@ export const zh = {
   appRemoveSplit: '取消拆分',
   appExitReadMode: '退出阅读视图 (Esc)',
   appExitReadModeName: '退出阅读视图',
-  appExpandAiPanel: '展开 Mind 编辑面板',
+  appExpandAiPanel: '打开 Mind',
   appAiRail: 'Mind',
   // Status bar / word count
   appPageOf: '第 {current} 页,共 {total} 页',

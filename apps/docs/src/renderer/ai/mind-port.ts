@@ -5,6 +5,9 @@
  */
 import type { Editor } from '@tiptap/core'
 import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import { undo } from '@tiptap/pm/history'
+import { Mark, type Node } from '@tiptap/pm/model'
+import type { EditorState, Plugin } from '@tiptap/pm/state'
 
 import {
   captureRunSnapshot,
@@ -31,7 +34,7 @@ export interface DocsMindHost {
 
 /** the file at one moment, by identity: any change makes another object */
 interface Stand {
-  readonly doc: unknown
+  readonly doc: Node
   readonly side: unknown
   readonly outside: readonly unknown[]
 }
@@ -49,6 +52,51 @@ interface Turn {
 export type DocsMindPort = MindEditorPort<AiRunSnapshot> & {
   /** the person wrote outside the panel while the turn was at work */
   touched(): void
+}
+
+/** rewritten outside the history by a save or by the AI marker: not what anyone wrote */
+const BOOKKEEPING: Record<string, true> = {
+  docxIndex: true,
+  docxEpoch: true,
+  originalStructure: true,
+  originalFormatting: true,
+  aiChanged: true,
+}
+
+function sameContent(a: Node, b: Node): boolean {
+  if (a === b) return true
+  if (a.type !== b.type || a.text !== b.text || a.childCount !== b.childCount) return false
+  if (!Mark.sameSet(a.marks, b.marks)) return false
+  for (const key in a.attrs) {
+    if (BOOKKEEPING[key] || a.attrs[key] === b.attrs[key]) continue
+    if (JSON.stringify(a.attrs[key]) !== JSON.stringify(b.attrs[key])) return false
+  }
+  for (let i = 0; i < a.childCount; i++) {
+    if (!sameContent(a.child(i), b.child(i))) return false
+  }
+  return true
+}
+
+/** prosemirror-history exports no key: its plugin is known by the name the key was made with */
+const isHistory = (plugin: Plugin): boolean =>
+  'key' in plugin && typeof plugin.key === 'string' && plugin.key.startsWith('history$')
+
+/**
+ * Whether pressing undo, once or more, gets from `state` to `target`: tried on a copy that holds
+ * the history alone, so nothing is drawn and no other plugin runs.
+ */
+function undoReaches(state: EditorState, target: Node): boolean {
+  if (sameContent(state.doc, target)) return false
+  let at = state.reconfigure({ plugins: state.plugins.filter(isHistory) })
+  for (;;) {
+    let next: EditorState | undefined
+    undo(at, (tr) => {
+      next = at.apply(tr)
+    })
+    if (!next) return false
+    at = next
+    if (sameContent(at.doc, target)) return true
+  }
 }
 
 /** App draws what a tool set in its own state on the next tick */
@@ -77,6 +125,17 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     a.outside.every((value, i) => Object.is(value, b.outside[i]))
   const same = (a: Stand, b: Stand): boolean =>
     a.doc === b.doc && sameOutside(a, b) && (host().side()?.unchanged(a.side, b.side) ?? true)
+
+  /** the last walk through the history: the panel asks at each render */
+  let walked: { doc: Node; history: unknown; target: Node; reached: boolean } | undefined
+  const historyReaches = (target: Node): boolean => {
+    const { state } = host().editor()
+    const history = state.plugins.find(isHistory)?.getState(state)
+    if (walked?.doc !== state.doc || walked.history !== history || walked.target !== target) {
+      walked = { doc: state.doc, history, target, reached: undoReaches(state, target) }
+    }
+    return walked.reached
+  }
 
   const undoable = (point: AiRunSnapshot): boolean | undefined => {
     const turn = turns.get(point)
@@ -167,6 +226,14 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
       if (unsealed) unsealed.foreign = true
     },
     undoable,
+    undoKeys(point) {
+      const turn = turns.get(point)
+      if (!turn?.after || turn.foreign) return undefined
+      // what the turn wrote beside the document is in no history
+      if (!sameOutside(turn.after, turn.before)) return undefined
+      if (!(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)) return undefined
+      return historyReaches(turn.before.doc) ? 'document' : undefined
+    },
     undo(point) {
       if (!undoable(point)) throw new Error('the document is not as this turn left it')
       restoreRunSnapshot(host().editor(), point, host().side())

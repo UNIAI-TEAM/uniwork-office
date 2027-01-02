@@ -153,7 +153,7 @@ describe('Word’s Mind dock', () => {
     expect(outputs.filter((o) => o.includes('FILE TEXT'))).toHaveLength(2)
   })
 
-  it('offers no undo once the person typed after the turn', async () => {
+  it('sends the person to Ctrl+Z once they typed after the turn, which then takes it back', async () => {
     const editor = createEditor('Before')
     await askForAParagraph(editor)
     expect(button(mindText(lang, 'undo'))).not.toBeNull()
@@ -163,6 +163,18 @@ describe('Word’s Mind dock', () => {
     })
     await settle()
     expect(button(mindText(lang, 'undo'))).toBeNull()
-    expect(el.textContent).toContain(mindText(lang, 'noUndo'))
+    expect(el.textContent).toContain(mindText(lang, 'undoKeysDocument', { keys: 'Ctrl+Z' }))
+
+    // the keys take back what the person typed first, then the turn
+    const ctrlZ = () =>
+      act(async () => {
+        editor.view.dom.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', keyCode: 90, ctrlKey: true, bubbles: true }),
+        )
+      })
+    await ctrlZ()
+    expect(editor.state.doc.textContent).toBe('BeforeAdded')
+    await ctrlZ()
+    expect(editor.state.doc.textContent).toBe('Before')
   })
 })

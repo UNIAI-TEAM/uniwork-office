@@ -271,7 +271,7 @@ export const vi = {
   appRemoveSplit: 'Hủy chia ngăn',
   appExitReadMode: 'Thoát chế độ đọc (Esc)',
   appExitReadModeName: 'Thoát chế độ đọc',
-  appExpandAiPanel: 'Mở rộng ngăn chỉnh sửa Mind',
+  appExpandAiPanel: 'Mở Mind',
   appAiRail: 'Mind',
   appPageOf: 'Trang {current} / {total}',
   appWordCountTitle: 'Thống kê từ',

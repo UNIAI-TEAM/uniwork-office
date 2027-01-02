@@ -266,7 +266,7 @@ export const ar = {
   appRemoveSplit: 'إزالة التقسيم',
   appExitReadMode: 'إنهاء وضع القراءة (Esc)',
   appExitReadModeName: 'إنهاء وضع القراءة',
-  appExpandAiPanel: 'توسيع لوحة تحرير Mind',
+  appExpandAiPanel: 'فتح Mind',
   appAiRail: 'Mind',
   appPageOf: 'الصفحة {current} من {total}',
   appWordCountTitle: 'عدد الكلمات',

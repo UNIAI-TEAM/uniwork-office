@@ -276,7 +276,7 @@ export const id = {
   appRemoveSplit: 'Hapus Pemisahan',
   appExitReadMode: 'Keluar dari Mode Baca (Esc)',
   appExitReadModeName: 'Keluar dari Mode Baca',
-  appExpandAiPanel: 'Perluas panel pengeditan Mind',
+  appExpandAiPanel: 'Buka Mind',
   appAiRail: 'Mind',
   appPageOf: 'Halaman {current} dari {total}',
   appWordCountTitle: 'Jumlah Kata',

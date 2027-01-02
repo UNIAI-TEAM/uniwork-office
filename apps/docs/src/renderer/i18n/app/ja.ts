@@ -289,7 +289,7 @@ export const ja = {
   appRemoveSplit: '分割の解除',
   appExitReadMode: '閲覧モードを終了 (Esc)',
   appExitReadModeName: '閲覧モードを終了',
-  appExpandAiPanel: 'Mind 編集パネルを展開',
+  appExpandAiPanel: 'Mind を開く',
   appAiRail: 'Mind',
   // Status bar / word count
   appPageOf: '{current} / {total} ページ',

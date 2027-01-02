@@ -287,7 +287,7 @@ export const fr = {
   appRemoveSplit: 'Annuler le fractionnement',
   appExitReadMode: 'Quitter le mode Lecture (Échap)',
   appExitReadModeName: 'Quitter le mode Lecture',
-  appExpandAiPanel: "Développer le volet d'édition Mind",
+  appExpandAiPanel: 'Ouvrir Mind',
   appAiRail: 'Mind',
   appPageOf: 'Page {current} sur {total}',
   appWordCountTitle: 'Statistiques',

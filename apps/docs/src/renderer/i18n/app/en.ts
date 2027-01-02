@@ -271,7 +271,7 @@ export const en = {
   appRemoveSplit: 'Remove Split',
   appExitReadMode: 'Exit Read Mode (Esc)',
   appExitReadModeName: 'Exit Read Mode',
-  appExpandAiPanel: 'Expand the Mind pane',
+  appExpandAiPanel: 'Open Mind',
   appAiRail: 'Mind',
   appPageOf: 'Page {current} of {total}',
   appWordCountTitle: 'Word Count',

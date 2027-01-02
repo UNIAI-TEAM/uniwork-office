@@ -260,7 +260,7 @@ export const zhTW = {
   appRemoveSplit: '取消分割',
   appExitReadMode: '結束閱讀檢視 (Esc)',
   appExitReadModeName: '結束閱讀檢視',
-  appExpandAiPanel: '展開 Mind 編輯面板',
+  appExpandAiPanel: '開啟 Mind',
   appAiRail: 'Mind',
   appPageOf: '第 {current} 頁,共 {total} 頁',
   appWordCountTitle: '字數統計',

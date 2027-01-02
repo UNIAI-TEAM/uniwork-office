@@ -287,7 +287,7 @@ export const de = {
   appRemoveSplit: 'Teilung aufheben',
   appExitReadMode: 'Lesemodus beenden (Esc)',
   appExitReadModeName: 'Lesemodus beenden',
-  appExpandAiPanel: 'Mind-Bearbeitungsbereich erweitern',
+  appExpandAiPanel: 'Mind öffnen',
   appAiRail: 'Mind',
   appPageOf: 'Seite {current} von {total}',
   appWordCountTitle: 'Wörter zählen',

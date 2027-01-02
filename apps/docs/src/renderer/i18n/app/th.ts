@@ -272,7 +272,7 @@ export const th = {
   appRemoveSplit: 'ยกเลิกการแยก',
   appExitReadMode: 'ออกจากมุมมองการอ่าน (Esc)',
   appExitReadModeName: 'ออกจากมุมมองการอ่าน',
-  appExpandAiPanel: 'ขยายแผงแก้ไข Mind',
+  appExpandAiPanel: 'เปิด Mind',
   appAiRail: 'Mind',
   appPageOf: 'หน้า {current} จาก {total}',
   appWordCountTitle: 'นับจำนวนคำ',

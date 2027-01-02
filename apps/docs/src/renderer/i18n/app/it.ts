@@ -281,7 +281,7 @@ export const it = {
   appRemoveSplit: 'Rimuovi divisione',
   appExitReadMode: 'Esci dalla modalità lettura (Esc)',
   appExitReadModeName: 'Esci dalla modalità lettura',
-  appExpandAiPanel: 'Espandi il pannello di modifica Mind',
+  appExpandAiPanel: 'Apri Mind',
   appAiRail: 'Mind',
   appPageOf: 'Pagina {current} di {total}',
   appWordCountTitle: 'Conteggio parole',

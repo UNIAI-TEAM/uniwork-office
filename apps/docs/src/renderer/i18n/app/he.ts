@@ -263,7 +263,7 @@ export const he = {
   appRemoveSplit: 'הסרת פיצול',
   appExitReadMode: 'יציאה ממצב קריאה (Esc)',
   appExitReadModeName: 'יציאה ממצב קריאה',
-  appExpandAiPanel: 'הרחבת חלונית עריכת Mind',
+  appExpandAiPanel: 'פתיחת Mind',
   appAiRail: 'Mind',
   appPageOf: 'עמוד {current} מתוך {total}',
   appWordCountTitle: 'ספירת מילים',

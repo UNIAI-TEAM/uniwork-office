@@ -274,7 +274,7 @@ export const hi = {
   appRemoveSplit: 'विभाजन हटाएँ',
   appExitReadMode: 'पठन मोड से बाहर निकलें (Esc)',
   appExitReadModeName: 'पठन मोड से बाहर निकलें',
-  appExpandAiPanel: 'Mind संपादन पैनल विस्तृत करें',
+  appExpandAiPanel: 'Mind खोलें',
   appAiRail: 'Mind',
   appPageOf: 'पृष्ठ {current}, कुल {total}',
   appWordCountTitle: 'शब्द गणना',

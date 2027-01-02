@@ -285,7 +285,7 @@ export const nl = {
   appRemoveSplit: 'Splitsing verwijderen',
   appExitReadMode: 'Leesmodus afsluiten (Esc)',
   appExitReadModeName: 'Leesmodus afsluiten',
-  appExpandAiPanel: 'Mind-bewerkingspaneel uitvouwen',
+  appExpandAiPanel: 'Mind openen',
   appAiRail: 'Mind',
   appPageOf: 'Pagina {current} van {total}',
   appWordCountTitle: 'Aantal woorden',

@@ -287,7 +287,7 @@ export const ko = {
   appRemoveSplit: '분할 제거',
   appExitReadMode: '읽기 모드 끝내기 (Esc)',
   appExitReadModeName: '읽기 모드 끝내기',
-  appExpandAiPanel: 'Mind 편집 패널 펼치기',
+  appExpandAiPanel: 'Mind 열기',
   appAiRail: 'Mind',
   // Status bar / word count
   appPageOf: '{current}/{total} 페이지',
