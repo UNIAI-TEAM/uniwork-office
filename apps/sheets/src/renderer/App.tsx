@@ -85,7 +85,6 @@ import {
   type SheetPasswordHash,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
-import { beginUndoBatch, changeRunning } from './undo-batch'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
 import {
@@ -392,17 +391,13 @@ import { RedactDialog } from './components/RedactDialog'
 import { installRedactMenu, type SelectionRequest } from './redact-menu'
 import { RedactionMarks } from './redaction-marks'
 import { installMoveGate } from './redact-move-gate'
-import { installRedactionPlaces, pushPlacesUndo } from './redact-places'
+import { installRedactionPlaces } from './redact-places'
+import { showSelection as showSelectionImpl } from './redact-show'
 import { RedactionLook } from './redact-look'
 import { applyMcpOps } from './mcp-apply-ops'
 import { redactGuardForWorkbook } from './ai/redact-guard'
-import { restoreCellFill, tintRange } from './redact-tint'
-import {
-  fillsToPutBack,
-  redactIntentFor,
-  type MarkKey,
-  type RedactDialogState,
-} from './redact-actions'
+import { tintRange } from './redact-tint'
+import { redactIntentFor, type MarkKey, type RedactDialogState } from './redact-actions'
 import {
   getSourceRange as getSourceRangeImpl,
   handleCreatePivot as handleCreatePivotImpl,
@@ -3034,15 +3029,6 @@ export function App({
     if (state) setPendingEdits(journalSize(state.editJournal))
   }
 
-  function setMarkTint(sheetId: string, area: MarkKey, previousFill?: string | null): void {
-    const runtime = univerRef.current
-    const workbook = runtime?.univerAPI.getActiveWorkbook()
-    const range = workbook?.getSheetBySheetId(sheetId)?.getRange(a1Of(area))
-    if (!runtime || !workbook || !range) return
-    if (previousFill === undefined) tintRange(range as never)
-    else restoreCellFill(runtime, sheetId, range as never, previousFill, workbook.getId())
-  }
-
   /** Turn a grid right-click into either a dialog or an immediate clear. */
   async function onRedactSelection(request: SelectionRequest): Promise<void> {
     const state = lazyWorkbookRef.current
@@ -3092,50 +3078,14 @@ export function App({
   }
 
   function showSelection(request: SelectionRequest, looks: readonly MarkKey[]): void {
-    const runtime = univerRef.current
-    const places = marksRef.current.placesUnknown !== null
-    if (places && changeRunning()) {
-      showToast(t('appChangeRunning'), 'error')
-      return
+    const shown = showSelectionImpl(univerRef.current, marksRef.current, request, looks)
+    if (shown === 'change-running') showToast(t('appChangeRunning'), 'error')
+    else if (shown === 'needs-save') showToast(t('redactShowNeedsSave'), 'error')
+    else if (shown === 'places') placesChanged()
+    else {
+      if (shown === 'nothing') showToast(t('redactNeedsSavedRow'), 'error')
+      marksChanged()
     }
-    const undo = runtime && places ? beginUndoBatch(runtime) : null
-    try {
-      showCells(request, looks)
-    } finally {
-      undo?.settle()
-    }
-  }
-
-  function showCells(request: SelectionRequest, looks: readonly MarkKey[]): void {
-    const cleared = marksRef.current.clear(request.sheetId, request)
-    if (cleared === null) {
-      showToast(t('redactShowNeedsSave'), 'error')
-      return
-    }
-    // The tint is the only thing the mark ever did to the reader's own
-    // formatting, and it hides the cell by itself: it goes with the mark.
-    const remaining = marksRef.current.onScreen().marksFor(request.sheetId)
-    const fills = fillsToPutBack(request, cleared, remaining, looks)
-    marksRef.current.hold(
-      request.sheetId,
-      fills.map(({ area }) => area),
-    )
-    for (const { area, fill } of fills) {
-      try {
-        setMarkTint(request.sheetId, area, fill)
-      } catch {
-        // A cell the grid will not hand out (filtered out, never loaded)
-        // keeps its tint, and stays withheld with it.
-      }
-    }
-    const places = marksRef.current.showPlaces(request.sheetId, request)
-    if (places) {
-      if (univerRef.current) pushPlacesUndo(univerRef.current, places)
-      placesChanged()
-      return
-    }
-    if (cleared.length + fills.length === 0) showToast(t('redactNeedsSavedRow'), 'error')
-    marksChanged()
   }
 
   /** The file points at other cells now, or at none: says so, and counts it as a change. */

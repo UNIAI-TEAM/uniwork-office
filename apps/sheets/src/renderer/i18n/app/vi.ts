@@ -31,12 +31,12 @@ export const vi = {
     'Chưa hiện ô nào: hàng hoặc cột mới thêm giữa các ô đang ẩn sẽ bị hiện theo. Hãy lưu trước, rồi thử lại.',
   redactShowAgain: 'Hiện lại phần đã chọn với Mind',
   redactPlacesUnknown:
-    'Các ô ẩn có thể đã đổi chỗ nên Mind không thấy gì trong tệp này. Tệp đang trỏ tới {cells}. Hãy ẩn đúng ô, rồi hiện lại các ô này với Mind.',
+    'Ô ẩn có thể đã bị dời chỗ nên Mind tạm không đọc tệp này. Dấu ẩn cũ đang nằm ở {cells}. Hãy ẩn đúng ô cần giấu trước, rồi chọn {cells} và bấm “Hiện lại phần đã chọn với Mind”. Ô bạn đã ẩn đúng vẫn ẩn.',
   redactPlacesUnknownNowhere:
-    'Các ô ẩn có thể đã đổi chỗ nên Mind không thấy gì trong tệp này. Hãy ẩn đúng ô, rồi hiện lại một ô bất kỳ với Mind.',
+    'Ô ẩn có thể đã bị dời chỗ nên Mind tạm không đọc tệp này. Hãy ẩn đúng ô cần giấu trước, rồi chọn một ô bất kỳ và bấm “Hiện lại phần đã chọn với Mind”. Ô đang ẩn vẫn ẩn.',
   redactPlacesKnownAgain: 'Mind đã thấy lại tệp này, trừ các ô đang ẩn.',
   redactPlacesUnknownForMind:
-    'Mind không xem và không sửa được ô nào trong tệp này, vì các ô ẩn với Mind có thể đã đổi chỗ. Để mở lại tệp cho Mind, hãy chọn ô, nhấp chuột phải rồi chọn “Hiện lại phần đã chọn với Mind”.',
+    'Mind không xem và không sửa được tệp này, vì các ô ẩn có thể đã đổi chỗ. Hãy ẩn đúng ô cần giấu trước. Sau đó chọn vùng đang mang dấu ẩn cũ, nhấp chuột phải rồi chọn “Hiện lại phần đã chọn với Mind”.',
   redactMergeLosesLabels:
     'Chưa hợp nhất tệp nào: không rõ những ô nào của “{file}” đang ẩn với Mind, và hợp nhất tệp đó sẽ làm mất nhãn của các ô đang ẩn trong sổ làm việc này.',
   redactRecoveredFromNames:

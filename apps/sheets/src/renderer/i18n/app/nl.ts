@@ -32,12 +32,12 @@ export const nl = {
     'Niets getoond: een nieuwe rij of kolom tussen de verborgen cellen zou ook zichtbaar worden. Sla eerst op, probeer dan opnieuw.',
   redactShowAgain: 'Selectie weer tonen aan Mind',
   redactPlacesUnknown:
-    'Verborgen cellen zijn misschien verplaatst, dus Mind ziet hier niets. Het bestand wijst naar {cells}. Verberg de juiste cellen en toon deze dan weer aan Mind.',
+    'Verborgen cellen zijn misschien verplaatst, dus Mind leest dit bestand voorlopig niet. De oude markeringen staan op {cells}. Verberg eerst de juiste cellen, selecteer dan {cells} en kies "Selectie weer tonen aan Mind". De cellen die u hebt verborgen, blijven verborgen.',
   redactPlacesUnknownNowhere:
-    'Verborgen cellen zijn misschien verplaatst, dus Mind ziet hier niets. Verberg de juiste cellen en toon dan een willekeurige cel weer aan Mind.',
+    'Verborgen cellen zijn misschien verplaatst, dus Mind leest dit bestand voorlopig niet. Verberg eerst de juiste cellen, selecteer dan een willekeurige cel en kies "Selectie weer tonen aan Mind". Verborgen cellen blijven verborgen.',
   redactPlacesKnownAgain: 'Mind ziet dit bestand weer, behalve de verborgen cellen.',
   redactPlacesUnknownForMind:
-    'Mind kan in dit bestand geen cel zien of wijzigen, omdat de voor Mind verborgen cellen misschien zijn verplaatst. Selecteer cellen, klik met de rechtermuisknop en kies "Selectie weer tonen aan Mind" om het bestand voor Mind te openen.',
+    'Mind kan dit bestand niet zien of wijzigen, omdat de voor Mind verborgen cellen misschien zijn verplaatst. Verberg eerst de juiste cellen. Selecteer daarna de cellen met de oude markeringen, klik met de rechtermuisknop en kies "Selectie weer tonen aan Mind".',
   redactMergeLosesLabels:
     'Er is geen werkmap samengevoegd: het is niet duidelijk welke cellen van "{file}" voor Mind verborgen zijn, en door samenvoegen zouden de labels van de verborgen cellen in deze werkmap verloren gaan.',
   redactRecoveredFromNames:

@@ -31,12 +31,12 @@ export const en = {
     'Nothing was shown: a new row or column among the hidden cells would be shown as well. Save first, then try again.',
   redactShowAgain: 'Show the selection to Mind again',
   redactPlacesUnknown:
-    'Hidden cells may have moved, so Mind sees nothing here. The file points at {cells}. Hide the right cells, then show these to Mind again.',
+    'Hidden cells may have moved, so Mind does not read this file for now. The old marks are on {cells}. First hide the right cells, then select {cells} and choose "Show the selection to Mind again". The cells you hid stay hidden.',
   redactPlacesUnknownNowhere:
-    'Hidden cells may have moved, so Mind sees nothing here. Hide the right cells, then show any cell to Mind again.',
+    'Hidden cells may have moved, so Mind does not read this file for now. First hide the right cells, then select any cell and choose "Show the selection to Mind again". Hidden cells stay hidden.',
   redactPlacesKnownAgain: 'Mind can see this file again, except the hidden cells.',
   redactPlacesUnknownForMind:
-    'Mind cannot see or change any cell in this file, because cells hidden from it may have moved. To open the file to Mind, select cells, right-click and choose "Show the selection to Mind again".',
+    'Mind cannot see or change this file, because cells hidden from it may have moved. First hide the right cells. Then select the cells with the old marks, right-click and choose "Show the selection to Mind again".',
   redactMergeLosesLabels:
     'No workbook was merged: it is not clear which cells of "{file}" are hidden from Mind, and merging it would lose the labels of the cells hidden in this workbook.',
   redactRecoveredFromNames:

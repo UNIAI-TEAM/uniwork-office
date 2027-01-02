@@ -32,12 +32,12 @@ export const pl = {
     'Niczego nie pokazano: nowy wiersz lub kolumna między ukrytymi komórkami też byłyby widoczne. Najpierw zapisz.',
   redactShowAgain: 'Pokaż zaznaczenie Mind ponownie',
   redactPlacesUnknown:
-    'Ukryte komórki mogły się przesunąć, więc Mind nic tu nie widzi. Plik wskazuje {cells}. Ukryj właściwe komórki, a potem pokaż te ponownie Mind.',
+    'Ukryte komórki mogły się przesunąć, więc Mind na razie nie czyta tego pliku. Stare znaczniki są na {cells}. Najpierw ukryj właściwe komórki, potem zaznacz {cells} i wybierz „Pokaż zaznaczenie Mind ponownie”. Komórki ukryte przez Ciebie pozostaną ukryte.',
   redactPlacesUnknownNowhere:
-    'Ukryte komórki mogły się przesunąć, więc Mind nic tu nie widzi. Ukryj właściwe komórki, a potem pokaż ponownie Mind dowolną komórkę.',
+    'Ukryte komórki mogły się przesunąć, więc Mind na razie nie czyta tego pliku. Najpierw ukryj właściwe komórki, potem zaznacz dowolną komórkę i wybierz „Pokaż zaznaczenie Mind ponownie”. Ukryte komórki pozostaną ukryte.',
   redactPlacesKnownAgain: 'Mind znów widzi ten plik, oprócz ukrytych komórek.',
   redactPlacesUnknownForMind:
-    'Mind nie może zobaczyć ani zmienić żadnej komórki w tym pliku, bo ukryte przed nim komórki mogły się przesunąć. Aby otworzyć plik dla Mind, zaznacz komórki, kliknij prawym przyciskiem i wybierz „Pokaż zaznaczenie Mind ponownie”.',
+    'Mind nie może zobaczyć ani zmienić tego pliku, bo ukryte przed nim komórki mogły się przesunąć. Najpierw ukryj właściwe komórki. Potem zaznacz komórki ze starymi znacznikami, kliknij prawym przyciskiem i wybierz „Pokaż zaznaczenie Mind ponownie”.',
   redactMergeLosesLabels:
     'Nie scalono żadnego skoroszytu: nie wiadomo, które komórki pliku „{file}” są ukryte przed Mind, a scalenie usunęłoby etykiety komórek ukrytych w tym skoroszycie.',
   redactRecoveredFromNames:

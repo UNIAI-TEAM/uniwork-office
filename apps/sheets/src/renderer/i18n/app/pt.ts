@@ -32,12 +32,12 @@ export const pt = {
     'Nada foi mostrado: uma nova linha ou coluna entre as células ocultas também ficaria visível. Salve primeiro e tente de novo.',
   redactShowAgain: 'Mostrar a seleção ao Mind novamente',
   redactPlacesUnknown:
-    'As células ocultas podem ter mudado de lugar, então o Mind não vê nada aqui. O arquivo aponta para {cells}. Oculte as células certas e mostre estas ao Mind novamente.',
+    'As células ocultas podem ter mudado de lugar, então o Mind não lê este arquivo por enquanto. As marcas antigas estão em {cells}. Oculte primeiro as células certas, depois selecione {cells} e escolha "Mostrar a seleção ao Mind novamente". As células que você ocultou continuam ocultas.',
   redactPlacesUnknownNowhere:
-    'As células ocultas podem ter mudado de lugar, então o Mind não vê nada aqui. Oculte as células certas e mostre qualquer célula ao Mind novamente.',
+    'As células ocultas podem ter mudado de lugar, então o Mind não lê este arquivo por enquanto. Oculte primeiro as células certas, depois selecione qualquer célula e escolha "Mostrar a seleção ao Mind novamente". As células ocultas continuam ocultas.',
   redactPlacesKnownAgain: 'O Mind voltou a ver este arquivo, exceto as células ocultas.',
   redactPlacesUnknownForMind:
-    'O Mind não pode ver nem alterar nenhuma célula deste arquivo, porque as células ocultas dele podem ter mudado de lugar. Para abrir o arquivo ao Mind, selecione células, clique com o botão direito e escolha "Mostrar a seleção ao Mind novamente".',
+    'O Mind não pode ver nem alterar este arquivo, porque as células ocultas dele podem ter mudado de lugar. Oculte primeiro as células certas. Depois selecione as células com as marcas antigas, clique com o botão direito e escolha "Mostrar a seleção ao Mind novamente".',
   redactMergeLosesLabels:
     'Nenhuma pasta de trabalho foi mesclada: não está claro quais células de "{file}" estão ocultas para o Mind, e mesclá-la faria perder os rótulos das células ocultas nesta pasta de trabalho.',
   redactRecoveredFromNames:

@@ -32,12 +32,12 @@ export const es = {
     'No se mostró nada: también se vería una fila o columna nueva entre las celdas ocultas. Guarda primero y reinténtalo.',
   redactShowAgain: 'Volver a mostrar la selección a Mind',
   redactPlacesUnknown:
-    'Las celdas ocultas pueden haberse movido y Mind no ve nada aquí. El archivo señala {cells}. Oculta las celdas correctas y vuelve a mostrar estas a Mind.',
+    'Las celdas ocultas pueden haberse movido y Mind no lee este archivo por ahora. Las marcas antiguas están en {cells}. Oculta primero las celdas correctas, luego selecciona {cells} y elige «Volver a mostrar la selección a Mind». Las celdas que ocultaste siguen ocultas.',
   redactPlacesUnknownNowhere:
-    'Las celdas ocultas pueden haberse movido y Mind no ve nada aquí. Oculta las celdas correctas y vuelve a mostrar cualquier celda a Mind.',
+    'Las celdas ocultas pueden haberse movido y Mind no lee este archivo por ahora. Oculta primero las celdas correctas, luego selecciona cualquier celda y elige «Volver a mostrar la selección a Mind». Las celdas ocultas siguen ocultas.',
   redactPlacesKnownAgain: 'Mind vuelve a ver este archivo, salvo las celdas ocultas.',
   redactPlacesUnknownForMind:
-    'Mind no puede ver ni cambiar ninguna celda de este archivo, porque las celdas ocultas para Mind pueden haberse movido. Para abrirle el archivo, selecciona celdas, haz clic derecho y elige «Volver a mostrar la selección a Mind».',
+    'Mind no puede ver ni cambiar este archivo, porque las celdas ocultas para Mind pueden haberse movido. Oculta primero las celdas correctas. Luego selecciona las celdas con las marcas antiguas, haz clic derecho y elige «Volver a mostrar la selección a Mind».',
   redactMergeLosesLabels:
     'No se combinó ningún libro: no está claro qué celdas de «{file}» están ocultas para Mind, y al combinarlo se perderían las etiquetas de las celdas ocultas de este libro.',
   redactRecoveredFromNames:

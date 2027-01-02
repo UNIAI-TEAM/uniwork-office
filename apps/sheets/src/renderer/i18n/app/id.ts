@@ -31,12 +31,12 @@ export const id = {
     'Tidak ada yang ditampilkan: baris atau kolom baru di antara sel tersembunyi akan ikut terlihat. Simpan dulu, lalu coba lagi.',
   redactShowAgain: 'Tampilkan lagi pilihan kepada Mind',
   redactPlacesUnknown:
-    'Sel tersembunyi mungkin berpindah, jadi Mind tidak melihat apa pun di sini. Berkas menunjuk ke {cells}. Sembunyikan sel yang benar, lalu tampilkan lagi sel ini kepada Mind.',
+    'Sel tersembunyi mungkin berpindah, jadi Mind untuk sementara tidak membaca berkas ini. Tanda lama ada di {cells}. Sembunyikan dulu sel yang benar, lalu pilih {cells} dan klik "Tampilkan lagi pilihan kepada Mind". Sel yang Anda sembunyikan tetap tersembunyi.',
   redactPlacesUnknownNowhere:
-    'Sel tersembunyi mungkin berpindah, jadi Mind tidak melihat apa pun di sini. Sembunyikan sel yang benar, lalu tampilkan lagi sel mana pun kepada Mind.',
+    'Sel tersembunyi mungkin berpindah, jadi Mind untuk sementara tidak membaca berkas ini. Sembunyikan dulu sel yang benar, lalu pilih sel mana pun dan klik "Tampilkan lagi pilihan kepada Mind". Sel tersembunyi tetap tersembunyi.',
   redactPlacesKnownAgain: 'Mind dapat melihat berkas ini lagi, kecuali sel tersembunyi.',
   redactPlacesUnknownForMind:
-    'Mind tidak dapat melihat atau mengubah sel apa pun di berkas ini, karena sel yang disembunyikan darinya mungkin berpindah. Untuk membuka berkas bagi Mind, pilih sel, klik kanan, lalu pilih "Tampilkan lagi pilihan kepada Mind".',
+    'Mind tidak dapat melihat atau mengubah berkas ini, karena sel yang disembunyikan darinya mungkin berpindah. Sembunyikan dulu sel yang benar. Lalu pilih sel dengan tanda lama, klik kanan, dan pilih "Tampilkan lagi pilihan kepada Mind".',
   redactMergeLosesLabels:
     'Tidak ada buku kerja yang digabungkan: tidak jelas sel mana di "{file}" yang disembunyikan dari Mind, dan menggabungkannya akan menghilangkan label sel tersembunyi di buku kerja ini.',
   redactRecoveredFromNames:

@@ -32,12 +32,12 @@ export const fr = {
     "Rien n'a été affiché : une nouvelle ligne ou colonne parmi les cellules masquées le serait aussi. Enregistrez d'abord.",
   redactShowAgain: 'Afficher de nouveau la sélection à Mind',
   redactPlacesUnknown:
-    'Des cellules masquées ont pu être déplacées : Mind ne voit rien ici. Le fichier désigne {cells}. Masquez les bonnes cellules, puis affichez de nouveau celles-ci à Mind.',
+    'Des cellules masquées ont pu être déplacées : Mind ne lit pas ce fichier pour le moment. Les anciennes marques sont sur {cells}. Masquez d’abord les bonnes cellules, puis sélectionnez {cells} et choisissez « Afficher de nouveau la sélection à Mind ». Les cellules que vous avez masquées le restent.',
   redactPlacesUnknownNowhere:
-    "Des cellules masquées ont pu être déplacées : Mind ne voit rien ici. Masquez les bonnes cellules, puis affichez de nouveau n'importe quelle cellule à Mind.",
+    'Des cellules masquées ont pu être déplacées : Mind ne lit pas ce fichier pour le moment. Masquez d’abord les bonnes cellules, puis sélectionnez une cellule quelconque et choisissez « Afficher de nouveau la sélection à Mind ». Les cellules masquées le restent.',
   redactPlacesKnownAgain: 'Mind voit de nouveau ce fichier, sauf les cellules masquées.',
   redactPlacesUnknownForMind:
-    'Mind ne peut voir ni modifier aucune cellule de ce fichier, car les cellules masquées à Mind ont pu être déplacées. Pour lui ouvrir le fichier, sélectionnez des cellules, faites un clic droit et choisissez « Afficher de nouveau la sélection à Mind ».',
+    'Mind ne peut ni voir ni modifier ce fichier, car les cellules masquées à Mind ont pu être déplacées. Masquez d’abord les bonnes cellules. Sélectionnez ensuite les cellules qui portent les anciennes marques, faites un clic droit et choisissez « Afficher de nouveau la sélection à Mind ».',
   redactMergeLosesLabels:
     "Aucun classeur n'a été fusionné : on ne sait pas quelles cellules de « {file} » sont masquées à Mind, et la fusion ferait perdre les libellés des cellules masquées de ce classeur.",
   redactRecoveredFromNames:

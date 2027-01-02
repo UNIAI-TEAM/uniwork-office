@@ -9,6 +9,9 @@ interface EditorToastProps {
   subscribe: (notify: (toast: Toast) => void) => () => void
 }
 
+/** An error that explains what to do needs time to be read; a short one stays as long as ever. */
+const errorDuration = (text: string) => Math.min(15_000, Math.max(4000, text.length * 60))
+
 /** Each editor supplies its own bus and styles the rendered status pill. */
 export function EditorToast({ subscribe }: EditorToastProps) {
   const [toast, setToast] = useState<Toast | null>(null)
@@ -32,7 +35,8 @@ export function EditorToast({ subscribe }: EditorToastProps) {
       frame = window.requestAnimationFrame(() => {
         frame = window.requestAnimationFrame(() => setVisible(true))
       })
-      const duration = next.kind === 'error' ? 4000 : next.kind === 'info' ? 3000 : 2000
+      const duration =
+        next.kind === 'error' ? errorDuration(next.text) : next.kind === 'info' ? 3000 : 2000
       hideTimer = window.setTimeout(() => setVisible(false), duration)
       clearTimer = window.setTimeout(() => setToast(null), duration + 200)
     })
