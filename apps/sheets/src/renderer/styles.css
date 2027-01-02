@@ -6229,8 +6229,12 @@ body:has(.dialog-backdrop, .modal-backdrop) .shape-delete-button {
   transform: translateY(0);
 }
 
+/* an error says what to do at its end: it wraps in a narrow window, and is never cut */
 .app-toast.error {
   background: var(--sheets-toast-error-bg);
+  width: max-content;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .app-toast-icon {

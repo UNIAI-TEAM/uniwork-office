@@ -4,6 +4,7 @@
  * renderer shows as the save-error toast. Driven through the registered `workbook:save` handler;
  * only the sidecar and its package writer are faked.
  */
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -148,7 +149,7 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
     hooks.duringWrite?.()
     mkdirSync(dirname(input.targetPath), { recursive: true })
     writeFileSync(input.targetPath, 'workbook plaintext')
-    return { ok: true }
+    return { sha256: createHash('sha256').update('workbook plaintext').digest('hex') }
   }),
 }))
 

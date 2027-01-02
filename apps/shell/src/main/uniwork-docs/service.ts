@@ -4731,23 +4731,27 @@ export class UniworkDocsService {
     return this.saveCounter
   }
 
-  /** a module's successful explicit user Save of `path` */
-  onUserSave(path: string): void {
+  /**
+   * a module's successful explicit user Save of `path`. `behind`: the file was written,
+   * but the editor went on and still holds work that is not in it
+   */
+  onUserSave(path: string, behind = false): void {
     const doc = this.store.lookup(path)
     // SAVE-01: a first-save flush waits on this hook even for a path that is
     // not bound yet (no binding before the first upload); release it anyway
     if (!doc || !this.ownsLocally(doc)) {
-      this.draftFlushWaiters.get(pathKey(path))?.(true)
+      this.draftFlushWaiters.get(pathKey(path))?.(!behind)
       return
     }
     this.lastUserSave.set(doc.path, ++this.saveCounter)
     // the module just wrote what its editor held
-    this.editorDirty.delete(doc.path)
+    if (behind) this.editorDirty.add(doc.path)
+    else this.editorDirty.delete(doc.path)
     const flushKey = pathKey(doc.path)
     const flush = this.draftFlushWaiters.get(flushKey)
     if (flush) {
       this.draftFlushWaiters.delete(flushKey)
-      flush(true)
+      flush(!behind)
       // The hook may be the user's own Save landing in the flush window: it is
       // consumed here (the flush never uploads), so nothing else will hash the
       // file. Re-decide dirty from the file vs base now, so a copy that was

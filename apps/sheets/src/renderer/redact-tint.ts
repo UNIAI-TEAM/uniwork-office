@@ -18,19 +18,16 @@
  * it. A mark therefore never silently discards the reader's own palette, and
  * undoing a mark by hand leaves the file as it was.
  *
- * ## What it does not buy
+ * ## What it protects
  *
- * The fill is a *visual* cue, not part of the guarantee. The model reads the
- * value through the projection in ./ai/redact, not through the fill, so a
- * reader who clears the colour by hand still gets the protection. The reverse
- * is also true and worth stating: an undone fill leaves the grid unmarked while
- * the mark — and the protection — is still there. Re-toggling the mark restores
- * the two.
+ * The mark stays on its rectangle, the fill goes where the cell goes. Either of
+ * the two withholds the cell (see ./redact-look): a reader who clears the colour
+ * by hand keeps the protection of the mark, and a copied, moved or sorted cell
+ * keeps that of its colour.
  */
 import { CellValueType, type ICellData } from '@univerjs/core'
 import { NO_FILL_STYLE } from './edit-journal'
 import type { UniverRuntime, UniverWorksheet } from './univer-state'
-import type { MarkKey } from './redact-actions'
 import { normalizeHexColor } from './selection-format'
 
 /**
@@ -42,6 +39,11 @@ import { normalizeHexColor } from './selection-format'
  * still the reader's, and they have to be able to check it.
  */
 export const MARK_FILL = '#E8E1F5'
+
+/** Whether a fill is the one a withheld cell carries, in any form it is written in. */
+export function isMarkFill(color: unknown): boolean {
+  return typeof color === 'string' && normalizeHexColor(color) === MARK_FILL
+}
 
 /** The range facade the grid hands out, derived rather than imported so the
  *  tint and the grid can never disagree about which Univer this is. */
@@ -68,7 +70,9 @@ export function readCellFill(range: FacadeRange): string | null {
  * a property of this function rather than of its caller is what stops that.
  */
 export function tintRange(range: FacadeRange, fill: string = MARK_FILL): string | null {
-  const previousFill = readCellFill(range)
+  const shown = readCellFill(range)
+  // a copy of a withheld cell: its colour is ours, not one to put back
+  const previousFill = isMarkFill(shown) ? null : shown
   setBackgroundPreservingStrings(range, () => range.setBackground(fill))
   return previousFill
 }
@@ -128,25 +132,6 @@ function setBackgroundPreservingStrings(range: FacadeRange, applyFill: () => voi
 }
 
 /**
- * Build the mark for a range, tinting the cells as it goes.
- *
- * The previous fill is produced here and nowhere else. A caller that assembled
- * a mark itself and forgot the field would paint the tint and lose the reader's
- * colour for good, and the result looks correct right up until they clear the
- * mark — so the field is not a thing a call site can leave out.
- */
-export function buildMark(
-  worksheet: UniverWorksheet,
-  area: string,
-  label: string,
-  bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
-): MarkKey & { readonly label: string; readonly previousFill: string | null } {
-  const range = worksheet.getRange(area)
-  const previousFill = tintRange(range)
-  return { ...bounds, label, previousFill }
-}
-
-/**
  * Put back the fill a mark displaced.
  *
  * Goes through set-style with the empty-rgb sentinel rather than
@@ -162,7 +147,7 @@ export function restoreCellFill(
   workbookId: string,
 ): void {
   setBackgroundPreservingStrings(range, () => {
-    if (previousFill) {
+    if (previousFill && !isMarkFill(previousFill)) {
       range.setBackground(previousFill)
       return
     }

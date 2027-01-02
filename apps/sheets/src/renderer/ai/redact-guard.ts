@@ -21,7 +21,8 @@
  *
  * Formatting, colours, notes, filters, validation, conditional formats and
  * moving/resizing a chart do not change a cell's value, and refusing them would
- * make the feature unusable for ordinary work. Inserting a *blank* row or
+ * make the feature unusable for ordinary work. The one exception is the fill of
+ * a withheld cell: it may be all that withholds it (`../redact-look`). Inserting a *blank* row or
  * column is allowed too; what is refused is anything that would move or remove
  * a withheld cell, because the mark does not travel with it — the value would
  * reappear in an unmarked cell on the next open.
@@ -33,6 +34,7 @@ import {
   parseRange,
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { shiftMarksThroughOps } from '../redact-marks-shift'
 import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
 
 export interface RedactionRefusal {
@@ -80,6 +82,8 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
       : bounds
   },
   add_table: (op) => rangeOf(op.range),
+  // "Place in cell": the picture takes the place of what the cell holds
+  add_image: (op) => (op.placement === 'inCell' ? cellOf(op.anchorCell) : null),
   // Deleting rows/columns takes the withheld cells with them; the marks stay
   // where they are and would then describe whatever shifted into place.
   delete_rows: (op) => rowBand(op.row, op.count),
@@ -89,6 +93,12 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   // A duplicate copies the withheld values into a new sheet that carries no
   // marks, which publishes them.
   duplicate_sheet: () => ENTIRE_SHEET,
+}
+
+/** Ops that only dress cells: the cells whose fill they change, or null. */
+function refilled(op: Record<string, unknown>): RangeBounds | null {
+  if (op.op !== 'format_range' || typeof op.format !== 'object' || op.format === null) return null
+  return 'fillColor' in op.format || 'fill' in op.format ? rangeOf(op.range) : null
 }
 
 /**
@@ -174,6 +184,25 @@ const SHIFTS: Record<string, (op: Record<string, unknown>) => (mark: CellMark) =
     const from = colStart(op.column)
     return (mark) => mark.startColumn >= from
   },
+}
+
+/** How the cells of the sheet move with an op, as the journal writes it down. */
+const MOVES: Record<
+  string,
+  (op: Record<string, unknown>) => Parameters<typeof shiftMarksThroughOps>[1][number]
+> = {
+  insert_rows: (op) => ({ kind: 'insert-rows', index: rowStart(op.row), count: spanOf(op.count) }),
+  delete_rows: (op) => ({ kind: 'remove-rows', index: rowStart(op.row), count: spanOf(op.count) }),
+  insert_cols: (op) => ({
+    kind: 'insert-cols',
+    index: colStart(op.column),
+    count: spanOf(op.count),
+  }),
+  delete_cols: (op) => ({
+    kind: 'remove-cols',
+    index: colStart(op.column),
+    count: spanOf(op.count),
+  }),
 }
 
 /** Excel's grid limits, used where an op covers a whole row or column band. */
@@ -307,6 +336,10 @@ function refusalAt(
  * The whole batch is checked before any of it runs, so a refusal leaves the
  * workbook exactly as it was — `propose_operations` is all-or-nothing, and a
  * partially applied batch would leave the reader unable to tell what happened.
+ *
+ * An op names its cells as they are once the ops before it have run, so the marks
+ * here move with each row and column the batch puts in or deletes, and a sheet it
+ * renames is known by the new name from then on.
  */
 export function redactGuardForOps(
   ops: readonly unknown[],
@@ -315,21 +348,32 @@ export function redactGuardForOps(
   sheetIdOf: (sheetName: string) => string | undefined = () => undefined,
 ): RedactionRefusal | null {
   if (index.isEmpty) return null
+  const moved = new Map<string, readonly CellMark[]>()
+  const marksFor = (id: string) => moved.get(id) ?? index.marksFor(id)
+  const renamed = new Map<string, string>()
+  // over MCP a sheet goes by its coming name until the rename has run
+  const idOf = (idOrName: string) => renamed.get(idOrName.trim().toLowerCase()) ?? idOrName
   for (const raw of ops) {
     if (typeof raw !== 'object' || raw === null) continue
     const op = raw as Record<string, unknown>
     const name = String(op.op ?? '')
     if (!name) continue
-    const sheetId = typeof op.sheetId === 'string' ? op.sheetId : ''
+    const sheetId = typeof op.sheetId === 'string' ? idOf(op.sheetId) : ''
     if (!sheetId) continue
+    if (name === 'rename_sheet' && typeof op.name === 'string') {
+      renamed.set(op.name.trim().toLowerCase(), sheetId)
+    }
 
     const reads = READS[name]
     if (reads) {
       for (const site of reads(op)) {
+        const named = site.sheetId ?? site.sheetName
         const readSheetId =
-          site.sheetId ?? (site.sheetName !== undefined ? sheetIdOf(site.sheetName) : sheetId)
+          named === undefined
+            ? sheetId
+            : (renamed.get(named.trim().toLowerCase()) ?? site.sheetId ?? sheetIdOf(named))
         if (!readSheetId) continue
-        for (const mark of index.marksFor(readSheetId)) {
+        for (const mark of marksFor(readSheetId)) {
           if (!intersects(mark, site.bounds)) continue
           return refusalAt(
             mark,
@@ -342,7 +386,7 @@ export function redactGuardForOps(
       }
     }
 
-    const marks = index.marksFor(sheetId)
+    const marks = marksFor(sheetId)
     if (marks.length === 0) continue
     const sheetName = sheetNameOf(sheetId)
 
@@ -358,7 +402,20 @@ export function redactGuardForOps(
           `${name} would shift a cell withheld from the model out from under its mark`,
         )
       }
+      moved.set(sheetId, shiftMarksThroughOps(marks, [MOVES[name]!(op)]))
       continue
+    }
+
+    const dressed = refilled(op)
+    const lit = dressed && marks.find((mark) => intersects(mark, dressed))
+    if (dressed && lit) {
+      return refusalAt(
+        lit,
+        dressed,
+        sheetName,
+        `${name} would change the fill that shows a cell is withheld from the model — ` +
+          `leave its fill as it is`,
+      )
     }
 
     const write = WRITES[name]
@@ -375,8 +432,24 @@ export function redactGuardForOps(
           `those values, so it cannot have meant to replace them; write around it instead`,
       )
     }
+    const move = MOVES[name]
+    if (move) moved.set(sheetId, shiftMarksThroughOps(marks, [move(op)]))
   }
   return null
+}
+
+/** The guard over the sheets of the open workbook: a formula may name any of them. */
+export function redactGuardForWorkbook(
+  ops: readonly unknown[],
+  index: RedactionIndex,
+  sheets: readonly { readonly id: string; readonly name: string }[],
+): RedactionRefusal | null {
+  return redactGuardForOps(
+    ops,
+    index,
+    (id) => sheets.find((sheet) => sheet.id === id)?.name,
+    (name) => sheets.find((sheet) => sheet.name.toLowerCase() === name.toLowerCase())?.id,
+  )
 }
 
 /// The address a refusal about a shifted mark names: the mark's own top-left.
