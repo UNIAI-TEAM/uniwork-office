@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { AgentSkill } from '@genoffice/agent-core'
 import { undoDepth } from '@tiptap/pm/history'
+import { mindText, type MindStringKey } from '@genoffice/ui'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { runOps, uiOp, type MdOp } from '../src/renderer/editor/ops'
 import { runHistoryOf, setRunFrontmatterSink } from '../src/renderer/editor/aiRunHistory'
@@ -12,6 +13,7 @@ import {
   type MarkdownMindHost,
   type MarkdownMindPort,
 } from '../src/renderer/ai/mind-port'
+import { getLang, t } from '../src/renderer/i18n/locale'
 
 const editors: Editor[] = []
 afterEach(() => {
@@ -362,5 +364,384 @@ describe('a Mind turn on a Markdown document', () => {
     expect(s.text()).toBe(before)
     s.editor.commands.redo()
     expect(s.text()).toBe(after)
+  })
+})
+
+const DOC = '# Plan\n\nalpha beta\n\n## Work\n\ncall them'
+
+const say = (key: MindStringKey, params?: Record<string, string | number>) =>
+  mindText(getLang(), key, params)
+const under = (what: string, section: string) => say('inSection', { what, section })
+const nth = (what: string, number: number) => say('nthPlace', { what, number })
+const gone = (text: string) => say('willDeleteText', { text })
+const goneRange = (from: string, to: string) => say('willDeleteRange', { from, to })
+
+/** every call has an id of its own */
+let asked = 0
+const said = async (s: Setup, name: string, input: Record<string, unknown>) =>
+  (await s.port.describe!({ id: `c${++asked}`, name, input })).map((line) => line.where)
+const ops = (s: Setup, ...list: Array<Record<string, unknown>>) =>
+  said(s, 'apply_ops', { ops: list })
+
+describe('what the card of "ask" says of a Markdown edit', () => {
+  it('says which words an edit takes, and under which heading', async () => {
+    const s = setup(DOC)
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 3 } })).toEqual([
+      under(gone('call them'), 'Work'),
+    ])
+    expect(
+      await ops(
+        s,
+        { op: 'setStyle', target: { start: 1 }, style: 'bold' },
+        { op: 'replaceText', target: { start: 1 }, find: 'beta', replace: '' },
+        { op: 'replaceBlocks', target: { start: 2 }, markdown: '' },
+      ),
+    ).toEqual([
+      under(say('willFormatText', { text: 'alpha beta' }), 'Plan'),
+      under(gone('beta'), 'Plan'),
+      gone('Work'),
+    ])
+    expect(
+      await ops(
+        s,
+        { op: 'replaceText', target: { start: 1 }, find: 'beta', replace: 'gamma' },
+        { op: 'replaceBlocks', target: { start: 3 }, markdown: 'write' },
+      ),
+    ).toEqual([
+      under(say('willReplaceWith', { find: 'beta', replace: 'gamma' }), 'Plan'),
+      under(say('willReplaceText', { text: 'call them' }), 'Work'),
+    ])
+  })
+
+  it('shows both ends of a range, and keeps two blocks alike apart', async () => {
+    const s = setup('One\n\nTwo\n\nThree\n\nOne')
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 0, end: 2 } })).toEqual([
+      goneRange('One', 'Three'),
+    ])
+    s.editor.commands.setTextSelection({ from: 2, to: 12 })
+    expect(await ops(s, { op: 'deleteBlocks', target: 'selection' })).toEqual([
+      goneRange('One', 'Three'),
+    ])
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 0, end: 3 } })).toEqual([
+      goneRange('One', nth('One', 2)),
+    ])
+    expect(
+      await ops(
+        s,
+        { op: 'deleteBlocks', target: { start: 0 } },
+        { op: 'deleteBlocks', target: { start: 3 } },
+      ),
+    ).toEqual([gone('One'), t('mindCardAfterText', { what: gone('One'), text: 'Three' })])
+  })
+
+  it('counts the place of a block only where nothing else tells it apart', async () => {
+    const s = setup('x\n\nOne\n\nx\n\nOne')
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 3 } })).toEqual([
+      nth(gone('One'), 2),
+    ])
+    const two = setup('alpha beta\n\ngamma beta')
+    const swap = (start: number) => ({
+      op: 'replaceText',
+      target: { start },
+      find: 'beta',
+      replace: 'x',
+    })
+    const line = say('willReplaceWith', { find: 'beta', replace: 'x' })
+    expect(await ops(two, swap(0), swap(1))).toEqual([line, nth(line, 2)])
+  })
+
+  it('quotes the selected words where only they change, and holds the edit to them', async () => {
+    const s = setup('alpha beta gamma')
+    const select = (from: number, to: number) => s.editor.commands.setTextSelection({ from, to })
+    const bold = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'setStyle', target: 'selection', style: 'bold' }] },
+    }
+    s.port.runStarted?.({ question: 'q' })
+    await s.port.ready()
+    s.port.captureSnapshot!()
+    select(7, 11)
+    expect((await s.port.describe!(bold)).map((line) => line.where)).toEqual([
+      say('willFormatText', { text: 'beta' }),
+    ])
+    // other words of the same paragraph are not what the card showed
+    select(12, 17)
+    const ran = vi.fn()
+    s.next = ran
+    expect((await s.port.skill.executeTool(bold, signal)).isError).toBe(true)
+    expect(ran).not.toHaveBeenCalled()
+    select(7, 11)
+    await s.port.skill.executeTool(bold, signal)
+    expect(ran).toHaveBeenCalled()
+    s.port.runEnded?.({ mutated: false })
+    await s.ended.at(-1)
+  })
+
+  it('says every heading an edit of words reaches, and numbers it by the document', async () => {
+    const s = setup('## Plan\n\nkeep\n\n## Work\n\nobsolete\n\nalso obsolete')
+    const drop = (start: number, end: number) =>
+      ops(s, { op: 'replaceText', target: { start, end }, find: 'obsolete', replace: '' })
+    expect(await drop(1, 3)).toEqual([under(gone('obsolete'), 'Work')])
+    expect(await drop(0, 4)).toEqual([under(gone('obsolete'), 'Work')])
+    // two calls of one card never read as one
+    expect(await drop(3, 3)).toEqual([under(gone('obsolete'), 'Work')])
+    expect(await drop(4, 4)).toEqual([nth(under(gone('obsolete'), 'Work'), 2)])
+  })
+
+  it('tells apart two calls that take the same words from different blocks of a section', async () => {
+    const s = setup('## Work\n\nold a\n\nold b\n\nold c\n\nold d')
+    const drop = (start: number, end: number) =>
+      ops(s, { op: 'replaceText', target: { start, end }, find: 'old', replace: '' })
+    expect(await drop(1, 2)).toEqual([under(gone('old'), 'Work')])
+    expect(await drop(3, 4)).toEqual([nth(under(gone('old'), 'Work'), 3)])
+  })
+
+  it('says the picture that goes with the words around it', async () => {
+    const s = setup('A caption ![p](a.png)')
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 0 } })).toEqual([
+      gone(`A caption (${t('mindCardPicture')})`),
+    ])
+  })
+
+  it('does not take other words selected after the card, even the same words', async () => {
+    const s = setup('Total and Total')
+    const bold = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'setStyle', target: 'selection', style: 'bold' }] },
+    }
+    s.editor.commands.setTextSelection({ from: 1, to: 6 })
+    await s.port.describe!(bold)
+    s.editor.commands.setTextSelection({ from: 11, to: 16 })
+    await expect((async () => s.port.describe!(bold))()).rejects.toThrow(/changed while/)
+  })
+
+  it('does not take the same words of another cell selected after the card', async () => {
+    const s = setup('| h |\n| - |\n| Total |\n| Total |')
+    const cells: number[] = []
+    s.editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === 'Total') cells.push(pos)
+    })
+    const bold = {
+      id: 'a',
+      name: 'apply_ops',
+      input: { ops: [{ op: 'setStyle', target: 'selection', style: 'bold' }] },
+    }
+    const select = (cell: number) =>
+      s.editor.commands.setTextSelection({ from: cells[cell]!, to: cells[cell]! + 5 })
+    select(0)
+    await s.port.describe!(bold)
+    select(1)
+    await expect((async () => s.port.describe!(bold))()).rejects.toThrow(/changed while/)
+  })
+
+  it('names what has no words by what it is', async () => {
+    const s = setup('![p](a.png)\n\n---\n\ntext')
+    const drop = async (start: number) =>
+      (await ops(s, { op: 'deleteBlocks', target: { start } }))[0]
+    expect(await drop(0)).toBe(gone(`(${t('mindCardPicture')})`))
+    expect(await drop(1)).toBe(gone(`(${t('mindCardDivider')})`))
+  })
+
+  it('takes one edit of a table in a call, and "selection" after no other op', async () => {
+    const s = setup('| a | b |\n| - | - |\n| c | d |\n| e | f |')
+    const row = (at: number) => ({
+      op: 'editTable',
+      target: { start: 0 },
+      action: 'deleteRow',
+      row: at,
+    })
+    await expect(ops(s, row(1), row(2))).rejects.toThrow(/one table once/)
+    await expect(
+      ops(
+        s,
+        { op: 'setStyle', target: { start: 0 }, style: 'bold' },
+        { op: 'insertContent', after: 'selection', markdown: 'x' },
+      ),
+    ).rejects.toThrow(/by index/)
+  })
+
+  it('tells two blocks apart that read alike', async () => {
+    const s = setup('Intro\n\n[Report](a.md)\n\n[Report](b.md)')
+    const drop = (id: string, start: number) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteBlocks', target: { start } }] },
+    })
+    s.port.runStarted?.({ question: 'q' })
+    await s.port.ready()
+    s.port.captureSnapshot!()
+    await s.port.describe!(drop('a', 0))
+    await s.port.describe!(drop('b', 1))
+    s.next = () => edit(s.editor, { op: 'deleteBlocks', target: { start: 0 } })
+    expect((await s.port.skill.executeTool(drop('a', 0), signal)).isError).toBeFalsy()
+    const ran = vi.fn()
+    s.next = ran
+    expect((await s.port.skill.executeTool(drop('b', 1), signal)).isError).toBe(true)
+    expect(ran).not.toHaveBeenCalled()
+    s.port.runEnded?.({ mutated: true })
+    await s.ended.at(-1)
+  })
+
+  it('takes "selection" only in a call of one op', async () => {
+    const s = setup(DOC)
+    await expect(
+      ops(
+        s,
+        { op: 'setStyle', target: { start: 1 }, style: 'bold' },
+        { op: 'deleteBlocks', target: 'selection' },
+      ),
+    ).rejects.toThrow(/by index/)
+  })
+
+  it('says which properties a rewrite of them loses', async () => {
+    const s = setup(DOC)
+    const write = (yaml: string) => ops(s, { op: 'setFrontmatter', yaml })
+    expect(await write('title: x')).toEqual([t('mindCardPropsAdd')])
+    s.setFm('---\ntitle: a\ntags: [b]\ndate: 2027-01-01\n---\n')
+    expect(await write('title: x')).toEqual([
+      t('mindCardPropsReplace'),
+      t('mindCardPropsLost', { keys: 'tags, date' }),
+    ])
+    expect(await write('')).toEqual([t('mindCardPropsDelete')])
+  })
+
+  it('says a table row or column by its first cell, and a whole table as one', async () => {
+    const s = setup('| a | b |\n| - | - |\n| c | d |')
+    const act = async (action: string, row = 0, col = 0) =>
+      (await ops(s, { op: 'editTable', target: { start: 0 }, action, row, col }))[0]
+    expect(await act('deleteTable')).toBe(say('willDeleteTable', { text: 'a' }))
+    expect(await act('deleteRow', 1)).toBe(say('willDeleteRow', { text: 'c' }))
+    expect(await act('addRowAfter', 1)).toBe(say('willAddRow', { text: 'c' }))
+    expect(await act('deleteColumn', 0, 1)).toBe(say('willDeleteColumn', { text: 'b' }))
+    expect(await act('addColumnBefore')).toBe(say('willAddColumn', { text: 'a' }))
+    expect(await act('toggleHeaderRow')).toBe(t('mindCardHeaderRow', { text: 'a' }))
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 0 } })).toEqual([
+      say('willDeleteTable', { text: 'a' }),
+    ])
+  })
+
+  it('tells alike rows and alike tables apart', async () => {
+    const rows = setup('| h |\n| - |\n| x |\n| x |')
+    expect(
+      await ops(rows, { op: 'editTable', target: { start: 0 }, action: 'deleteRow', row: 2 }),
+    ).toEqual([nth(say('willDeleteRow', { text: 'x' }), 2)])
+    const two = setup('| a |\n| - |\n| b |\n\nmid\n\n| a |\n| - |\n| b |')
+    const drop = (start: number) => ({
+      op: 'editTable',
+      target: { start },
+      action: 'deleteRow',
+      row: 1,
+    })
+    const line = say('willDeleteRow', { text: 'b' })
+    expect(await ops(two, drop(0), drop(2))).toEqual([
+      line,
+      t('mindCardAfterText', { what: line, text: 'mid' }),
+    ])
+  })
+
+  it('has a plain line for every editing call, and touches nothing', async () => {
+    const s = setup(DOC)
+    const before = s.text()
+    const added = (text: string) => say('willAddAfter', { text })
+    const end = say('willAddEnd')
+    const lines = [
+      await said(s, 'write_document', { plan: 'x', replaceDocument: true }),
+      await said(s, 'write_document', { plan: 'x', afterIndex: 1 }),
+      await said(s, 'write_document', { plan: 'x' }),
+      await said(s, 'insert_image', { url: 'mind-image:1' }),
+      await ops(s, { op: 'insertContent', after: -1, markdown: 'top' }),
+      await ops(s, { op: 'insertContent', after: 0, markdown: 'top' }),
+      await ops(s, { op: 'insertTable', after: 1 }),
+      await ops(s, { op: 'moveBlocks', target: { start: 3 }, after: 0 }),
+      await ops(s, { op: 'moveBlocks', target: { start: 3 }, after: -1 }),
+      await ops(s, { op: 'moveBlocks', target: { start: 2, end: 3 }, after: 0 }),
+      await ops(s, { op: 'duplicateBlocks', target: { start: 1 } }),
+      await said(s, 'apply_ops', {}),
+      await said(s, 'another_tool', {}),
+    ]
+    expect(lines).toEqual([
+      [say('willRewrite')],
+      [under(added('alpha beta'), 'Plan')],
+      [end],
+      [`${end} (${t('mindCardPicture')})`],
+      [say('willAddStart')],
+      [added('Plan')],
+      [under(`${added('alpha beta')} (${t('mindCardTable')})`, 'Plan')],
+      [under(say('willMoveAfter', { text: 'call them', after: 'Plan' }), 'Work')],
+      [under(t('mindCardMoveStart', { text: 'call them' }), 'Work')],
+      [t('mindCardMoveRangeAfter', { from: 'Work', to: 'call them', after: 'Plan' })],
+      [under(t('mindCardCopy', { text: 'alpha beta' }), 'Plan')],
+      [say('willEdit')],
+      [say('willEdit')],
+    ])
+    // no number, arrow or mark: the file's own words say where
+    expect(lines.flat().join(' ')).not.toMatch(/[0-9¶→↑↓›<>#]/)
+    expect(s.text()).toBe(before)
+  })
+
+  it('draws no card for an edit that an earlier one of the card would move', async () => {
+    const s = setup('One\n\nTwo\n\nThree')
+    const call = (id: string, ...list: Array<Record<string, unknown>>) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: list },
+    })
+    const drop = (start: number) => ({ op: 'deleteBlocks', target: { start } })
+    const bold = (start: number) => ({ op: 'setStyle', target: { start }, style: 'bold' })
+    const after = (first: Record<string, unknown>, next: Record<string, unknown>) => async () =>
+      s.port.describe!(call('b', next), [call('a', first)])
+    await expect(after(drop(0), drop(1))()).rejects.toThrow(/one apply_ops call/)
+    await expect(after(bold(1), drop(1))()).rejects.toThrow(/one apply_ops call/)
+    await expect(
+      after({ op: 'insertContent', after: -1, markdown: 'x' }, bold(0))(),
+    ).rejects.toThrow(/one apply_ops call/)
+    // what stands before the earlier edit, or beside one made in place, keeps its number
+    expect(await after(drop(2), drop(0))()).toHaveLength(1)
+    expect(await after(bold(0), drop(1))()).toHaveLength(1)
+    expect(await after({ op: 'insertContent', after: 2, markdown: 'x' }, drop(2))()).toHaveLength(1)
+  })
+
+  it('refuses a call of the step whose blocks an earlier one moved', async () => {
+    const s = setup('One\n\nTwo\n\nThree')
+    const drop = (id: string, start: number) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteBlocks', target: { start } }] },
+    })
+    const first = drop('a', 0)
+    const second = drop('b', 1)
+    s.port.runStarted?.({ question: 'q' })
+    await s.port.ready()
+    s.port.captureSnapshot!()
+    await s.port.describe!(first)
+    await s.port.describe!(second)
+    s.next = () => edit(s.editor, { op: 'deleteBlocks', target: { start: 0 } })
+    expect((await s.port.skill.executeTool(first, signal)).isError).toBeFalsy()
+    const ran = vi.fn()
+    s.next = ran
+    expect((await s.port.skill.executeTool(second, signal)).isError).toBe(true)
+    expect(ran).not.toHaveBeenCalled()
+    expect(s.text()).toBe('Two\n\nThree')
+    s.port.runEnded?.({ mutated: true })
+    await s.ended.at(-1)
+  })
+
+  it('has another revision after each change of the file, and none for a save', () => {
+    const s = setup('one\n\n![a](old.png)')
+    const seen = () => s.port.revision()
+    const first = seen()
+    expect(seen()).toBe(first)
+    s.rewrite('old.png', 'new.png')
+    expect(seen()).toBe(first)
+    rewriteOne(s)()
+    const edited = seen()
+    expect(edited).not.toBe(first)
+    s.setFm('---\ntitle: x\n---\n')
+    const named = seen()
+    expect(named).not.toBe(edited)
+    s.replaceDocument('one')
+    expect(seen()).not.toBe(named)
   })
 })

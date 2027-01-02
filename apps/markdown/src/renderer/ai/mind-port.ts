@@ -4,12 +4,15 @@
  * turn's undo is that one step. It is only claimed while it really brings everything back.
  */
 import type { Editor } from '@tiptap/core'
-import type { AgentSkill, MindEditorPort } from '@genoffice/agent-core'
+import type { AgentSkill, AgentToolCall, MindEditorPort } from '@genoffice/agent-core'
+import { mindText } from '@genoffice/ui'
 import { undo } from '@tiptap/pm/history'
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState, Plugin } from '@tiptap/pm/state'
 
 import { isRunOpening, runHistoryOf } from '../editor/aiRunHistory'
+import { getLang } from '../i18n/locale'
+import { describeEdit, pointedBy } from './mind-card'
 
 export interface MarkdownMindHost {
   editor(): Editor
@@ -109,6 +112,16 @@ export function createMarkdownMindPort(
   const sameDoc = (a: Node, b: Node): boolean =>
     a.eq(b) || (renamed.size > 0 && named(a) === named(b))
 
+  /** the file as `revision` last saw it, and how many others it has seen */
+  let seen: Stand | null = null
+  let version = 0
+  /** what each carded call asked for and pointed at, by call id, until it runs */
+  const carded = new Map<string, { asked: string; at: unknown[] }>()
+  const pointedAt = (call: AgentToolCall): unknown[] =>
+    pointedBy(host().editor().state, host().frontmatter(), call)
+  const same = (shown: unknown[], now: unknown[]): boolean =>
+    shown.length === now.length && shown.every((at, i) => at === now[i])
+
   /** the last walk through the history: the panel asks at each render */
   let walked:
     { state: EditorState; runId: string; found: ReturnType<typeof pressesBack> } | undefined
@@ -162,6 +175,19 @@ export function createMarkdownMindPort(
       },
       buildContext: () => skill.buildContext?.() ?? '',
       executeTool(call, signal) {
+        // an earlier edit of the same step may have moved what this one was shown to act on
+        const shown = carded.get(call.id)?.at
+        const now = shown && pointedAt(call)
+        if (shown && !same(shown, now!)) {
+          return {
+            output:
+              'What this call names is not what the card showed the person: an earlier edit moved it. Nothing was changed. Read the document again and send this edit on its own.',
+            summary: mindText(getLang(), 'willEdit'),
+            isError: true,
+            mutated: false,
+          }
+        }
+        carded.delete(call.id)
         const work = (async () => skill.executeTool(call, signal))()
         const settled = work.then(
           () => {},
@@ -174,6 +200,32 @@ export function createMarkdownMindPort(
         return work
       },
     },
+    describe(call, earlier) {
+      const { state } = host().editor()
+      const lines = describeEdit(state, host().frontmatter(), call, earlier)
+      // looked at again after the press: what it names now must be what the person was shown
+      const now = pointedAt(call)
+      const asked = JSON.stringify(call.input)
+      const shown = carded.get(call.id)
+      if (shown?.asked === asked && !same(shown.at, now)) {
+        carded.delete(call.id)
+        throw new Error('What this call names changed while the person was shown the card.')
+      }
+      carded.set(call.id, { asked, at: now })
+      return lines
+    },
+    // a save only renames pictures, which is no change of the file
+    revision() {
+      const now = stand()
+      const unchanged =
+        seen !== null &&
+        seen.generation === now.generation &&
+        seen.frontmatter === now.frontmatter &&
+        sameDoc(seen.doc, now.doc)
+      if (!unchanged) version++
+      seen = now
+      return String(version)
+    },
     turnNamed: (turnId) => host().turnNamed(turnId),
     async ready() {
       await settling
@@ -182,6 +234,7 @@ export function createMarkdownMindPort(
       host().flush()
     },
     runStarted: ({ question }) => {
+      carded.clear()
       open = { runId: `mind-${++turns}`, before: null, after: null }
       if (settling) waiting = question
       else start(question, open)
