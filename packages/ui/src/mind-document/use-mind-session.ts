@@ -62,6 +62,11 @@ export interface MindSessionOptions<S> {
   box?: MindBoxPort | undefined
   /** words queued for a chat in a panel that is gone */
   initialQueue?: MindCarriedQueue | undefined
+  /**
+   * The person starts another chat, or picks one: what the window still holds for this one, such
+   * as a handed question, is to be dropped
+   */
+  onLeaveChat?: (() => void) | undefined
   onQueueChange?: ((queue: MindCarriedQueue) => void) | undefined
 }
 
@@ -585,10 +590,17 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     mindRef.current.reload()
   }, [refused])
 
+  /** what still waits was asked of the chat being left */
+  const leaveRef = useRef(options.onLeaveChat)
+  leaveRef.current = options.onLeaveChat
+  const dropWaiting = useCallback(() => {
+    presets.current = []
+    leaveRef.current?.()
+  }, [])
+
   const newChat = useCallback(() => {
     const at = turnAway()
-    // what still waited was asked of the chat being left
-    presets.current = []
+    dropWaiting()
     swapRef.current(mindRef.current.conversationId, undefined)
     holdQueue.current()
     mind.stream.reset()
@@ -603,7 +615,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     setNoWebSearch(false)
     setOlder({ messages: [] })
     setOpenedAfter(null)
-  }, [mind.stream, release, turnAway])
+  }, [mind.stream, release, turnAway, dropWaiting])
 
   /** take `conversationId` for a switch the person asked for; false when it is not to be shown */
   const switchTo = useCallback(
@@ -624,7 +636,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
 
   const pick = useCallback(
     async (conversation: MindConversation) => {
-      presets.current = []
+      dropWaiting()
       holdQueue.current()
       mind.stream.stop()
       if (!(await switchTo(conversation.id))) return
@@ -636,7 +648,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       setOlder({ messages: [] })
       setOpenedAfter(null)
     },
-    [mind.stream, switchTo, swapDraft],
+    [mind.stream, switchTo, swapDraft, dropWaiting],
   )
 
   const bringBack = useCallback(async () => {
