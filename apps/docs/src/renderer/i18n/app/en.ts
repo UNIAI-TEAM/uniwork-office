@@ -794,4 +794,8 @@ export const en = {
   appSampleSentence: 'The quick brown fox jumps over the lazy dog.',
   appFontColorUnderline: 'Color & Underline',
   appParaAsianCharSpacing: 'Character Spacing',
+  appCompareNoDifference: 'The two documents have no difference under these settings.',
+  appCompareOpened:
+    'Comparison opened in a new document: {ins} inserted, {del} deleted, {fmt} formatting changes, {moves} moved, marked as changes by {author}.',
+  appCombineMoved: 'Moved: {n}.',
 } satisfies Record<keyof typeof zh, string>

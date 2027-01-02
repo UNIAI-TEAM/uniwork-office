@@ -817,4 +817,8 @@ export const ko = {
   appSampleSentence: '날쌘 갈색 여우가 게으른 개를 뛰어넘습니다.',
   appFontColorUnderline: '색 및 밑줄',
   appParaAsianCharSpacing: '문자 간격',
+  appCompareNoDifference: '이 설정에서는 두 문서에 차이점이 없습니다.',
+  appCompareOpened:
+    '비교 결과를 새 문서로 열었습니다: 삽입 {ins}건, 삭제 {del}건, 서식 변경 {fmt}건, 이동 {moves}건을 {author}의 변경 내용으로 기록했습니다.',
+  appCombineMoved: '이동: {n}개.',
 } satisfies Record<keyof typeof zh, string>

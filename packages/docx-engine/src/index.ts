@@ -418,12 +418,19 @@ export {
   compareBlocks,
   compareDocuments,
   DEFAULT_COMPARE_AUTHOR,
+  DEFAULT_COMPARE_SETTINGS,
+  type CompareSettings,
   type CompareGranularity,
   type CompareIgnore,
   type CompareOptions,
   type CompareResult,
   type CompareSummary,
 } from './compare'
+export {
+  hasTrackedRevisions,
+  labelUnattributedRevisions,
+  labelUnattributedRevisionsXml,
+} from './revision-label'
 export { keepsHangulKanaSingle } from './parse-block-passes'
 export { sequenceMatches } from './sequence-matches'
 export {

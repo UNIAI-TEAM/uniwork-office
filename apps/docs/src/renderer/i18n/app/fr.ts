@@ -818,4 +818,8 @@ export const fr = {
   appSampleSentence: 'Le rapide renard brun saute par-dessus le chien paresseux.',
   appFontColorUnderline: 'Couleur et soulignement',
   appParaAsianCharSpacing: 'Espacement des caractères',
+  appCompareNoDifference: 'Les deux documents ne présentent aucune différence avec ces paramètres.',
+  appCompareOpened:
+    'Comparaison ouverte dans un nouveau document : {ins} insertions, {del} suppressions, {fmt} modifications de mise en forme, {moves} déplacements, marqués comme modifications de {author}.',
+  appCombineMoved: 'Déplacements : {n}.',
 } satisfies Record<keyof typeof zh, string>

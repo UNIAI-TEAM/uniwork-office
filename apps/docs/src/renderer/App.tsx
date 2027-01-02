@@ -588,7 +588,7 @@ import {
   type RevisionDisplayMode,
   type ViewMode,
 } from './components/ribbon-tabs'
-import { ComparePanel } from './components/ComparePanel'
+import { CompareDocumentsDialog } from './components/CompareDocumentsDialog'
 import {
   contextMenuCaret,
   EditorContextMenu,
@@ -663,7 +663,6 @@ import {
   subscribeSubEditorState,
 } from './editor/active-editor'
 import { installSelectionBar } from './editor/selection-bar'
-import type { CompareEntry } from './editor/compare'
 import { collectHeadings } from './editor/headings'
 import { updateTocField } from './editor/toc-update'
 import { applyTocPageDisplays, backfillTocPageDom } from './editor/toc-refresh'
@@ -863,7 +862,9 @@ import {
   cancelNewComment as cancelNewCommentImpl,
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
-  compareWithFile as compareWithFileImpl,
+  pickCompareFile,
+  compareSideTracked,
+  runCompare,
   deleteAllComments as deleteAllCommentsImpl,
   deleteComment as deleteCommentImpl,
   deleteCommentAtCaret as deleteCommentAtCaretImpl,
@@ -1739,10 +1740,7 @@ export function App() {
   const [removePersonalInfoDirty, setRemovePersonalInfoDirty] = useState(false)
   /** modify password entered (or set by the user this session) — false = write-locked, document read-only */
   const [modifyUnlocked, setModifyUnlocked] = useState(true)
-  const [compareResult, setCompareResult] = useState<{
-    otherName: string
-    entries: CompareEntry[]
-  } | null>(null)
+  const [showCompare, setShowCompare] = useState(false)
   const [autoSavePref, setAutoSave] = useAutoSavePref('aidocs.autoSave', window.desktop)
   // autosave writes to a local path: platforms without one force it off
   const autoSaveToDisk = cap('autoSaveToDisk')
@@ -3322,7 +3320,6 @@ export function App() {
       setModifyUnlocked(!wp?.hash)
       setModifyPwdPrompt(wp?.hash ? { value: '', errorKey: '' } : null)
     },
-    setCompareResult,
     promptDocxPassword: (info) =>
       setDocPwdPrompt({ path: info.path, name: info.name, value: '', errorKey: '', busy: false }),
     promptAppOnlyEncrypted: (info) => setAppOnlyEncrypted({ name: info.name }),
@@ -4548,7 +4545,8 @@ export function App() {
     setCommentFocus,
     setInkAnnotations,
     setInksDirty,
-    setCompareResult,
+    currentDocBytes: () => buildDocBytesImpl(fileCtxRef.current),
+    showAllMarkup: () => setRevisionDisplay('all'),
     server: serverActiveRef.current
       ? { startThread: () => serverCommentsRef.current?.startThread() }
       : null,
@@ -4739,7 +4737,6 @@ export function App() {
   )
   const removeInks = useCallback((ids: string[]) => removeInksImpl(reviewCtxRef.current, ids), [])
   const clearInks = useCallback(() => clearInksImpl(reviewCtxRef.current), [])
-  const compareWithFile = useCallback(() => compareWithFileImpl(reviewCtxRef.current), [])
 
   // the ribbon's revision badge walks every block: paced with the word count below
   const [revisionRanges, setRevisionRanges] = useState<RevisionRange[]>([])
@@ -10104,7 +10101,7 @@ export function App() {
       if (target) showRevision(target)
     },
     onProtectDoc: () => setProtectDialogOwner(currentDocGeneration()),
-    onCompare: () => void compareWithFile(),
+    onCompare: () => setShowCompare(true),
     onCombine: () =>
       void combineWithFile(
         () => ({
@@ -11552,13 +11549,6 @@ export function App() {
                 onClose={() => setShowStylesPane(false)}
               />
             )}
-            {doc && compareResult && (
-              <ComparePanel
-                otherName={compareResult.otherName}
-                entries={compareResult.entries}
-                onClose={() => setCompareResult(null)}
-              />
-            )}
             {doc && showZoteroLibrary && (
               <ZoteroLibraryPane
                 onCite={citeZoteroItems}
@@ -11765,6 +11755,19 @@ export function App() {
           fitValue={fitZoomFor}
           onApply={(target) => (typeof target === 'number' ? setZoom(target) : zoomFit(target))}
           onClose={() => setShowZoomDialog(false)}
+        />
+      )}
+      {showCompare && doc && (
+        <CompareDocumentsDialog
+          mode="compare"
+          currentName={doc.fileName}
+          userName={authorName()}
+          canWrite={!!editor?.isEditable}
+          canOpenNew={cap('resultTabs')}
+          onPick={pickCompareFile}
+          hasTracked={(side) => compareSideTracked(reviewCtxRef.current, side)}
+          onRun={(request) => void runCompare(reviewCtxRef.current, request)}
+          onClose={() => setShowCompare(false)}
         />
       )}
       {showTcOptions && (

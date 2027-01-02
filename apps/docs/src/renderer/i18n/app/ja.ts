@@ -825,4 +825,8 @@ export const ja = {
   appSampleSentence: '素早い茶色の狐がのろまな犬を飛び越える。',
   appFontColorUnderline: '色と下線',
   appParaAsianCharSpacing: '文字幅と間隔',
+  appCompareNoDifference: 'この設定では 2 つの文書に相違点はありません。',
+  appCompareOpened:
+    '比較結果を新規文書で開きました: 挿入 {ins} 件、削除 {del} 件、書式変更 {fmt} 件、移動 {moves} 件を {author} の変更履歴として記録しました。',
+  appCombineMoved: '移動: {n} か所。',
 } satisfies Record<keyof typeof zh, string>

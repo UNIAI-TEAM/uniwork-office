@@ -781,4 +781,8 @@ export const ar = {
   appSampleSentence: 'يقفز الثعلب البني السريع فوق الكلب الكسول.',
   appFontColorUnderline: 'اللون والتسطير',
   appParaAsianCharSpacing: 'تباعد الأحرف',
+  appCompareNoDifference: 'لا يوجد اختلاف بين المستندين وفق هذه الإعدادات.',
+  appCompareOpened:
+    'فُتحت المقارنة في مستند جديد: {ins} إدراج، {del} حذف، {fmt} تغيير تنسيق، {moves} نقل، مسجلة كتغييرات باسم {author}.',
+  appCombineMoved: 'عمليات النقل: {n}.',
 } satisfies Record<keyof typeof zh, string>

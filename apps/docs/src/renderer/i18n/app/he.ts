@@ -778,4 +778,8 @@ export const he = {
   appSampleSentence: 'השועל החום המהיר קופץ מעל הכלב העצלן.',
   appFontColorUnderline: 'צבע וקו תחתון',
   appParaAsianCharSpacing: 'מרווח בין תווים',
+  appCompareNoDifference: 'אין הבדל בין שני המסמכים בהגדרות אלה.',
+  appCompareOpened:
+    'ההשוואה נפתחה במסמך חדש: {ins} הוספות, {del} מחיקות, {fmt} שינויי עיצוב, {moves} העברות, מסומנות כשינויים של {author}.',
+  appCombineMoved: 'העברות: {n}.',
 } satisfies Record<keyof typeof zh, string>

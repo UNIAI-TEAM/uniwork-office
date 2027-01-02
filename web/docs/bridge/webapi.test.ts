@@ -209,6 +209,16 @@ describe('openDocxPath / openDocx', () => {
     expect(mock.calls[0].opts?.timeoutMs).toBe(0) // host dialog: no timeout
   })
 
+  it('pickDocx: reads the picked file and leaves the frame on its own document', async () => {
+    const first = await bootWith()
+    mock.seed('Picked.docx', DOCX)
+    const opened = mock.calls.filter((c) => c.type === 'api.open').length
+    const picked = await api.pickDocx()
+    expect(picked).toMatchObject({ name: 'Picked.docx', path: '' })
+    expect(mock.calls.filter((c) => c.type === 'api.open')).toHaveLength(opened)
+    expect(first.path).not.toContain('Picked')
+  })
+
   it('openDocx: cancelled / error / timeout -> null', async () => {
     expect(await api.openDocx()).toBeNull() // empty store: picker returns {file: null}
     mock.override('file.pick', () => Promise.reject(protocolError('cancelled')))

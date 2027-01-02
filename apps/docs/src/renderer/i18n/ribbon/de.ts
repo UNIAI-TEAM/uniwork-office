@@ -1132,4 +1132,36 @@ export const de = {
   ribbonPreferredWidthOutOfRange: 'Die bevorzugte Breite muss zwischen {min} und {max} liegen',
   ribbonSizePosMargin: 'Seitenrand',
   ribbonPropertiesTitle: 'Eigenschaften',
+  ribbonCompareDocuments: 'Dokumente vergleichen…',
+  ribbonPropNo: 'Nein',
+  ribbonPropYes: 'Ja',
+  ribbonCmpDlgBrowse: 'Durchsuchen…',
+  ribbonCmpDlgCase: 'Änderungen der Groß-/Kleinschreibung',
+  ribbonCmpDlgCharLevel: 'Zeichenebene',
+  ribbonCmpDlgChoose: 'Dokument auswählen',
+  ribbonCmpDlgCurrent: '{name} (hier geöffnet)',
+  ribbonCmpDlgFields: 'Felder',
+  ribbonCmpDlgHeadersFooters: 'Kopf- und Fußzeilen',
+  ribbonCmpDlgLabel: 'Änderungen beschriften mit',
+  ribbonCmpDlgLabelReason:
+    'Jeder Unterschied trägt den Namen der Seite des überarbeiteten Dokuments',
+  ribbonCmpDlgNewDoc: 'Neues Dokument',
+  ribbonCmpDlgNewOnlyReason:
+    'Kommentare, Kopf- und Fußzeilen sowie Fuß- und Endnoten werden nur verglichen, wenn die Änderungen in einem neuen Dokument angezeigt werden.',
+  ribbonCmpDlgNotes: 'Fuß- und Endnoten',
+  ribbonCmpDlgOriginal: 'Originaldokument',
+  ribbonCmpDlgOriginalLabelHint:
+    'Nachverfolgte Änderungen des Originaldokuments ohne Autorennamen erhalten diesen Namen',
+  ribbonCmpDlgRevised: 'Überarbeitetes Dokument',
+  ribbonCmpDlgSettings: 'Vergleichseinstellungen',
+  ribbonCmpDlgShowAt: 'Änderungen anzeigen auf',
+  ribbonCmpDlgShowIn: 'Änderungen anzeigen in',
+  ribbonCmpDlgSwap: 'Dokumente tauschen',
+  ribbonCmpDlgTargetReason:
+    'Änderungen können nur in das hier geöffnete Dokument geschrieben werden.',
+  ribbonCmpDlgTextBoxes: 'Textfelder',
+  ribbonCmpDlgTrackedPrompt:
+    'Die zu vergleichenden Dokumente enthalten nachverfolgte Änderungen. Für den Vergleich gelten sie als angenommen. Vergleich fortsetzen?',
+  ribbonCmpDlgWhiteSpace: 'Leerraum',
+  ribbonCmpDlgWordLevel: 'Wortebene',
 } satisfies Record<keyof typeof zh, string>

@@ -804,4 +804,8 @@ export const hu = {
   appSampleSentence: 'A gyors barna róka átugrik a lusta kutya felett.',
   appFontColorUnderline: 'Szín és aláhúzás',
   appParaAsianCharSpacing: 'Betűköz',
+  appCompareNoDifference: 'Ezekkel a beállításokkal a két dokumentum nem tér el.',
+  appCompareOpened:
+    'Az összehasonlítás új dokumentumban nyílt meg: {ins} beszúrás, {del} törlés, {fmt} formázási változás, {moves} áthelyezés, {author} változásaiként jelölve.',
+  appCombineMoved: 'Áthelyezések: {n}.',
 } satisfies Record<keyof typeof zh, string>

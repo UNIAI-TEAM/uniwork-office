@@ -77,6 +77,7 @@ export const webCapabilities: WebCapabilities = Object.freeze({
   platform: 'web',
   zotero: false,
   linkSources: false,
+  resultTabs: false,
   mailMerge: false,
   docPassword: false,
   tabs: false,
@@ -154,7 +155,7 @@ export default {
   // ---- document passwords / ECMA-376 encryption (main-process crypto) ------
   openDocxDecrypt: async () => ({ ok: false as const, reason: 'unsupported' as const }),
   // Edit > Links: the files a link names are local ones, out of a frame's reach
-  pickDocx: async () => null,
+  openResultTab: async () => {},
   pickLinkFile: async () => null,
   readLinkSource: async () => ({ ok: false as const, reason: 'unsupported' as const }),
   openLinkSource: async () => false,

@@ -804,4 +804,8 @@ export const pl = {
   appSampleSentence: 'Szybki brązowy lis przeskakuje nad leniwym psem.',
   appFontColorUnderline: 'Kolor i podkreślenie',
   appParaAsianCharSpacing: 'Odstępy między znakami',
+  appCompareNoDifference: 'Przy tych ustawieniach dokumenty się nie różnią.',
+  appCompareOpened:
+    'Porównanie otwarto w nowym dokumencie: wstawiono {ins}, usunięto {del}, zmian formatowania {fmt}, przeniesiono {moves}; oznaczono jako zmiany autora {author}.',
+  appCombineMoved: 'Przeniesienia: {n}.',
 } satisfies Record<keyof typeof zh, string>

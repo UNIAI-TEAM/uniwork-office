@@ -802,4 +802,8 @@ export const zh = {
   appSampleSentence: '那只敏捷的棕毛狐狸跃过那只懒狗。',
   appFontColorUnderline: '颜色和下划线',
   appParaAsianCharSpacing: '字符间距',
+  appCompareNoDifference: '按当前设置,两个文档没有差异。',
+  appCompareOpened:
+    '比较结果已在新文档中打开:插入 {ins} 处,删除 {del} 处,格式更改 {fmt} 处,移动 {moves} 处,修订作者为 {author}。',
+  appCombineMoved: '移动 {n} 处。',
 }

@@ -11,6 +11,8 @@ export interface OpenFileResult {
   hash: string
   /** the on-disk file is password protected (opened via decrypt; saves re-encrypt) */
   encrypted?: boolean
+  /** a document the app made (a comparison result): nothing holds it until it is saved */
+  unsaved?: boolean
   /** content came from a newer crash-recovery copy and still needs an explicit save */
   recovered?: boolean
   /**
@@ -449,6 +451,8 @@ export interface DesktopCapabilities {
   zotero?: boolean
   /** Edit > Links: reading, opening and changing the files links name (local files) */
   linkSources?: boolean
+  /** a document made here can open in a tab of its own (Compare into a new document) */
+  resultTabs?: boolean
   /** open-password fields of the Protect dialog (main-process crypto) */
   docPassword?: boolean
   /** Mailings tab: merge a local data source into the document (local file dialog + folder writes) */
@@ -819,6 +823,8 @@ export interface DesktopApi {
   pickImage(): Promise<PickImageResult | null>
   /** a Word document picked for its content (a link's new source); it is not opened */
   pickDocx(): Promise<PickDocxResult>
+  /** show a document made here (a comparison result) in a new tab, untitled and unsaved */
+  openResultTab(data: Uint8Array): Promise<void>
   /** a local file picked as a link's target; `pictures` narrows the dialog to pictures */
   pickLinkFile(pictures?: boolean): Promise<PickLinkFileResult>
   /** Edit > Links: the file a link names, read again when the user asks for it */

@@ -173,6 +173,7 @@ const api: DesktopApi = {
   getRecentFiles: () => ipcRenderer.invoke('docs:recent'),
   pickImage: () => ipcRenderer.invoke('docs:pick-image'),
   pickDocx: () => ipcRenderer.invoke('docs:pick-docx'),
+  openResultTab: (data: Uint8Array) => ipcRenderer.invoke('docs:open-result-tab', data),
   pickLinkFile: (pictures) => ipcRenderer.invoke('docs:pick-link-file', pictures === true),
   readLinkSource: (source, kind) => ipcRenderer.invoke('docs:read-link-source', source, kind),
   openLinkSource: (source) => ipcRenderer.invoke('docs:open-link-source', source),

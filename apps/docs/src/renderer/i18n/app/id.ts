@@ -800,4 +800,8 @@ export const id = {
   appSampleSentence: 'Rubah cokelat yang gesit melompati anjing yang malas.',
   appFontColorUnderline: 'Warna & garis bawah',
   appParaAsianCharSpacing: 'Jarak Karakter',
+  appCompareNoDifference: 'Kedua dokumen tidak berbeda dengan pengaturan ini.',
+  appCompareOpened:
+    'Perbandingan dibuka di dokumen baru: {ins} disisipkan, {del} dihapus, {fmt} perubahan format, {moves} dipindahkan, ditandai sebagai perubahan oleh {author}.',
+  appCombineMoved: 'Dipindahkan: {n}.',
 } satisfies Record<keyof typeof zh, string>

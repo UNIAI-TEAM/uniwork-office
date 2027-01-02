@@ -817,4 +817,8 @@ export const de = {
   appSampleSentence: 'Der schnelle braune Fuchs springt über den faulen Hund.',
   appFontColorUnderline: 'Farbe und Unterstreichung',
   appParaAsianCharSpacing: 'Zeichenabstand',
+  appCompareNoDifference: 'Die beiden Dokumente unterscheiden sich mit diesen Einstellungen nicht.',
+  appCompareOpened:
+    'Vergleich in einem neuen Dokument geöffnet: {ins} eingefügt, {del} gelöscht, {fmt} Formatierungsänderungen, {moves} verschoben, als Änderungen von {author} markiert.',
+  appCombineMoved: 'Verschoben: {n}.',
 } satisfies Record<keyof typeof zh, string>

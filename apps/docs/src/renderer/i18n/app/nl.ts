@@ -811,4 +811,8 @@ export const nl = {
   appSampleSentence: 'De snelle bruine vos springt over de luie hond.',
   appFontColorUnderline: 'Kleur en onderstreping',
   appParaAsianCharSpacing: 'Tekenafstand',
+  appCompareNoDifference: 'De twee documenten verschillen niet met deze instellingen.',
+  appCompareOpened:
+    'Vergelijking geopend in een nieuw document: {ins} ingevoegd, {del} verwijderd, {fmt} opmaakwijzigingen, {moves} verplaatst, gemarkeerd als wijzigingen van {author}.',
+  appCombineMoved: 'Verplaatst: {n}.',
 } satisfies Record<keyof typeof zh, string>

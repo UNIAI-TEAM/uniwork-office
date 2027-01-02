@@ -788,4 +788,8 @@ export const th = {
   appSampleSentence: 'สุนัขจิ้งจอกสีน้ำตาลที่ว่องไวกระโดดข้ามสุนัขขี้เกียจ',
   appFontColorUnderline: 'สีและเส้นใต้',
   appParaAsianCharSpacing: 'ระยะห่างอักขระ',
+  appCompareNoDifference: 'เอกสารทั้งสองไม่มีความแตกต่างภายใต้การตั้งค่านี้',
+  appCompareOpened:
+    'เปิดผลการเปรียบเทียบในเอกสารใหม่แล้ว: แทรก {ins} ลบ {del} เปลี่ยนรูปแบบ {fmt} ย้าย {moves} ทำเครื่องหมายเป็นการเปลี่ยนแปลงโดย {author}',
+  appCombineMoved: 'ย้าย: {n} รายการ',
 } satisfies Record<keyof typeof zh, string>

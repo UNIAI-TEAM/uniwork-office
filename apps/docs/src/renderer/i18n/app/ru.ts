@@ -803,4 +803,8 @@ export const ru = {
   appSampleSentence: 'Быстрая коричневая лиса прыгает через ленивую собаку.',
   appFontColorUnderline: 'Цвет и подчеркивание',
   appParaAsianCharSpacing: 'Межзнаковый интервал',
+  appCompareNoDifference: 'При этих параметрах документы не различаются.',
+  appCompareOpened:
+    'Сравнение открыто в новом документе: вставлено {ins}, удалено {del}, изменений формата {fmt}, перемещено {moves}; автор исправлений — {author}.',
+  appCombineMoved: 'Перемещений: {n}.',
 } satisfies Record<keyof typeof zh, string>

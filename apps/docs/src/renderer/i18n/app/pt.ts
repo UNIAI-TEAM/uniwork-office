@@ -803,4 +803,8 @@ export const pt = {
   appSampleSentence: 'A rápida raposa marrom salta sobre o cão preguiçoso.',
   appFontColorUnderline: 'Cor e sublinhado',
   appParaAsianCharSpacing: 'Espaçamento entre Caracteres',
+  appCompareNoDifference: 'Os dois documentos não têm diferenças com estas configurações.',
+  appCompareOpened:
+    'Comparação aberta em um novo documento: {ins} inserções, {del} exclusões, {fmt} alterações de formatação, {moves} movimentações, marcadas como alterações de {author}.',
+  appCombineMoved: 'Movimentações: {n}.',
 } satisfies Record<keyof typeof zh, string>

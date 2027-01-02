@@ -808,4 +808,8 @@ export const es = {
   appSampleSentence: 'El rápido zorro marrón salta sobre el perro perezoso.',
   appFontColorUnderline: 'Color y subrayado',
   appParaAsianCharSpacing: 'Espacio entre caracteres',
+  appCompareNoDifference: 'Los dos documentos no tienen diferencias con esta configuración.',
+  appCompareOpened:
+    'Comparación abierta en un documento nuevo: {ins} inserciones, {del} eliminaciones, {fmt} cambios de formato, {moves} movimientos, marcados como cambios de {author}.',
+  appCombineMoved: 'Movimientos: {n}.',
 } satisfies Record<keyof typeof zh, string>

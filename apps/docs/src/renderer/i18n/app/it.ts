@@ -805,4 +805,8 @@ export const it = {
   appSampleSentence: 'La rapida volpe marrone salta sopra il cane pigro.',
   appFontColorUnderline: 'Colore e sottolineatura',
   appParaAsianCharSpacing: 'Spaziatura caratteri',
+  appCompareNoDifference: 'I due documenti non presentano differenze con queste impostazioni.',
+  appCompareOpened:
+    'Confronto aperto in un nuovo documento: {ins} inserimenti, {del} eliminazioni, {fmt} modifiche di formattazione, {moves} spostamenti, segnati come revisioni di {author}.',
+  appCombineMoved: 'Spostamenti: {n}.',
 } satisfies Record<keyof typeof zh, string>

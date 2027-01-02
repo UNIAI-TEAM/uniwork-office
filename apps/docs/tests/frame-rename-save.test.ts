@@ -192,7 +192,6 @@ function makeCtx(): FileActionContext {
     setTrackRevisionsDirty: () => {},
     setCommentPanelOpen: () => {},
     setCommentPopup: () => {},
-    setCompareResult: () => {},
     promptDocxPassword: () => {},
     promptAppOnlyEncrypted: () => {},
   }

@@ -2887,6 +2887,17 @@ export function queueDocsAiPreset(wcId: number, preset: AiPresetPayload): void {
   pendingAiPresets.set(wcId, preset)
 }
 
+/** a document made in another tab (a comparison result) waiting for the tab that shows it */
+export interface ResultDoc {
+  bytes: Buffer
+}
+const pendingResultDocs = new Map<number, ResultDoc>()
+
+/** queue a made document for a fresh docs tab, which opens it untitled (called by the shell right after creating the view) */
+export function queueDocsResultDoc(wcId: number, doc: ResultDoc): void {
+  pendingResultDocs.set(wcId, doc)
+}
+
 /** the single real BrowserWindow hosting the tab strip, used as dialog parent in tab mode */
 let docsShellWindow: BrowserWindow | null = null
 export function setDocsShellWindow(win: BrowserWindow | null): void {
@@ -4542,6 +4553,18 @@ export function registerDocsIpc(): void {
   ipcMain.handle('docs:consume-pending-open', (event) => {
     if (tornDownWcIds.has(event.sender.id)) return null
     rendererReady = true
+    const made = pendingResultDocs.get(event.sender.id)
+    if (made) {
+      pendingResultDocs.delete(event.sender.id)
+      return {
+        path: '',
+        name: '',
+        dataUrl: handOffBytes(made.bytes),
+        hash: '',
+        template: true,
+        unsaved: true,
+      }
+    }
     // a tab spawned via New Tab loads the document queued for it specifically
     const queued = pendingWindowOpens.get(event.sender.id)
     if (queued) {
@@ -5103,6 +5126,13 @@ export function registerDocsIpc(): void {
     const bytes = await readFile(filePath)
     if (isEncryptedDocx(bytes)) return { needsPassword: true }
     return { name: basename(filePath), path: filePath, dataUrl: handOffBytes(bytes) }
+  })
+
+  ipcMain.handle('docs:open-result-tab', (_event, data: Uint8Array) => {
+    if (!(data instanceof Uint8Array) || data.byteLength > MAX_OPEN_BYTES) return
+    const doc: ResultDoc = { bytes: Buffer.from(data) }
+    if (shellHooks?.openResultDocTab) shellHooks.openResultDocTab(doc)
+    else queueDocsResultDoc(createDocsWindow().webContents.id, doc)
   })
 
   ipcMain.handle('docs:pick-image', async (event) => {
@@ -5773,6 +5803,8 @@ interface DocsShellHooks {
   openTab(openPath?: string, options?: { newBlank?: boolean }): void
   /** open a blank docs tab that consumes the queued AI content on boot (create_document) */
   openAiDocTab?(content: AiDocContent): void
+  /** open a docs tab that shows a made document (a comparison result), untitled */
+  openResultDocTab?(doc: ResultDoc): void
   listTabs(): DocsTabInfo[]
   arrangeAll?(from: WebContents): void
   gatherWindows?(from: WebContents): void

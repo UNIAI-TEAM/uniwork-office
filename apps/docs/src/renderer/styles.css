@@ -5228,50 +5228,6 @@ th[data-rev-fmt] {
   display: none;
 }
 
-/* Compare result pane */
-.compare-meta {
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--text-dim);
-  border-bottom: 1px solid var(--border);
-}
-
-.compare-same {
-  text-align: center;
-  font-size: 11px;
-  color: var(--text-dim);
-  padding: 4px 0;
-}
-
-.compare-card {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 9px;
-  margin: 4px 8px;
-  font-size: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.compare-left {
-  color: var(--docs-del-ink);
-  text-decoration: line-through;
-  opacity: 0.8;
-}
-
-.compare-right {
-  color: var(--docs-ins-ink);
-}
-
-.compare-added {
-  background: var(--docs-ins-bg);
-}
-
-.compare-removed {
-  background: var(--docs-del-bg);
-}
-
 /* Reviewing Pane (Review → Reviewing Pane): one card per tracked change */
 .review-pane-meta {
   padding: 8px 14px;

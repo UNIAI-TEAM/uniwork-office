@@ -792,4 +792,8 @@ export const vi = {
   appSampleSentence: 'Con cáo nâu nhanh nhẹn nhảy qua con chó lười.',
   appFontColorUnderline: 'Màu và gạch dưới',
   appParaAsianCharSpacing: 'Giãn cách ký tự',
+  appCompareNoDifference: 'Hai tài liệu không khác nhau với các thiết đặt này.',
+  appCompareOpened:
+    'Đã mở kết quả so sánh trong tài liệu mới: chèn {ins}, xóa {del}, {fmt} thay đổi định dạng, di chuyển {moves}, đánh dấu là thay đổi của {author}.',
+  appCombineMoved: 'Đã di chuyển: {n}.',
 } satisfies Record<keyof typeof zh, string>

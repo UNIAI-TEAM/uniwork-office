@@ -5339,8 +5339,8 @@ function generateRunXml(run: Run, insideLink: boolean): string {
   const rPr = runRPrXml(run, insideLink)
 
   // Translate embedded control characters back to OOXML elements.
-  // Deleted runs carry their text in w:delText instead of w:t.
-  const textTag = run.del ? 'w:delText' : 'w:t'
+  // Deleted runs carry their text in w:delText instead of w:t; a moved-away run keeps w:t, as Word writes it.
+  const textTag = run.del && !run.del.move ? 'w:delText' : 'w:t'
   const segments: string[] = []
   let buffer = ''
   const flush = () => {

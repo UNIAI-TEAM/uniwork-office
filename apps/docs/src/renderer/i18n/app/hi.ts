@@ -796,4 +796,8 @@ export const hi = {
   appSampleSentence: 'फुर्तीली भूरी लोमड़ी आलसी कुत्ते के ऊपर से कूदती है।',
   appFontColorUnderline: 'रंग और रेखांकन',
   appParaAsianCharSpacing: 'वर्ण स्पेसिंग',
+  appCompareNoDifference: 'इन सेटिंग्स के साथ दोनों दस्तावेज़ों में कोई अंतर नहीं है।',
+  appCompareOpened:
+    'तुलना नए दस्तावेज़ में खोली गई: {ins} सम्मिलित, {del} हटाए गए, {fmt} स्वरूपण परिवर्तन, {moves} स्थानांतरित, {author} के परिवर्तनों के रूप में चिह्नित।',
+  appCombineMoved: 'स्थानांतरण: {n}।',
 } satisfies Record<keyof typeof zh, string>
