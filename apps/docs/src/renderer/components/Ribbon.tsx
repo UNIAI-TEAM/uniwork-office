@@ -2808,44 +2808,44 @@ function RibbonInner({
           <div className="table-ribbon-body">{floatArrangeGroup(false)}</div>
         ) : tab === 'pictureFormat' && inImage ? (
           <div className="table-ribbon-body">
-            {!fs.inlinePicture && (
-              <>
-                {/* ---- Adjust: remove background / crop / replace picture ---- */}
-                <div className="ribbon-group">
-                  <div className="ribbon-group-items">
-                    <button
-                      className="rb-big"
-                      disabled={!canEdit}
-                      data-tip={t('ribbonRemoveBgTip')}
-                      onClick={() => setPictureDialog('cutout')}
-                    >
-                      <span className="rb-big-icon">
-                        <IconRemoveBg size={28} />
-                      </span>
-                      <span>{t('ribbonRemoveBg')}</span>
-                    </button>
-                    <button
-                      className="rb-big"
-                      disabled={!canEdit}
-                      data-tip={t('ribbonCropTip')}
-                      onClick={() => setPictureDialog('crop')}
-                    >
-                      <span className="rb-big-icon">
-                        <IconCrop size={28} />
-                      </span>
-                      <span>{t('ribbonCrop')}</span>
-                    </button>
-                    <button
-                      className="rb-big"
-                      disabled={!canEdit}
-                      data-tip={t('ribbonReplacePictureTip')}
-                      onClick={() => void replacePicture()}
-                    >
-                      <span className="rb-big-icon">
-                        <IconReplacePicture size={28} />
-                      </span>
-                      <span>{t('ribbonReplacePicture')}</span>
-                    </button>
+            {/* ---- Adjust: remove background / crop / replace picture ---- */}
+            <div className="ribbon-group">
+              <div className="ribbon-group-items">
+                <button
+                  className="rb-big"
+                  disabled={!canEdit || !fs.pictureEditable}
+                  data-tip={t('ribbonRemoveBgTip')}
+                  onClick={() => setPictureDialog('cutout')}
+                >
+                  <span className="rb-big-icon">
+                    <IconRemoveBg size={28} />
+                  </span>
+                  <span>{t('ribbonRemoveBg')}</span>
+                </button>
+                <button
+                  className="rb-big"
+                  disabled={!canEdit || !fs.pictureEditable}
+                  data-tip={t('ribbonCropTip')}
+                  onClick={() => setPictureDialog('crop')}
+                >
+                  <span className="rb-big-icon">
+                    <IconCrop size={28} />
+                  </span>
+                  <span>{t('ribbonCrop')}</span>
+                </button>
+                <button
+                  className="rb-big"
+                  disabled={!canEdit || !fs.pictureChangeable}
+                  data-tip={t('ribbonReplacePictureTip')}
+                  onClick={() => void replacePicture()}
+                >
+                  <span className="rb-big-icon">
+                    <IconReplacePicture size={28} />
+                  </span>
+                  <span>{t('ribbonReplacePicture')}</span>
+                </button>
+                {!fs.inlinePicture && (
+                  <>
                     <div className="rb-col">
                       <button
                         className="rb-small"
@@ -2882,10 +2882,14 @@ function RibbonInner({
                         <span>{t('ribbonFlipV')}</span>
                       </button>
                     </div>
-                  </div>
-                  <div className="ribbon-group-label">{t('ribbonGroupAdjust')}</div>
-                </div>
-                <div className="ribbon-sep" />
+                  </>
+                )}
+              </div>
+              <div className="ribbon-group-label">{t('ribbonGroupAdjust')}</div>
+            </div>
+            <div className="ribbon-sep" />
+            {!fs.inlinePicture && (
+              <>
                 {/* ---- Arrange: wrap text / align ---- */}
                 <div className="table-tool-group">
                   <div className="table-tool-row">
