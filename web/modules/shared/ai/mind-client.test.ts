@@ -230,6 +230,23 @@ describe('the frame’s Mind', () => {
   })
 })
 
+describe('a picture a turn made', () => {
+  it('is read by its id, on the frame token', async () => {
+    const { host, calls } = client(
+      json({ mime: 'image/png', data_base64: 'iVBORw0KGgo=' }),
+      json({ code: 'not_found' }, 404),
+    )
+
+    expect(await host.routes.image('01KABCDEFGHJKMNPQRSTVWXYZ0')).toEqual({
+      mime: 'image/png',
+      data: 'iVBORw0KGgo=',
+    })
+    await expect(host.routes.image('01KABCDEFGHJKMNPQRSTVWXYZ1')).rejects.toThrow(MindRouteError)
+    expect(calls[0]?.url).toBe(`${MOUNT}/images/01KABCDEFGHJKMNPQRSTVWXYZ0`)
+    expect(bearer(calls[0]!.init)).toBe('Bearer old')
+  })
+})
+
 describe('the place', () => {
   it('takes, beats and releases it, and says when the step is no longer waited for', async () => {
     const waiting = { turn: { id: 'T1', step: 2, state: 'waiting_person' }, can_edit: true }

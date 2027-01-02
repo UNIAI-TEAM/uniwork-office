@@ -198,6 +198,11 @@ export function createMindWireHost(options: MindWireOptions): MindDocumentHost {
     },
     results: (turnId, step, results) => started(`${turn(turnId)}/results`, { step, results }),
     stop: async (turnId) => void (await send('POST', `${turn(turnId)}/stop`)),
+    async image(imageId) {
+      const raw = await call(`images/${encodeURIComponent(imageId)}`)
+      const picture = isWire(raw) ? raw : {}
+      return { mime: str(picture.mime), data: str(picture.data_base64) }
+    },
     beat: async (placeKey, epoch) =>
       void (await place({ action: 'beat', place_key: placeKey, epoch })),
     async stillWaiting(turnId, step) {
