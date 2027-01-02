@@ -5647,7 +5647,8 @@ export default function App() {
   const friendlySaveError = (error: string): string => {
     const verify = /save-verify-failed pages=([\d,]+)/.exec(error)
     if (verify) return t('saveVerifyFailed', { pages: verify[1]!.split(',').join(', ') })
-    if (isWriteRefused(error)) return SAVE_REFUSED_LABELS[lang]
+    // a UniWork working copy is not saved elsewhere, so no Save As is suggested for it
+    if (isWriteRefused(error) && !uniwork.bound) return SAVE_REFUSED_LABELS[lang]
     return error
   }
 
@@ -6092,12 +6093,13 @@ export default function App() {
 
   /**
    * A Save the user asked for: a write the file or its folder refuses goes on
-   * to the host's Save As. Autosave, close and export saves stay on `save`.
+   * to the host's Save As. Autosave, close and export saves stay on `save`, and
+   * so does a UniWork working copy, which never forks into a local file.
    */
   const saveByUser = (): Promise<boolean> => {
     saveRefusedRef.current = false
     return save('user').then((ok) => {
-      if (!ok && saveRefusedRef.current) window.pdfApi.requestSaveAs()
+      if (!ok && saveRefusedRef.current && !uniwork.bound) window.pdfApi.requestSaveAs()
       return ok
     })
   }
