@@ -81,6 +81,11 @@ export {
   type ThemeColorPick,
   type ThemePaletteCell,
 } from './color-picker'
+export { ColorDropdown } from './color-dropdown'
+export { SpinField, stepOnGrid, type StepDirection } from './spin-field'
+export { NumberSpin } from './number-spin'
+export { rangeAt } from './range-at'
+export { dialogTitle, fieldLabel } from './dialog-labels'
 export { installScreenTips } from './screentip'
 export {
   SentAttachments,
