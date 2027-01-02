@@ -18,6 +18,7 @@ import {
 import { buildDocContext, buildRevisionsContext } from '../src/renderer/ai/protocol'
 import { redactGuardForPart } from '../src/renderer/ai/redact-guard'
 import { executeTool } from '../src/renderer/ai/tools'
+import { t } from '../src/renderer/i18n/locale'
 
 /**
  * Words can be withheld anywhere in a file, not only in the lines the editor
@@ -196,6 +197,7 @@ describe('notes, comments, headers and footers', () => {
     expect(buildDocContext(editor, undefined, parsed.comments)).not.toContain(SECRET.slice(4))
     const out = await tool('delete_comment', { id: '0', withReplies: true })
     expect(out.output).toContain(`(comment 0, private placeholder ${MARKER})`)
+    expect(out.summary).toBe(t('aiSumWriteDocumentFailed'))
     expect(removed).toEqual([])
     expect((await tool('delete_comment', { id: '1' })).isError).toBeFalsy()
   })

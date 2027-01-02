@@ -14,6 +14,7 @@ import { hiddenPassages, noteChanges, redactGuardForPart } from '../src/renderer
 import { applyRevisionSelection, type StoryRevisionAccess } from '../src/renderer/ai/revision-ops'
 import { runUiOps } from '../src/renderer/ai/ops'
 import type { AiNotesAccess } from '../src/renderer/ai/note-ops'
+import { t } from '../src/renderer/i18n/locale'
 
 /**
  * The model reads a withheld word as `{{label}}`. Written back, that label
@@ -90,6 +91,20 @@ function selectSecret(editor: Editor): void {
   })
 }
 
+/** the sentences that say a write was done */
+const DONE = (
+  [
+    'aiSumWriteDocument',
+    'aiSumDeleteNote',
+    'aiSumEditNote',
+    'aiSumDeleteComment',
+    'aiSumAcceptChanges',
+    'aiSumRejectChanges',
+    'aiSumSetHeader',
+    'aiSumSetFooter',
+  ] as const
+).map((key) => t(key))
+
 /** runs a write that must be turned away, and checks that nothing moved */
 async function refused(
   editor: Editor,
@@ -100,6 +115,8 @@ async function refused(
   const out = await write()
   expect(out.isError, out.output).toBe(true)
   expect(out.mutated).toBe(false)
+  // what the person reads must not say it was done
+  expect(DONE).not.toContain(out.summary)
   expect(out.output).toContain('words withheld from the model')
   expect(out.output).toContain(`(${where}, private placeholder ${MARKER})`)
   expect(out.output).not.toContain(SECRET)
