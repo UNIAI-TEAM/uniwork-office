@@ -3,6 +3,7 @@ import { SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheet
 
 import { t } from './i18n/locale'
 import { sortExpansionOffer } from './ribbon-actions'
+import { sheetWhenAnswered } from './sheet-now'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
 /// The engine's right-click "Sort ascending" and "Sort descending": the two that sort the
@@ -52,14 +53,23 @@ export function installContextSortWarning(
     if (!expansion) return
     event.cancel = true
     const { id, params } = event
+    const sheetNow = sheetWhenAnswered(() => runtime, worksheet)
     deps.askSortExpansion((expand) => {
       try {
         const commandService = injector.get(ICommandService)
-        if (expand) {
-          const { startColumn, endColumn } = expansion.range
+        const unitId = runtime.univerAPI.getActiveWorkbook()?.getId() ?? workbook.getId()
+        const sheet = sheetNow()
+        if (!sheet) throw new Error(t('appOtherWorkbookNow'))
+        // the engine sorts what is selected: in a new grid that has to be put back first
+        if (
+          expand ||
+          unitId !== workbook.getId() ||
+          sheet.getSheetId() !== worksheet.getSheetId()
+        ) {
+          const { startColumn, endColumn } = expand ? expansion.range : selection.range
           commandService.syncExecuteCommand(SetSelectionsOperation.id, {
-            unitId: workbook.getId(),
-            subUnitId: worksheet.getSheetId(),
+            unitId,
+            subUnitId: sheet.getSheetId(),
             selections: [
               {
                 range: { ...selection.range, startColumn, endColumn },

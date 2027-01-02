@@ -1,5 +1,13 @@
-import { randomUUID } from 'node:crypto'
-import { closeSync, constants, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  closeSync,
+  constants,
+  createReadStream,
+  openSync,
+  readFileSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs'
 import { copyFileExclusive, copyFileInPlace } from '@genoffice/electron-utils/copy-file'
 import { access, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -129,6 +137,9 @@ export interface StreamingSaveResult {
   readonly touchedEntries: readonly string[]
   readonly removedEntries: readonly string[]
   readonly addedEntries: readonly string[]
+  /// Digest of the package as it was made, before it took the place of the target:
+  /// the file read again afterwards may be another program's.
+  readonly sha256: string
 }
 
 /// One-shot text read of an archive entry via the sidecar (extract to a
@@ -250,12 +261,16 @@ export async function saveWorkbookViaSidecar(
     }
     assertManifestPreserved(plan, result.beforeEntries, result.afterEntries)
 
+    const digest = createHash('sha256')
+    for await (const chunk of createReadStream(temporaryTarget)) digest.update(chunk as Buffer)
+    const sha256 = digest.digest('hex')
     if (stagedAway) await copyStagedIntoTarget(temporaryTarget, request.targetPath)
     else await promoteFileAtomically(temporaryTarget, request.targetPath)
     return {
       touchedEntries: plan.touchedEntries,
       removedEntries: plan.removedEntries,
       addedEntries: plan.addedEntries,
+      sha256,
     }
   } catch (error: unknown) {
     await rm(temporaryTarget, { force: true })

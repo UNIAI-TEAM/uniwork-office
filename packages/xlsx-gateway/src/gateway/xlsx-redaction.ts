@@ -66,6 +66,8 @@ export interface RedactionMark {
 /** Every mark on one sheet. Keyed by name, like `SheetProtectedRangesState`. */
 export interface SheetRedactionState {
   readonly sheetName: string
+  /** in a save: a sheet the file does not have yet, which may have the name of one that goes */
+  readonly added?: boolean | undefined
   readonly marks: readonly RedactionMark[]
 }
 
@@ -218,7 +220,8 @@ export function serializeRedactionPart(states: readonly SheetRedactionState[]): 
  * A sheet renamed in the same save would otherwise orphan its marks: the part
  * is keyed by name, the new name carries no marks, and the reader's withheld
  * values would silently become visible to the model. A removed sheet's marks go
- * with it — the cells they described no longer exist.
+ * with it — the cells they described no longer exist. A sheet made since may
+ * have the name of a removed or renamed one: its state says `added`.
  */
 export function rekeyRedactionStates(
   states: readonly SheetRedactionState[],
@@ -235,40 +238,85 @@ export function rekeyRedactionStates(
 ): SheetRedactionState[] {
   const renamed = new Map(renames.map((rename) => [rename.sheetName, rename.newName]))
   const removed = new Set(removals)
-  const destinationNames = new Set(
-    states
-      .filter((state) => !removed.has(state.sheetName))
-      .map((state) => renamed.get(state.sheetName) ?? state.sheetName),
-  )
-  const clonedAdditions: SheetRedactionState[] = []
-  for (const addition of additions) {
-    if (addition.sourceSheetName === undefined || destinationNames.has(addition.name)) continue
-    const sourceState = states.find((state) => state.sheetName === addition.sourceSheetName)
-    if (sourceState === undefined) continue
-    destinationNames.add(addition.name)
-    clonedAdditions.push({
-      sheetName: addition.name,
-      marks: sourceState.marks.map((mark) => ({ ...mark })),
-    })
+  const placed = states.flatMap((state) => {
+    if (!state.added && removed.has(state.sheetName)) return []
+    const name = state.added ? undefined : renamed.get(state.sheetName)
+    return [{ name: name ?? state.sheetName, from: state.sheetName, marks: state.marks }]
+  })
+  const destinationNames = new Set(placed.map((state) => state.name))
+  for (const { name, sourceSheetName } of additions) {
+    if (sourceSheetName === undefined || destinationNames.has(name)) continue
+    const source = states.find((state) => !state.added && state.sheetName === sourceSheetName)
+    if (source === undefined) continue
+    destinationNames.add(name)
+    placed.push({ name, from: name, marks: source.marks })
   }
-  return [...states.filter((state) => !removed.has(state.sheetName)), ...clonedAdditions].map(
-    (state) => {
-      const newName = renamed.get(state.sheetName)
-      const renamedState = newName === undefined ? state : { ...state, sheetName: newName }
-      const ops = structuralOps.find((entry) => entry.sheetName === state.sheetName)?.ops
-      if (!ops || ops.length === 0) return renamedState
-      // The marks name cells the file is about to move: this same save
-      // applies the ops to the grid XML, so a rectangle left where it was
-      // would end up describing whatever shifted into its place. A mark whose
-      // row or column the ops delete goes with them — the cell it withheld is
-      // no longer there to withhold.
-      const marks = renamedState.marks.flatMap((mark) => {
-        const moved = shiftCellArea(mark, ops)
-        return moved === null ? [] : [{ ...mark, ...moved }]
-      })
-      return { ...renamedState, marks }
+  return placed.map(({ name, from, marks }) => {
+    // The marks name cells the file is about to move: this same save applies
+    // the ops to the grid XML, so a rectangle left where it was would end up
+    // describing whatever shifted into its place.
+    const ops = structuralOps.find((entry) => entry.sheetName === from)?.ops ?? []
+    return {
+      sheetName: name,
+      marks: marks.flatMap((mark) => markPieces(mark, ops).map((area) => ({ ...mark, ...area }))),
+    }
+  })
+}
+
+/**
+ * Where a mark's rectangle is after rows and columns were inserted, deleted or
+ * moved: none when all of it was deleted, several when rows were moved out of
+ * it or into it. Rows and columns put into it are hidden too. The grid and the
+ * save ask the same function, so the file marks the cells the reader saw marked.
+ */
+export function markPieces(area: MarkArea, ops: readonly StructuralOp[]): MarkArea[] {
+  let pieces: MarkArea[] = [
+    {
+      startRow: area.startRow,
+      endRow: area.endRow,
+      startColumn: area.startColumn,
+      endColumn: area.endColumn,
     },
-  )
+  ]
+  for (const op of ops) {
+    if (!('index' in op)) continue
+    pieces = pieces.flatMap((piece) =>
+      op.kind === 'move-rows' ? movedRows(piece, op) : (shiftCellArea(piece, [op]) ?? []),
+    )
+  }
+  return pieces
+}
+
+type MarkArea = Pick<RedactionMark, 'startRow' | 'endRow' | 'startColumn' | 'endColumn'>
+
+/** A row move swaps two neighbouring blocks: start up to middle, and middle up to end. */
+function movedRows(
+  area: MarkArea,
+  { index, count, before }: { index: number; count: number; before: number },
+): MarkArea[] {
+  const [start, middle, end] =
+    before > index ? [index, index + count, before] : [before, index, index + count]
+  const parts = [
+    { from: 0, to: start, by: 0 },
+    { from: start, to: middle, by: end - middle },
+    { from: middle, to: end, by: start - middle },
+    { from: end, to: Infinity, by: 0 },
+  ]
+    .map(({ from, to, by }) => ({
+      ...area,
+      startRow: Math.max(area.startRow, from) + by,
+      endRow: Math.min(area.endRow, to - 1) + by,
+    }))
+    .filter((part) => part.startRow <= part.endRow)
+    .sort((left, right) => left.startRow - right.startRow)
+  const joined: MarkArea[] = []
+  for (const part of parts) {
+    const last = joined.at(-1)
+    if (last && last.endRow + 1 === part.startRow) {
+      joined[joined.length - 1] = { ...last, endRow: part.endRow }
+    } else joined.push(part)
+  }
+  return joined
 }
 
 /**

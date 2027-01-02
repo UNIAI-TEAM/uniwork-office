@@ -251,6 +251,7 @@ export const SHEET_LIFECYCLE_MUTATIONS = new Set([
 // are still blocked pending the symmetric <c>/<col> treatment.
 export const BLOCKED_COMMAND_PATTERN = /^sheet\.command\.move-cols/
 export const UNDO_COMMAND = 'univer.command.undo'
+export const REDO_COMMAND = 'univer.command.redo'
 export const SET_FILTER_RANGE_COMMAND = 'sheet.command.set-filter-range'
 export const MOVE_ROWS_COMMAND = 'sheet.command.move-rows'
 // The mutation carries {sourceRange, targetRange} in pre-move coordinates.

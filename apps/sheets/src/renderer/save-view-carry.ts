@@ -112,6 +112,22 @@ function readWorkbookView(runtime: UniverRuntime | null): WorkbookView | null {
   return { activeSheetId: active.getSheetId(), sheets }
 }
 
+/** The view for the sheets as they are in the written file: one that was added has another id. */
+export function viewOfWrittenSheets(
+  view: WorkbookView,
+  names: ReadonlyMap<string, string>,
+  sheets: readonly { id: string; name: string }[],
+): WorkbookView {
+  const written = (id: string): string =>
+    sheets.some((sheet) => sheet.id === id)
+      ? id
+      : (sheets.find((sheet) => sheet.name === names.get(id))?.id ?? id)
+  return {
+    activeSheetId: written(view.activeSheetId),
+    sheets: new Map([...view.sheets].map(([id, sheet]) => [written(id), sheet])),
+  }
+}
+
 type GridSize = (sheetId: string) => { rows: number; columns: number } | null
 
 /** Runs between creating the unit and its first frame. */

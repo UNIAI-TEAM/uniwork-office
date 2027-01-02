@@ -334,12 +334,21 @@ export function fileRangeToScreenRange(
 /// above, the rectangles never cover lines that were deleted or unrelated
 /// lines a move shuffled between the survivors. Empty when nothing survives.
 export function fileRangeToScreenRanges(ops: readonly StructuralOp[], range: CellArea): CellArea[] {
-  const rows = spanSegments(ops, 'row', { start: range.startRow, end: range.endRow }, true)
+  return exactRanges(ops, range, true)
+}
+
+/// The same the other way: exactly the file cells behind a screen-space range.
+export function screenRangeToFileRanges(ops: readonly StructuralOp[], range: CellArea): CellArea[] {
+  return exactRanges(ops, range, false)
+}
+
+function exactRanges(ops: readonly StructuralOp[], range: CellArea, forward: boolean): CellArea[] {
+  const rows = spanSegments(ops, 'row', { start: range.startRow, end: range.endRow }, forward)
   const columns = spanSegments(
     ops,
     'column',
     { start: range.startColumn, end: range.endColumn },
-    true,
+    forward,
   )
   return rows.flatMap((row) =>
     columns.map((column) => ({

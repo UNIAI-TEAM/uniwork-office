@@ -6,6 +6,7 @@
  * unsaved-new workbook: the flush must write it in place without a dialog (the electron `dialog`
  * is empty, so any chooser would throw) and complete the first-save hook exactly once.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -140,7 +141,7 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
     hooks.duringWrite?.()
     mkdirSync(dirname(input.targetPath), { recursive: true })
     writeFileSync(input.targetPath, 'saved in place')
-    return { ok: true }
+    return { sha256: createHash('sha256').update('saved in place').digest('hex') }
   }),
 }))
 
@@ -220,8 +221,8 @@ async function openedConverted() {
   createSheetsView({ includeAiHandlers: false })
   const event = { sender: views.last as never }
   queueWorkbookForView(event.sender, tempPath)
-  await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)
-  return { event, tempPath }
+  const opened = (await handlers.get(IPC_CHANNELS.selectWorkbook)!(event)) as { sessionId: string }
+  return { event, tempPath, opened }
 }
 
 describe('the first Save to UniWork of a converted .xls', () => {
@@ -229,7 +230,7 @@ describe('the first Save to UniWork of a converted .xls', () => {
     const onUserSave = vi.fn()
     const seam = withSourceViews({ onUserSave } as never, new SourceViewRegistry())
     setSheetsUserSaveHook((path) => seam.onUserSave(path))
-    const { event, tempPath } = await openedConverted()
+    const { event, tempPath, opened } = await openedConverted()
 
     const res = (await handlers.get(IPC_CHANNELS.saveWorkbook)!(
       event,
@@ -240,6 +241,9 @@ describe('the first Save to UniWork of a converted .xls', () => {
 
     expect(res.canceled).toBe(false)
     expect(readFileSync(tempPath, 'utf8')).toBe('saved in place')
+    // told once the window has settled that the written copy is the whole workbook
+    expect(onUserSave).not.toHaveBeenCalled()
+    await handlers.get(IPC_CHANNELS.closeWorkbook)!(event, opened.sessionId)
     expect(onUserSave).toHaveBeenCalledExactlyOnceWith(tempPath)
     // the original is never offered a write, and no chooser opened
     expect(existsSync(join(dir, 'Budget.xlsx'))).toBe(false)

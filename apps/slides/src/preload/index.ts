@@ -629,6 +629,7 @@ const api: SlidesApi = {
   reportCloseSaveResult: (ok: boolean) => ipcRenderer.send('slides:close-save-result', ok === true),
   setAutoSavePref: (on: boolean) => ipcRenderer.send('slides:autosave-pref', on === true),
   isDirty: () => ipcRenderer.invoke('slides:is-dirty'),
+  setTextDraft: (changed: boolean) => ipcRenderer.send('slides:text-draft', changed === true),
   getRecentFiles: () => ipcRenderer.invoke('slides:recent'),
   onMenuCommand: (handler: (command: MenuCommand, payload?: string, viaKey?: boolean) => void) => {
     const listener = (_e: IpcRendererEvent, cmd: MenuCommand, payload?: string, viaKey?: boolean) =>

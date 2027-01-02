@@ -21,6 +21,14 @@ export const id = {
   redactInsert: 'Sembunyikan',
   redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya dari Mind.',
   redactNeedsSavedRow: 'Baris ini belum ada di berkas. Simpan dulu, lalu sembunyikan selnya.',
+  redactSaveBlocked:
+    'Belum ada yang disimpan: daftar sel yang disembunyikan dari Mind belum terbaca, sementara baris, kolom, atau lembar sudah berubah. Simpan lagi sebentar lagi.',
+  redactMoveLoading:
+    'Tidak ada yang diubah: aplikasi masih membaca sel mana yang disembunyikan dari Mind. Coba lagi sebentar lagi.',
+  redactMoveUnread:
+    'Tidak ada yang diubah: sel yang disembunyikan dari Mind tidak terbaca. Coba lagi, atau simpan lalu buka ulang berkas.',
+  redactShowNeedsSave:
+    'Tidak ada yang ditampilkan: baris atau kolom baru di antara sel tersembunyi akan ikut terlihat. Simpan dulu, lalu coba lagi.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis ulang berkas ini dan membuang catatan apa yang disembunyikan. Sel yang disembunyikan dipulihkan dari nama-nama di dalam buku kerja; menyimpan akan memulihkan catatan lengkapnya.',
 
@@ -319,6 +327,16 @@ export const id = {
   appSparklineOutsideGrid: 'Sel tujuan grafik mini berada di luar kisi lembar kerja.',
   appSparklinesInserted:
     '{count} grafik mini disisipkan di kolom sebelah kanan pilihan — {saveKeys} menyimpan ke file.',
+  appSavePivotTorn:
+    'PivotTable "{name}" tidak ada di file: baris atau kolom disisipkan, dihapus, atau dipindahkan di dalamnya atau di data sumbernya. Urungkan itu, lalu simpan lagi.',
+  appSaveLateUnsaved:
+    'File sudah ditulis, tetapi perubahan selama penyimpanan belum ada di dalamnya. Simpan lagi.',
+  appSaveNotReopened:
+    'File sudah disimpan, tetapi tidak dapat dibuka kembali. Perubahan Anda tetap ada di sini. Simpan lagi.',
+  appOtherWorkbookNow:
+    'Tidak ada yang diubah: buku kerja atau lembar tempat Anda memulai sudah tidak terbuka.',
+  appSaveLateStranded:
+    'Baris atau kolom berubah selama penyimpanan sehingga tidak dapat ditulis bersama tabel baru. Urungkan perubahan itu, simpan, lalu lakukan lagi.',
   appSaveHeldStranded:
     'PivotTable/tabel tidak dapat disimpan bersama lembar baru plus perubahan baris/kolom — simpan strukturnya dahulu, lalu tambahkan PivotTable/tabel.',
   appSaveSecondCanceled:

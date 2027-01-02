@@ -32,6 +32,7 @@ function fakeService(stack: unknown[], redoStack: unknown[] = []) {
       LocalUndoRedoService.prototype as unknown as { _tryBatchingElements: () => void }
     )._tryBatchingElements,
     __tempBatchingUndoRedo: () => ({ dispose: () => {} }),
+    onCommandExecuted: () => ({ dispose: () => {} }),
   }
 }
 
