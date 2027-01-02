@@ -23,6 +23,12 @@ export const vi = {
   redactNeedsSavedRow: 'Hàng này chưa có trong tệp. Hãy lưu trước, rồi ẩn ô.',
   redactSaveBlocked:
     'Chưa lưu: chưa đọc được danh sách ô ẩn với Mind, trong khi hàng, cột hoặc trang tính đã thay đổi. Hãy lưu lại sau giây lát.',
+  redactMoveLoading:
+    'Chưa thay đổi gì: ứng dụng còn đang đọc danh sách ô ẩn với Mind. Hãy thử lại sau giây lát.',
+  redactMoveUnread:
+    'Chưa thay đổi gì: không đọc được danh sách ô ẩn với Mind. Hãy thử lại, hoặc lưu rồi mở lại tệp. Bạn vẫn nhập được.',
+  redactShowNeedsSave:
+    'Chưa hiện ô nào: hàng hoặc cột mới thêm giữa các ô đang ẩn sẽ bị hiện theo. Hãy lưu trước, rồi thử lại.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 

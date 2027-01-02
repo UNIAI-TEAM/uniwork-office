@@ -24,6 +24,12 @@ export const pt = {
     'Esta linha ainda não está no arquivo. Salve primeiro e depois oculte a célula.',
   redactSaveBlocked:
     'Nada foi salvo: a lista de células ocultas do Mind ainda não foi lida, e linhas, colunas ou planilhas mudaram. Salve de novo em instantes.',
+  redactMoveLoading:
+    'Nada foi alterado: o aplicativo ainda está lendo quais células estão ocultas do Mind. Tente de novo em instantes.',
+  redactMoveUnread:
+    'Nada foi alterado: não foi possível ler as células ocultas do Mind. Tente de novo, ou salve e reabra o arquivo.',
+  redactShowNeedsSave:
+    'Nada foi mostrado: uma nova linha ou coluna entre as células ocultas também ficaria visível. Salve primeiro e tente de novo.',
   redactRecoveredFromNames:
     'Outro aplicativo reescreveu este arquivo e descartou o registro do que está oculto. As células ocultas foram recuperadas a partir dos nomes na pasta de trabalho; salvar restaura o registro completo.',
 

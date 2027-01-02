@@ -11,11 +11,13 @@ import { UniverRenderEnginePlugin } from '@univerjs/engine-render'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import '@univerjs/sheets/facade'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { closeGuardDecision } from '../src/main/close-guard'
 import {
   createEditJournal,
   journalSize,
   recordSetRangeValues,
   recordSheetInsert,
+  recordSheetOrderChange,
   recordSheetRemove,
   recordSheetRename,
   recordStructuralOp,
@@ -81,6 +83,8 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
   const answers = new Map<string, () => Answer>([['f0', () => answer]])
   const marks = new RedactionMarks(async (id) => answers.get(id)!())
   const told = vi.fn()
+  /** the last count of unsaved changes the window gave, as App.tsx gives it to the question at closing */
+  const closing = { unsaved: 0 }
   const open = { current: null as never as { editJournal: EditJournal; file: object } }
   let files = 0
   let shown = sheets
@@ -168,6 +172,7 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
       stashViewRestore: () => {},
       openLazyWorkbook: async (file: { sessionId: string; sheets: Sheets }) => {
         if (!reopen) return false
+        closing.unsaved = 0
         openFile(file.sessionId, file.sheets, true)
         await marks.ready()
         // read, and still nothing is shown: the late edits are not on it yet
@@ -176,6 +181,7 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
       },
       redactionStates: () => marks.forSave(),
       marksBlockSave: () => (marks.blocksSave ? 'blocked' : null),
+      setPendingEdits: (count: number) => void (closing.unsaved = count),
       redactionsPending: () => marks.pending(),
     } as unknown as SaveContext
     const outcome = await marks.whileSaving(async () => {
@@ -190,6 +196,7 @@ function app(answer: Answer = { status: 'absent' }, sheets: Sheets = SHEETS) {
   return {
     marks,
     told,
+    closing,
     state: () => open.current,
     label,
     save,
@@ -490,15 +497,22 @@ describe('a cell hidden while the file is written, on a real grid', () => {
         how === 'two steps' ? [2, null] : [2],
       )
       expect([4, 6, 7, 8].map(shown)).toEqual(['phone', 'phone', null, 'private'])
-      // what the question at closing and the Save button go by
-      expect(journalSize(a.journal())).toBe(1)
+      // closed now, before the next save: what was sent makes the window ask
+      expect(a.closing.unsaved).toBe(1)
+      expect(closeGuardDecision({ pendingEdits: a.closing.unsaved, destroyed: false })).toBe(
+        'prompt',
+      )
 
       await a.save(undefined, { reopening })
       expect(filled).toEqual([6, 8])
       runtime = gridWith(filled)
       await Promise.resolve()
       expect([4, 6, 7, 8].map(shown)).toEqual(['phone', 'phone', null, 'private'])
-      expect([journalSize(a.journal()), a.marks.pending()]).toEqual([0, false])
+      expect([journalSize(a.journal()), a.closing.unsaved, a.marks.pending()]).toEqual([
+        0,
+        0,
+        false,
+      ])
     },
   )
 })
@@ -526,6 +540,50 @@ describe('showing cells again', () => {
     ])
     a.marks.clear('s1', at(4, 0))
     expect([3, 4, 5].map((row) => a.label(row, 's1', 0))).toEqual(['label 0', null, 'label 0'])
+  })
+
+  it('takes none when a row put between them would come to light, until that is saved', async () => {
+    const a = app(part(range(0, 1)))
+    await a.ready()
+    recordStructuralOp(a.journal(), 's1', insertRows(1))
+    a.marks.rebuild()
+    const hidden = () => [0, 1, 2, 3].map((row) => a.label(row))
+    expect(hidden()).toEqual(['phone', 'phone', 'phone', null])
+    const before = a.marks.forSave()
+    for (const row of [0, 2]) expect(a.marks.clear('s1', at(row))).toBeNull()
+    expect(hidden()).toEqual(['phone', 'phone', 'phone', null])
+    expect(a.marks.forSave()).toEqual(before)
+    expect(a.marks.pending()).toBe(false)
+
+    await a.save()
+    expect(a.marks.clear('s1', at(0))).toHaveLength(1)
+    expect(hidden()).toEqual([null, 'phone', 'phone', null])
+  })
+
+  it('the same for a column, and for a row whose mark is cut away from it', async () => {
+    const a = app(part({ ...range(0, 3), startColumn: 0, endColumn: 1 }))
+    await a.ready()
+    recordStructuralOp(a.journal(), 's1', { kind: 'insert-cols', index: 1, count: 1 })
+    a.marks.rebuild()
+    expect(a.marks.clear('s1', { ...at(0, 0), endRow: 3 })).toBeNull()
+    expect([0, 1, 2].map((column) => a.label(0, 's1', column))).toEqual(Array(3).fill('phone'))
+  })
+
+  it('shows them when the new row is chosen too, or is hidden by what is left', async () => {
+    const whole = app(part(range(0, 1)))
+    await whole.ready()
+    recordStructuralOp(whole.journal(), 's1', insertRows(1))
+    expect(whole.marks.clear('s1', rows(0, 1))).toHaveLength(1)
+    expect([0, 1, 2].map((row) => whole.label(row))).toEqual([null, null, 'phone'])
+
+    const rest = app(part(range(0, 3)))
+    await rest.ready()
+    recordStructuralOp(rest.journal(), 's1', insertRows(2))
+    expect(rest.marks.clear('s1', at(0))).toHaveLength(1)
+    expect([0, 1, 2, 3, 4].map((row) => rest.label(row))).toEqual([
+      null,
+      ...Array<string>(4).fill('phone'),
+    ])
   })
 })
 
@@ -621,6 +679,21 @@ describe('marks that are not known', () => {
       expect(a.label(2)).toBe('phone')
     },
   )
+
+  it('that cannot be read: no save with the tabs in another order', async () => {
+    let answer: Answer = { status: 'unreadable', error: 'busy' }
+    const a = app()
+    a.answer('busy', () => answer)
+    a.open('busy', SHEETS)
+    await a.ready()
+    recordSheetOrderChange(a.journal())
+    for (const mode of ['save', 'recovery'] as const)
+      expect(await a.save(undefined, { mode })).toEqual({ ok: false, error: 'blocked' })
+    expect(saveWorkbookEdits).not.toHaveBeenCalled()
+    answer = part(cell(1))
+    await expect(a.save()).resolves.toMatchObject({ ok: true })
+    expect(a.label(1)).toBe('phone')
+  })
 
   it('no answer: the wait ends, a plain save goes on, and one that moves cells can be tried again', async () => {
     vi.useFakeTimers()

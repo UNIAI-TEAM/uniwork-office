@@ -24,6 +24,12 @@ export const pl = {
     'Ten wiersz nie jest jeszcze w pliku. Zapisz najpierw, a potem ukryj komórkę.',
   redactSaveBlocked:
     'Nic nie zapisano: lista komórek ukrytych przed Mind nie została jeszcze wczytana, a zmieniły się wiersze, kolumny lub arkusze. Zapisz ponownie za chwilę.',
+  redactMoveLoading:
+    'Nic nie zmieniono: aplikacja wciąż odczytuje, które komórki są ukryte przed Mind. Spróbuj ponownie za chwilę.',
+  redactMoveUnread:
+    'Nic nie zmieniono: nie odczytano komórek ukrytych przed Mind. Spróbuj ponownie albo zapisz plik i otwórz go na nowo.',
+  redactShowNeedsSave:
+    'Niczego nie pokazano: nowy wiersz lub kolumna między ukrytymi komórkami też byłyby widoczne. Najpierw zapisz.',
   redactRecoveredFromNames:
     'Inna aplikacja zapisała ten plik od nowa i usunęła rejestr tego, co jest ukryte. Ukryte komórki odtworzono z nazw w skoroszycie; zapisanie przywraca pełny rejestr.',
 

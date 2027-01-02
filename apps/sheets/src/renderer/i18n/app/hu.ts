@@ -22,6 +22,12 @@ export const hu = {
   redactNeedsSavedRow: 'Ez a sor még nincs a fájlban. Először ments, majd rejts el benne cellát.',
   redactSaveBlocked:
     'Semmi sem lett mentve: a Mind elől elrejtett cellák listája még nincs beolvasva, és sorok, oszlopok vagy lapok változtak. Mentsen újra egy pillanat múlva.',
+  redactMoveLoading:
+    'Semmi sem változott: az alkalmazás még olvassa, mely cellák vannak elrejtve a Mind elől. Próbálja újra egy pillanat múlva.',
+  redactMoveUnread:
+    'Semmi sem változott: a Mind elől rejtett cellák nem olvashatók. Próbálja újra, vagy mentse és nyissa meg újra a fájlt.',
+  redactShowNeedsSave:
+    'Semmi sem jelent meg: a rejtett cellák közötti új sor vagy oszlop is láthatóvá válna. Előbb mentsen, majd próbálja újra.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',

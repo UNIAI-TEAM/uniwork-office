@@ -39,6 +39,8 @@ interface Unread {
 interface FileLook {
   readonly sheets: ReadonlyMap<string, SheetLook>
   readonly unread: Set<Unread>
+  /** how many parts of each sheet are in `unread` */
+  readonly left: Map<string, number>
 }
 
 const NO_ROWS: ReadonlyMap<number, ReadonlySet<number>> = new Map()
@@ -262,7 +264,7 @@ export class RedactionLook {
     if (!state.file.sheets.some((sheet) => sheet.id === fileSheetId)) return NO_ROWS
     if (this.fileStyles(state).size === 0) return NO_ROWS
     const look = this.inFile.get(state)
-    if (!look || [...look.unread].some((part) => part.sheetId === fileSheetId)) return null
+    if (!look || look.left.get(fileSheetId)) return null
     return look.sheets.get(fileSheetId) ?? NO_ROWS
   }
 
@@ -341,7 +343,8 @@ export class RedactionLook {
       for (const part of parts) {
         if (over || this.workbook() !== state) return
         try {
-          if (await read(part)) look.unread.delete(part)
+          if ((await read(part)) && look.unread.delete(part))
+            look.left.set(part.sheetId, look.left.get(part.sheetId)! - 1)
         } catch (error: unknown) {
           console.warn('[sheets] cannot read the cell styles, the sheet stays withheld', error)
         }
@@ -360,6 +363,7 @@ export class RedactionLook {
 
   private nothingRead(state: LazyWorkbookState): FileLook {
     const unread = new Set<Unread>()
+    const left = new Map<string, number>()
     for (const { id, rowCount, columnCount } of state.file.sheets) {
       if (rowCount <= 0 || columnCount <= 0) continue
       const batch = Math.max(1, Math.floor(BATCH_CELLS / columnCount))
@@ -369,9 +373,10 @@ export class RedactionLook {
           sheetId: id,
           range: { startRow, endRow, startColumn: 0, endColumn: columnCount - 1 },
         })
+        left.set(id, (left.get(id) ?? 0) + 1)
       }
     }
-    return { sheets: new Map(state.file.sheets.map(({ id }) => [id, new Map()])), unread }
+    return { sheets: new Map(state.file.sheets.map(({ id }) => [id, new Map()])), unread, left }
   }
 }
 
