@@ -4,6 +4,7 @@ export const pt = {
   region: 'Mind',
   placeholder: 'Pergunte ou peça uma alteração…',
   emptyTitle: 'Pergunte ao Mind sobre este documento ou peça para alterá-lo',
+  directEdit: 'O Mind edita o documento diretamente. Pressione {keys} para desfazer.',
   emptyBody: 'A conversa acompanha o documento: estará aqui ao reabri-lo.',
   newChat: 'Nova conversa',
   recent: 'Conversas recentes',

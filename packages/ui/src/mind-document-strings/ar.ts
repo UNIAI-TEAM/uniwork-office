@@ -4,6 +4,7 @@ export const ar = {
   region: 'Mind',
   placeholder: 'اسأل أو اطلب تعديلاً…',
   emptyTitle: 'اسأل Mind عن هذا المستند أو اطلب منه تعديله',
+  directEdit: 'يعدّل Mind المستند مباشرةً. اضغط {keys} للتراجع.',
   emptyBody: 'تبقى المحادثة مع المستند وتجدها عند فتحه مجدداً.',
   newChat: 'محادثة جديدة',
   recent: 'المحادثات الأخيرة',

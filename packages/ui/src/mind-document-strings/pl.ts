@@ -4,6 +4,7 @@ export const pl = {
   region: 'Mind',
   placeholder: 'Zapytaj lub poproś o zmianę…',
   emptyTitle: 'Zapytaj Mind o ten dokument lub poproś o jego zmianę',
+  directEdit: 'Mind edytuje dokument bezpośrednio. Naciśnij {keys}, aby to cofnąć.',
   emptyBody: 'Rozmowa zostaje przy dokumencie i jest po ponownym otwarciu.',
   newChat: 'Nowa rozmowa',
   recent: 'Ostatnie rozmowy',
