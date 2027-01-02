@@ -351,8 +351,10 @@ export function redactGuardForOps(
   const moved = new Map<string, readonly CellMark[]>()
   const marksFor = (id: string) => moved.get(id) ?? index.marksFor(id)
   const renamed = new Map<string, string>()
-  // over MCP a sheet goes by its coming name until the rename has run
-  const idOf = (idOrName: string) => renamed.get(idOrName.trim().toLowerCase()) ?? idOrName
+  const comingName = (sheetName: string) => renamed.get(sheetName.trim().toLowerCase())
+  // over MCP a sheet goes by its coming name until the rename has run; an id that exists is that sheet
+  const idOf = (idOrName: string) =>
+    sheetNameOf(idOrName) === undefined ? (comingName(idOrName) ?? idOrName) : idOrName
   for (const raw of ops) {
     if (typeof raw !== 'object' || raw === null) continue
     const op = raw as Record<string, unknown>
@@ -367,11 +369,10 @@ export function redactGuardForOps(
     const reads = READS[name]
     if (reads) {
       for (const site of reads(op)) {
-        const named = site.sheetId ?? site.sheetName
-        const readSheetId =
-          named === undefined
-            ? sheetId
-            : (renamed.get(named.trim().toLowerCase()) ?? site.sheetId ?? sheetIdOf(named))
+        let readSheetId: string | undefined = sheetId
+        if (site.sheetId !== undefined) readSheetId = idOf(site.sheetId)
+        else if (site.sheetName !== undefined)
+          readSheetId = comingName(site.sheetName) ?? sheetIdOf(site.sheetName)
         if (!readSheetId) continue
         for (const mark of marksFor(readSheetId)) {
           if (!intersects(mark, site.bounds)) continue
