@@ -1260,7 +1260,7 @@ export const vi = {
   ribbonCmpDlgLabelReason: 'Mọi khác biệt đều mang tên ở phía tài liệu đã sửa đổi',
   ribbonCmpDlgNewDoc: 'Tài liệu mới',
   ribbonCmpDlgNewOnlyReason:
-    'Chú thích, đầu trang và chân trang và cước chú chỉ được so sánh khi thay đổi được hiện trong tài liệu mới.',
+    'Chú thích, đầu trang và chân trang, cước chú, hộp văn bản và trường chỉ được so sánh khi thay đổi được hiện trong tài liệu mới.',
   ribbonCmpDlgNotes: 'Cước chú và chú thích cuối',
   ribbonCmpDlgOriginal: 'Tài liệu gốc',
   ribbonCmpDlgOriginalLabelHint:

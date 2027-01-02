@@ -1228,7 +1228,7 @@ export const ar = {
   ribbonCmpDlgLabelReason: 'تحمل كل الاختلافات الاسم المحدد في جهة المستند المراجَع',
   ribbonCmpDlgNewDoc: 'مستند جديد',
   ribbonCmpDlgNewOnlyReason:
-    'لا تُقارن التعليقات والرؤوس والتذييلات والحواشي إلا عند إظهار التغييرات في مستند جديد.',
+    'لا تُقارن التعليقات والرؤوس والتذييلات والحواشي ومربعات النص والحقول إلا عند إظهار التغييرات في مستند جديد.',
   ribbonCmpDlgNotes: 'الحواشي السفلية والتعليقات الختامية',
   ribbonCmpDlgOriginal: 'المستند الأصلي',
   ribbonCmpDlgOriginalLabelHint:

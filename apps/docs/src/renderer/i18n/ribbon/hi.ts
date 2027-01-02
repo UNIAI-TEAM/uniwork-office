@@ -1233,7 +1233,7 @@ export const hi = {
   ribbonCmpDlgLabelReason: 'हर अंतर पर संशोधित दस्तावेज़ की ओर का नाम रहता है',
   ribbonCmpDlgNewDoc: 'नया दस्तावेज़',
   ribbonCmpDlgNewOnlyReason:
-    'टिप्पणियाँ, शीर्षलेख और पादलेख तथा नोट्स की तुलना केवल तब होती है जब परिवर्तन नए दस्तावेज़ में दिखाए जाते हैं।',
+    'टिप्पणियाँ, शीर्षलेख और पादलेख, नोट्स, टेक्स्ट बॉक्स तथा फ़ील्ड की तुलना केवल तब होती है जब परिवर्तन नए दस्तावेज़ में दिखाए जाते हैं।',
   ribbonCmpDlgNotes: 'फ़ुटनोट और एंडनोट',
   ribbonCmpDlgOriginal: 'मूल दस्तावेज़',
   ribbonCmpDlgOriginalLabelHint:

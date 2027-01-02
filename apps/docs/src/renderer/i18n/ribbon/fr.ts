@@ -1250,7 +1250,7 @@ export const fr = {
   ribbonCmpDlgLabelReason: 'Chaque différence porte le nom indiqué du côté du document révisé',
   ribbonCmpDlgNewDoc: 'Nouveau document',
   ribbonCmpDlgNewOnlyReason:
-    "Les commentaires, les en-têtes et pieds de page et les notes ne sont comparés que lorsque les modifications s'affichent dans un nouveau document.",
+    "Les commentaires, les en-têtes et pieds de page, les notes, les zones de texte et les champs ne sont comparés que lorsque les modifications s'affichent dans un nouveau document.",
   ribbonCmpDlgNotes: 'Notes de bas de page et notes de fin',
   ribbonCmpDlgOriginal: 'Document original',
   ribbonCmpDlgOriginalLabelHint:

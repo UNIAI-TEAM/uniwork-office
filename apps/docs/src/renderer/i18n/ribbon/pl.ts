@@ -1239,7 +1239,7 @@ export const pl = {
   ribbonCmpDlgLabelReason: 'Każda różnica otrzymuje nazwę ze strony dokumentu poprawionego',
   ribbonCmpDlgNewDoc: 'Nowym dokumencie',
   ribbonCmpDlgNewOnlyReason:
-    'Komentarze, nagłówki i stopki oraz przypisy są porównywane tylko wtedy, gdy zmiany są pokazywane w nowym dokumencie.',
+    'Komentarze, nagłówki i stopki, przypisy, pola tekstowe oraz pola są porównywane tylko wtedy, gdy zmiany są pokazywane w nowym dokumencie.',
   ribbonCmpDlgNotes: 'Przypisy dolne i końcowe',
   ribbonCmpDlgOriginal: 'Dokument oryginalny',
   ribbonCmpDlgOriginalLabelHint:

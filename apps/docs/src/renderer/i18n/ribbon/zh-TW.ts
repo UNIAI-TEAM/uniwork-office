@@ -1203,7 +1203,7 @@ export const zhTW = {
   ribbonCmpDlgLabel: '變更的標示名稱',
   ribbonCmpDlgLabelReason: '所有差異都標示修訂文件一側的名稱',
   ribbonCmpDlgNewDoc: '新文件',
-  ribbonCmpDlgNewOnlyReason: '註解、頁首及頁尾、註腳及章節附註只在變更顯示於新文件時比較。',
+  ribbonCmpDlgNewOnlyReason: '註解、頁首及頁尾、註腳及章節附註、文字方塊和功能變數只在變更顯示於新文件時比較。',
   ribbonCmpDlgNotes: '註腳及章節附註',
   ribbonCmpDlgOriginal: '原始文件',
   ribbonCmpDlgOriginalLabelHint: '原始文件中沒有署名的修訂會標示這個名稱',
