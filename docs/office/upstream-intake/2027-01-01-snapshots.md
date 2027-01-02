@@ -938,6 +938,7 @@ Decided or written down on 02/01. None of these loses data.
 - PowerPoint: the print dialog no longer offers a slide order.
 - PowerPoint: after New from Template the shell tab keeps the old file name until saved.
 - PowerPoint: table style names are cut off in the gallery, and at the smallest window the Mind panel lies over the editor (both on `develop`).
+- PowerPoint: the Reuse Slides pane has a sideways scrollbar; the collapsed Slides group popup stays open after picking Reuse Slides; at 720 px wide the slide master view does not fit.
 
 ## To try by hand in the joint round
 
