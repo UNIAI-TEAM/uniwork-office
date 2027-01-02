@@ -255,74 +255,71 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
   }
 
   const portRef = useRef<DocsMindPort | null>(null)
-  portRef.current ??= createDocsMindPort(
-    composeSkills('docs+files', '', [
-      createDocsSkill(
-        () => live.current.editor,
-        () => ({
-          bullet:
-            findNumId(live.current.blocks, 'bullet') ?? live.current.numIdFallback?.bullet ?? null,
-          ordered:
-            findNumId(live.current.blocks, 'ordered') ??
-            live.current.numIdFallback?.ordered ??
-            null,
-        }),
-        () => aiTrackFor(trackRef.current, live.current.protection ?? 'none', AI_REVISION_AUTHOR),
-        () => live.current.commentsAccess,
-        () => live.current.hfAccess,
-        () => imageGenerationAvailable(live.current.settings, signedIn.loggedInRef.current),
-        () => ({
-          write: (spec, onProgress, signal) =>
-            streamDocDraft(
-              transportRef.current!,
-              { ...spec, instruction: questionRef.current, mindTurn: turnRef.current },
-              onProgress,
-              signal,
-              {
-                onBlocks: setWriting,
-                askKeep: (blocks) =>
-                  new Promise<boolean>((resolve) => {
-                    partialRef.current = resolve
-                    setPartial(blocks)
-                  }),
-                isStale: () => goneRef.current,
-              },
-              // the progress line is the writer's: a card of a later tool stands without it
-            ).finally(() => setWriting(null)),
-        }),
-        () => live.current.pageSetupAccess,
-        () => live.current.docExtras,
-        () => live.current.notesAccess,
-        () => mediaAnalysisAvailable(live.current.settings, signedIn.loggedInRef.current),
-        () => live.current.readOnly ?? false,
-        () => docsUniworkBoundForAi(live.current.bound ?? false),
-        () => askClarification,
-        () => live.current.protection ?? 'none',
-        createImageUrlRegistry({
-          enforce: () => true,
-          attachments: () =>
-            askedFilesRef.current
-              .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-              .map((a) => a.path),
-        }),
-        () => {
-          const held = heldRef.current
-          // a preset is asked without the box: the toggle then limits it to the live selection
-          if (!held) return selectionOnlyRef.current ? true : null
-          if (!held.only) return null
-          return keptAiScope(live.current.editor, held.id ?? undefined) ?? LOST_SELECTION
-        },
-        () => {
-          const held = heldRef.current
-          if (!held?.id) return null
-          // the passage the question was asked about: gone is not "whatever is selected now"
-          return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
-        },
-      ),
-      createFilesSkill(chatFiles),
-    ]),
-    () => hostRef.current,
-  )
+  if (!portRef.current) {
+    const docs = createDocsSkill(
+      () => live.current.editor,
+      () => ({
+        bullet:
+          findNumId(live.current.blocks, 'bullet') ?? live.current.numIdFallback?.bullet ?? null,
+        ordered:
+          findNumId(live.current.blocks, 'ordered') ?? live.current.numIdFallback?.ordered ?? null,
+      }),
+      () => aiTrackFor(trackRef.current, live.current.protection ?? 'none', AI_REVISION_AUTHOR),
+      () => live.current.commentsAccess,
+      () => live.current.hfAccess,
+      () => imageGenerationAvailable(live.current.settings, signedIn.loggedInRef.current),
+      () => ({
+        write: (spec, onProgress, signal) =>
+          streamDocDraft(
+            transportRef.current!,
+            { ...spec, instruction: questionRef.current, mindTurn: turnRef.current },
+            onProgress,
+            signal,
+            {
+              onBlocks: setWriting,
+              askKeep: (blocks) =>
+                new Promise<boolean>((resolve) => {
+                  partialRef.current = resolve
+                  setPartial(blocks)
+                }),
+              isStale: () => goneRef.current,
+            },
+            // the progress line is the writer's: a card of a later tool stands without it
+          ).finally(() => setWriting(null)),
+      }),
+      () => live.current.pageSetupAccess,
+      () => live.current.docExtras,
+      () => live.current.notesAccess,
+      () => mediaAnalysisAvailable(live.current.settings, signedIn.loggedInRef.current),
+      () => live.current.readOnly ?? false,
+      () => docsUniworkBoundForAi(live.current.bound ?? false),
+      () => askClarification,
+      () => live.current.protection ?? 'none',
+      createImageUrlRegistry({
+        enforce: () => true,
+        attachments: () =>
+          askedFilesRef.current.filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext)).map((a) => a.path),
+      }),
+      () => {
+        const held = heldRef.current
+        // a preset is asked without the box: the toggle then limits it to the live selection
+        if (!held) return selectionOnlyRef.current ? true : null
+        if (!held.only) return null
+        return keptAiScope(live.current.editor, held.id ?? undefined) ?? LOST_SELECTION
+      },
+      () => {
+        const held = heldRef.current
+        if (!held?.id) return null
+        // the passage the question was asked about: gone is not "whatever is selected now"
+        return keptAiScope(live.current.editor, held.id) ?? LOST_SELECTION
+      },
+    )
+    portRef.current = createDocsMindPort(
+      composeSkills('docs+files', '', [docs, createFilesSkill(chatFiles)]),
+      () => hostRef.current,
+      docs.frozenSelection,
+    )
+  }
 
   const attachmentsRef = useRef(attachments)
   attachmentsRef.current = attachments

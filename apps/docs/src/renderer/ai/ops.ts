@@ -1786,6 +1786,36 @@ function summarize(results: OpResult[]): string {
 const failure = (error: string): ExecuteOutcome => ({ ok: false, results: [], summary: '', error })
 
 /**
+ * Each op with the document as it is when `executeOps` comes to it, on a transaction that is never
+ * dispatched: what a card reads before anything is changed. False where the batch would be
+ * refused, so that nothing of it runs.
+ */
+export function walkOps(
+  editor: Editor,
+  ops: readonly unknown[],
+  selection: OpContext['selection'],
+  visit: (op: unknown, doc: PmDocNode) => void,
+): boolean {
+  const tr = editor.state.tr
+  const ctx: OpContext = { selection, source: 'ai' }
+  const frozen = frozenSelectionRange(editor, selection) ?? editor.state.selection
+  try {
+    for (const raw of ops) {
+      // validating drops an empty target, which the call that runs must still have
+      const op = structuredClone(raw) as Op
+      const def = REGISTRY.get(op.op)
+      if (!def || def.hidden || def.validate(op, op.op)) return false
+      visit(op, tr.doc)
+      const sel = { from: tr.mapping.map(frozen.from), to: tr.mapping.map(frozen.to) }
+      def.apply(op, { tr, schema: editor.schema, sel, ctx, editor })
+    }
+  } catch {
+    return false
+  }
+  return true
+}
+
+/**
  * Validate every op, then apply the batch as one transaction. Any invalid op
  * rejects the whole batch (atomic) with every error listed, each followed by
  * the op's usage line; dryRun stops after planning.
