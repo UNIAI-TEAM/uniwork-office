@@ -82,22 +82,22 @@ const isHistory = (plugin: Plugin): boolean =>
   'key' in plugin && typeof plugin.key === 'string' && plugin.key.startsWith('history$')
 
 /**
- * Whether pressing undo, once or more, takes the turn back from `state`: pressed down to the
+ * How many presses of undo take the turn back from `state`, 0 when none do: pressed down to the
  * document as the turn left it, once more has to give the one before it. A text that only matches
  * the one before, the turn already taken back, is never reached that way. Tried on a copy that
  * holds the history alone, so nothing is drawn and no other plugin runs.
  */
-function undoReaches(state: EditorState, after: Node, before: Node): boolean {
+function undoPresses(state: EditorState, after: Node, before: Node): number {
   let at = state.reconfigure({ plugins: state.plugins.filter(isHistory) })
-  for (;;) {
+  for (let presses = 1; ; presses++) {
     const onTurn = sameContent(at.doc, after)
     let next: EditorState | undefined
     undo(at, (tr) => {
       next = at.apply(tr)
     })
-    if (!next) return false
+    if (!next) return 0
     at = next
-    if (onTurn && sameContent(at.doc, before)) return true
+    if (onTurn && sameContent(at.doc, before)) return presses
   }
 }
 
@@ -129,15 +129,15 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
     a.doc === b.doc && sameOutside(a, b) && (host().side()?.unchanged(a.side, b.side) ?? true)
 
   /** the last walk through the history: the panel asks at each render */
-  let walked: { doc: Node; history: unknown; after: Stand; reached: boolean } | undefined
-  const historyReaches = (before: Stand, after: Stand): boolean => {
+  let walked: { doc: Node; history: unknown; after: Stand; presses: number } | undefined
+  const pressesBack = (before: Stand, after: Stand): number => {
     const { state } = host().editor()
     const history = state.plugins.find(isHistory)?.getState(state)
     if (walked?.doc !== state.doc || walked.history !== history || walked.after !== after) {
-      const reached = undoReaches(state, after.doc, before.doc)
-      walked = { doc: state.doc, history, after, reached }
+      const presses = undoPresses(state, after.doc, before.doc)
+      walked = { doc: state.doc, history, after, presses }
     }
-    return walked.reached
+    return walked.presses
   }
 
   const undoable = (point: AiRunSnapshot): boolean | undefined => {
@@ -235,7 +235,8 @@ export function createDocsMindPort(skill: AgentSkill, host: () => DocsMindHost):
       // what the turn wrote beside the document is in no history
       if (!sameOutside(turn.after, turn.before)) return undefined
       if (!(host().side()?.unchanged(turn.before.side, turn.after.side) ?? true)) return undefined
-      return historyReaches(turn.before, turn.after) ? 'document' : undefined
+      const presses = pressesBack(turn.before, turn.after)
+      return presses > 0 ? { place: 'document', laterFirst: presses > 1 } : undefined
     },
     undo(point) {
       if (!undoable(point)) throw new Error('the document is not as this turn left it')
