@@ -4,6 +4,7 @@ import { ImageParagraph } from './localImage'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { patchInlineParsing } from './inlineTokens'
 import { containsMathSyntax } from './mathSyntax'
+import { patchRedactionFile } from './redact-file'
 
 /**
  * `@tiptap/markdown` backslash-escapes every `[` and `]` in text, so an
@@ -157,5 +158,6 @@ export const SelectiveEscapeMarkdown = Markdown.extend({
           ? wikiText(text, (part) => encode(part, node, parent))
           : encode(text, node, parent)
     patchInlineParsing(manager)
+    patchRedactionFile(manager)
   },
 })

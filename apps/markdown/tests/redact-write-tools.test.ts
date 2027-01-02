@@ -339,3 +339,70 @@ describe('what the model reads of HTML kept as it is', () => {
     expect(out.isError, out.output).toBeFalsy()
   })
 })
+
+describe('saved and opened again', () => {
+  const reopen = (editor: Editor) => open(source(editor).trim())
+  const PICTURE = 'https://example.com/13800138000.png'
+
+  it.each([
+    ['inlineMath', `Sum $${SECRET}^2$ here`],
+    ['image', `See ![${SECRET}](${PICTURE}) here`],
+    ['wikiEmbed', `See ![[${SECRET}.md]] here`],
+    ['footnoteReference', `See[^${SECRET}] here`],
+  ])('a withheld %s stays withheld', async (type, paragraph) => {
+    const editor = open('Before', paragraph)
+    hideAtom(editor, type)
+    const again = reopen(editor)
+    expect(source(again)).toBe(source(editor))
+    const read = await tool(again, 'read_blocks', { startIndex: 0, endIndex: 1 })
+    expect(read.output).toContain(MARKER)
+    expect(read.output).not.toContain(SECRET)
+    await refused(again, () => ops(again, { op: 'deleteBlocks', target }), 'block 1')
+    // shown again, the file is what it was
+    again.commands.selectAll()
+    again.commands.unsetRedaction()
+    expect(source(again).trim()).toBe(`Before\n\n${paragraph}`)
+  })
+
+  it('so do words with a formula and a picture among them', async () => {
+    const editor = open(`Ask **Ada ${SECRET} $x^2$ ![p](${PICTURE}) now** please`)
+    editor.commands.setTextSelection({ from: 5, to: 5 + 3 + 1 + SECRET.length + 7 })
+    editor.commands.setRedaction('client phone')
+    const again = reopen(editor)
+    expect(source(again)).toBe(source(editor))
+    const read = await tool(again, 'read_blocks', { startIndex: 0, endIndex: 0 })
+    expect(read.output).not.toContain(SECRET)
+    expect(read.output).not.toContain('x^2')
+  })
+
+  const OPEN = '<span class="redact-span" data-redaction="" data-label="client phone">'
+  it.each([
+    [
+      'in a paragraph',
+      `Call ${OPEN}${SECRET} now\n\n- Also ${SECRET}\n\n\`\`\`\n${SECRET}\n\`\`\``,
+    ],
+    ['in a list', `- one\n- Call ${OPEN}${SECRET}\n- ${SECRET}\n\n| a |\n| --- |\n| ${SECRET} |`],
+    ['in a table', `| a | b |\n| --- | --- |\n| ${OPEN}${SECRET} | ${SECRET} |\n\nEnd ${SECRET}`],
+    ['on a line of its own', `${OPEN}\n${SECRET}\n\n# ${SECRET}`],
+    ['in the tag itself', `Call <span data-redaction data-label="x>${SECRET}\n\nAlso ${SECRET}`],
+  ])('a span never closed %s hides the rest of the file', async (_where, text) => {
+    const file = `Before\n\n${text}`
+    const editor = open(file)
+    const last = editor.state.doc.childCount - 1
+    const read = await tool(editor, 'read_blocks', { startIndex: 0, endIndex: last })
+    expect(read.output).toContain('Before')
+    expect(read.output).toMatch(/\{\{(client phone|private)\}\}/)
+    expect(read.output).not.toContain(SECRET)
+    expect(buildDocContext(editor)).not.toContain(SECRET)
+    expect(source(editor).trim()).toBe(file)
+  })
+
+  it('a span closed in a later paragraph hides up to there', async () => {
+    const file = `Call ${OPEN}${SECRET}\n\nand ${SECRET}</span> now\n\nThe end`
+    const editor = open(file)
+    const read = await tool(editor, 'read_blocks', { startIndex: 0, endIndex: 1 })
+    expect(read.output).not.toContain(SECRET)
+    expect(read.output).toContain('The end')
+    expect(source(editor).trim()).toBe(file)
+  })
+})

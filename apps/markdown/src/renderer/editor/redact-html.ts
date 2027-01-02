@@ -100,6 +100,43 @@ function endOf(raw: string, from: number): { end: number; to: number } {
   return { end: raw.length, to: raw.length }
 }
 
+interface BlockToken {
+  type: string
+  raw?: string
+  text?: string
+  block?: boolean
+}
+
+/**
+ * A span that does not end in the paragraph it starts in cannot become a mark,
+ * and the words after it would be read in clear. The blocks it runs over stay
+ * source instead, as one piece, with their bytes as they are.
+ */
+export function keepOpenSpans<T extends BlockToken>(tokens: T[]): T[] {
+  const first = tokens.findIndex(hasOpenSpan)
+  if (first < 0) return tokens
+  const rest = tokens.slice(first).map((token) => token.raw ?? '')
+  const source = rest.join('')
+  let to = 0
+  for (const span of withheldInHtml(source)) if (span.from < rest[0]!.length) to = span.to
+  let count = 0
+  let length = 0
+  while (count === 0 || (length < to && count < rest.length)) length += rest[count++]!.length
+  const raw = source.slice(0, length)
+  const kept = { type: 'html', block: true, raw, text: raw } as T
+  return [...tokens.slice(0, first), kept, ...keepOpenSpans(tokens.slice(first + count))]
+}
+
+function hasOpenSpan(token: unknown): boolean {
+  if (Array.isArray(token)) return token.some(hasOpenSpan)
+  if (!token || typeof token !== 'object') return false
+  const { type, raw, text } = token as BlockToken
+  if (type === 'code' || type === 'codespan') return false
+  const html = type === 'html' || type === RAW_HTML_INLINE ? raw : type === 'text' ? text : null
+  if (html && withheldInHtml(html).some((span) => !span.closed)) return true
+  return Object.values(token).some((part) => typeof part === 'object' && hasOpenSpan(part))
+}
+
 /** The part of the source between two offsets, every span in it as its marker. */
 export function redactHtml(raw: string, from = 0, to = raw.length): string {
   let out = ''
