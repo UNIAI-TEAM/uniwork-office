@@ -2,6 +2,7 @@
 // to end up in the document as a file, and one undo of the turn takes it out and drops the file.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { resetForTest } from '../src/renderer/capabilities'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { createMarkdownMindPort, type MarkdownMindHost } from '../src/renderer/ai/mind-port'
 import { createMarkdownSkill } from '../src/renderer/ai/markdown-skill'
@@ -21,6 +22,8 @@ afterEach(() => {
 /** one turn placing a picture given as `url` into "one" */
 async function placed(api: Record<string, unknown>, url: string) {
   Object.assign(window, { markdownApi: api })
+  // what a host offers is read once: each api here is another host
+  resetForTest()
   const editor = new Editor({
     extensions: buildExtensions({
       slashController: { onOpen() {}, onUpdate() {}, onKeyDown: () => false, onClose() {} },
@@ -58,7 +61,9 @@ async function placed(api: Record<string, unknown>, url: string) {
     ),
     () => null,
   )
-  expect(skill.tools.map((tool) => tool.name)).toContain('insert_image')
+  const place = skill.tools.find((tool) => tool.name === 'insert_image')!
+  // where nothing can be downloaded, the tool says so
+  expect(place.description.includes('mind-image:')).toBe('capabilities' in api)
   const port = createMarkdownMindPort(skill, () => host)
 
   port.runStarted!({ question: 'a picture, please' })
