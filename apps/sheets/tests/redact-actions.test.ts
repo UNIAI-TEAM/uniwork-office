@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -121,6 +123,22 @@ describe('what a right-click means', () => {
     expect(at(2, 2)).toEqual({ kind: 'clear' })
     expect(at(1, 2)).toEqual({ kind: 'clear' })
     expect(at(2, 3).kind).toBe('ask')
+  })
+
+  it('never shows a cell while "show" has an item of its own', () => {
+    const look = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 1 }
+    const at = (startRow: number, endRow: number) =>
+      redactIntentFor(
+        selection({ startRow, endRow }),
+        indexFor(MARKED, SHEETS),
+        nameOf,
+        [look],
+        true,
+      ).kind
+    // the colour alone has no label yet, a mark has one
+    expect([at(2, 2), at(1, 2), at(1, 1)]).toEqual(['ask', 'ask', 'ignore'])
+    const app = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8')
+    expect(app).toMatch(/looks,\s+marksRef\.current\.placesUnknown !== null,\s+\)/)
   })
 
   it('does nothing for a sheet this workbook does not have', () => {

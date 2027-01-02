@@ -3056,6 +3056,7 @@ export function App({
       marksRef.current.onScreen(),
       (id) => workbook?.getSheetBySheetId(id)?.getSheetName(),
       looks,
+      marksRef.current.placesUnknown !== null,
     )
     if (intent.kind === 'ignore') return
     if (intent.kind === 'clear') {
