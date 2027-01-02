@@ -19,6 +19,7 @@ import type {
   TextboxDisplay,
 } from '@genoffice/docx-engine'
 import type { Node as PmNode } from '@tiptap/pm/model'
+import { hiddenPassages } from '../ai/redact-guard'
 import type { HfView } from '../doc-state'
 import { editKey, ownHf, type HfKind, type HfSectionState } from '../hf-sections'
 import type { StringKey } from '../i18n/locale'
@@ -34,6 +35,8 @@ export interface StoryLocation {
   id: string
   /** the changed text as the list shows it */
   text: string
+  /** the label of words in it that are withheld from the model */
+  hidden?: string
   record: RevisionInfo
   type: StoryRevisionType
   /** footnote / endnote: the note's w:id */
@@ -95,6 +98,7 @@ function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
             : 'moveFrom'
           : type
     const cell = site.cell ? `${site.cell[0]}.${site.cell[1]}` : '-'
+    const hidden = hiddenPassages(runs.slice(start, end))[0]
     const overlapped = runs.slice(start, end).some((r) => r.ins && r.del)
     out.push({
       from: site.from,
@@ -108,6 +112,7 @@ function runRevisions(runs: readonly AnyRun[], site: RunSite): StoryRevision[] {
         kind: site.kind,
         id: `${site.kind}:${site.partKey}:${site.para}:${cell}:${start}:${type}`,
         text,
+        ...(hidden ? { hidden: hidden.label } : {}),
         record,
         type,
         ...(site.noteId ? { noteId: site.noteId } : {}),

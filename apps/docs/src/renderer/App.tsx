@@ -514,6 +514,7 @@ import {
 } from './components/ContextMenu'
 import { RedactDialog } from './editor/RedactDialog'
 import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
+import { redactGuardForPart } from './ai/redact-guard'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -8855,6 +8856,9 @@ export function App() {
       set: (kind, view, text) => {
         const ctx = aiHfCtxRef.current
         if (ctx.locked) return 'the document is read-only; headers/footers cannot be edited'
+        const now = ctx.valueOf(kind, view)
+        const refusal = redactGuardForPart('set_header_footer', kind, now, applyHfText(now, text))
+        if (refusal) return refusal.reason
         if (view === 'first' && !ctx.titlePg) {
           setTitlePg(true)
           setTitlePgDirty(true)

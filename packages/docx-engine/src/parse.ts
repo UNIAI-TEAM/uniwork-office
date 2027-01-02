@@ -4,6 +4,7 @@ import { isEastAsianLangTag } from './char-class'
 import type { JSZipObject } from 'jszip'
 import { LAZY_MEDIA_PLACEHOLDER_BYTES, lazyMediaHashOf, lazyMediaUrl } from './lazy-media'
 import { hasPermRanges, paragraphPermBoundaries, permRangeMap } from './perm-ranges'
+import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { parseCustGeom } from '@genoffice/pptx-engine/custgeom'
 import { parseChartPartXml } from './chart'
 import { findInkRuns, stripInkRuns } from './ink'
@@ -8667,6 +8668,7 @@ function noteRunOf(run: Run, base: EffectiveRPr): NoteRun {
   if (run.textOutline) out.textOutline = run.textOutline
   if (run.ins) out.ins = run.ins
   if (run.del) out.del = run.del
+  if (run.rawRPr?.includes(`<${REDACT_EL}`)) out.rawRPr = run.rawRPr
   return out
 }
 

@@ -1,3 +1,4 @@
+import { redactGuardForChange } from './redact-guard'
 import { checkPlaceholders, placeholderSource, REDACT_MARK } from './redact'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmDocNode, Schema } from '@tiptap/pm/model'
@@ -888,25 +889,6 @@ function modelViewOf(node: PmDocNode): { text: string; markers: string[] } {
   return { text: out, markers }
 }
 
-/**
- * Document ranges a withheld span covers in a block, in the same coordinates
- * the replacements are collected in.
- *
- * This is what catches an edit aimed at the span itself. Placeholder spelling
- * cannot: `find` matches the real text, so a model that never saw the words
- * cannot name them, and an edit that did reach them is a range collision
- * rather than a marker the model spelled wrong.
- */
-function redactionRangesOf(node: PmDocNode, base: number): Array<{ from: number; to: number }> {
-  const out: Array<{ from: number; to: number }> = []
-  node.descendants((child, pos) => {
-    if (!child.isText || !child.text) return
-    if (!child.marks.some((m) => m.type.name === REDACT_MARK)) return
-    out.push({ from: base + pos, to: base + pos + child.text.length })
-  })
-  return out
-}
-
 /** Text is contiguous across formatting marks, but not across an inline object. */
 function textSegments(p: { node: PmDocNode; pos: number }) {
   type Segment = { from: number; text: string; runs: PmDocNode[] }
@@ -925,6 +907,13 @@ function textSegments(p: { node: PmDocNode; pos: number }) {
     current.runs.push(child)
   })
   return segments
+}
+
+/** stops the batch of the model when what it did so far lost withheld words; nothing is dispatched yet */
+function assertKept({ tr, ctx }: RunEnv, op: Op): void {
+  if (ctx.source === 'ui') return
+  const refusal = redactGuardForChange(op.op, tr.before, tr.doc)
+  if (refusal) throw new Error(refusal.reason)
 }
 
 function runFindReplace(op: Op, env: RunEnv): OpResult {
@@ -989,24 +978,9 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
   // beside a marker — is left alone, while one that eats a span is stopped
   // before anything is dispatched.
   if (replacements.length > 0) {
-    // 1. no replacement may overlap the words the model was never shown
-    let overlaps = 0
-    for (const b of blocks) {
-      if (!touchedIndexes.has(b.index)) continue
-      for (const span of redactionRangesOf(b.node, b.pos + 1)) {
-        for (const r of replacements) {
-          if (r.from < span.to && r.to > span.from) overlaps++
-        }
-      }
-    }
-    if (overlaps > 0) {
-      throw new Error(
-        `this edit would overwrite ${overlaps} private placeholder(s) — those words are withheld from the model, so rewrite around them instead of replacing them`,
-      )
-    }
-
-    // 2. and whatever the model wrote must leave every marker it was given
-    //    standing. Both sides are the model's own view: comparing markers
+    // no replacement may overlap the words the model was never shown (checked
+    //    below, once applied), and whatever it wrote must leave every marker it
+    //    was given standing. Both sides are the model's own view: comparing markers
     //    against raw text would report every batch as a deletion.
     //
     //    A block is policed only when it actually holds a withheld span. A
@@ -1034,6 +1008,7 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
       if (replace) tr.replaceWith(r.from, r.to, schema.text(replace, marks))
       else tr.delete(r.from, r.to)
     }
+    assertKept(env, op)
 
     let damaged = 0
     for (const b of topLevelBlocks(tr.doc)) {
@@ -1754,7 +1729,9 @@ export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): E
         from: tr.mapping.map(selection.from),
         to: tr.mapping.map(selection.to),
       }
-      results.push(def.apply(op, { tr, schema, sel, ctx, editor }))
+      const env: RunEnv = { tr, schema, sel, ctx, editor }
+      results.push(def.apply(op, env))
+      assertKept(env, op)
     }
   } catch (e) {
     return failure(e instanceof Error ? e.message : String(e))

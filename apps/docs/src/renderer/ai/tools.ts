@@ -12,6 +12,7 @@ import { t } from '../i18n/locale'
 import { MIND_MAP_LIMITS, MIND_MAP_TOOL, parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { executeOps, opNames } from './ops'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
+import { redactGuardForChange, redactGuardForPart, writeKeepingHidden } from './redact-guard'
 import { redactDocRange } from './redact-view'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import { storablePictureUrl, type StoredPictureMime } from '../editor/picture-decode'
@@ -1050,6 +1051,7 @@ async function executeAsyncTool(
       const refusal = imageUrls?.check(url)
       if (refusal) return fail(t('aiSumInsertImage'), refusal)
       return insertImageFromUrl(editor, url, Number(call.input.maxWidthPx) || 480, signal, {
+        tool: call.name,
         failLabel: t('aiSumInsertImage'),
         doneLabel: t('aiSumInsertWebImage'),
         blockLabel: 'Image (web)',
@@ -1075,6 +1077,7 @@ async function executeAsyncTool(
         Number(call.input.maxWidthPx) || 480,
         signal,
         {
+          tool: call.name,
           failLabel: t('aiSumGenerateImage'),
           doneLabel: t('aiSumInsertedGenImage'),
           blockLabel: 'Image (Mind)',
@@ -1286,7 +1289,7 @@ async function insertImageFromUrl(
   url: string,
   maxW: number,
   signal: AbortSignal | undefined,
-  labels: { failLabel: string; doneLabel: string; blockLabel: string },
+  labels: { tool: string; failLabel: string; doneLabel: string; blockLabel: string },
 ): Promise<ToolExecution> {
   const fetched = await window.desktop.fetchImage(url)
   // never write after the user hit stop (the download may resolve long after the abort)
@@ -1316,17 +1319,21 @@ async function insertImageFromUrl(
     // freshness baseline stale, so only our own insertion may mark the doc
     // seen. Checked right before the write — there is no async gap after.
     const userEditedDuringFetch = editedExternally(editor)
-    const out = writeInAiScope(editor, () =>
-      insertPictureAtSelection(editor, {
-        dataUrl,
-        base64: picture.base64,
-        mime: picture.mime,
-        widthPx: w,
-        heightPx: h,
-        label: labels.blockLabel,
-      }),
+    // it lands on the live selection, which may cover withheld words
+    const { result: out, refusal } = writeKeepingHidden(editor, labels.tool, () =>
+      writeInAiScope(editor, () =>
+        insertPictureAtSelection(editor, {
+          dataUrl,
+          base64: picture.base64,
+          mime: picture.mime,
+          widthPx: w,
+          heightPx: h,
+          label: labels.blockLabel,
+        }),
+      ),
     )
     if (out) return fail(labels.failLabel, OUT_OF_SCOPE)
+    if (refusal) return fail(labels.failLabel, refusal.reason)
     if (!userEditedDuringFetch) markDocSeen(editor)
     return {
       output: `Inserted the image (${w}×${h}px).`,
@@ -1444,9 +1451,10 @@ export function executeTool(
     return writeDocument(editor, call, numIds, track, signal, writer)
   if (call.name === 'set_watermark' && typeof call.input.image === 'string')
     return setPictureWatermark(call, signal, extras, imageUrls)
-  return settle(
+  const { result, refusal } = writeKeepingHidden(editor, call.name, () =>
     executeSyncTool(editor, call, numIds, track, scope, comments, hf, pageSetup, extras, notes),
   )
+  return settle(refusal ? fail(result.summary, refusal.reason) : result)
 }
 
 async function writeDocument(
@@ -1478,6 +1486,10 @@ async function writeDocument(
   }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
   const original = editor.state.doc
+  if (position.kind === 'whole') {
+    const refusal = redactGuardForChange(call.name, original, original.type.create())
+    if (refusal) return fail(summary, refusal.reason)
+  }
   const draft = new DraftLanding(editor, numIds, position)
   let result: DocWriteResult
   let rendered: string | null
@@ -2058,7 +2070,17 @@ function executeSyncTool(
           `the reference mark of ${kind} ${id} sits in protected block ${locked} (a paragraph the editor cannot rewrite); the note was left in place`,
         )
       }
+      const note = notes.list(kind).find((n) => n.id === id)
+      const refusal = redactGuardForPart(call.name, `${kind} ${id}`, note, null)
+      if (refusal) return fail(summary, refusal.reason)
+      const before = editor.state.doc
       const removed = removeNoteRefs(editor, kind, id)
+      // refused: a note without its mark must not go
+      if (removed && editor.state.doc === before)
+        return fail(
+          summary,
+          'the reference mark cannot be removed there; the note was left in place',
+        )
       notes.remove(kind, id)
       return {
         output: `Deleted ${kind} ${id}${removed ? ' and its reference mark' : ' (it had no reference mark in the text)'}.`,
@@ -2096,6 +2118,8 @@ function executeSyncTool(
           summary,
           `${kind} ${id} does not contain "${clipExcerpt(find)}"; the note was left as is`,
         )
+      const refusal = redactGuardForPart(call.name, `${kind} ${id}`, note, edited.note)
+      if (refusal) return fail(summary, refusal.reason)
       notes.replace(kind, id, edited.note)
       return {
         output: `Edited ${kind} ${id}: ${edited.count} occurrence${edited.count === 1 ? '' : 's'} of "${clipExcerpt(find)}" replaced.`,

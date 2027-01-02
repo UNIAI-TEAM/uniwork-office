@@ -1257,6 +1257,8 @@ export interface NoteRun {
   ins?: RevisionInfo
   /** run is inside a w:del (tracked deletion; text came from w:delText) */
   del?: RevisionInfo
+  /** the run's properties, kept only on words withheld from the AI: they carry the label */
+  rawRPr?: string
 }
 
 /** Paragraph properties of one note paragraph, resolved through its style chain (display only) */

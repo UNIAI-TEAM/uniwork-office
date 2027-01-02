@@ -8,6 +8,7 @@ import {
   type RevisionRange,
 } from '../editor/revisions'
 import type { StoryKind, StoryRevision } from '../editor/story-revisions'
+import { refusalAt, withheldLabelIn } from './redact-guard'
 import { redactDocRange } from './redact-view'
 
 export type RevisionType = 'insertion' | 'deletion' | 'formatting' | 'move'
@@ -310,6 +311,17 @@ export function applyRevisionSelection(
 ): { entries: RevisionEntry[] } | { error: string } {
   const picked = selectRevisions(editor.state.doc, sel, stories?.list() ?? [])
   if ('error' in picked) return picked
+  // what the decision removes: refused before the stories, which the editor does not guard
+  const removes = mode === 'accept' ? 'deletion' : 'insertion'
+  for (const entry of picked.entries) {
+    if (entry.type !== removes) continue
+    const label = entry.story
+      ? entry.story.story.hidden
+      : withheldLabelIn(editor.state.doc, entry.from, entry.to)
+    if (!label) continue
+    const where = `${entry.location ?? `block ${entry.blockIndex}`}, change ${entry.id}`
+    return { error: refusalAt(`${mode}_changes`, label, where).reason }
+  }
   // stories first: textbox entries address their anchor node by position, which body edits shift
   const outside = picked.entries.filter((e) => e.story).map((e) => e.story!)
   if (outside.length) stories?.apply(outside, mode, !!sel.all)
