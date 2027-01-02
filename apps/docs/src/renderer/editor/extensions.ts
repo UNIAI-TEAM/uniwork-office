@@ -5131,6 +5131,11 @@ function protectedDomSpec(node: PmNode): DomSpec {
   // field/TOC paragraphs keep their paragraph style so document CSS
   // (TOC1 spacing etc.) reaches the wrapper like any styled paragraph
   if (node.attrs.styleId) attrs['data-style'] = String(node.attrs.styleId)
+  // the anchor paragraph's style, for the sibling rules that pair same-style neighbours
+  // (a side-wrapped picture's line is a sibling widget with its own data-style)
+  const lineStyle = (node.attrs.anchorLine as { styleId?: unknown } | null)?.styleId
+  const lineBeside = anchorLineBeside(node.attrs)
+  if (lineStyle && !node.attrs.styleId && !lineBeside) attrs['data-line-style'] = String(lineStyle)
   if (node.attrs.pageBreakBefore) {
     attrs.class += ' page-break-before'
     attrs['data-page-break-label'] = t('editorPageBreak')
