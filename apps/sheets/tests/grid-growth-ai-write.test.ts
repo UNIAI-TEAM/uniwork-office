@@ -867,6 +867,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
       () => ({
         undoSteps: () => undoStackItems(book.runtime),
         redoSteps: () => redoStackItems(book.runtime),
+        watchHistory: () => () => {},
         undo: async (steps) => {
           for (let step = 0; step < steps; step += 1) await book.univerAPI.undo()
         },

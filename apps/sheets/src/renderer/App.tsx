@@ -153,7 +153,9 @@ import {
   LocaleType,
   mergeLocales,
   RANGE_TYPE,
+  RedoCommand,
   ThemeService,
+  UndoCommand,
   UniverInstanceType,
   type ICellData,
   type IRange,
@@ -2441,6 +2443,12 @@ export function App({
     host: {
       undoSteps: () => undoStackItems(univerRef.current),
       redoSteps: () => redoStackItems(univerRef.current),
+      watchHistory: (listener) => {
+        const watched = univerRef.current?.univerAPI.onCommandExecuted((command) => {
+          if (command.id === UndoCommand.id || command.id === RedoCommand.id) listener()
+        })
+        return () => watched?.dispose()
+      },
       undo: async (steps) => {
         const api = univerRef.current?.univerAPI
         if (!api) throw new Error('the workbook is closed')
