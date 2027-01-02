@@ -168,7 +168,12 @@ import type {
   OpenDocxResult,
   SpellLanguages,
 } from '../shared/ipc'
-import { ATTACHMENT_IMAGE_EXTS, MARKDOWN_MEDIA_DIR_TOKEN, type MarkdownImage } from '../shared/ipc'
+import {
+  ATTACHMENT_IMAGE_EXTS,
+  MARKDOWN_MEDIA_DIR_TOKEN,
+  MAX_COPY_IMAGE_META_CHARS,
+  type MarkdownImage,
+} from '../shared/ipc'
 import { MERGE_DATA_SOURCE_EXTENSIONS, readMergeDataSource } from './merge-data-source'
 import { withMergeOutputWriter, mergeOutputFileName } from './merge-output'
 import { ClickClaims } from '../shared/context-menu-claims'
@@ -5197,7 +5202,7 @@ export function registerDocsIpc(): void {
       let width = image.getSize().width
       let height = image.getSize().height
       let metaAttr = ''
-      if (typeof meta === 'string' && meta.length <= 2048) {
+      if (typeof meta === 'string' && meta.length <= MAX_COPY_IMAGE_META_CHARS) {
         try {
           const parsed = copyImageDisplaySize(meta)
           if (parsed.width !== undefined) width = parsed.width

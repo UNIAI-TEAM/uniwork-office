@@ -64,9 +64,9 @@ import type {
   AttachmentMeta,
   AttachmentReadResult,
   DesktopApi,
-  PickImageResult,
   UiTheme,
 } from '../../../apps/docs/src/shared/ipc'
+import { MAX_COPY_IMAGE_META_CHARS } from '../../../apps/docs/src/shared/ipc'
 import { PICTURE_FILE_MIME, pictureFileMime } from '../../../apps/docs/src/shared/picture-files'
 
 type DesktopLang = Awaited<ReturnType<DesktopApi['getLanguage']>>
@@ -602,7 +602,7 @@ const browser = {
       // html flavor carries the display size + layout meta (see docs-main.ts r136)
       let size = ''
       let metaAttr = ''
-      if (typeof metaJson === 'string' && metaJson.length <= 2048) {
+      if (typeof metaJson === 'string' && metaJson.length <= MAX_COPY_IMAGE_META_CHARS) {
         try {
           const parsed = JSON.parse(metaJson) as Record<string, unknown>
           const w = parsed.imageWidthPx
