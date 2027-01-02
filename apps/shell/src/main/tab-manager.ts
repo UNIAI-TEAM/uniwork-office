@@ -305,8 +305,20 @@ export class TabManager {
     spare.view.webContents.close()
   }
 
+  /**
+   * The name a new document's tab carries until the document has a file. Several
+   * new documents of one kind would all read the same on the strip and in the
+   * tab list, so the later ones are numbered: "Untitled Document",
+   * "Untitled Document 2", … — the lowest number no open tab has. The name is the
+   * tab's alone: nothing is saved under it and no file is named by it.
+   */
   private untitled(kind: TabKind, fallback: string): string {
-    return this.untitledTitleFor?.(kind) ?? fallback
+    const name = this.untitledTitleFor?.(kind) ?? fallback
+    const taken = new Set(this.tabs.map((tab) => tab.title))
+    if (!taken.has(name)) return name
+    let number = 2
+    while (taken.has(`${name} ${number}`)) number++
+    return `${name} ${number}`
   }
 
   /** bounds for the view of tab `forId` (default: the active tab). activateTab
@@ -715,6 +727,8 @@ export class TabManager {
       aiPreset?: AiPresetPayload
       /** hold the previous view on screen until this renderer is ready (OS file drops, #3457) */
       deferReveal?: boolean
+      /** the Docs tab to insert behind (a file dropped on it); the end when it is gone */
+      afterTabId?: string | undefined
     },
   ): string {
     const view = createDocsView(openPath)
@@ -726,7 +740,12 @@ export class TabManager {
     view.setVisible(false)
     this.trackHtmlFullScreen(view)
     this.trackCloseChord(view.webContents)
-    this.tabs.push({
+    const afterTabId = options?.afterTabId
+    const targetIndex =
+      afterTabId === undefined
+        ? -1
+        : this.tabs.findIndex((tab) => tab.kind === 'docs' && tab.id === afterTabId)
+    this.tabs.splice(targetIndex < 0 ? this.tabs.length : targetIndex + 1, 0, {
       lastActiveAt: Date.now(),
       id,
       kind: 'docs',

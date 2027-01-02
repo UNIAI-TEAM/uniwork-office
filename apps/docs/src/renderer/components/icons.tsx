@@ -178,6 +178,16 @@ export function IconLineSpacing(props: IconProps) {
   )
 }
 
+/** a letter with its reading above it */
+export function IconPhoneticGuide(props: IconProps) {
+  return (
+    <Svg {...props} paint={1.3}>
+      <path d="M 3.5 3 h 3 M 9.5 3 h 3 M 7 4.2 l 1.4 -2.4" />
+      <path d="M 4 13.5 l 4 -7.6 4 7.6 M 5.6 11 h 4.8" />
+    </Svg>
+  )
+}
+
 export function IconClearFormat(props: IconProps) {
   return (
     <Svg {...props} paint={1.4}>

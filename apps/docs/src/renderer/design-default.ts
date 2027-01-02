@@ -7,7 +7,13 @@ import {
 } from '@genoffice/docx-engine'
 import { defaultParagraphStyleId } from './style-gallery'
 import { marginsFitPage } from './components/MarginDialog'
-import type { SectionSettings, ThemeColors, ThemeFonts, ThemeFormat } from '@genoffice/docx-engine'
+import type {
+  SectionSettings,
+  StyleParaProps,
+  ThemeColors,
+  ThemeFonts,
+  ThemeFormat,
+} from '@genoffice/docx-engine'
 
 /** Format > Document > Default…: the page setup new blank documents start with */
 export interface PageDefault {
@@ -53,6 +59,8 @@ export interface DesignDefault {
   spacing?: { beforeTwips?: number; afterTwips: number; line: number }
   page?: PageDefault
   font?: FontDefault
+  /** Paragraph > Set as Default: what the default paragraph style of new blank documents takes */
+  paragraph?: StyleParaProps
 }
 
 const KEY = 'uniwork.docs.designDefault'
@@ -99,13 +107,14 @@ function store(value: DesignDefault): void {
   }
 }
 
-/** the look replaces the kept one; the kept page setup and font stay */
-export function saveDesignDefault(look: Omit<DesignDefault, 'page' | 'font'>): void {
+/** the look replaces the kept one; the kept page setup, font and paragraph stay */
+export function saveDesignDefault(look: Omit<DesignDefault, 'page' | 'font' | 'paragraph'>): void {
   const kept = loadDesignDefault()
   store({
     ...look,
     ...(kept?.page ? { page: kept.page } : {}),
     ...(kept?.font ? { font: kept.font } : {}),
+    ...(kept?.paragraph ? { paragraph: kept.paragraph } : {}),
   })
 }
 
@@ -221,4 +230,31 @@ export async function withDesignDefault(
           ]
         : undefined,
   })
+}
+
+/**
+ * The settings are laid over the kept ones, so a later default for the spacing
+ * keeps an earlier direction. A cleared value (null, left-to-right) drops out:
+ * the blank document has nothing there to remove. A kept w:jc right was the end
+ * side of the right-to-left default, and goes with that direction.
+ */
+export function mergeParagraphDefault(
+  kept: StyleParaProps | undefined,
+  next: StyleParaProps,
+): StyleParaProps {
+  const merged: Record<string, unknown> = { ...kept, ...next }
+  if (kept?.bidi && next.bidi === false && next.align === undefined && kept.align === 'right')
+    delete merged.align
+  if (next.lineSpacing !== undefined) delete merged.lineFixed
+  else if (next.lineFixed) delete merged.lineSpacing
+  for (const [key, value] of Object.entries(merged))
+    if (value == null || (key === 'bidi' && value === false)) delete merged[key]
+  return merged as StyleParaProps
+}
+
+export function saveParagraphDefault(next: StyleParaProps): void {
+  const kept = loadDesignDefault()
+  const paragraph = mergeParagraphDefault(kept?.paragraph, next)
+  const { paragraph: _dropped, ...rest } = kept ?? {}
+  store(Object.keys(paragraph).length > 0 ? { ...rest, paragraph } : rest)
 }

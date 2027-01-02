@@ -7,6 +7,7 @@ import type * as SavePdf from '../../../apps/pdf/src/main/save-pdf'
 import type * as TextEdit from '../../../apps/pdf/src/main/text-edit'
 import type * as ImageEdit from '../../../apps/pdf/src/main/image-edit'
 import type * as BlankPdf from '../../../apps/pdf/src/main/blank-pdf'
+import type * as StampPicture from '../../../apps/pdf/src/main/stamp-picture'
 
 export interface PdfCore {
   applyAndVerifySaveRequest: typeof SavePdf.applyAndVerifySaveRequest
@@ -28,6 +29,7 @@ export interface PdfCore {
   renderImagePng: typeof ImageEdit.renderImagePng
   renderPagePreviewPng: typeof ImageEdit.renderPagePreviewPng
   blankPdfBuffer: typeof BlankPdf.blankPdfBuffer
+  renderSavedStamp: typeof StampPicture.renderSavedStamp
 }
 
 let core: Promise<PdfCore> | null = null
@@ -38,8 +40,9 @@ export function loadPdfCore(): Promise<PdfCore> {
     import('../../../apps/pdf/src/main/text-edit'),
     import('../../../apps/pdf/src/main/image-edit'),
     import('../../../apps/pdf/src/main/blank-pdf'),
+    import('../../../apps/pdf/src/main/stamp-picture'),
   ]).then(
-    ([save, text, image, blank]) => ({
+    ([save, text, image, blank, stamp]) => ({
       applyAndVerifySaveRequest: save.applyAndVerifySaveRequest,
       readStaticFormFills: save.readStaticFormFills,
       extractPagesBytes: save.extractPagesBytes,
@@ -59,6 +62,7 @@ export function loadPdfCore(): Promise<PdfCore> {
       renderImagePng: image.renderImagePng,
       renderPagePreviewPng: image.renderPagePreviewPng,
       blankPdfBuffer: blank.blankPdfBuffer,
+      renderSavedStamp: stamp.renderSavedStamp,
     }),
     (err: unknown) => {
       core = null

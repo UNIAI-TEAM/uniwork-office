@@ -481,6 +481,28 @@ describe('opening tabs', () => {
     ])
   })
 
+  it('inserts a new Docs tab after the targeted Docs tab before publishing the order', () => {
+    const first = manager.openDocsTab('/tmp/a.docx')
+    const last = manager.openDocsTab('/tmp/b.docx')
+    const publishedOrders: string[][] = []
+    onChanged.mockImplementation(() => publishedOrders.push(manager.list().map((tab) => tab.id)))
+
+    const dropped = manager.openDocsTab('/tmp/résumé #1.docx', { afterTabId: first })
+
+    expect(publishedOrders).toEqual([['home', first, dropped, last]])
+    expect(manager.list().find((tab) => tab.active)?.id).toBe(dropped)
+  })
+
+  it('appends a dropped Docs tab when the targeted tab has closed', () => {
+    const closed = manager.openDocsTab('/tmp/closed.docx')
+    const remaining = manager.openDocsTab('/tmp/remaining.docx')
+    manager.closeTabWithoutPrompt(closed)
+
+    const dropped = manager.openDocsTab('/tmp/dropped.docx', { afterTabId: closed })
+
+    expect(manager.list().map((tab) => tab.id)).toEqual(['home', remaining, dropped])
+  })
+
   it('uses module default titles for pathless tabs', () => {
     manager.openSheetsTab()
     manager.openSlidesTab()
@@ -500,6 +522,63 @@ describe('opening tabs', () => {
     expect(markDocsNewBlank).toHaveBeenCalledTimes(1)
     manager.openSheetsTab(undefined, { newBlank: true })
     expect(setSheetsNewBlank).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('new documents that have no file yet', () => {
+  const titles = (): string[] =>
+    manager
+      .list()
+      .filter((tab) => tab.id !== 'home')
+      .map((tab) => tab.title)
+
+  it('numbers the later ones of a kind, so no two tabs read the same', () => {
+    manager.openDocsTab()
+    manager.openDocsTab()
+    manager.openDocsTab()
+    expect(titles()).toEqual(['UniWork Docs', 'UniWork Docs 2', 'UniWork Docs 3'])
+  })
+
+  it('counts each kind on its own', () => {
+    manager.openDocsTab()
+    manager.openSlidesTab()
+    manager.openDocsTab()
+    manager.openSlidesTab()
+    expect(titles()).toEqual(['UniWork Docs', 'AI Slides', 'UniWork Docs 2', 'AI Slides 2'])
+  })
+
+  it('gives a closed tab’s number to the next new document, and never one in use', () => {
+    manager.openDocsTab()
+    const second = manager.openDocsTab()
+    manager.openDocsTab()
+    manager.closeTabWithoutPrompt(second)
+    manager.openDocsTab()
+    expect(titles()).toEqual(['UniWork Docs', 'UniWork Docs 3', 'UniWork Docs 2'])
+    manager.openDocsTab()
+    expect(titles().at(-1)).toBe('UniWork Docs 4')
+  })
+
+  it('leaves a document opened from a file with the file’s name', () => {
+    manager.openDocsTab()
+    manager.openDocsTab('/tmp/report.docx')
+    manager.openDocsTab()
+    expect(titles()).toEqual(['UniWork Docs', 'report.docx', 'UniWork Docs 2'])
+  })
+
+  it('uses the name in the interface language when the shell supplies one', () => {
+    const localized = new TabManager(
+      shellWindow as never,
+      () => onChanged(),
+      (kind) => applyMenuFor(kind),
+      (kind) => (kind === 'docs' ? 'Unbenanntes Dokument' : 'Unbenannt'),
+    )
+    localized.openDocsTab()
+    localized.openDocsTab()
+    expect(localized.list().map((tab) => tab.title)).toEqual([
+      'UniWork Office',
+      'Unbenanntes Dokument',
+      'Unbenanntes Dokument 2',
+    ])
   })
 })
 

@@ -119,3 +119,50 @@ it('advances a single-choice question with only Other and keeps that answer on b
     vi.unstubAllGlobals()
   }
 })
+
+it('Enter sends a typed answer on, but not a blank one or an input-method candidate', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const onSubmit = vi.fn()
+  const questions = [
+    { id: 'a', label: 'First', options: ['x'] },
+    { id: 'b', label: 'Last', options: ['m'] },
+  ]
+  const field = () => container.querySelector<HTMLInputElement>('.ai-clarify-other')!
+  const label = () => container.querySelector('.ai-clarify-label')!.textContent
+  const type = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        field(),
+        value,
+      )
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const enter = (init: KeyboardEventInit = {}) =>
+    act(() => {
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }))
+    })
+  try {
+    act(() =>
+      root.render(
+        createElement(ClarifyCard, { t: (key) => key, questions, onSubmit, onSkip: vi.fn() }),
+      ),
+    )
+    enter()
+    type('  ')
+    enter()
+    type('kekou')
+    enter({ isComposing: true })
+    expect(label()).toBe('First')
+    enter()
+    expect(label()).toBe('Last')
+    expect(onSubmit).not.toHaveBeenCalled()
+    type('Bold')
+    enter()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]![0]).toBe('First: kekou\nLast: Bold')
+  } finally {
+    act(() => root.unmount())
+  }
+})

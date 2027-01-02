@@ -108,6 +108,15 @@ describe('inline content controls of a rewritten paragraph', () => {
       expect(out.replace(/<[^>]+>/g, '')).toBe('0123456789Yes / Yes')
     })
 
+    const spaced =
+      '<w:p>' +
+      run('Hadir ') +
+      sdt(yes1, run('Yes')) +
+      run(' ') +
+      sdt(yes2, run('Yes')) +
+      run(' .') +
+      '</w:p>'
+
     it('both stand between spaces and one Yes is left: only one control takes it', () => {
       const spaced =
         '<w:p>' +
@@ -122,6 +131,18 @@ describe('inline content controls of a rewritten paragraph', () => {
       expect(out.match(/<w:sdt>/g)?.length).toBe(1)
       expect(out).toContain(sdt(yes1, run('Yes')))
       expect(out.replace(/<[^>]+>/g, '')).toBe('Hadir Yes .')
+    })
+
+    it('both stand between spaces and both are left: each keeps its own place', () => {
+      const both = sdt(yes1, run('Yes')) + run(' ') + sdt(yes2, run('Yes'))
+      // a shorter word in front: the first control's old offset is nearer the second Yes
+      const out = restoreParagraphControls(spaced, '<w:p>' + run('Ya Yes Yes .') + '</w:p>')
+      expect(out).toBe('<w:p>' + run('Ya ') + both + run(' .') + '</w:p>')
+      const longer = restoreParagraphControls(
+        spaced,
+        '<w:p>' + run('Tidak hadir Yes Yes .') + '</w:p>',
+      )
+      expect(longer).toContain(both)
     })
   })
 

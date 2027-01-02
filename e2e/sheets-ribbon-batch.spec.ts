@@ -64,21 +64,13 @@ test.describe('sheets: ribbon batch-1 features', () => {
       const origin = await gridOrigin(page)
       await page.mouse.click(origin.x + 30, origin.y + 11)
       await page.keyboard.press('Control+1')
-      const dialog = page.locator('.format-cells-dialog')
-      await dialog
-        .locator('.dialog-tabs')
-        .getByRole('button', { name: 'Font', exact: true })
-        .click()
-      await dialog
-        .locator('.dialog-body')
-        .getByRole('button', { name: 'Font', exact: true })
-        .click()
-      const dialogNames = await page
-        .getByRole('listbox')
+      const dialog = page.locator('.cell-format-dialog')
+      await dialog.locator('.dlg-tabs').getByRole('tab', { name: 'Font', exact: true }).click()
+      const dialogNames = await dialog
+        .getByRole('listbox', { name: /^Font(?! style)/ })
         .getByRole('option')
-        .evaluateAll((items) => items.map((el) => el.getAttribute('aria-label')))
-      expect(dialogNames.slice(1)).toEqual(names)
-      await page.keyboard.press('Escape')
+        .allTextContents()
+      expect(dialogNames.map((name) => name.trim())).toEqual(names)
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
 
       // Home draws Underline as a split button: the face, and Double underline
@@ -172,7 +164,7 @@ test.describe('sheets: ribbon batch-1 features', () => {
 
       // ── Watch Window: open, add the selection, a row appears ──
       await sheets.getByRole('button', { name: 'Watch Window' }).click()
-      const watch = sheets.locator('.watch-window')
+      const watch = sheets.getByRole('dialog', { name: 'Watch Window' })
       await expect(watch).toBeVisible()
       await watch.getByRole('button', { name: 'Add watch' }).click()
       await expect(watch.locator('tbody tr')).toHaveCount(6)

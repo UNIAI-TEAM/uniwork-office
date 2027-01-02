@@ -72,6 +72,17 @@ describe('ManualDuplexDialog', () => {
     expect(document.body.textContent).toMatch(/page of a calendar/)
   })
 
+  it('starts on the Continue button, and Escape cancels', () => {
+    const print = mount({})
+    expect(document.activeElement).toBe(button(/Print the back sides/))
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(print.cancelBackSides).toHaveBeenCalledOnce()
+  })
+
   it('shows nothing without a pass waiting', () => {
     mount({ manualDuplexPrompt: null })
     expect(document.querySelector('.pdf-duplex-dialog')).toBeNull()

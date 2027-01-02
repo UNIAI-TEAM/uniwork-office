@@ -9,6 +9,8 @@ import type { WorkbookFile, WorkbookFilterState, WorkbookSaveRequest } from '../
 import {
   carryLateJournalCells,
   isSheetRemoved,
+  captureJournalFlush,
+  commitJournalFlush,
   journalSize,
   snapshotJournalCells,
   type JournalCellSnapshot,
@@ -26,7 +28,9 @@ import {
   toSaveVisualAdds,
   toSaveVisualEdits,
   toSaveCellImageAdds,
+  toSaveCellImageRemovals,
 } from './edit-journal'
+import { isWriteRefused, SAVE_REFUSED_LABELS } from '@genoffice/ui'
 import { cap, isViewOnly, platform } from './capabilities'
 import {
   activeCsvSheet,
@@ -34,23 +38,25 @@ import {
   handleExportCsv,
   serializeActiveSheetCsv,
 } from './csv-export'
-import { lastEditsCalculated } from './formula-settle'
+import { lastEditsCalculated, settleFormulas } from './formula-settle'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
-import type { ExternalLinkOps } from '../shared/desktop-api'
 
 /// The slicerState member of a save request (zod: non-strict object shape).
 type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
+import type { ExternalLinkOps } from '../shared/desktop-api'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
-import { t } from './i18n/locale'
+import { getLang, t } from './i18n/locale'
 import { abortStagedEditsTransfer, stageEditsForSave, type StagedEdits } from './save-edits-staging'
+import { EXCEL_MAX_ROW_HEIGHT_PT } from './axis-size-limit'
+import { captureWorkbookView, type WorkbookView } from './save-view-carry'
+import { viewPositionStates, withViewPositions } from './sheet-view-position'
 import { showToast } from './toast-bus'
 import { captureUndoCarry, hasPendingUndoCarry, stashUndoCarry } from './undo-carry'
 import {
   collectCfStates,
-  getScrollAnchor,
   collectDefinedNamesState,
   collectDvStates,
   collectFilterStates,
@@ -83,6 +89,8 @@ export interface SaveContext {
    * claiming nothing is hidden.
    */
   redactionStates?: () => readonly SheetRedactionState[] | null
+  /** The marks differ from the ones the file was opened with. */
+  redactionsPending?: () => boolean
   /**
    * Slicer panels to persist as OOXML parts on this save, null when the
    * session changed nothing slicer-related (any file parts stay
@@ -96,18 +104,8 @@ export interface SaveContext {
   externalLinkOps?: () => ExternalLinkOps | null
   /** Saving swaps the session and reinstalls the workbook, which resets the
       view to the first sheet's A1 — stash where the user was so the
-      reinstall lands there instead. `viewRow`/`viewColumn` is the viewport's
-      top-left (scrollToCell scrolls its target to the top-left corner, so
-      restoring the selection cell would shift the whole view). */
-  stashViewRestore: (
-    view: {
-      sheetId: string
-      row: number
-      column: number
-      viewRow: number
-      viewColumn: number
-    } | null,
-  ) => void
+      reinstall lands there instead. */
+  stashViewRestore: (view: WorkbookView | null) => void
 }
 
 /// CSV files whose "keep this format?" question was already answered with
@@ -178,6 +176,21 @@ function locateKey(key: string): { address: string; row: number; column: number 
   const column = Number(columnText)
   if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0) return null
   return { address: formatAddress(row, column), row, column }
+}
+
+/// The height an auto-mode row shows, in points; undefined when the row is
+/// fixed or at the sheet default (the grid never fits a row below it).
+function fittedRowHeightPt(
+  runtime: UniverRuntime | null,
+  sheetId: string,
+  row: number,
+): number | undefined {
+  const sheet = runtime?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)?.getSheet()
+  const data = sheet?.getRowManager().getRow(row)
+  if (!sheet || !data || data.ia === 0) return undefined
+  const pixels = typeof data.ah === 'number' && data.ah > 0 ? data.ah : data.h
+  if (typeof pixels !== 'number' || pixels <= sheet.getConfig().defaultRowHeight) return undefined
+  return Math.min(Math.round(pixels * 0.75 * 100) / 100, EXCEL_MAX_ROW_HEIGHT_PT)
 }
 
 /**
@@ -472,6 +485,12 @@ export async function handleSave(
   quiet = false,
   explicitTarget?: { path: string; overwrite: boolean },
   inPlace = false,
+  /// 'keep' (AutoSave and Save from the grid): write the file but leave the open
+  /// workbook as it is where the save allows it, so the grid is not rebuilt
+  /// under the reader. 'reopen': the caller reads the session next, so edits
+  /// such an AutoSave left in the journal are written again and the session
+  /// reopened over them.
+  session?: 'keep' | 'reopen',
 ): Promise<SaveOutcome> {
   // web frame without the host's save grant: the workbook is view-only
   if (isViewOnly() || (mode === 'save-as' && !cap('saveAs'))) {
@@ -491,47 +510,32 @@ export async function handleSave(
   }
   // Captured at save start (the Ctrl+S moment): the post-save session swap
   // reinstalls the workbook and would otherwise bounce the view to A1.
-  const viewAtSave = (() => {
-    const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
-    const sheet = workbook?.getActiveSheet()
-    if (!workbook || !sheet) return null
-    // A whole-column selection survives a row deletion with its old endRow,
-    // and building its FRange then throws "Range is out of bounds" — the
-    // view stash is cosmetic and must never block the save.
-    const range = (() => {
-      try {
-        return workbook.getActiveRange()
-      } catch {
-        return null
-      }
-    })()
-    // Capture the scroll anchor, not getVisibleRange: scrollToCell feeds the
-    // same sheetViewStartRow/Column channel, so the restore round-trips
-    // exactly — including RTL sheets (see getScrollAnchor). Fall back to the
-    // selection cell while no scroll render controller exists yet.
-    const anchor = getScrollAnchor(workbook, sheet)
-    const row = range?.getRow() ?? 0
-    const column = range?.getColumn() ?? 0
-    return {
-      sheetId: sheet.getSheetId(),
-      row,
-      column,
-      viewRow: anchor?.row ?? row,
-      viewColumn: anchor?.column ?? column,
-    }
-  })()
+  const viewAtSave = captureWorkbookView(ctx.univerRef.current)
   if (!state) {
     if (mode !== 'recovery') ctx.setMessage(t('appDemoNoSave'))
     return { ok: false }
   }
-  const edits = toSaveEdits(state.editJournal)
+  const edits = toSaveEdits(
+    state.editJournal,
+    (sheetId, row, column) =>
+      ctx.univerRef.current?.univerAPI
+        .getActiveWorkbook()
+        ?.getSheetBySheetId(sheetId)
+        ?.getSheet()
+        .getComposedCellStyleByCellData(row, column, null).ht,
+  )
   const cellsAtSave = snapshotJournalCells(state.editJournal)
+  const flushAtSave = captureJournalFlush(state.editJournal)
+  const unsavedInJournal = journalSize(state.editJournal)
   const bulkConstantFills = toSaveBulkConstantFills(state.editJournal)
-  const structuralOps = toSaveStructuralOps(state.editJournal)
+  const structuralOps = toSaveStructuralOps(state.editJournal, (sheetId, row) =>
+    fittedRowHeightPt(ctx.univerRef.current, sheetId, row),
+  )
   const chartEdits = toSaveChartEdits(state.editJournal)
   const visualEdits = toSaveVisualEdits(state.editJournal)
   const visualAdditions = toSaveVisualAdds(state.editJournal)
   const cellImageAdditions = toSaveCellImageAdds(state.editJournal)
+  const cellImageRemovals = toSaveCellImageRemovals(state.editJournal)
   const tableAdditions = toSaveTableAdds(state.editJournal)
   const tableEdits = toSaveTableEdits(state.editJournal)
   const pivotAdditions = toSavePivotAdds(state.editJournal)
@@ -559,6 +563,18 @@ export async function handleSave(
       verified: true,
     }))
   const pageSetupStates = toSavePageSetupStates(state.editJournal)
+  // Not pending work of their own: they ride whatever this save writes.
+  const viewPositions = viewPositionStates(
+    state.file,
+    viewAtSave,
+    new Set([
+      ...structuralOps.map((ops) => ops.sheetId),
+      ...pageSetupStates
+        .filter((setup) => setup.frozenRows !== undefined || setup.frozenColumns !== undefined)
+        .map((setup) => setup.sheetId),
+    ]),
+    sheetOps.some((op) => op.kind !== 'set-sheet-tab-color'),
+  )
   const noteStates = collectNoteStates(ctx.univerRef.current, state)
   const pivotCacheRefreshPaths = [...state.editJournal.pivotCacheRefresh]
   // Output-area expansion after layout growth (location ref write-back); the
@@ -632,6 +648,8 @@ export async function handleSave(
       sheetName: state.sheetName,
       marks: state.marks.map((mark) => ({ ...mark })),
     })) ?? null
+  // read with the marks above: by the time the save decides, they may differ
+  const redactionsUnchanged = ctx.redactionsPending?.() === false
   // Slicer panels only ride the save when the session changed something
   // slicer-related (create/edit/delete); null keeps every file part raw.
   const slicerState = ctx.slicerState?.() ?? null
@@ -689,6 +707,7 @@ export async function handleSave(
     protectedRangeStates.length +
     visualAdditions.length +
     cellImageAdditions.length +
+    cellImageRemovals.length +
     visualEdits.length +
     tableAdditions.length +
     tableEdits.length +
@@ -721,7 +740,11 @@ export async function handleSave(
   // copy has nothing pending, so the explicit-write permission lets it reach the file
   const inPlaceFlush = mode === 'save' && !quiet && inPlace && state.file.unsavedNew === true
   const forceWrite = mode === 'save' && !quiet && (uniworkForcesWrite(state.file) || inPlaceFlush)
-  if (total === 0 && mode !== 'save-as' && !restoreWriteBack && !firstSaveAs && !forceWrite) {
+  const outsideJournalCells = total - edits.length - bulkConstantFills.length
+  // An AutoSave that kept the session left its edits in the journal; with
+  // nothing changed since, the file already has them.
+  const unsaved = unsavedInJournal === 0 && session !== 'reopen' ? outsideJournalCells : total
+  if (unsaved === 0 && mode !== 'save-as' && !restoreWriteBack && !firstSaveAs && !forceWrite) {
     // A quiet save is background work (autosave, the links panel's pre-Update
     // save): nothing to write is a no-op there, not a status message.
     if (mode !== 'recovery' && !quiet) ctx.setMessage(t('appNoEditsToSave'))
@@ -754,8 +777,10 @@ export async function handleSave(
       ctx.setMessage(t('appCsvExportNeedsFullLoad'))
       return { ok: false }
     }
-    const active = activeCsvSheet(ctx.univerRef.current)
     const runtime = ctx.univerRef.current
+    await settleFormulas(runtime)
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+    const active = activeCsvSheet(runtime)
     const serialized =
       active === null || runtime === null
         ? null
@@ -812,6 +837,7 @@ export async function handleSave(
     visualEdits,
     visualAdditions,
     cellImageAdditions,
+    cellImageRemovals,
     tableAdditions,
     tableEdits,
     pivotAdditions,
@@ -849,6 +875,20 @@ export async function handleSave(
     })
     return { ok: written.ok === true }
   }
+  // Only cell edits and fills: everything else either needs the reopened
+  // session (two-phase saves, sheets created this session) or is handed to
+  // the save once and would be lost to the next one replaying the journal.
+  const keepsSession =
+    session === 'keep' &&
+    mode === 'save' &&
+    !firstSaveAs &&
+    // a forced write (UniWork's explicit Save, the first save's flush) reopens as before
+    !forceWrite &&
+    flushAtSave !== null &&
+    // marks the file already carries ride every save unchanged
+    outsideJournalCells === (redactionsUnchanged ? (redactionStates?.length ?? 0) : 0) &&
+    csvContent === undefined &&
+    !restoreWriteBack
   try {
     ctx.setMessage(t('appSavingEdits', { count: total }))
     const result = await window.desktopApi.saveWorkbookEdits({
@@ -862,6 +902,7 @@ export async function handleSave(
       ...(explicitTarget ? {} : { origin: saveOrigin(quiet) }),
       ...(forceWrite ? { forceWrite: true } : {}),
       ...(inPlaceFlush ? { inPlace: true } : {}),
+      ...(keepsSession ? { keepSession: true } : {}),
       ...(csvContent === undefined ? {} : { csvContent }),
       // MCP explicit-path save: main skips the Save-As dialog for these
       ...(explicitTarget
@@ -875,6 +916,7 @@ export async function handleSave(
       visualEdits,
       visualAdditions,
       cellImageAdditions,
+      cellImageRemovals,
       tableAdditions: splitSave && heldTables.length > 0 ? [] : tableAdditions,
       tableEdits,
       pivotAdditions: splitSave && heldPivots.length > 0 ? [] : pivotAdditions,
@@ -884,7 +926,7 @@ export async function handleSave(
       hyperlinkEdits,
       cfStates,
       dvStates,
-      pageSetupStates,
+      pageSetupStates: withViewPositions(pageSetupStates, viewPositions),
       noteStates,
       pivotCacheRefreshPaths,
       pivotRefreshUpdates,
@@ -901,7 +943,8 @@ export async function handleSave(
       externalLinkOps,
     })
     if (ctx.lazyWorkbookRef.current !== state) {
-      if (!result.canceled) closeSaved(result.file)
+      // a session the save kept is the replaced workbook's own, closed with it
+      if (!result.canceled && !('sessionKept' in result)) closeSaved(result.file)
       return { ok: false }
     }
     if (result.canceled) {
@@ -914,6 +957,7 @@ export async function handleSave(
             univerRef: ctx.univerRef,
             lazyWorkbookRef: ctx.lazyWorkbookRef,
             setMessage: ctx.setMessage,
+            reportFullLoadGate: (_verdict, tooLarge) => ctx.setMessage(tooLarge),
             requestSaveAs: () => void handleSave(ctx, 'save-as', quiet),
           },
           result.csvSaveAsPath,
@@ -922,6 +966,14 @@ export async function handleSave(
       }
       ctx.setMessage(platform() === 'web' ? '' : t('appSaveCanceled'))
       return { ok: false }
+    }
+    if ('sessionKept' in result) {
+      if (flushAtSave !== null) commitJournalFlush(state.editJournal, flushAtSave)
+      ctx.setPendingEdits?.(journalSize(state.editJournal))
+      const saved = t('appSaved')
+      ctx.setMessage(saved)
+      if (!quiet) showToast(saved)
+      return { ok: true }
     }
     if (!splitSave) {
       // Cross-save undo: carry the Univer undo stack over the session swap.
@@ -993,7 +1045,7 @@ export async function handleSave(
         externalLinkOps: null,
       })
       if (ctx.lazyWorkbookRef.current !== state) {
-        closeSaved(second.canceled ? result.file : second.file)
+        closeSaved(second.canceled || 'sessionKept' in second ? result.file : second.file)
         return { ok: false }
       }
       if (second.canceled) {
@@ -1004,6 +1056,7 @@ export async function handleSave(
         ctx.setMessage(platform() === 'web' ? '' : t('appSaveSecondCanceled'))
         return { ok: false }
       }
+      if ('sessionKept' in second) return { ok: false }
       ctx.stashViewRestore(viewAtSave)
       if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, second.file))) {
         return { ok: false }
@@ -1057,7 +1110,11 @@ async function reopenCarryingLateEdits(
   cellsAtSave: JournalCellSnapshot,
   file: WorkbookFile,
 ): Promise<boolean> {
-  if ((await ctx.openLazyWorkbook(file, { continueChat: true })) === false) return false
+  if ((await ctx.openLazyWorkbook(file, { continueChat: true })) === false) {
+    // not consumed: the next workbook to open is not this one
+    ctx.stashViewRestore(null)
+    return false
+  }
   const next = ctx.lazyWorkbookRef.current
   if (!next || next === state) return true
   if (carryLateJournalCells(state.editJournal, cellsAtSave, next.editJournal) > 0) {
@@ -1071,6 +1128,11 @@ async function reopenCarryingLateEdits(
 /// only <message> is meant for the user.
 export function stripIpcErrorWrapper(message: string): string {
   return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}
+
+/// What the main process said, without the wrapper: the reason why a file did not open.
+export function mainProcessReason(error: unknown): string | undefined {
+  return (error instanceof Error && stripIpcErrorWrapper(error.message)) || undefined
 }
 
 /// Gateway save errors users can trigger through normal editing, keyed by a
@@ -1106,5 +1168,6 @@ const SAVE_ERROR_PATTERNS = [
 
 export function localizeSaveError(message: string): string | null {
   const hit = SAVE_ERROR_PATTERNS.find(([pattern]) => message.includes(pattern))
-  return hit ? t(hit[1]) : null
+  if (hit) return t(hit[1])
+  return isWriteRefused(message) ? SAVE_REFUSED_LABELS[getLang()] : null
 }

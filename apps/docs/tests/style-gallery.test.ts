@@ -9,6 +9,7 @@ import {
   collectUsedStyleIds,
   headingStyleId,
   quickStyleEntries,
+  paragraphStyleLabel,
   styleLabel,
   stylePreviewCss,
   styleInstanceRanges,
@@ -243,11 +244,26 @@ describe('quick style gallery (Word order and hiding)', () => {
     expect(styleLabel(styles.get('Heading1')!, t as never)).toBe('ribbonStyleHeading1')
     expect(styleLabel({ name: 'heading 7' }, t as never)).toBe('H 7')
     expect(styleLabel({ name: 'caption' }, t as never)).toBe('Caption')
+    // a document without a styles part: the built-in name, never the bare id
+    expect(paragraphStyleLabel('Heading1', undefined, t as never)).toBe('ribbonStyleHeading1')
+    expect(paragraphStyleLabel(null, undefined, t as never)).toBe('ribbonStyleNormal')
+    expect(paragraphStyleLabel('ListParagraph', undefined, t as never)).toBe(
+      'ribbonStyleListParagraph',
+    )
+    expect(paragraphStyleLabel('CustomerNote', undefined, t as never)).toBe('Customer Note')
+    expect(paragraphStyleLabel('TOC1', new Map(), t as never)).toBe('TOC 1')
+    expect(paragraphStyleLabel('Heading1', styles, t as never)).toBe('ribbonStyleHeading1')
     const intense = stylePreviewCss(styles.get('IntenseEmphasis')!)
     expect(intense.fontStyle).toBe('italic')
-    expect(intense.color).toBe('#2F5496')
+    expect(intense.color).toBe('light-dark(#2F5496, #83a4de)')
     expect(stylePreviewCss(styles.get('IntenseReference')!).fontVariant).toBe('small-caps')
     expect(stylePreviewCss(styles.get('Title')!).fontSize).toBe('20px')
+    const info = { styleId: 'H', name: 'H', type: 'paragraph', display: { font: 'SimHei' } }
+    const face = (sample?: string) =>
+      stylePreviewCss(info as never, { asciiFont: 'Georgia' } as never, undefined, sample)
+        .fontFamily
+    expect(face('Heading')).toMatch(/^['"]?Georgia/)
+    expect(face('\u6807\u9898')).toMatch(/SimHei/)
   })
 
   // D-N2 (visual round 3): the Table Design gallery showed Word's stored name "Table Grid" in

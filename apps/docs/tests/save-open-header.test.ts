@@ -19,6 +19,7 @@ import {
   save,
   saveAsTemplate,
   type FileActionContext,
+  type SaveRequest,
 } from '../src/renderer/file-actions'
 import { buildMailMergeFiles } from '../src/renderer/mail-merge/output'
 import { EMPTY_HF_VARIANTS } from '../src/renderer/doc-state'
@@ -138,6 +139,8 @@ async function openDocument() {
   }
   return {
     save: () => save(ctx, false),
+    saveWith: (auto: boolean, request: SaveRequest) =>
+      save(ctx, false, auto, undefined, undefined, false, request),
     saveAsTemplate: () => saveAsTemplate(ctx),
     merge,
     typeInto,
@@ -184,5 +187,23 @@ describe('a header edited while a save writes the file', () => {
     expect(await saved()).toEqual([])
     expect(await save()).toBe(true)
     expect(await saved()).toEqual(['Report 2026'])
+  })
+})
+
+describe('a refused save', () => {
+  it('is told to the call that met it, not to one waiting behind it', async () => {
+    const { saveWith, typeInto } = await openDocument()
+    const answers = [
+      { ok: false, error: "Error: EACCES: permission denied, open '/letter.docx'" },
+      { ok: false, reason: 'external-modified' },
+    ]
+    window.desktop.saveDocx = (async () => answers.shift()) as typeof window.desktop.saveDocx
+    typeInto('header', 'Report 2026')
+    const automatic: SaveRequest = {}
+    const asked: SaveRequest = {}
+    const results = await Promise.all([saveWith(true, automatic), saveWith(false, asked)])
+    expect(results).toEqual([false, false])
+    expect(automatic.refused).toBe(true)
+    expect(asked.refused).toBeUndefined()
   })
 })

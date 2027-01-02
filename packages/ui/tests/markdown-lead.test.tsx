@@ -13,28 +13,32 @@ const html = (text: string, withLead = true) =>
 describe('Markdown lead', () => {
   it('opens the first paragraph', () => {
     expect(html('Hello **world**')).toBe(
-      '<div class="ai-md"><p><span class="chip">Trả lời</span> Hello <strong>world</strong></p></div>',
+      '<div class="ai-md"><p dir="auto"><span class="chip">Trả lời</span> Hello <strong>world</strong></p></div>',
     )
   })
 
   it('only the first block gets it, later paragraphs are untouched', () => {
     expect(html('one\n\ntwo')).toBe(
-      '<div class="ai-md"><p><span class="chip">Trả lời</span> one</p><p>two</p></div>',
+      '<div class="ai-md"><p dir="auto"><span class="chip">Trả lời</span> one</p><p dir="auto">two</p></div>',
     )
   })
 
   it('a first block that is not a plain paragraph gets a lead paragraph before it', () => {
     expect(html('- a\n- b')).toBe(
-      '<div class="ai-md"><p><span class="chip">Trả lời</span></p><ul><li>a</li><li>b</li></ul></div>',
+      '<div class="ai-md"><p dir="auto"><span class="chip">Trả lời</span></p><ul dir="auto"><li>a</li><li>b</li></ul></div>',
     )
-    expect(html('# Title\n\ntext')).toContain('<div class="ai-md"><p><span class="chip">')
+    expect(html('# Title\n\ntext')).toContain(
+      '<div class="ai-md"><p dir="auto"><span class="chip">',
+    )
   })
 
   it('an empty text still shows the lead', () => {
-    expect(html('')).toBe('<div class="ai-md"><p><span class="chip">Trả lời</span></p></div>')
+    expect(html('')).toBe(
+      '<div class="ai-md"><p dir="auto"><span class="chip">Trả lời</span></p></div>',
+    )
   })
 
   it('without a lead the output is what it always was', () => {
-    expect(html('Hello', false)).toBe('<div class="ai-md"><p>Hello</p></div>')
+    expect(html('Hello', false)).toBe('<div class="ai-md"><p dir="auto">Hello</p></div>')
   })
 })

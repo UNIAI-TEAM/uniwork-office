@@ -76,6 +76,8 @@ export interface NoteParagraph {
   runs: NoteRun[]
   /** w:pStyle of the paragraph */
   styleId?: string
+  /** w:bidi through the style chain and docDefaults */
+  bidi?: boolean
   /** paragraph properties that differ from the defaults */
   format: NoteParaFormat
   /** before / after / line resolved through the style chain and docDefaults */
@@ -93,9 +95,12 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
     const richParas = paras.map((p) => p.runs)
     const paraFormats = paras.map((p) => p.format)
     let markGap = ' '
-    // the first paragraph opens with the self-reference mark and a spacer; a
-    // spacer that was its own run empties out and is dropped entirely
-    if (richParas[0]?.[0]) {
+    const lead = read && first ? textBeforeRefMark(noteParagraphsOf(entryXml)[0], read) : ''
+    if (lead.trim() !== '') {
+      richParas[0] = withRefMarkRun(richParas[0], lead.length)
+    } else if (richParas[0]?.[0]) {
+      // the first paragraph opens with the self-reference mark and a spacer; a
+      // spacer that was its own run empties out and is dropped entirely
       const { text } = richParas[0][0]
       markGap = /^\s*/.exec(text)![0]
       richParas[0][0] = { ...richParas[0][0], text: text.slice(markGap.length) }
@@ -105,6 +110,10 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
     // Word draws the entry number only where a self-reference mark run exists
     // (empty-body notes keep their line but show no numeral — Word probe 2026-09-01)
     const noRefMark = !NOTE_REF_MARK_RE.test(entryXml)
+    const bookmarks = Array.from(
+      entryXml.matchAll(/<w:bookmarkStart\b[^>]*\bw:name=(["'])(.*?)\1/g),
+      (m) => decodeEntities(m[2]),
+    )
     return {
       id,
       text,
@@ -114,8 +123,41 @@ export function parseNotesXml(xml: string, kind: NoteKind, read?: NoteParagraphR
       ...(/ADDIN\s+(?:ZOTERO_|CSL_)/.test(entryXml) ? { zoteroField: true as const } : {}),
       ...(first ? { spacing: first.spacing } : {}),
       ...(noRefMark ? { noRefMark: true as const } : markGap === ' ' ? {} : { markGap }),
+      ...(first?.bidi ? { bidi: true as const } : {}),
+      ...(bookmarks.length > 0 ? { bookmarks } : {}),
     }
   })
+}
+
+/** the text a note paragraph holds ahead of its self-reference mark ("(" of a "(1)" mark) */
+function textBeforeRefMark(pXml: string | undefined, read: NoteParagraphReader): string {
+  const at = pXml ? pXml.search(NOTE_REF_MARK_RE) : -1
+  if (!pXml || at <= 0) return ''
+  const runStart = Math.max(pXml.lastIndexOf('<w:r>', at), pXml.lastIndexOf('<w:r ', at))
+  if (runStart <= 0) return ''
+  return read(`${pXml.slice(0, runStart)}</w:p>`)
+    .runs.map((r) => r.text)
+    .join('')
+}
+
+/** the runs with a mark run `offset` characters in (a merged "()" run splits around it) */
+function withRefMarkRun(runs: NoteRun[], offset: number): NoteRun[] {
+  const out: NoteRun[] = []
+  let seen = 0
+  let placed = false
+  for (const run of runs) {
+    const cut = offset - seen
+    seen += run.text.length
+    if (placed || cut > run.text.length) {
+      out.push(run)
+      continue
+    }
+    placed = true
+    if (cut > 0) out.push({ ...run, text: run.text.slice(0, cut) })
+    out.push({ text: '', refMark: true })
+    if (cut < run.text.length) out.push({ ...run, text: run.text.slice(cut) })
+  }
+  return placed ? out : runs
 }
 
 /** the separator entry (w:type="separator"): a paragraph whose pPr chain sizes the row above a page's notes */

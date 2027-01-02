@@ -1,4 +1,4 @@
-import type { TextEffect, TextGlow } from '@genoffice/docx-engine'
+import type { TextEffect, TextFill, TextGlow, TextReflection } from '@genoffice/docx-engine'
 import { textHasCjk } from '../line-metrics'
 
 const TEXT_EFFECTS: ReadonlySet<string> = new Set(['outline', 'emboss', 'imprint', 'shadow'])
@@ -34,6 +34,7 @@ function cssColor(hex: string, alpha: number | undefined): string {
 
 /** two blur layers: one Gaussian alone fades far below Word's dense halo */
 export function glowDecl(glow: TextGlow): string {
+  if (!(glow.radiusPt > 0)) return ''
   const c = cssColor(glow.color, glow.alpha)
   return `text-shadow:0 0 ${glow.radiusPt / 2}pt ${c},0 0 ${glow.radiusPt}pt ${c}`
 }
@@ -57,12 +58,17 @@ export function parseGlowAttr(raw: string): TextGlow | undefined {
 }
 
 /**
- * w:position moves the glyphs but leaves the line box alone: Word keeps the
- * line pitch for raised or lowered runs that share the line with an unshifted
- * run (probe 2026-11-03), so a relative offset rather than vertical-align.
+ * w:position moves the run's box with its glyphs, so the line is the tallest
+ * raised top plus the lowest lowered bottom (Word probe 2026-12-24). A
+ * paragraph shifted as a whole keeps its pitch: its runs are measured from
+ * --doc-pos-base, the shift most of its ink carries. `flat` moves the glyphs
+ * alone, for a run whose vertical-align is taken (super / subscript).
  */
-export function positionDecl(halfPoints: number): string {
-  return `position:relative;top:${-halfPoints / 2}pt`
+export function positionDecl(halfPoints: number, flat = false): string {
+  const pt = halfPoints / 2
+  return flat
+    ? `--doc-pos:${pt}pt;position:relative;top:calc(var(--doc-pos-base,0pt) - ${pt}pt)`
+    : `--doc-pos:${pt}pt;vertical-align:calc(${pt}pt - var(--doc-pos-base,0pt))`
 }
 
 /** w:w on a whitespace-free run: {s: scale factor, gapEm: estimated width change in em} */
@@ -113,4 +119,53 @@ export function textAlignDecl(align: string): string {
   return align === 'distribute'
     ? 'text-align:justify;text-align-last:justify;text-justify:distribute'
     : `text-align:${align}`
+}
+
+/** a gradient fill as a CSS image; OOXML turns clockwise from pointing right, CSS from pointing up */
+export function textFillGradientCss(fill: Extract<TextFill, { kind: 'gradient' }>): string {
+  const stops = fill.stops
+    .map((stop) => `${cssColor(stop.color, stop.alpha)} ${Math.round(stop.pos * 1000) / 10}%`)
+    .join(',')
+  // one stop is one colour: CSS wants two to draw anything
+  const list = fill.stops.length === 1 ? `${stops},${stops}` : stops
+  if (!fill.path)
+    return `linear-gradient(${Math.round((fill.angleDeg + 90) * 100) / 100}deg,${list})`
+  // a rectangular or a path gradient is drawn as an ellipse: CSS has neither
+  const shape = fill.path === 'circle' ? 'circle' : 'ellipse'
+  const rect = fill.fillToRect
+  const at = (near: number, far: number) => Math.round((near + 100000 - far) / 20) / 100
+  const x = rect ? at(rect.l, rect.r) : 50
+  const y = rect ? at(rect.t, rect.b) : 50
+  return x === 50 && y === 50
+    ? `radial-gradient(${shape},${list})`
+    : `radial-gradient(${shape} at ${x}% ${y}%,${list})`
+}
+
+/**
+ * The mirror image under the text. The mask is laid over the text's own box
+ * before it is flipped, so its opaque end is the edge that touches the text.
+ * The blur is not drawn.
+ */
+export function reflectionDecl(reflection: TextReflection): string {
+  const clear = Math.round((1 - reflection.endPos) * 100)
+  return (
+    `-webkit-box-reflect:below ${reflection.distPt}pt ` +
+    `linear-gradient(transparent ${clear}%,rgba(0,0,0,${reflection.startAlpha}))`
+  )
+}
+
+export function parseReflectionAttr(raw: string): TextReflection | undefined {
+  try {
+    const r = JSON.parse(raw) as Partial<TextReflection>
+    if (typeof r.startAlpha !== 'number' || typeof r.endPos !== 'number') return undefined
+    return {
+      startAlpha: r.startAlpha,
+      endPos: r.endPos,
+      ...(typeof r.endAlpha === 'number' ? { endAlpha: r.endAlpha } : {}),
+      blurPt: typeof r.blurPt === 'number' ? r.blurPt : 0,
+      distPt: typeof r.distPt === 'number' ? r.distPt : 0,
+    }
+  } catch {
+    return undefined
+  }
 }

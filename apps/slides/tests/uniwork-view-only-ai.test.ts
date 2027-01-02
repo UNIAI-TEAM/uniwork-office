@@ -25,6 +25,7 @@ import {
 } from '../src/renderer/ai/slides-skill'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import { strings } from '../src/renderer/i18n/strings'
+import { RIBBON_STATE } from './helpers/ribbon-state'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const NOTICE_EN =
@@ -39,6 +40,7 @@ function ribbonProps(overrides: Record<string, unknown>): Record<string, unknown
   for (const n of names) props[n] = /^on[A-Z]/.test(n) ? vi.fn() : undefined
   return {
     ...props,
+    ...RIBBON_STATE,
     hasDoc: true,
     deckEmpty: false,
     dirty: false,

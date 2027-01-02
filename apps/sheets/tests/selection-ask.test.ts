@@ -55,6 +55,7 @@ it('dismisses the selection trigger without sending a prompt or changing the ran
         ? createElement(AiSelectionAsk, {
             anchor,
             range,
+            draft: { current: '' },
             onSend: send,
             onDismiss: () => setVisible(false),
           })

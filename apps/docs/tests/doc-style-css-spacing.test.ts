@@ -59,11 +59,11 @@ describe('docStyleCss spacing', () => {
       }),
     )
     expect(css).toContain('[data-style="text-start"] { margin-top:14.0pt;margin-bottom:14.0pt }')
-    expect(css).toContain(
-      '.doc-li[data-num="1"][data-style="text-start"]:has(+ .doc-li[data-num="1"]) { margin-bottom:0 }',
+    expect(css).toMatch(
+      /\.doc-li\[data-style="text-start"\]:is\(\[data-num="1"\]:has\(\+ \.doc-li\[data-num="1"\]\)[^{]*\{ margin-bottom:0 \}/,
     )
-    expect(css).toContain(
-      '.doc-li[data-num="1"] + .doc-li[data-num="1"][data-style="text-start"] { margin-top:0 }',
+    expect(css).toMatch(
+      /:is\(\.doc-li\[data-num="1"\] \+ \.doc-li\[data-num="1"\][^{]*\)\[data-style="text-start"\] \{ margin-top:0 \}/,
     )
     // no !important: a direct explicit w:before/w:after (inline margin, auto off)
     // must override the style-level list collapse
@@ -78,8 +78,8 @@ describe('docStyleCss spacing', () => {
   it('suppresses style-level auto space-before on the document first block', () => {
     const css = docStyleCss(parsedWith('web', { spaceBeforeAuto: true }))
     expect(css).toContain(
-      '.doc-page > [data-style="web"]:nth-child(1 of :not(.page-float-host)), ' +
-        '.doc-page > .doc-protected:nth-child(1 of :not(.page-float-host)) > ' +
+      '.doc-page > [data-style="web"]:is(:first-child, .page-float-host:first-child + *), ' +
+        '.doc-page > .doc-protected:is(:first-child, .page-float-host:first-child + *) > ' +
         ':is(.doc-anchor-line, .doc-textbox-stray)[data-style="web"] { margin-top:0 }',
     )
   })
@@ -89,8 +89,8 @@ describe('docStyleCss spacing', () => {
     ;(parsed as unknown as { docDefaults: object }).docDefaults = { spaceBeforeAuto: true }
     const css = docStyleCss(parsed)
     expect(css).toContain(
-      ':not([data-style]):nth-child(1 of :not(.page-float-host)), ' +
-        '.doc-page > .doc-protected:nth-child(1 of :not(.page-float-host)) > ' +
+      ':not([data-style]):is(:first-child, .page-float-host:first-child + *), ' +
+        '.doc-page > .doc-protected:is(:first-child, .page-float-host:first-child + *) > ' +
         ':is(.doc-anchor-line, .doc-textbox-stray):not([data-style]) { margin-top:0 }',
     )
   })
@@ -371,5 +371,27 @@ describe('docStyleCss styles off the Normal chain', () => {
     )
     expect(own).toContain('--doc-lead-top:initial')
     expect(own).toContain('--doc-line-mult:2')
+  })
+})
+
+describe('space after of a stray anchor line (probe 2026-11-26)', () => {
+  const holder =
+    '.doc-page > .doc-protected-floating-stray[data-line-style="Lead"]:has(> [data-style="Lead"].doc-textbox-stray)'
+
+  it('moves the style space after onto the holder so it collapses with the next space before', () => {
+    const css = docStyleCss(parsedWith('Lead', { spaceAfterTwips: 80 }))
+    expect(css).toContain(`${holder} { margin-bottom:4.0pt }`)
+    expect(css).toContain(`${holder} > [data-style="Lead"].doc-textbox-stray { margin-bottom:0 }`)
+  })
+
+  it('leaves auto, zero and contextual spacing on the line', () => {
+    for (const display of [
+      { spaceAfterAuto: true },
+      { spaceAfterTwips: 0 },
+      { spaceAfterTwips: 80, contextualSpacing: true },
+    ] as StyleDisplay[])
+      expect(docStyleCss(parsedWith('Lead', display))).not.toContain(
+        'doc-protected-floating-stray[',
+      )
   })
 })

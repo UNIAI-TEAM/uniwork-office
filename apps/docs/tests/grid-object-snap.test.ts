@@ -91,14 +91,29 @@ describe('--doc-obj-h on in-line objects', () => {
     editor.destroy()
   })
 
-  it('block pictures carry their height, anchored ones do not', async () => {
+  it('a picture alone in its paragraph carries its height, an anchored one does not', async () => {
     const editor = await open(IMAGE_PARAGRAPH_XML)
-    const block = editor.view.dom.querySelector<HTMLElement>('.doc-protected-image')!
-    expect(block.style.getPropertyValue('--doc-obj-h')).toBe('96.0px')
-    editor.commands.updateAttributes('docProtected', { imageWrap: 'topBottom' })
-    const anchored = editor.view.dom.querySelector<HTMLElement>('.doc-protected-image')!
+    expect(editor.state.doc.child(0).type.name).toBe('docParagraph')
+    const img = editor.view.dom.querySelector<HTMLImageElement>('img.doc-inline-img')!
+    expect(img.style.getPropertyValue('--doc-obj-h')).toBe('96.0px')
+    editor.commands.setNodeSelection(1)
+    editor.commands.updateAttributes('docInlineImage', { wrap: 'topBottom' })
+    const anchored = editor.view.dom.querySelector<HTMLImageElement>('img.doc-inline-img')!
     expect(anchored.style.getPropertyValue('--doc-obj-h')).toBe('')
     editor.destroy()
+    const floating = await open(
+      IMAGE_PARAGRAPH_XML.replace(
+        '<wp:inline>',
+        '<wp:anchor behindDoc="0" simplePos="0" relativeHeight="1"><wp:simplePos x="0" y="0"/>' +
+          '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
+          '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>',
+      )
+        .replace('<a:graphic ', '<wp:wrapTopAndBottom/><a:graphic ')
+        .replace('</wp:inline>', '</wp:anchor>'),
+    )
+    const block = floating.view.dom.querySelector<HTMLElement>('.doc-protected-image')!
+    expect(block.style.getPropertyValue('--doc-obj-h')).toBe('')
+    floating.destroy()
   })
 
   it('charts carry their height with or without a caption in the paragraph', async () => {
@@ -155,11 +170,12 @@ describe('docStyleCss grid object rules', () => {
     const css = docStyleCss(parsedWith(null))
     const raised =
       ':is(sup.doc-note-ref, span[style*="vertical-align:super"], span[style*="vertical-align: super"], span[style*="vertical-align:sub"], span[style*="vertical-align: sub"])'
-    const blocks = '.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para)'
+    const blocks =
+      '.doc-page :is(p, h1, h2, h3, h4, h5, h6, .doc-li, .doc-textbox-para, .doc-textbox-stray, .doc-cell-para, .page-hf-cell-para, .doc-field-text)'
     // the DOM serialises the mark as `vertical-align: super`; the run's inner
     // spans carry their own line-height rules and must collapse too
     expect(css).toContain(
-      `${blocks} ${raised}, ${blocks} ${raised} :is(span, .doc-run-lf) { line-height:0 }`,
+      `${blocks} ${raised}, ${blocks} ${raised} :is(span, .doc-run-lf) { line-height:0 !important }`,
     )
     // after the typed-grid span rules and the .doc-run-lf rules so it wins every tie
     const grid = docStyleCss(parsedWith(GRID_SECT))

@@ -779,7 +779,7 @@ describe('sheets panel send entry and queue submit (RF3-3)', () => {
       'utf8',
     )
     expect(app).toMatch(
-      /useAccountCut\(\(\) => \{\s*setAiSelectionAskAnchor\(null\)\s*setAiPreset\(null\)\s*\}\)/,
+      /useAccountCut\(\(\) => \{\s*setAiSelectionAskAnchor\(null\)\s*setAiPreset\(null\)\s*aiAskDraftRef\.current = ''\s*\}\)/,
     )
   })
 

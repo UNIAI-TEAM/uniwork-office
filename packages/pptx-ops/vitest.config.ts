@@ -9,7 +9,10 @@ export default defineConfig({
     alias: {
       // Resolve sibling sources by path (not via node_modules) so a worktree
       // whose node_modules is linked to another checkout still tests local edits.
-      '@genoffice/pptx-engine/group-geometry': resolve(here, '../pptx-engine/src/group-geometry.ts'),
+      '@genoffice/pptx-engine/group-geometry': resolve(
+        here,
+        '../pptx-engine/src/group-geometry.ts',
+      ),
       '@genoffice/pptx-engine/table-grid': resolve(here, '../pptx-engine/src/table-grid.ts'),
       '@genoffice/pptx-engine/identity': resolve(here, '../pptx-engine/src/identity.ts'),
       '@genoffice/pptx-engine/background-promote': resolve(
@@ -20,6 +23,9 @@ export default defineConfig({
         here,
         '../pptx-engine/src/chart-workbook.ts',
       ),
+      '@genoffice/pptx-engine/chart-subkind': resolve(here, '../pptx-engine/src/chart-subkind.ts'),
+      '@genoffice/pptx-engine/chart-part': resolve(here, '../pptx-engine/src/chart-part.ts'),
+      '@genoffice/pptx-engine/chartex-build': resolve(here, '../pptx-engine/src/chartex-build.ts'),
       '@genoffice/pptx-engine': resolve(here, '../pptx-engine/src/index.ts'),
       '@genoffice/docx-engine/math': resolve(here, '../docx-engine/src/math.ts'),
     },

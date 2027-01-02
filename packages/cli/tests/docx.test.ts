@@ -1082,6 +1082,71 @@ describe('genoffice docs: comments, revisions, header/footer, images, charts', (
     })
   })
 
+  it('returns text-box and bound-control text of a header read-only and leaves it when the text is set', async () => {
+    const dir = tempDir()
+    const { buildDocx } = await import(HELPERS)
+    const path = join(dir, 'hf-read-only.docx')
+    const WPS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape'
+    const box =
+      '<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">' +
+      '<mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
+      '<wp:extent cx="1524000" cy="400000"/><wp:docPr id="5" name="Text Box 5"/>' +
+      `<a:graphic><a:graphicData uri="${WPS}"><wps:wsp xmlns:wps="${WPS}"><wps:cNvSpPr txBox="1"/>` +
+      '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1524000" cy="400000"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent>' +
+      '<w:p><w:r><w:t>In the box</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/>' +
+      '</wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>' +
+      '</mc:AlternateContent></w:r></w:p>'
+    const bound =
+      '<w:sdt><w:sdtPr><w:id w:val="9"/><w:dataBinding w:xpath="/ns0:coreProperties[1]/ns1:title[1]"' +
+      ' w:storeItemID="{6C3C8BC8-F283-45AE-878A-BAB7291924A1}"/><w:text/></w:sdtPr>' +
+      '<w:sdtContent><w:p><w:r><w:t>Bound title</w:t></w:r></w:p></w:sdtContent></w:sdt>'
+    writeFileSync(
+      path,
+      await buildDocx({
+        bodyXml: '<w:p><w:r><w:t>body</w:t></w:r></w:p>',
+        headerXml: `<w:p><w:r><w:t>Above</w:t></w:r></w:p>${box}${bound}`,
+      }),
+    )
+    const state = async () =>
+      (await run(['docs', 'read', path, '--header-footer', '--json'])).json().detail.headerFooter
+    const before = await state()
+    expect(before.header).toBe('Above')
+    expect(before.readOnly).toEqual({ header: 'In the box\nBound title' })
+    expect(before.sections[0].readOnly).toEqual({ header: 'In the box\nBound title' })
+
+    const ops = join(dir, 'ops.json')
+    writeFileSync(
+      ops,
+      JSON.stringify([{ op: 'set_header_footer', kind: 'header', text: 'Changed' }]),
+    )
+    expect((await run(['docs', 'apply', path, '--ops', ops, '--json'])).code).toBe(0)
+    const after = await state()
+    expect(after.header).toBe('Changed')
+    expect(after.readOnly).toEqual(before.readOnly)
+    const xml = await (await zipOf(path)).file('word/header1.xml')!.async('string')
+    expect(xml).toContain(box + bound)
+    expect(xml.match(/Bound title/g)).toHaveLength(1)
+  })
+
+  it('reads what a text box and an equation say', async () => {
+    const dir = tempDir()
+    const { buildDocx } = await import(HELPERS)
+    const path = join(dir, 'protected.docx')
+    const box =
+      '<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="width:120pt;height:40pt">' +
+      '<v:textbox><w:txbxContent><w:p><w:r><w:t>Pay by</w:t></w:r></w:p><w:p><w:r><w:t>31 May</w:t></w:r></w:p>' +
+      '</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>'
+    const equation =
+      '<w:p><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath>' +
+      '<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
+      '</m:oMath></m:oMathPara></w:p>'
+    writeFileSync(path, await buildDocx({ bodyXml: box + equation }))
+    const { items } = (await run(['docs', 'read', path, '--json'])).json().detail
+    expect(items[0]).toMatchObject({ type: 'protected', label: 'Text box', text: 'Pay by\n31 May' })
+    expect(items[1]).toMatchObject({ type: 'protected', text: '\\frac{a}{b}' })
+  })
+
   it('keeps the cells of a table apart and marks a table inside a cell', async () => {
     const dir = tempDir()
     const { buildDocx } = await import(HELPERS)
@@ -1469,7 +1534,8 @@ describe('genoffice docs: comments, revisions, header/footer, images, charts', (
 
     const read = await run(['docs', 'read', path, '--json'])
     const items = read.json().detail.items
-    expect(items[1]).toMatchObject({ type: 'protected', kind: 'image' })
+    // the picture is a character of a paragraph of its own
+    expect(items[1]).toMatchObject({ type: 'paragraph', kind: 'image' })
     expect(items[2]).toMatchObject({
       type: 'protected',
       kind: 'chart',
@@ -1486,6 +1552,13 @@ describe('genoffice docs: comments, revisions, header/footer, images, charts', (
       kind: 'chart',
       chart: { kind: 'pie', title: 'Share', categories: ['A', 'B'] },
     })
+
+    // Markdown has no form for the picture: it is dropped and said so, not left as a reference
+    const md = join(dir, 'out.md')
+    const converted = await run(['convert', path, '--to', 'md', '--out', md, '--json'])
+    expect(converted.json().detail.skipped.images).toBe(1)
+    expect(converted.json().warnings[0].code).toBe('images_dropped')
+    expect(readFileSync(md, 'utf-8')).not.toContain('doc:')
 
     const missing = join(dir, 'missing.json')
     writeFileSync(missing, JSON.stringify([{ op: 'insert_image', url: 'nope.png' }]))

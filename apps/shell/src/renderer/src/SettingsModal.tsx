@@ -5,6 +5,7 @@ import {
   AI_CUSTOM_FONT_MIN_PX,
   DEFAULT_AI_PANEL_PREFS,
   Dropdown,
+  NumberSpin,
   aiPanelFontPx,
   clampAiCustomFontSize,
 } from '@genoffice/ui'
@@ -131,10 +132,10 @@ function CustomFontSizeInput({
     if (px !== null && px !== value) onCommit(px)
   }
   return (
-    <label className="set-num">
+    <NumberSpin unit="px">
       <input
         type="number"
-        className="set-input set-num-input"
+        className="set-num-input"
         aria-label={label}
         min={AI_CUSTOM_FONT_MIN_PX}
         max={AI_CUSTOM_FONT_MAX_PX}
@@ -159,8 +160,7 @@ function CustomFontSizeInput({
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
       />
-      <span className="set-num-unit">px</span>
-    </label>
+    </NumberSpin>
   )
 }
 

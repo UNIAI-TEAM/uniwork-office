@@ -1,3 +1,5 @@
+import type { PictureFileMime } from './picture-files'
+
 export interface OpenFileResult {
   /** A template creates a pathless document; the source must never become its save target. */
   template?: boolean
@@ -49,7 +51,8 @@ export type DecryptOpenResult =
 export interface PickImageResult {
   /** raw image bytes, base64 encoded */
   base64: string
-  mime: 'image/png' | 'image/jpeg' | 'image/gif'
+  /** null: the picked file is no picture (its bytes are not read) */
+  mime: PictureFileMime | null
   name: string
 }
 
@@ -543,6 +546,9 @@ export interface PrinterInfo {
   displayName: string
 }
 
+/** the longest display payload a copied picture hands the clipboard bridge (a drawing's XML rides in it) */
+export const MAX_COPY_IMAGE_META_CHARS = 256 * 1024
+
 export interface DesktopApi {
   /** platform capability flags; absent on desktop (see DesktopCapabilities) */
   capabilities?: DesktopCapabilities
@@ -854,6 +860,10 @@ export interface DesktopApi {
     pageHeightTwips: number,
     scale?: number,
   ): Promise<{ ok: boolean; base64?: string; error?: string }>
+  /** Collect the style and layout garbage print jobs leave in this renderer; desktop only */
+  collectPrintGarbage?(): Promise<void>
+  /** What the window shows now, as a JPEG data URL; null when it cannot be taken. Desktop only */
+  captureWindow?(): Promise<string | null>
   /** Merge grouped PDF fragments in order and write to disk (missing outPath opens
    *  the save dialog; a given outPath must come from a previous export dialog) */
   saveMergedPdf(
