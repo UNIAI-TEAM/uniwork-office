@@ -10,6 +10,8 @@ import { UniverSheetsPlugin } from '@univerjs/sheets'
 import '@univerjs/sheets/facade'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { buildRedactionIndex, type CellMark } from '../src/renderer/ai/redact'
+import { redactGuardForWorkbook } from '../src/renderer/ai/redact-guard'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import {
@@ -28,6 +30,8 @@ import {
 } from '../src/renderer/univer-state'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
 
+type Refusal = (ops: readonly WorkbookOperation[]) => string | null
+
 const UNIT_ID = 'book'
 const SHEET_ID = 'sheet'
 const SHEET_NAME = 'Data'
@@ -35,7 +39,11 @@ const ROWS = 3000
 
 installJournalSuppressionUndoFilter()
 
-function bootWorkbook() {
+/** what the file holds in a cell */
+type FileValue = (row: number, column: number) => string | number
+const placeName: FileValue = (row, column) => `${row}:${column}`
+
+function bootWorkbook(rows = ROWS, inFile = placeName) {
   const univer = new Univer({
     logLevel: LogLevel.SILENT,
     locale: LocaleType.EN_US,
@@ -52,7 +60,7 @@ function bootWorkbook() {
       [SHEET_ID]: {
         id: SHEET_ID,
         name: SHEET_NAME,
-        rowCount: ROWS,
+        rowCount: rows,
         columnCount: 6,
       },
     },
@@ -76,7 +84,7 @@ function bootWorkbook() {
         {
           id: SHEET_ID,
           name: SHEET_NAME,
-          rowCount: ROWS,
+          rowCount: rows,
           columnCount: 3,
           hidden: false,
           showGridLines: true,
@@ -169,16 +177,19 @@ function bootWorkbook() {
     recordSetRangeValues(state.editJournal, subUnitId, cellValue)
   })
 
-  // the file: "row:column" in every cell, given when it is told to
+  // the file, which gives its cells when it is told to
+  let asked = 0
+  const onRead: { current: (count: number) => void } = { current: () => {} }
   const reads: (() => void)[] = []
   vi.stubGlobal('window', {
     desktopApi: {
       readWorkbookRange: async ({ range }: { range: Record<string, number> }) => {
+        onRead.current((asked += 1))
         await new Promise<void>((resolve) => reads.push(resolve))
         const cells = []
         for (let row = range.startRow!; row <= range.endRow!; row += 1)
           for (let column = range.startColumn!; column <= range.endColumn!; column += 1)
-            cells.push({ row, column, value: `${row}:${column}` })
+            cells.push({ row, column, value: inFile(row, column) })
         return {
           cells,
           rows: [],
@@ -189,7 +200,7 @@ function bootWorkbook() {
           rowBreaks: [],
           colBreaks: [],
           protectedRanges: [],
-          indexedThroughRow: ROWS - 1,
+          indexedThroughRow: rows - 1,
           indexingComplete: true,
         }
       },
@@ -206,8 +217,8 @@ function bootWorkbook() {
     }
     return done
   }
-  /** gives the command; `waits` until it waits for the file */
-  const begin = async (op: WorkbookOperation, waits = true) => {
+  /** gives the command; `waits` until it waits for the file; `refusal` as Mind's changes have it */
+  const begin = async (op: WorkbookOperation, waits = true, refusal?: Refusal) => {
     const plan: ChangePlan = {
       transactionId: 't',
       baseRevision: 0,
@@ -219,7 +230,7 @@ function bootWorkbook() {
       structuralChanges: [{ op, label: 't' }],
       warnings: [],
     } as never
-    const done = applyChangePlan(plan, execCtx)
+    const done = applyChangePlan(plan, execCtx, refusal ? { refusal } : {})
     if (waits) await vi.waitFor(() => expect(reads.length).toBeGreaterThan(0))
     return { done }
   }
@@ -231,12 +242,12 @@ function bootWorkbook() {
   const undo = async () => {
     await answer(univerAPI.executeCommand('univer.command.undo'))
   }
-  return { univer, worksheet, begin, answer, kept, undo }
+  return { univer, univerAPI, worksheet, begin, answer, kept, undo, onRead }
 }
 
 const open: Univer[] = []
-const boot = () => {
-  const world = bootWorkbook()
+const boot = (...file: Parameters<typeof bootWorkbook>) => {
+  const world = bootWorkbook(...file)
   open.push(world.univer)
   return world
 }
@@ -332,4 +343,72 @@ it('a sort moves nothing when a cell of it was typed over while it read the rows
   expect(await answer(done)).toMatchObject({ ok: false })
   expect(kept(1999, 0)).toBe('typed')
   expect(kept(0, 0)).toBeUndefined()
+})
+
+describe('cells are hidden from Mind while its change waits for the rows', () => {
+  const sheets = [{ id: SHEET_ID, name: SHEET_NAME }]
+  const hiding = () => {
+    const world = boot()
+    world.worksheet.getRange('E1:E3000').setValues(Array.from({ length: ROWS }, () => ['new']))
+    let marks: CellMark[] = []
+    return {
+      ...world,
+      hide: (row: number, column: number) => {
+        marks = [
+          { startRow: row, endRow: row, startColumn: column, endColumn: column, label: 'name' },
+        ]
+      },
+      refusal: ((ops) =>
+        redactGuardForWorkbook(
+          ops,
+          buildRedactionIndex([{ sheetName: SHEET_NAME, marks }], sheets),
+          sheets,
+        )?.reason ?? null) as Refusal,
+    }
+  }
+  const one = { ...source, op: 'fill_range', source: 'E1', target: 'A1:A3000' } as WorkbookOperation
+
+  it.each(commands)('%s writes over none of them', async (_name, op) => {
+    const { begin, answer, kept, hide, refusal } = hiding()
+    const { done } = await begin(op, true, refusal)
+    hide(1999, 0)
+    expect(await answer(done)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('A2000'),
+    })
+    expect(kept(1999, 0)).toBeUndefined()
+  })
+
+  it.each([
+    ['rows', commands[0]![1]],
+    ['its turn, with one value', one],
+  ])('a fill that waits for %s copies nothing out of them', async (_name, op) => {
+    const { worksheet, begin, answer, kept, hide, refusal } = hiding()
+    const first = await begin(commands[1]![1])
+    const { done } = await begin(op, false, refusal)
+    hide(0, 4)
+    worksheet.getRange('E1').setValue('secret')
+    await answer(first.done)
+    expect(await answer(done)).toMatchObject({ ok: false })
+    expect([0, 1999].map((row) => kept(row, 0))).toEqual([null, null])
+  })
+
+  it('a cell of its own is left alone as well', async () => {
+    const { begin, answer, kept, hide, refusal } = hiding()
+    const first = await begin(commands[1]![1])
+    const set = { ...source, op: 'set_cell', address: 'C5', value: 'x' } as WorkbookOperation
+    const { done } = await begin(set, false, refusal)
+    hide(4, 2)
+    await answer(first.done)
+    expect(await answer(done)).toMatchObject({ ok: false })
+    expect(kept(4, 2)).toBeUndefined()
+  })
+
+  it('a change of the person goes on', async () => {
+    const { begin, answer, kept, hide } = hiding()
+    const { done } = await begin(one)
+    hide(1999, 0)
+    expect(await answer(done)).toMatchObject({ ok: true })
+    expect(kept(1999, 0)).toBe('new')
+  })
 })

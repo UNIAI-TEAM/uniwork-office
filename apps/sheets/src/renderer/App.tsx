@@ -84,7 +84,12 @@ import {
   hashSheetPassword,
   type SheetPasswordHash,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
-import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
+import {
+  applyChangePlan,
+  planFromOps,
+  type ApplyPlanOptions,
+  type OpExecutorContext,
+} from './op-executor'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
 import {
@@ -6124,6 +6129,7 @@ export function App({
         },
       },
       {
+        refusal: modelRefusal,
         verifyBeforeApply: () => {
           if (lazyPreviewRef.current !== stored || lazyWorkbookRef.current !== state) {
             verified = { ok: false, reason: t('appApplyTxFailed') }
@@ -6160,6 +6166,11 @@ export function App({
   const applyPlan: typeof applyChangePlan = (...args) =>
     whileWorking(() => applyChangePlan(...args))
 
+  /** Why Mind and MCP may not run `ops` now: they would read or change a hidden cell. */
+  const modelRefusal = (ops: readonly WorkbookOperation[]): string | null =>
+    redactGuardForWorkbook(ops, redactionIndexRef.current, getActiveSheetInfo().sheets)?.reason ??
+    null
+
   /** Ribbon/dialog edits run the same executor as AI proposals (op-executor.ts). */
   function runUiOps(
     ops: readonly WorkbookOperation[],
@@ -6175,6 +6186,7 @@ export function App({
     successMessage?: string | null,
     batch: readonly WorkbookOperation[] = [],
     left?: () => boolean,
+    refusal?: ApplyPlanOptions['refusal'],
   ): Promise<ApplyOutcome> {
     const runtime = univerRef.current
     const state = lazyWorkbookRef.current
@@ -6196,6 +6208,7 @@ export function App({
       userFacing: true,
       ...(successMessage === undefined ? {} : { successMessage }),
       then: { ops: batch, plans: plans.slice(1) },
+      refusal,
       // The apply queues behind in-flight applies; the file may be closed or
       // replaced meanwhile — drop the click silently rather than mutate the
       // wrong workbook.
@@ -7674,10 +7687,8 @@ export function App({
           workbookLeft,
           redactionsReady,
           // the same rule as for Mind
-          refusal: (ops) =>
-            redactGuardForWorkbook(ops, redactionIndexRef.current, getActiveSheetInfo().sheets)
-              ?.reason ?? null,
-          run: (guarded, left) => runUiOpSteps(guarded, undefined, batch, left),
+          refusal: modelRefusal,
+          run: (guarded, left) => runUiOpSteps(guarded, undefined, batch, left, modelRefusal),
           readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
         },
         steps,

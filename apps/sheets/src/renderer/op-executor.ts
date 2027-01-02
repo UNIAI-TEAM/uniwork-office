@@ -174,12 +174,17 @@ interface OpRun {
   readonly userFacing: boolean
   /** cells left to the person, who typed there while the change waited */
   readonly left: string[]
+  /** throws when one of `ops` may not run now: cells may have been hidden while the change waited */
+  readonly ifAllowed: (ops: readonly WorkbookOperation[]) => void
 }
 
 export interface ApplyPlanOptions {
   /** Runs after the async prechecks and right before the first mutation; a
    * non-null outcome aborts with that outcome untouched. */
   verifyBeforeApply?: () => ApplyOutcome | null
+  /** For a change that is not the person's own: why `ops` may not run, null when they may. Asked
+   * again after every wait, because cells can be hidden meanwhile. */
+  refusal?: ((ops: readonly WorkbookOperation[]) => string | null) | undefined
   /** Plans that can only be built once the ones before them have applied (a
    * sheet they write to is added there); they apply in the same undo step.
    * `ops` are theirs as far as known ahead: what does not depend on the
@@ -262,6 +267,7 @@ export async function prefetchOpImages(
 /**
  * The batch waits for each chunk to load; only the chunk's own write is the batch's. Given `left`,
  * the chunks leave out the cells the person typed into meanwhile, and `left` gets their addresses.
+ * `ifAllowed` is asked before each chunk and throws when nothing more may be read or written.
  */
 function applyRangeInLoadedChunks(
   runtime: UniverRuntime,
@@ -270,7 +276,11 @@ function applyRangeInLoadedChunks(
   bounds: IRange,
   applyChunk: (chunk: IRange) => void,
   setMessage: (message: string) => void,
-  { left, ...options }: { neighborColumns?: boolean; left?: string[] } = {},
+  {
+    left,
+    ifAllowed,
+    ...options
+  }: { ifAllowed: () => void; neighborColumns?: boolean; left?: string[] },
 ): Promise<void> {
   return whileBatchWaits(
     applyChunksAsLoaded(
@@ -280,6 +290,7 @@ function applyRangeInLoadedChunks(
       bounds,
       (chunk) =>
         whileBatchWrites(() => {
+          ifAllowed()
           const parts = left ? aroundTyped(worksheet.getSheetId(), chunk, left) : [chunk]
           parts.forEach(applyChunk)
         }),
@@ -337,6 +348,28 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
   for (const change of plan.cellChanges) sheets.add(change.sheetId)
   for (const change of plan.formatChanges) sheets.add(change.sheetId)
   return sheets
+}
+
+/** The ops of a plan that it writes cell by cell, after all others; the coming names first. */
+function cellOps(plan: ChangePlan): WorkbookOperation[] {
+  return [
+    ...plan.sheetRenames.map(({ sheetId, after }): WorkbookOperation => ({
+      op: 'rename_sheet',
+      sheetId,
+      name: after,
+    })),
+    ...plan.cellChanges.map(({ sheetId, address, after }): WorkbookOperation =>
+      after.formula
+        ? { op: 'set_formula', sheetId, address, formula: after.formula }
+        : { op: 'set_cell', sheetId, address, value: after.value },
+    ),
+    ...plan.formatChanges.map(({ sheetId, range, format }): WorkbookOperation => ({
+      op: 'format_range',
+      sheetId,
+      range,
+      format,
+    })),
+  ]
 }
 
 /** What points at a row, a column or a table by its place. */
@@ -451,8 +484,13 @@ async function applyChangePlanNow(
     const ifStillHere = () => {
       if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
     }
+    const ifAllowed = (ops: readonly WorkbookOperation[]) => {
+      const reason = options.refusal?.(ops)
+      if (reason) throw new Error(reason)
+    }
     const runPlan = async (plan: ChangePlan) => {
       const plannedOps = opsOf(plan)
+      ifAllowed([...plannedOps, ...cellOps(plan)])
       // Range operations execute before cellChanges so structural inserts
       // establish the final coordinate space first. A fill source can itself
       // be one of those pending cell changes (for example CT2="north"
@@ -481,6 +519,7 @@ async function applyChangePlanNow(
         ifStillHere,
         userFacing: options.userFacing ?? false,
         left,
+        ifAllowed,
       }
       // Checked for the whole batch BEFORE anything applies — a mid-loop
       // throw would leave earlier ops committed.
@@ -492,6 +531,7 @@ async function applyChangePlanNow(
       }
       for (const op of plannedOps) {
         ifStillHere()
+        ifAllowed([op])
         ran.add(op.op)
         await executeOp(op, run)
       }
@@ -549,6 +589,7 @@ async function applyChangePlanNow(
         }
       }
       ifStillHere()
+      ifAllowed(cellOps(plan))
       for (const change of plan.cellChanges) {
         const at = parseRange(change.address)
         if (undoBatch.typed.has(`${change.sheetId}:${at.startRow}:${at.startColumn}`)) {
@@ -684,6 +725,7 @@ function aroundTyped(sheetId: string, area: IRange, left: string[] = []): IRange
 async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
   const { ctx, workbook, sheetById, plannedCellContents, imageData, notices } = run
   const { runtime, state, lazyWorkbookRef, setMessage, setPendingEdits } = ctx
+  const ifAllowed = () => run.ifAllowed([op])
   // BeforeCommandExecute gates cancel commands silently; re-check them
   // here so a gated op fails loud instead of reporting success.
   const gate = lazyGateFailure(state, op)
@@ -965,7 +1007,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       },
       setMessage,
       // Clearing writes no formulas; neighbor columns are irrelevant.
-      { neighborColumns: false, left: run.left },
+      { ifAllowed, neighborColumns: false, left: run.left },
     )
   } else if (op.op === 'fill_range') {
     // Fill/copy: tile the source block across the target with bulk
@@ -1226,7 +1268,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { neighborColumns: fillWritesFormulas, left: run.left },
+      { ifAllowed, neighborColumns: fillWritesFormulas, left: run.left },
     )
   } else if (op.op === 'move_range') {
     await moveRange(runtime, state, op, ctx.getRedactions?.() ?? null)
@@ -1323,7 +1365,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         },
         setMessage,
         // Reading source values/formula text never needs neighbor columns.
-        { neighborColumns: false },
+        { ifAllowed, neighborColumns: false },
       )
     // A filtered copy keeps only the matching source rows, compacted at
     // the target, as static values (per-row formula reference shifts
@@ -1476,7 +1518,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           .setValues(matrix)
       },
       setMessage,
-      { neighborColumns: copyWritesFormulas, left: run.left },
+      { ifAllowed, neighborColumns: copyWritesFormulas, left: run.left },
     )
   } else if (op.op === 'convert_to_values') {
     // Freeze formulas into their computed values, chunk by chunk. The
@@ -1537,7 +1579,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         if (touched > 0) chunkRange.setValues(updates)
       },
       setMessage,
-      { left: run.left },
+      { ifAllowed, left: run.left },
     )
   } else if (op.op === 'find_replace') {
     // Range-level replace (>MAX_EXPANDED_CELL_OPS cells): scan loaded
@@ -1603,7 +1645,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       },
       setMessage,
       // Replacing text in value cells never involves formulas.
-      { neighborColumns: false, left: run.left },
+      { ifAllowed, neighborColumns: false, left: run.left },
     )
   } else if (op.op === 'sort_range') {
     // Range-level sort (>MAX_EXPANDED_CELL_OPS cells). Pass 1 loads
@@ -1670,7 +1712,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       },
       setMessage,
       // Sorting only moves plain values; formulas are rejected above.
-      { neighborColumns: false },
+      { ifAllowed, neighborColumns: false },
     )
     run.ifStillHere()
     // the rows were read before or after that change: moving them would lose a value
@@ -1749,7 +1791,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
           }
         },
         setMessage,
-        { neighborColumns: false, left: run.left },
+        { ifAllowed, neighborColumns: false, left: run.left },
       )
     }
   } else if (op.op === 'set_note') {

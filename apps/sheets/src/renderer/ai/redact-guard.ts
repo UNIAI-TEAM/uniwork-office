@@ -55,20 +55,9 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   set_range: (op) => gridOf(op),
   clear_range: (op) => rangeOf(op.range),
   fill_range: (op) => rangeOf(op.target),
-  copy_range: (op) => rangeOf(op.target),
+  copy_range: (op) => blockAt(op),
   // a move clears its source and writes its target; both are checked
-  move_range: (op) => {
-    const target = rangeOf(op.target)
-    const source = rangeOf(op.source)
-    if (!target || !source) return target
-    return target.startRow === target.endRow && target.startColumn === target.endColumn
-      ? {
-          ...target,
-          endRow: target.startRow + source.endRow - source.startRow,
-          endColumn: target.startColumn + source.endColumn - source.startColumn,
-        }
-      : target
-  },
+  move_range: (op) => blockAt(op),
   convert_to_values: (op) => rangeOf(op.range),
   sort_range: (op) => rangeOf(op.range),
   find_replace: (op) => rangeOf(op.range),
@@ -93,6 +82,20 @@ const WRITES: Record<string, (op: Record<string, unknown>) => RangeBounds | null
   // A duplicate copies the withheld values into a new sheet that carries no
   // marks, which publishes them.
   duplicate_sheet: () => ENTIRE_SHEET,
+}
+
+/** The cells a block lands on: its target may name the first one alone. */
+function blockAt(op: Record<string, unknown>): RangeBounds | null {
+  const target = rangeOf(op.target)
+  const source = rangeOf(op.source)
+  if (!target || !source) return target
+  return target.startRow === target.endRow && target.startColumn === target.endColumn
+    ? {
+        ...target,
+        endRow: target.startRow + source.endRow - source.startRow,
+        endColumn: target.startColumn + source.endColumn - source.startColumn,
+      }
+    : target
 }
 
 /** Ops that only dress cells: the cells whose fill they change, or null. */
