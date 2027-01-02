@@ -1909,7 +1909,8 @@ function textsIn(range: Range): { text: Text; from: number; to: number }[] {
     if (text === range.startContainer || text === range.endContainer) continue
     if (range.intersectsNode(text)) texts.push(text)
   }
-  for (const endpoint of [range.startContainer, range.endContainer]) {
+  // one text node when the selection starts and ends in it
+  for (const endpoint of new Set([range.startContainer, range.endContainer])) {
     if (endpoint instanceof Text && endpoint.data.length && range.intersectsNode(endpoint)) {
       texts.push(endpoint)
     }
@@ -2262,11 +2263,11 @@ export function markSelectionColorScheme(hex: string, theme: ThemeColorPick): vo
 function unmarkRange(range: Range): boolean {
   const root = editorRootOf(range)
   if (!root) return false
-  const marked = Array.from(root.querySelectorAll<HTMLElement>('[data-redact]'))
-  let hit = false
+  // all of them before the first change: taking one off moves the ends of the range
+  const marked = Array.from(root.querySelectorAll<HTMLElement>('[data-redact]')).filter((el) =>
+    range.intersectsNode(el),
+  )
   for (const el of marked) {
-    if (!range.intersectsNode(el)) continue
-    hit = true
     if (el.dataset.runContainer === 'true') {
       delete el.dataset.redact
       const rest = (el.style.textDecoration || '')
@@ -2280,7 +2281,7 @@ function unmarkRange(range: Range): boolean {
     while (el.firstChild) parent.insertBefore(el.firstChild, el)
     parent.removeChild(el)
   }
-  return hit
+  return marked.length > 0
 }
 
 /**

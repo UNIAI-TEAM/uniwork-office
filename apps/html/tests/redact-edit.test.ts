@@ -253,6 +253,100 @@ describe('clearing a mark', () => {
   })
 })
 
+/** What the model is given of a file. */
+const viewOf = (html: string) => buildProjection(html, mapOf(html)).view
+
+describe('hiding one thing after another, then showing it all', () => {
+  const hide = (html: string, selected: string, label = LABEL) => {
+    const [from, to] = spanOf(html, selected)
+    return run(html, redactMarkPlan(html, mapOf(html), from, to, label))
+  }
+  const hidden = (html: string, [from, to]: [number, number]) =>
+    isWithheld(html, mapOf(html), from, to)
+  const showAll = (html: string, [from, to]: [number, number] = [0, html.length]) =>
+    run(html, redactClearPlan(html, mapOf(html), from, to))
+
+  it('a name, then the sentence around it: only the rest gets a mark, and all of it comes back', () => {
+    const once = hide('<p>Call Jane now</p>', 'Jane', 'name')
+    const inner: [number, number] = [3, once.length - 4]
+    const twice = hide(once, once.slice(...inner), 'rest')
+    expect(viewOf(twice)).not.toMatch(/Call|Jane|now/)
+    // the name keeps the word the person gave it
+    expect(viewOf(twice)).toContain('{{name}}')
+    const all: [number, number] = [3, twice.length - 4]
+    expect(hidden(twice, all)).toBe(true)
+    expect(showAll(twice, all)).toBe('<p>Call Jane now</p>')
+  })
+
+  it.each([
+    [
+      '<p data-gx-redact="a">Call <span data-gx-redact="b">Jane</span> now</p>',
+      '<p>Call Jane now</p>',
+    ],
+    [
+      '<p data-gx-redact="a">See <a href="x.html" data-gx-redact-href="b">it</a></p>',
+      '<p>See <a href="x.html">it</a></p>',
+    ],
+    ['<script data-gx-redact="a">f(/*gx:redact:b*/"x")</script>', '<script>f("x")</script>'],
+  ])('marks inside a mark go as well: %s', (html, clean) => expect(showAll(html)).toBe(clean))
+
+  it.each([
+    ['its text hidden before', hide('<a href="page.html">Link</a>', 'Link')],
+    ['at once', '<a href="page.html">Link</a>'],
+  ])('a whole link hides its address too: %s', (_when, html) => {
+    const out = hide(html, html)
+    expect(viewOf(out)).not.toMatch(/page\.html|Link/)
+    expect(hidden(out, [0, out.length])).toBe(true)
+    expect(showAll(out)).toBe('<a href="page.html">Link</a>')
+  })
+
+  it('the start tag of a link alone hides its address too', () => {
+    const out = hide('<a href="page.html">Link</a>', '<a href="page.html">')
+    expect(viewOf(out)).not.toMatch(/page\.html|Link/)
+  })
+
+  it('a span of the page with values of its own stays when all of it is shown', () => {
+    const html = '<span title="Note" class="big">Text</span>'
+    const noted = hide(html, 'Note')
+    const out = hide(noted, noted)
+    expect(viewOf(out)).not.toMatch(/Note|big|Text/)
+    expect(showAll(out)).toBe(html)
+    // the same with the mark on the span itself
+    const own = '<span title="Note" data-gx-redact-title="a" data-gx-redact="b">Text</span>'
+    expect(showAll(own)).toBe('<span title="Note">Text</span>')
+  })
+
+  it('two strings of a script with the comma between them', () => {
+    const html = '<script>f("x", "y", "")</script>'
+    const out = hide(html, '"x", "y"')
+    const args: [number, number] = [out.indexOf('/*gx'), out.indexOf(', "")')]
+    expect(hidden(out, args)).toBe(true)
+    expect(hidden(out, [args[0], out.indexOf(')<')])).toBe(true)
+    expect(showAll(out, args)).toBe(html)
+  })
+
+  it('a hidden string never gets a second mark: what is open beside it is hidden', () => {
+    const html = '<script>send(/*gx:redact:key*/"x")</script>'
+    for (const selected of ['send(/*gx:redact:key*/"x"', 'send']) {
+      const out = hide(html, selected)
+      expect(out.match(/gx:redact:/g)).toHaveLength(1)
+      expect(viewOf(out)).not.toContain('send')
+    }
+  })
+
+  it('a comment among the words is hidden with them', () => {
+    const html = `<p>Call <span data-gx-redact="a">Jane</span><!-- at home --> now</p>`
+    const out = hide(html, html.slice(3, -4))
+    expect(viewOf(out)).not.toMatch(/Call|Jane|home|now/)
+    expect(showAll(out)).toBe('<p>Call Jane<!-- at home --> now</p>')
+  })
+
+  it('text and a script shown together come back in one step', () => {
+    const html = '<div><p data-gx-redact="a">Hello</p><script>f(/*gx:redact:b*/"hi")</script></div>'
+    expect(showAll(html)).toBe('<div><p>Hello</p><script>f("hi")</script></div>')
+  })
+})
+
 describe('whether a selection is all hidden', () => {
   const hidden = (html: string, selected: string) => {
     const [from, to] = spanOf(html, selected)

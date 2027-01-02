@@ -288,6 +288,49 @@ describe('withholding a text selection: the DOM → EditRun.redact hand-off', ()
     expect(rebuilt[0]!.runs.map((r) => r.text).join('')).toBe(`Call ${SECRET} today`)
   })
 
+  it('a word hidden and shown in the same edit is open again', () => {
+    const onCommit = vi.fn()
+    const container = mount(
+      createElement(TextEditOverlay, {
+        node: textNode(BODY),
+        scale: 1,
+        onCommit,
+        onCancel: vi.fn(),
+        onContextMenu: vi.fn(),
+      }),
+    )
+    const editor = makeSelectable(container.querySelector('.slide-text-editor') as HTMLElement)
+    const words = editor.textContent
+    const marks = () => editor.querySelectorAll('[data-redact]').length
+    for (const word of ['Call', SECRET]) {
+      const ctx = actionCtx()
+      selectText(editor, word)
+      rightClick(editor)
+      act(() => redactActions.hideText(ctx))
+      act(() => void redactActions.applyRedaction(ctx, LABEL))
+      expect(marks()).toBe(1)
+      selectText(editor, word)
+      rightClick(editor)
+      act(() => redactActions.showText(ctx))
+      expect(marks()).toBe(0)
+      expect(editor.textContent).toBe(words)
+    }
+    // a word, then the sentence around it: shown together, both marks go
+    for (const label of ['name', 'rest']) {
+      const ctx = actionCtx()
+      if (label === 'name') selectText(editor, 'Call')
+      else window.getSelection()!.selectAllChildren(editor)
+      rightClick(editor)
+      act(() => redactActions.hideText(ctx))
+      act(() => void redactActions.applyRedaction(ctx, label))
+    }
+    window.getSelection()!.selectAllChildren(editor)
+    rightClick(editor)
+    act(() => redactActions.showText(actionCtx()))
+    expect(marks()).toBe(0)
+    expect(editor.textContent).toBe(words)
+  })
+
   it('a marked run survives being reopened and edited: the model keeps the mark', () => {
     // The engine rewrites u from the model, and the editor DOM is authoritative on
     // commit, so an editor that did not restore the mark would drop it the moment
