@@ -1033,7 +1033,9 @@ export async function applyDocOps(
         ? await findReplaceInStories(doc, op, story.scopes, {
             tracked: !!opts.trackAuthor,
             validate: (bodyOp) => {
-              const check = doc.mods.ops.executeOps(doc.editor, [bodyOp], { dryRun: true })
+              const check = doc.mods.ops.executeOps(doc.editor, [bodyOp], {
+                validateOnly: true,
+              })
               return check.ok ? null : (check.error ?? 'invalid op')
             },
             runBody: async (bodyOp) => {

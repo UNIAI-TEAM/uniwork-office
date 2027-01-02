@@ -2388,13 +2388,6 @@ function executeSyncTool(
         styles: extras?.styles,
       })
       if (!outcome.ok) return fail(t('aiSumApplyCommands'), outcome.error ?? 'op execution failed')
-      if (dryRun) {
-        return {
-          output: `Dry run: ${outcome.plan?.length ?? 0} op(s) valid, nothing applied.\n${(outcome.plan ?? []).join('\n')}`,
-          mutated: false,
-          summary: t('aiSumApplyCommands'),
-        }
-      }
       const changed = outcome.results.reduce((sum, r) => sum + r.changed, 0)
       const skippedDeleted = outcome.results.reduce((sum, r) => sum + (r.skippedDeleted ?? 0), 0)
       // explicit model-facing note so it stops retrying deletions of already-deleted text
@@ -2402,6 +2395,13 @@ function executeSyncTool(
         skippedDeleted > 0
           ? `\nNote: ${skippedDeleted} matched target(s) were skipped because that text is a pending tracked deletion (already struck through). It is not current content — do not try to delete or replace it again; the user accepts/rejects revisions in the Review tab.`
           : ''
+      if (dryRun) {
+        return {
+          output: `Dry run: ${outcome.plan?.length ?? 0} op(s) valid, nothing applied.\n${(outcome.plan ?? []).join('\n')}\nThe real run would answer: ${outcome.summary}${deletedNote}`,
+          mutated: false,
+          summary: t('aiSumApplyCommands'),
+        }
+      }
       return {
         output: outcome.summary + deletedNote,
         mutated: changed > 0,

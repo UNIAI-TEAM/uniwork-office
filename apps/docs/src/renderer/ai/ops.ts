@@ -110,8 +110,10 @@ export interface OpContext {
   source?: 'ai' | 'ui'
   /** flag changed blocks with the yellow AI highlight (default: only for source 'ai') */
   markAi?: boolean
-  /** validate and plan only; nothing is dispatched */
+  /** run the whole batch and answer as the real run would; nothing is dispatched */
   dryRun?: boolean
+  /** look at the shape of the ops only, not at the document */
+  validateOnly?: boolean
   /** style catalog for applyStyle (ids, heading levels, pending define_style entries) */
   styles?: AiStyleAccess
 }
@@ -134,7 +136,7 @@ export interface ExecuteOutcome {
   results: OpResult[]
   summary: string
   error?: string
-  /** one line per op, in order (always on success, alone on dryRun) */
+  /** one line per op, in order (always on success, alone on validateOnly) */
   plan?: string[]
 }
 
@@ -1763,7 +1765,7 @@ const failure = (error: string): ExecuteOutcome => ({ ok: false, results: [], su
 /**
  * Validate every op, then apply the batch as one transaction. Any invalid op
  * rejects the whole batch (atomic) with every error listed, each followed by
- * the op's usage line; dryRun stops after planning.
+ * the op's usage line; dryRun stops before the document is touched.
  */
 export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): ExecuteOutcome {
   if (!Array.isArray(ops) || ops.length === 0) return failure('ops must be a non-empty array')
@@ -1795,7 +1797,7 @@ export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): E
       `${errors.join('\n')}\nNothing was applied (atomic): fix the op(s) and resend the whole batch.`,
     )
   }
-  if (ctx.dryRun) return { ok: true, results: [], summary: '', plan }
+  if (ctx.validateOnly) return { ok: true, results: [], summary: '', plan }
 
   const tr = editor.state.tr
   const schema = editor.schema
@@ -1816,7 +1818,7 @@ export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): E
     return failure(e instanceof Error ? e.message : String(e))
   }
 
-  if (tr.steps.length > 0) {
+  if (tr.steps.length > 0 && !ctx.dryRun) {
     // intent record for consumers downstream of the Step stream (journal, analytics)
     tr.setMeta('docsOps', { source: ctx.source ?? 'ai', ops: planned.map(([op]) => op.op) })
     // route through the TrackChanges recorder so AI format/text edits become

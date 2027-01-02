@@ -158,6 +158,19 @@ describe('a write of the model that would take away a withheld word', () => {
     await refused(editor, () => ops(editor, batch, { track: true }), 'block 1')
   })
 
+  it('a dry run answers what the real run would', async () => {
+    const editor = await open(p(run('Before')), CALL)
+    const gone = { op: 'deleteBlocks', target: { blockIndexes: [1] } }
+    const dry = (op: unknown) => tool(editor, 'apply_ops', { ops: [op], dryRun: true })
+    await refused(editor, () => dry(gone), 'block 1')
+    const before = editor.state.doc
+    const out = await dry({ op: 'findReplace', find: 'Before', replace: 'After' })
+    expect(out.isError, out.output).toBeFalsy()
+    expect(out.output).toContain('nothing applied')
+    expect(out.mutated).toBe(false)
+    expect(editor.state.doc).toBe(before)
+  })
+
   it('deleteTableRow and deleteTableColumn', async () => {
     const a = p(run('a'))
     const editor = await open(table([a, a], [a, CALL]), p())

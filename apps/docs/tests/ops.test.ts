@@ -994,7 +994,7 @@ describe('op registry contract', () => {
     expect(AGENT_SYSTEM_PROMPT).not.toContain('apply_commands')
   })
 
-  it('dryRun validates and plans without touching the document', () => {
+  it('dryRun says what the real run does, without touching the document', () => {
     const editor = createEditor(fixtureDoc())
     const before = JSON.stringify(editor.getJSON())
     const outcome = executeOps(
@@ -1010,8 +1010,13 @@ describe('op registry contract', () => {
       '#0 setFont {"nodeType":"docHeading"}',
       '#1 deleteBlocks {"blockIndexes":[3]}',
     ])
-    expect(outcome.results).toEqual([])
     expect(JSON.stringify(editor.getJSON())).toBe(before)
+    const real = executeOps(editor, [
+      { op: 'setFont', target: { nodeType: 'docHeading' }, color: '#ff0000' },
+      { op: 'deleteBlocks', target: { blockIndexes: [3] } },
+    ])
+    expect(outcome.results).toEqual(real.results)
+    expect(outcome.summary).toBe(real.summary)
   })
 
   it('colors accept #RRGGBB in any case and are stored as upper-case hex without the hash', () => {
