@@ -35,6 +35,8 @@ export const ru = {
   undo: 'Отменить',
   undone: 'Отменено',
   noUndo: 'Это изменение нельзя отменить отсюда.',
+  undoKeysDocument: 'Чтобы отменить, щёлкните документ и нажмите {keys}.',
+  undoKeysSheet: 'Чтобы отменить, щёлкните лист и нажмите {keys}.',
   undoFailed: 'Не удалось отменить.',
   pendingQuestion: 'Составить текст: {title}',
   answering: 'Mind отвечает…',

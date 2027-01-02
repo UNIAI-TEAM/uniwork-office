@@ -120,6 +120,7 @@ function timeOf(createdAt: string | undefined, lang: string): string {
 export function AskUniTurn({
   message,
   streaming = false,
+  waiting = false,
   conversationId,
   thinking = '',
   proposalState,
@@ -132,6 +133,8 @@ export function AskUniTurn({
 }: {
   message: AskUniTurnMessage
   streaming?: boolean
+  /** the running turn waits for the person: nothing says it is thinking or writing */
+  waiting?: boolean
   conversationId?: string | null
   /** the live turn's current thinking summary */
   thinking?: string
@@ -194,6 +197,7 @@ export function AskUniTurn({
   const stored =
     !streaming && !!conversationId && !message.id.startsWith('pending-') && message.id !== 'live'
   const steps = message.steps ?? []
+  const running = streaming && !waiting
   // the rows show once the turn has ended; each names the stored answer it belongs to
   const proposals = !streaming && conversationId ? (message.proposals ?? []) : []
   return (
@@ -203,8 +207,8 @@ export function AskUniTurn({
         <span>{headed(t('askUniUni'))}</span>
       </p>
       <div className="askuni-v2-answer">
-        {steps.length > 0 || (streaming && thinking) ? (
-          <AskUniSteps steps={steps} running={streaming} writing={hasText} thinking={thinking} />
+        {steps.length > 0 || (running && thinking) ? (
+          <AskUniSteps steps={steps} running={running} writing={hasText} thinking={thinking} />
         ) : null}
         {hasText ? (
           <AnswerBody
@@ -215,7 +219,7 @@ export function AskUniTurn({
           />
         ) : null}
         {noticeKey ? <p className="askuni-v2-notice">{t(noticeKey)}</p> : null}
-        {streaming && !hasText && steps.length === 0 && !thinking ? (
+        {running && !hasText && steps.length === 0 && !thinking ? (
           <p className="askuni-v2-working">
             <span className="askuni-v2-dots" aria-hidden="true">
               <span />

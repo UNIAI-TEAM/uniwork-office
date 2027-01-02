@@ -35,6 +35,8 @@ export const he = {
   undo: 'ביטול',
   undone: 'בוטל',
   noUndo: 'לא ניתן לבטל את השינוי הזה מכאן.',
+  undoKeysDocument: 'כדי לבטל, לחצו במסמך ואז הקישו {keys}.',
+  undoKeysSheet: 'כדי לבטל, לחצו בגיליון ואז הקישו {keys}.',
   undoFailed: 'לא ניתן לבטל.',
   pendingQuestion: 'ניסוח התוכן: {title}',
   answering: 'Mind עונה…',

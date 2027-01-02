@@ -35,6 +35,8 @@ export const nl = {
   undo: 'Ongedaan maken',
   undone: 'Ongedaan gemaakt',
   noUndo: 'Deze wijziging kan hier niet ongedaan worden gemaakt.',
+  undoKeysDocument: 'Klik in het document en druk op {keys} om dit ongedaan te maken.',
+  undoKeysSheet: 'Klik in het werkblad en druk op {keys} om dit ongedaan te maken.',
   undoFailed: 'Ongedaan maken is niet gelukt.',
   pendingQuestion: 'Inhoud opstellen: {title}',
   answering: 'Mind antwoordt…',

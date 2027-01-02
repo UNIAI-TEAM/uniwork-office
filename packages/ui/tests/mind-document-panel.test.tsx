@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from 'react'
+import { act, createElement } from 'react'
 import { MindRouteError } from '@genoffice/agent-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -113,6 +113,40 @@ describe('mind document panel', () => {
     await panel.render()
     expect(panel.button(vt('undo'))).toBeNull()
     expect(panel.text()).toContain(vt('noUndo'))
+  })
+
+  it('sends the person to the editor’s undo key where only that still takes the turn back', async () => {
+    const { host } = fakeHost({}, [
+      { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
+    ])
+    host.routes.segments[1] = [answer('Đã thêm cột T12.')]
+    const port = { ...editor(true), undoable: () => false, undoKeys: () => 'document' as const }
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+
+    expect(panel.text()).toContain(vt('undoKeysDocument', { keys: 'Ctrl+Z' }))
+    expect(panel.text()).not.toContain(vt('noUndo'))
+    expect(panel.button(vt('undo'))).toBeNull()
+  })
+
+  it.each([
+    ['before any words', []],
+    ['after some words', [delta(2, 'Đang xem bảng')]],
+  ])('says nothing is running while a card waits for the person, %s', async (_, words) => {
+    const { host } = fakeHost({}, [
+      {
+        frames: [runFrame(1), ...words, clientTools(3, 1, [{ id: 'a', name: 'add_column' }])],
+      },
+    ])
+    const port = editor(true)
+    // the tool that asks the person does not return until they answer
+    port.skill = { ...port.skill, executeTool: () => new Promise<never>(() => {}) }
+    panel = await mountPanel({ host, editor: port })
+    await panel.say('Thêm cột tháng 12')
+    expect(panel.el.querySelectorAll('.askuni-v2-working')).not.toHaveLength(0)
+
+    await panel.render({ asking: createElement('p', null, 'Gửi cho ai?') })
+    expect(panel.el.querySelectorAll('.askuni-v2-working')).toHaveLength(0)
   })
 
   it.each([

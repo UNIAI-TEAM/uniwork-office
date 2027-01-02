@@ -35,6 +35,8 @@ export const pl = {
   undo: 'Cofnij',
   undone: 'Cofnięto',
   noUndo: 'Tej zmiany nie można stąd cofnąć.',
+  undoKeysDocument: 'Aby to cofnąć, kliknij dokument i naciśnij {keys}.',
+  undoKeysSheet: 'Aby to cofnąć, kliknij arkusz i naciśnij {keys}.',
   undoFailed: 'Nie udało się cofnąć.',
   pendingQuestion: 'Przygotuj treść: {title}',
   answering: 'Mind odpowiada…',

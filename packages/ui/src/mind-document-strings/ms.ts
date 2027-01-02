@@ -35,6 +35,8 @@ export const ms = {
   undo: 'Buat asal',
   undone: 'Dibuat asal',
   noUndo: 'Perubahan ini tidak dapat dibuat asal dari sini.',
+  undoKeysDocument: 'Untuk membuat asal, klik dokumen dan tekan {keys}.',
+  undoKeysSheet: 'Untuk membuat asal, klik helaian dan tekan {keys}.',
   undoFailed: 'Tidak dapat dibuat asal.',
   pendingQuestion: 'Draf kandungan: {title}',
   answering: 'Mind sedang menjawab…',

@@ -34,6 +34,8 @@ export interface MindWork {
   undoFailed: boolean
   /** the turn changed the file, and the editor cannot take it back now */
   noUndo: boolean
+  /** with `noUndo`: the editor's own undo key still takes the turn back, in this place */
+  undoKeys?: 'document' | 'sheet' | undefined
   /** what the editor said its undo could not take back */
   undoNote?: string | undefined
 }
@@ -60,7 +62,7 @@ export interface MindCardWaiting {
 }
 
 /** what is kept of it: whether it can be undone is asked each time it is drawn */
-interface WorkState extends Omit<MindWork, 'undo' | 'noUndo'> {
+interface WorkState extends Omit<MindWork, 'undo' | 'noUndo' | 'undoKeys'> {
   /** how to take back the turn that is over and may have changed the file */
   point: Point | null
 }
@@ -122,6 +124,8 @@ const isNotice = (notice: string | undefined): notice is AskUniV2Notice =>
 interface Point {
   /** whether the file can be put back to it now; undefined when it never left it */
   reachable(): boolean | undefined
+  /** where the editor's undo key still gets there, asked when it is not reachable */
+  keys(): MindWork['undoKeys']
   goBack(): ReturnType<NonNullable<MindEditorPort['undo']>>
 }
 
@@ -286,6 +290,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             if (mutated && editor?.undo && snapshot !== undefined) {
               point = {
                 reachable: () => (editor.undoable ? editor.undoable(snapshot) : true),
+                keys: () => editor.undoKeys?.(snapshot),
                 goBack: () => editor.undo!(snapshot),
               }
               if (answer) points.current.set(answer, point)
@@ -400,6 +405,7 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
     ...told,
     undo: last && reachable ? () => takeBack(last, live.current.answer) : null,
     noUndo: reachable === false,
+    undoKeys: reachable === false ? last!.keys() : undefined,
   }
 
   const rollBack = (messageId: string): (() => void) | undefined => {

@@ -448,6 +448,7 @@ export function AskUniThread({
           key={liveMessage.id}
           message={liveMessage}
           streaming={streaming}
+          waiting={waiting}
           conversationId={conversationId}
           thinking={state.thinking}
           proposalState={proposalState}
