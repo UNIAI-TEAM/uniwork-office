@@ -219,7 +219,10 @@ describe('charts of the 2014 extension', () => {
   it('refuse an edit that would drop a series the model does not hold', async () => {
     const opened = await deck()
     const { elementId } = addExtended(opened, 2)
-    expect(editChartElement(opened, 0, elementId, { title: 'Renamed' })).toBe(false)
+    const data = { categories: ['a', 'b'], series: [{ name: 's0', values: [9, 9] }] }
+    expect(editChartElement(opened, 0, elementId, data)).toBe(false)
+    // a title is written in place, so it drops nothing
+    expect(editChartElement(opened, 0, elementId, { title: 'Renamed' })).toBe(true)
     expect(opened.archive.readText('ppt/charts/chartEx1.xml')!.match(/<cx:series\b/g)).toHaveLength(
       2,
     )

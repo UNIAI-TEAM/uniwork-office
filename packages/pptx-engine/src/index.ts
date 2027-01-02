@@ -180,7 +180,7 @@ import {
 } from './chart-subkind'
 import { bubbleSizeHeaderRefs, workbookCellTexts } from './chart-workbook-read'
 import { buildChartexPartXml, retitleChartexPartXml } from './chartex-build'
-import { chartexHoldsMore } from './chartex'
+import { parseChartExXml } from './chartex'
 import { parseLayoutPlaceholders, placeholderSpXml, prepareInsertSlideWithLayout } from './layout'
 import {
   chooseLayout,
@@ -4612,14 +4612,13 @@ export function editChartElement(
     slide.structureDirty = true
     return true
   }
-  // Anything else rebuilds the part from the model, which holds one series of most of these
-  // kinds, one category level and a value per category: refuse what would drop the rest
-  if (
-    chartex &&
-    (chartexHoldsMore(archive.readText(sourcePath) ?? '', existing) ||
-      (kind !== 'boxWhisker' && series.length > 1))
-  )
-    return false
+  // Anything else rebuilds the part from its data: refuse where it holds more than the
+  // builder writes, or where the edit brings a series the layout would not read back
+  if (chartex) {
+    const standing = parseChartExXml(archive.readText(sourcePath) ?? '')
+    if (!standing || standing.holdsMore || (kind !== 'boxWhisker' && series.length > 1))
+      return false
+  }
   const chartPath = ensureOwnedChartPart(opened, slide, found)
   if (!chartPath) return false
   if (isChartexKind(kind)) {

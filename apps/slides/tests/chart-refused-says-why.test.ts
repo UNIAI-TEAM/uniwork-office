@@ -132,15 +132,20 @@ describe('a box and whisker with two series', () => {
 })
 
 describe('an ordinary chart of the same layouts', () => {
-  it.each(['waterfall', 'histogram', 'boxWhisker', 'sunburst'] as const)(
-    '%s opens Edit Data and takes a type change',
-    async (kind) => {
-      const { ctx, editChart } = harness(await chart(kind))
-      await openChartDataDialog(ctx)
-      expect(ctx.setChartDataDialogOpen).toHaveBeenCalledWith(true)
-      await onEditChart(ctx, { kind: 'funnel' })
-      expect(editChart).toHaveBeenCalled()
-      expect(ctx.setStatus).not.toHaveBeenCalled()
-    },
-  )
+  it.each([
+    'waterfall',
+    'funnel',
+    'treemap',
+    'sunburst',
+    'boxWhisker',
+    'histogram',
+    'pareto',
+  ] as const)('%s opens Edit Data and takes a type change', async (kind) => {
+    const { ctx, editChart } = harness(await chart(kind))
+    await openChartDataDialog(ctx)
+    expect(ctx.setChartDataDialogOpen).toHaveBeenCalledWith(true)
+    await onEditChart(ctx, { kind: 'treemap' })
+    expect(editChart).toHaveBeenCalled()
+    expect(ctx.setStatus).not.toHaveBeenCalled()
+  })
 })

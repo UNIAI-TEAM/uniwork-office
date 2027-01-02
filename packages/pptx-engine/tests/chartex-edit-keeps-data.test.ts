@@ -190,16 +190,115 @@ describe.each([
   })
 })
 
+const LAYOUTS = [
+  'waterfall',
+  'funnel',
+  'treemap',
+  'sunburst',
+  'boxWhisker',
+  'histogram',
+  'pareto',
+] as const
+
 describe('a chart the app inserted, as it comes', () => {
-  it.each(['waterfall', 'histogram'] as const)(
-    '%s takes new data, then another type',
-    async (kind) => {
-      const opened = await deck(kind)
-      const data = { categories: CATEGORIES, series: [{ name: 'Amount', values: [5, 6, 7] }] }
-      expect(editChartElement(opened, 0, chartOf(opened).id, data)).toBe(true)
-      const again = await openPptx(await savePptx(opened))
-      expect(chartOf(again).chart.series[0]!.values).toEqual([5, 6, 7])
-      expect(editChartElement(again, 0, chartOf(again).id, { kind: 'treemap' })).toBe(true)
-    },
-  )
+  it.each(LAYOUTS)('%s takes new data, then another type, after each reopen', async (kind) => {
+    const data = {
+      categories: ['Đầu kỳ', 'R&D <net>', 'Owner\'s "cut"'],
+      series: [{ name: 'Số & tiền', values: [5.5, -6, 7000000] }],
+    }
+    const opened = await deck(kind)
+    expect(chartOf(opened).chart.holdsMore).toBeUndefined()
+    expect(editChartElement(opened, 0, chartOf(opened).id, data)).toBe(true)
+    const again = await openPptx(await savePptx(opened))
+    expect(chartOf(again).chart.holdsMore).toBeUndefined()
+    expect(chartOf(again).chart.series[0]!.values).toEqual([5.5, -6, 7000000])
+    // and once more on the same data, now that the part is one this edit wrote
+    expect(editChartElement(again, 0, chartOf(again).id, data)).toBe(true)
+    const other = kind === 'treemap' ? 'sunburst' : 'treemap'
+    const third = await openPptx(await savePptx(again))
+    expect(editChartElement(third, 0, chartOf(third).id, { kind: other })).toBe(true)
+    const last = await openPptx(await savePptx(third))
+    expect(chartOf(last).chart.kind).toBe(other)
+    expect(chartOf(last).chart.holdsMore).toBeUndefined()
+  })
+})
+
+/** What a file can hold that the builder never writes; none of these is named in the code */
+const EXTRAS: Array<[string, NewChartKind, (xml: string) => string]> = [
+  [
+    'data labels',
+    'waterfall',
+    after(
+      '</cx:txData></cx:tx>',
+      '<cx:dataLabels pos="outEnd"><cx:visibility value="1"/></cx:dataLabels>',
+    ),
+  ],
+  [
+    'an axis title',
+    'waterfall',
+    (xml) =>
+      xml.replace(
+        '<cx:tickLabels/></cx:axis>',
+        '<cx:title><cx:tx><cx:rich><a:bodyPr/><a:p><a:r><a:t>Months</a:t></a:r></a:p></cx:rich></cx:tx></cx:title><cx:tickLabels/></cx:axis>',
+      ),
+  ],
+  [
+    'another quartile method',
+    'boxWhisker',
+    (xml) => xml.replace('quartileMethod="exclusive"', 'quartileMethod="inclusive"'),
+  ],
+  ['another legend position', 'funnel', (xml) => xml.replace('pos="b" align', 'pos="r" align')],
+  ['another gap width', 'funnel', (xml) => xml.replace('gapWidth="0.06"', 'gapWidth="0.5"')],
+  [
+    'a series id',
+    'treemap',
+    (xml) => xml.replace('<cx:series layoutId', '<cx:series uniqueId="{1}" layoutId'),
+  ],
+  [
+    'a number format',
+    'histogram',
+    (xml) => xml.replace('formatCode="General"', 'formatCode="0.00"'),
+  ],
+  [
+    'a run property in the title',
+    'sunburst',
+    (xml) => xml.replace('<a:r><a:t>', '<a:r><a:rPr b="1"/><a:t>'),
+  ],
+  [
+    'an element nobody knows',
+    'pareto',
+    (xml) =>
+      xml.replace('</cx:chartSpace>', '<cx:extLst><cx:ext uri="x"/></cx:extLst></cx:chartSpace>'),
+  ],
+]
+
+describe.each(EXTRAS)('a file part with %s', (_name, kind, shape) => {
+  it('refuses new data and another type, and still takes a title', async () => {
+    const opened = await reshaped(await deck(kind), shape)
+    expect(chartOf(opened).chart.holdsMore).toBe(true)
+    const before = await savedPart(opened)
+    const id = chartOf(opened).id
+    expect(editChartElement(opened, 0, id, { categories: CATEGORIES, series: ONE })).toBe(false)
+    expect(
+      editChartElement(opened, 0, id, { kind: kind === 'treemap' ? 'funnel' : 'treemap' }),
+    ).toBe(false)
+    expect(await savedPart(opened)).toBe(before)
+    expect(editChartElement(opened, 0, id, { title: 'Renamed' })).toBe(true)
+  })
+})
+
+describe('a file part the builder could have written', () => {
+  it.each([
+    [
+      'laid out over several lines',
+      (xml: string) => xml.replace(/></g, (m, at) => (xml[at - 1] === 'v' ? m : '>\n  <')),
+    ],
+    ['without a legend', (xml: string) => xml.replace(/<cx:legend\b[^>]*\/>/, '')],
+    ['without a title', withoutTitle],
+  ])('%s takes new data', async (_name, shape) => {
+    const opened = await reshaped(await deck('waterfall'), shape)
+    expect(chartOf(opened).chart.holdsMore).toBeUndefined()
+    const data = { categories: CATEGORIES, series: ONE }
+    expect(editChartElement(opened, 0, chartOf(opened).id, data)).toBe(true)
+  })
 })
