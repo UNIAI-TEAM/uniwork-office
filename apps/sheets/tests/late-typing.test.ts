@@ -242,7 +242,7 @@ function bootWorkbook(rows = ROWS, inFile = placeName) {
   const undo = async () => {
     await answer(univerAPI.executeCommand('univer.command.undo'))
   }
-  return { univer, univerAPI, worksheet, begin, answer, kept, undo, onRead }
+  return { univer, univerAPI, worksheet, begin, answer, kept, undo, onRead, reads: () => asked }
 }
 
 const open: Univer[] = []
@@ -346,9 +346,9 @@ it('a sort moves nothing when a cell of it was typed over while it read the rows
 })
 
 it.each([
-  ['a colour is undone', 'typed', null],
-  ['the colour of a formula is undone', null, '=E1'],
-])('a typed cell stays when %s over it', async (_name, value, formula) => {
+  ['a colour is undone', 'typed', null, 'typed'],
+  ['the colour of a formula is undone', null, '=E1', '=E1'],
+])('a typed cell stays when %s over it', async (_name, value, formula, stored) => {
   const { worksheet, begin, answer, kept, undo } = boot()
   worksheet.getRange('E1:E2').setValues([['new'], ['new']])
   const { done } = await begin({
@@ -363,7 +363,7 @@ it.each([
   cell.setBackgroundColor('#ff0000')
   await undo()
   await answer(done)
-  expect([1998, 1999, 2000].map((row) => kept(row, 0))).toEqual(['new', value ?? formula, 'new'])
+  expect([1998, 1999, 2000].map((row) => kept(row, 0))).toEqual(['new', stored, 'new'])
 })
 
 it('a cell whose typing is undone is written, also when the same was typed twice', async () => {
@@ -452,8 +452,10 @@ describe('cells are hidden from Mind while its change waits for the rows', () =>
   })
 })
 
-it('the undo of a sort brings formatted text back', async () => {
-  const inFile: FileValue = (row, column) => (column === 0 ? ROWS - row : `name ${row}`)
+it('formatted text goes through a sort, its undo and its redo', async () => {
+  // the first two rows change places; the cell keeps the plain value it had before
+  const inFile: FileValue = (row, column) =>
+    column === 0 ? (row < 2 ? 2 - row : row + 1) : `name ${row}`
   const { univerAPI, worksheet, begin, answer, kept, undo } = boot(ROWS, inFile)
   const rich = univerAPI.newRichText().insertText('formatted').setStyle(0, 4, { bl: 1 })
   const op = { ...source, op: 'sort_range', range: 'A1:B3000', byColumn: 'A', order: 'asc' }
@@ -465,9 +467,12 @@ it('the undo of a sort brings formatted text back', async () => {
   const { done } = await begin(op as never, false)
   expect(await answer(done)).toMatchObject({ ok: true })
   expect(text()).toBeUndefined()
+  expect([0, 1].map((row) => kept(row, 1))).toEqual(['name 1', 'formatted'])
   await undo()
   expect(text()).toContain('formatted')
-  expect(kept(0, 1)).toBe('formatted')
+  expect([0, 1].map((row) => kept(row, 1))).toEqual(['formatted', 'name 1'])
+  await answer(univerAPI.executeCommand('univer.command.redo'))
+  expect([0, 1].map((row) => kept(row, 1))).toEqual(['name 1', 'formatted'])
 })
 
 describe('a sort of more rows than are loaded at once', () => {
@@ -475,9 +480,10 @@ describe('a sort of more rows than are loaded at once', () => {
   const SORT = `A1:B${MANY}`
   const all = (at: (row: number) => unknown) => Array.from({ length: MANY }, (_, row) => at(row))
 
-  it.each([1, 3, 5, 6, 7])('loses no row to what is typed at read %i', async (when) => {
+  // the file gives the range in three pieces, then the rows on screen
+  it.each([1, 2, 3, 4])('loses no row to what is typed at read %i', async (when) => {
     const inFile: FileValue = (row, column) => (column === 0 ? row : `name ${row}`)
-    const { worksheet, begin, answer, kept, onRead } = boot(MANY, inFile)
+    const { worksheet, begin, answer, kept, onRead, reads } = boot(MANY, inFile)
     const inCell = (row: number) => kept(row, 1) ?? inFile(row, 1)
     let under: unknown
     const type = () => {
@@ -490,7 +496,7 @@ describe('a sort of more rows than are loaded at once', () => {
     const op = { ...source, op: 'sort_range', range: SORT, byColumn: 'A', order: 'desc' }
     const { done } = await begin(op as never)
     await answer(done)
-    if (under === undefined) type()
+    expect(reads()).toBe(4)
     expect(inCell(0)).toBe('typed')
     const there = new Set(all(inCell))
     expect(all((row) => inFile(row, 1)).filter((name) => !there.has(name))).toEqual([under])

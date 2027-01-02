@@ -1702,15 +1702,12 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
               )
             }
             const raw = rawCells[row - chunk.startRow]?.[column - chunk.startColumn]
-            // rich cells materialize no v anywhere — degrade to their
-            // dataStream text, like copy_range / find_replace
-            const isRich = raw?.p != null && raw?.v == null
+            // formatted text is what the cell shows and what is saved of it; a plain
+            // value beside it is the one it had before
+            const text = richCellText(raw)
             sortCells[row - bounds.startRow]![column - bounds.startColumn] = {
-              v:
-                (raw?.v as string | number | boolean | null | undefined) ??
-                (isRich ? richCellText(raw) : null) ??
-                null,
-              t: isRich ? null : (raw?.t ?? null),
+              v: text ?? (raw?.v as string | number | boolean | null | undefined) ?? null,
+              t: text === null ? (raw?.t ?? null) : null,
               p: raw?.p ?? null,
             }
           }
