@@ -773,4 +773,7 @@ export const zhTW = {
   appSampleSentence: '那隻敏捷的棕毛狐狸躍過那隻懶狗。',
   appFontColorUnderline: '色彩與底線',
   appParaAsianCharSpacing: '字元間距',
+  appAutoCrop: '自動裁剪',
+  appCropMenu: '裁剪',
+  appFormatPicture: '設定圖片格式…',
 } satisfies Record<keyof typeof zh, string>

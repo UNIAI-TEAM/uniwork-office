@@ -800,4 +800,7 @@ export const id = {
   appSampleSentence: 'Rubah cokelat yang gesit melompati anjing yang malas.',
   appFontColorUnderline: 'Warna & garis bawah',
   appParaAsianCharSpacing: 'Jarak Karakter',
+  appAutoCrop: 'Pangkas Otomatis',
+  appCropMenu: 'Pangkas',
+  appFormatPicture: 'Format Gambar…',
 } satisfies Record<keyof typeof zh, string>

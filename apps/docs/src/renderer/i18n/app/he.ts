@@ -778,4 +778,7 @@ export const he = {
   appSampleSentence: 'השועל החום המהיר קופץ מעל הכלב העצלן.',
   appFontColorUnderline: 'צבע וקו תחתון',
   appParaAsianCharSpacing: 'מרווח בין תווים',
+  appAutoCrop: 'חיתוך אוטומטי',
+  appCropMenu: 'חיתוך',
+  appFormatPicture: 'עיצוב תמונה…',
 } satisfies Record<keyof typeof zh, string>

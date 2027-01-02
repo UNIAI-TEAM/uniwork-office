@@ -244,6 +244,7 @@ export type MenuCommand =
   | 'insert-equation'
   | 'insert-comment'
   | 'font-dialog'
+  | 'text-effects-dialog'
   | 'paragraph-dialog'
   | 'bold'
   | 'italic'

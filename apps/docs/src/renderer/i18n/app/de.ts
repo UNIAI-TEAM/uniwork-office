@@ -817,4 +817,7 @@ export const de = {
   appSampleSentence: 'Der schnelle braune Fuchs springt über den faulen Hund.',
   appFontColorUnderline: 'Farbe und Unterstreichung',
   appParaAsianCharSpacing: 'Zeichenabstand',
+  appAutoCrop: 'Automatisch zuschneiden',
+  appCropMenu: 'Zuschneiden',
+  appFormatPicture: 'Grafik formatieren…',
 } satisfies Record<keyof typeof zh, string>

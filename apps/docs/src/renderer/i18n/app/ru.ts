@@ -803,4 +803,7 @@ export const ru = {
   appSampleSentence: 'Быстрая коричневая лиса прыгает через ленивую собаку.',
   appFontColorUnderline: 'Цвет и подчеркивание',
   appParaAsianCharSpacing: 'Межзнаковый интервал',
+  appAutoCrop: 'Автообрезка',
+  appCropMenu: 'Обрезка',
+  appFormatPicture: 'Формат рисунка…',
 } satisfies Record<keyof typeof zh, string>

@@ -818,4 +818,7 @@ export const fr = {
   appSampleSentence: 'Le rapide renard brun saute par-dessus le chien paresseux.',
   appFontColorUnderline: 'Couleur et soulignement',
   appParaAsianCharSpacing: 'Espacement des caractères',
+  appAutoCrop: 'Rognage automatique',
+  appCropMenu: 'Rogner',
+  appFormatPicture: 'Format de l’image…',
 } satisfies Record<keyof typeof zh, string>

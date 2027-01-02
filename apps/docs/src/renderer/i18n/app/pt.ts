@@ -803,4 +803,7 @@ export const pt = {
   appSampleSentence: 'A rápida raposa marrom salta sobre o cão preguiçoso.',
   appFontColorUnderline: 'Cor e sublinhado',
   appParaAsianCharSpacing: 'Espaçamento entre Caracteres',
+  appAutoCrop: 'Corte Automático',
+  appCropMenu: 'Cortar',
+  appFormatPicture: 'Formatar Imagem…',
 } satisfies Record<keyof typeof zh, string>

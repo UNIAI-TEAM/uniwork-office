@@ -797,4 +797,7 @@ export const cs = {
   appSampleSentence: 'Rychlá hnědá liška skáče přes líného psa.',
   appFontColorUnderline: 'Barva a podtržení',
   appParaAsianCharSpacing: 'Mezery mezi znaky',
+  appAutoCrop: 'Automaticky oříznout',
+  appCropMenu: 'Oříznout',
+  appFormatPicture: 'Formát obrázku…',
 } satisfies Record<keyof typeof zh, string>

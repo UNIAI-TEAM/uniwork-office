@@ -592,6 +592,12 @@ import {
   ParagraphDialog,
   type ContextMenuState,
 } from './components/ContextMenu'
+import { FormatPaneSlot } from './components/FormatPaneSlot'
+import { turnTextPaneTo } from './components/TextFormatPane'
+import { usePanelRoom } from './components/panel-room'
+import { TextEffectsDialog } from './components/TextEffectsDialog'
+import { doubleClickedPicture, watchDoubleClickOnAskButton } from './editor/picture-double-click'
+import { applyTextFx, textFillOf, textFillShownOf, textFxOf } from './editor/text-fx'
 import { RedactDialog } from './editor/RedactDialog'
 import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
 import {
@@ -1490,6 +1496,7 @@ export function App() {
   const applyHeadingLevelRef = useRef<(level: 0 | 1 | 2 | 3) => void>(() => {})
   const [showPreferences, setShowPreferences] = useState(false)
   const ribbonActionsRef = useRef<{
+    openPictureDialog?: (kind: 'crop' | 'cutout') => void
     stepFontSize?: (dir: 1 | -1) => void
     nudgeFontSize?: (dir: 1 | -1) => void
     toggleList?: (kind: 'bullet' | 'ordered') => void
@@ -1845,6 +1852,15 @@ export function App() {
   useEffect(() => window.desktop.onViewImage?.((src) => setViewImage(src)), [])
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
+  const [textEffectsTarget, setTextEffectsTarget] = useState<Editor | null>(null)
+  // Format Picture / Format Text Effects, on the right of the document
+  const [showPicturePane, setShowPicturePane] = useState(false)
+  const editorAreaRef = useRef<HTMLDivElement>(null)
+  const panelRoom = usePanelRoom(showPicturePane, editorAreaRef)
+  const openTextPane = useCallback((section?: string) => {
+    turnTextPaneTo(section)
+    setShowPicturePane(true)
+  }, [])
   const [showParaDialog, setShowParaDialog] = useState(false)
   const [phoneticGuide, setPhoneticGuide] = useState<{ editor: Editor; target: RubyTarget } | null>(
     null,
@@ -2352,6 +2368,7 @@ export function App() {
 
   /** the floating header picture selected in header editing */
   const hfPictureRef = useRef<HfFloatPick | null>(null)
+  const [hfPicture, setHfPicture] = useState<HfFloatPick | null>(null)
   /** where the picture of a strip under `at` leads, as the strip stands now */
   const hfPictureAsShown = (at: HfFloatPick['target']) =>
     hfResolveAt(at.section, at.kind, at.variant).images?.find(
@@ -8436,6 +8453,9 @@ export function App() {
         case 'font-dialog':
           if (doc) setShowFontDialog(true)
           break
+        case 'text-effects-dialog':
+          if (editor?.isEditable && doc) setTextEffectsTarget(getActiveSubEditor() ?? editor)
+          break
         case 'paragraph-dialog':
           if (doc) setShowParaDialog(true)
           break
@@ -8998,9 +9018,9 @@ export function App() {
         hfFloatEditRef.current.commit(t.section, t.kind, t.variant, t.drawing, edit),
       onSelection: (pick) => {
         hfPictureRef.current = pick
+        setHfPicture(pick)
       },
-      // no Format Picture pane to open on a double-click
-      onDoubleClick: () => {},
+      onDoubleClick: () => setShowPicturePane(true),
     })
   }, [])
   const toggleEvenOddHf = (on: boolean) => {
@@ -9132,13 +9152,28 @@ export function App() {
 
   // Word: double-clicking a picture only selects it (the press already did);
   // the image viewer stays on the context menu
-  const onDocDoubleClick = useCallback((e: ReactMouseEvent) => {
-    const target = e.target as HTMLElement
-    if (!target.closest('.doc-page')) return
-    const gap = target.closest('.page-gap-hf') as HTMLElement | null
-    if (gap) startGapHfEditRef.current(gap)
-    else hfMarginDblClickRef.current(e)
-  }, [])
+  // a double-click on a picture opens Format Picture; one in a header or footer
+  // still closed opens that part first
+  const onDocDoubleClick = useCallback(
+    (e: ReactMouseEvent) => {
+      if (editor && doubleClickedPicture(editor, getActiveSubEditor(), e.nativeEvent)) {
+        setShowPicturePane(true)
+        return
+      }
+      const target = e.target as HTMLElement
+      if (!target.closest('.doc-page')) return
+      const gap = target.closest('.page-gap-hf') as HTMLElement | null
+      if (gap) startGapHfEditRef.current(gap)
+      else hfMarginDblClickRef.current(e)
+    },
+    [editor],
+  )
+
+  useEffect(
+    () =>
+      editor ? watchDoubleClickOnAskButton(editor, () => setShowPicturePane(true)) : undefined,
+    [editor],
+  )
 
   // genoffice CLI (`open --block`, `selection`): the shell evaluates this hook
   useEffect(() => {
@@ -10815,6 +10850,7 @@ export function App() {
       <Ribbon
         aiEditLocked={uniwork.readOnly}
         actionsRef={ribbonActionsRef}
+        onOpenFormatPane={(section) => openTextPane(section)}
         quickActions={quickActions}
         mergeSource={mergeSource}
         editor={editor}
@@ -11019,7 +11055,10 @@ export function App() {
                 onEditData={() => openDataOfChart(editor)}
               />
             )}
-            <div className={rulersShown ? 'editor-area with-rulers' : 'editor-area'}>
+            <div
+              ref={editorAreaRef}
+              className={rulersShown ? 'editor-area with-rulers' : 'editor-area'}
+            >
               {rulersShown && rulerSection && (
                 <RulerBar
                   editor={editor}
@@ -11458,6 +11497,24 @@ export function App() {
                 </button>
               </div>
             )}
+            {doc && editor && showPicturePane && (
+              <FormatPaneSlot
+                editor={editor}
+                fs={formatState}
+                theme={themeColors}
+                floating={panelRoom.room.floating}
+                section={rulerBase}
+                hfPicture={hfPicture?.target.fixed ? null : hfPicture}
+                onHfPicture={({ kind, section: si, variant, drawing }, edit) =>
+                  commitHfPictureAt(si, kind, variant, drawing, edit)
+                }
+                pictureEditAllowed={() => pictureEditAllowed.current}
+                setReplaceIcon={(replace) => setReplaceIcon(() => replace)}
+                openPictureDialog={(kind) => ribbonActionsRef.current.openPictureDialog?.(kind)}
+                nothingToCrop={() => setStatus(t('ribbonAutoCropNothing'))}
+                onClose={() => setShowPicturePane(false)}
+              />
+            )}
             {doc && !serverMode && !isReadOnlyProfile() && commentsUi.panel && (
               <CommentsPanel
                 comments={comments}
@@ -11751,6 +11808,7 @@ export function App() {
           serverComments={serverMode !== null}
           onClose={() => setCtxMenu(null)}
           onFontDialog={() => setShowFontDialog(true)}
+          onFormatPicture={() => setShowPicturePane(true)}
           onParagraphDialog={() => setShowParaDialog(true)}
           onLink={() => setShowLinkModal(true)}
           onNewComment={startNewComment}
@@ -11839,9 +11897,22 @@ export function App() {
           onSave={() => saveImageAs(viewImage)}
         />
       )}
+      {textEffectsTarget && (
+        <TextEffectsDialog
+          fx={textFxOf(textEffectsTarget)}
+          color={textFillOf(textEffectsTarget)}
+          shown={textFillShownOf(textEffectsTarget)}
+          theme={themeColors}
+          onApply={namedApply('ribbonTextEffects', (fx, color, fill) =>
+            applyTextFx(textEffectsTarget, fx, color, fill),
+          )}
+          onClose={() => setTextEffectsTarget(null)}
+        />
+      )}
       {doc && showFontDialog && (
         <FontDialog
           editor={getActiveSubEditor() ?? editor}
+          onTextEffects={() => openTextPane()}
           onDefault={saveFontDefault}
           onClose={() => setShowFontDialog(false)}
         />

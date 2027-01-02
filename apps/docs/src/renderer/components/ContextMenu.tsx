@@ -107,6 +107,7 @@ interface EditorContextMenuProps {
   onViewImage: (src: string) => void
   onSaveImageAs: (src: string) => void
   replacePicture?: (source: 'file' | 'icon' | 'clipboard') => void
+  onFormatPicture?: () => void
   onAiPreset: (instruction: string) => void
   /** List items: restart numbering / continue numbering (shown when the cursor is on a docListItem) */
   onRestartNumbering?: () => void
@@ -231,6 +232,7 @@ export function EditorContextMenu({
   onViewImage,
   onSaveImageAs,
   replacePicture,
+  onFormatPicture,
   onAiPreset,
   onRestartNumbering,
   onContinueNumbering,
@@ -666,6 +668,10 @@ export function EditorContextMenu({
             )}
           </div>
         </>
+      )}
+      {onPicture && !menu.stripPicture && onFormatPicture && (
+        // command-exempt: opens the pane on the picture under the pointer
+        <>{item(t('appFormatPicture'), { onClick: run(onFormatPicture) })}</>
       )}
       {!onPicture && (
         <>

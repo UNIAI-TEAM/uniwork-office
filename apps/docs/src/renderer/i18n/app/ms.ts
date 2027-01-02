@@ -803,4 +803,7 @@ export const ms = {
   appSampleSentence: 'Musang perang yang pantas melompati anjing yang malas.',
   appFontColorUnderline: 'Warna & garis bawah',
   appParaAsianCharSpacing: 'Jarak Aksara',
+  appAutoCrop: 'Pangkas Automatik',
+  appCropMenu: 'Pangkas',
+  appFormatPicture: 'Format Gambar…',
 } satisfies Record<keyof typeof zh, string>
