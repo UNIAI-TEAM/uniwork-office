@@ -534,6 +534,8 @@ export interface UniworkDocsHandle {
   capabilityRead(orgId: string): Promise<CapabilityRead>
   /** UNI-3062: a file or folder got another name; the Mind chats of local files follow */
   mindFileMoved(from: string, to: string): void
+  /** a view is saving its document to `to`: called before its tab takes the new path */
+  mindFileSavedAs(sender: { id: number }, to: string, viewStays?: boolean): void
   /** G5-05u: the offline library (S3 tab, the tab menu's pin/unpin, S11 refusals) */
   offline: OfflineLibraryApi
   mayRevealDownload(sender: WebContents, path: string): boolean
@@ -931,7 +933,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
   // draft previews and the view-only source files both wait for this same promise
   const previewStartupSweep = startPreviewStartupSweep(app.getPath('userData'))
   /** UNI-3062: the Mind chats of local files, once Ask UNI is registered below */
-  let mindLocal: Pick<MindLocal, 'fileMoved' | 'uploaded'> | null = null
+  let mindLocal: Pick<MindLocal, 'fileMoved' | 'savedAs' | 'uploaded'> | null = null
   const service = new UniworkDocsService({
     userDataDir: app.getPath('userData'),
     syncStore,
@@ -1703,6 +1705,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       (await askUni.checkWorkspace(workspaceId)) === null,
     aiBinding: (path) => uniworkAiBinding(service, path),
     mindFileMoved: (from, to) => mindLocal?.fileMoved(from, to),
+    mindFileSavedAs: (sender, to, viewStays) => mindLocal?.savedAs(sender, to, viewStays),
     capabilityRead: (orgId) => runtime.capabilityRead(orgId),
     offline: offlineApi,
     mayRevealDownload: (sender, path) => downloads.get(sender)?.has(path) ?? false,

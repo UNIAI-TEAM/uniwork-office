@@ -86,14 +86,14 @@ describe("a local file's panel", () => {
       stream: () => () => {},
     }
     const hosts: Array<MindDocumentHost | null | undefined> = []
-    function Panel({ path }: { path: string | null }): null {
+    function Panel({ path }: { path: string | null | undefined }): null {
       hosts.push(useAppMindHost(path))
       return null
     }
     mount(h(Panel, { path: null }))
     const first = hosts.at(-1)!
     await act(() => first.open())
-    const show = (path: string): Promise<void> =>
+    const show = (path: string | undefined): Promise<void> =>
       act(async () => {
         root!.render(h(Panel, { path }))
         await new Promise((r) => setTimeout(r, 0))
@@ -107,5 +107,11 @@ describe("a local file's panel", () => {
     await show('/c.docx')
     expect(hosts.at(-1)).not.toBe(first)
     expect(wordsOf(hosts.at(-1))).toBe('chưa gửi')
+
+    // typed over in the second panel, then a moment with no document: the later words, not the first
+    keepWords(hosts.at(-1)!, 'gõ lại')
+    await show(undefined)
+    await show('/d.docx')
+    expect(wordsOf(hosts.at(-1))).toBe('gõ lại')
   })
 })

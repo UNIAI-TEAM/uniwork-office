@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import type { MindDocumentWire } from './mind-document-client'
@@ -42,6 +42,11 @@ export interface MindLocal {
   target(sender: { id: number }): MindTarget | { code: string }
   /** a file or folder of the app got another name */
   fileMoved(from: string, to: string): void
+  /**
+   * The view's document was saved to `to`: asked before the view is told of the new name. The chat
+   * stands under both names, and the view goes on with the new one unless it keeps its file.
+   */
+  savedAs(sender: { id: number }, to: string, viewStays?: boolean): void
   /** the file at `path` became the document `documentId`, for the account `userId` */
   uploaded(userId: string, path: string, documentId: string): void
   /** before a document's panel opens: the chat its file had here becomes the document's */
@@ -54,8 +59,6 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/
 const DRAFT = /[\\/]genoffice-imports[\\/]/i
 /** a file system's clock may stand a little behind the app's */
 const SAVE_SLACK_MS = 2_000
-/** a view's new file written this lately is its own Save As, not another file opened into it */
-const SAVE_AS_MS = 30_000
 
 /** the document of one view, from when the view first showed it */
 interface Slot {
@@ -148,17 +151,6 @@ export function createMindLocal(deps: MindLocalDeps): MindLocal {
         held.unsaved.clear()
         held.path = path
         held.draft = null
-        return held
-      }
-      // Save As: the same document goes on under a new name, and the old file keeps the chat too
-      if (
-        held.path !== null &&
-        path !== null &&
-        existsSync(held.path) &&
-        savedSince(path, Math.max(held.since, Date.now() - SAVE_AS_MS))
-      ) {
-        deps.store.fileCopied(held.path, path)
-        held.path = path
         return held
       }
     }
@@ -359,6 +351,17 @@ export function createMindLocal(deps: MindLocalDeps): MindLocal {
         if (key === old) slot.path = to
         else if (key.startsWith(old + sep)) slot.path = to + slot.path.slice(from.length)
       }
+    },
+
+    savedAs(sender, to, viewStays = false) {
+      const view = deps.view(sender)
+      if (!view) return
+      const from = view.filePath && !DRAFT.test(view.filePath) ? view.filePath : null
+      if (from !== null && mindFileKey(from) === mindFileKey(to)) return
+      deps.store.fileCopied(from, to)
+      const slot = slots.get(sender.id)
+      if (from === null || viewStays || !slot?.path) return
+      if (mindFileKey(slot.path) === mindFileKey(from)) slot.path = to
     },
 
     uploaded(userId, path, documentId) {

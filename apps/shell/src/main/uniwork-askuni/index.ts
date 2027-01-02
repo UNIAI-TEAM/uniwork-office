@@ -69,7 +69,7 @@ export interface UniworkAskUniWiring {
   /** more folders whose names must not reach Mind */
   mindFolders?(): readonly string[]
   /** told the local files' side once it exists: renames and uploads are reported to it */
-  onMindLocal?(local: Pick<MindLocal, 'fileMoved' | 'uploaded'>): void
+  onMindLocal?(local: Pick<MindLocal, 'fileMoved' | 'savedAs' | 'uploaded'>): void
   /** test seam: the streaming fake's tick (default 80 ms) */
   fakeStreamDelayMs?: number
 }

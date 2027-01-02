@@ -285,6 +285,7 @@ import {
   setSheetsShellWindow,
   setSheetsLegacyOpenHook,
   setSheetsWorkbookOpenedHook,
+  setSheetsWorkbookSavedAsHook,
   startSheetsCaptureServer,
   stopSheetsSidecar,
   recoveryCopyMtime as sheetsRecoveryCopyMtime,
@@ -304,6 +305,7 @@ import {
   setSlidesExtraFileMenuItems,
   setSlidesFileMovedHook,
   setSlidesOpenedHook,
+  setSlidesSavedAsHook,
   setSlidesLegacyOpenHook,
   setSlidesHostWindowHook,
   setSlidesShellWindow,
@@ -4698,6 +4700,9 @@ function createShellWindow(): void {
   setDocsLegacyOpenHook(openLegacyFromPicker)
   setSheetsLegacyOpenHook(openLegacyFromPicker)
   setSlidesLegacyOpenHook(openLegacyFromPicker)
+  // Save As, not an open: the Mind chat of a local file goes along
+  setSheetsWorkbookSavedAsHook((wc, path) => uniworkDocs?.mindFileSavedAs(wc, path))
+  setSlidesSavedAsHook((wc, path) => uniworkDocs?.mindFileSavedAs(wc, path))
   setSheetsWorkbookOpenedHook((wc, path) => {
     if (isHiddenExport(wc.id) || isHiddenExportPath(path)) return
     manager.setTabFileFor(wc.id, path)
@@ -4716,6 +4721,7 @@ function createShellWindow(): void {
   setSlidesFileMovedHook(afterFileMoved)
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
+    uniworkDocs?.mindFileSavedAs(wc, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -4735,6 +4741,7 @@ function createShellWindow(): void {
   })
   // markdown untitled first save / Save As lands on a new path
   setMarkdownFileSavedHook((wc, path) => {
+    uniworkDocs?.mindFileSavedAs(wc, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -4743,6 +4750,7 @@ function createShellWindow(): void {
     return moved
   })
   setHtmlFileSavedHook((wc, path) => {
+    uniworkDocs?.mindFileSavedAs(wc, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -7905,6 +7913,8 @@ async function savePdfAs(tab = activePdfTarget()): Promise<void> {
       // No pending edits → a byte-identical copy
       await atomicCopyFile(tab.filePath, target)
     }
+    // the copy opens in its own tab, with the chat of the file it was made from
+    uniworkDocs?.mindFileSavedAs(tab.webContents, target, true)
     openDocumentPath(target)
   } catch (err) {
     console.error('[shell] pdf save as failed:', err)

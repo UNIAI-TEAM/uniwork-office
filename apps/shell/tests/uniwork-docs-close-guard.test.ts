@@ -59,6 +59,7 @@ function fakeManager(guarded: Array<{ id: string; path: string }>) {
     dirtyNoteTabs: () => [],
     docsTabs: () => [],
     uniworkGuardedTabs: () => guarded,
+    runningTabs: () => [],
   }
 }
 

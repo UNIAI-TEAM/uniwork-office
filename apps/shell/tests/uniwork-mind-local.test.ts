@@ -194,7 +194,7 @@ function app() {
     bindings: new Map<string, MindDocBinding>(),
   }
   const fake = createGuardedFakeIpc({ shell: () => null, editors: new Set([7, 8]) })
-  let local!: Pick<MindLocal, 'fileMoved' | 'uploaded'>
+  let local!: Pick<MindLocal, 'fileMoved' | 'savedAs' | 'uploaded'>
   const wiring: UniworkAskUniWiring = {
     profile: () => PROFILE,
     authorized: (call) => call(state.account),
@@ -376,9 +376,8 @@ describe('Mind on a local file in the app', () => {
     // the host of before still asks, in the chat it has
     await expect(unsaved.host.open()).resolves.toMatchObject({ conversation: { id: 'c1' } })
 
-    const other = file('another.docx')
-    utimesSync(other, new Date(0), new Date(0))
-    unsaved.renamed(other)
+    // one written just now, by another editor, is no more this document than an old one
+    unsaved.renamed(file('another.docx'))
     await expect(unsaved.host.sameDocument()).resolves.toBe(false)
   })
 
@@ -390,12 +389,42 @@ describe('Mind on a local file in the app', () => {
     await tab.ask('draft')
 
     const copy = file('after.docx')
+    run.local().savedAs({ id: 7 }, copy)
     tab.renamed(copy)
     await expect(tab.host.sameDocument()).resolves.toBe(true)
     const chat = { conversation: { id: 'c1' } }
     await expect(tab.host.open()).resolves.toMatchObject(chat)
     await expect(app().editor(copy).host.open()).resolves.toMatchObject(chat)
     await expect(app().editor(old).host.open()).resolves.toMatchObject(chat)
+  })
+
+  it('a file written over by Save As loses the chat it had', async () => {
+    const run = app()
+    const over = file('written over.docx')
+    const first = run.editor(over)
+    await first.host.open()
+    await first.ask('about the file written over')
+
+    const tab = run.editor(file('never asked about.docx'))
+    await tab.host.open()
+    run.local().savedAs({ id: 7 }, over)
+    tab.renamed(over)
+    await expect(app().editor(over).host.open()).resolves.toMatchObject({ conversation: null })
+  })
+
+  it('a copy saved to a tab of its own takes the chat, and the first tab stays', async () => {
+    const run = app()
+    const old = file('kept.pdf')
+    const tab = run.editor(old)
+    await tab.host.open()
+    await tab.ask('draft')
+
+    const copy = file('copy.pdf')
+    run.local().savedAs({ id: 7 }, copy, true)
+    await expect(tab.host.sameDocument()).resolves.toBe(true)
+    await expect(app().editor(copy).host.open()).resolves.toMatchObject({
+      conversation: { id: 'c1' },
+    })
   })
 
   it('a blank workbook in its temporary file is not saved yet either', async () => {

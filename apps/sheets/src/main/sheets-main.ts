@@ -1685,6 +1685,14 @@ function sanitizeAutoRenameBase(raw: string): string | null {
 }
 
 /** shell hook: a tab opened a workbook (dialog or queued path) — used for tab titles/dedupe */
+let workbookSavedAsHook: ((wc: WebContents, path: string) => void) | null = null
+/** told of a workbook written under a name, before the opened hook tells the tab of it */
+export function setSheetsWorkbookSavedAsHook(
+  fn: ((wc: WebContents, path: string) => void) | null,
+): void {
+  workbookSavedAsHook = fn
+}
+
 let workbookOpenedHook: ((wc: WebContents, path: string) => void) | null = null
 export function setSheetsWorkbookOpenedHook(
   fn: ((wc: WebContents, path: string) => void) | null,
@@ -4034,10 +4042,9 @@ export function registerSheetsIpc(): void {
     // saved path in recent files (mirrors the open hook; covers Save As + first
     // save after converting an .xls/.csv import). A CSV session's user-visible
     // file is the original .csv, not the temp copy the xlsx save landed on.
-    workbookOpenedHook?.(
-      event.sender,
-      (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath,
-    )
+    const shownPath = (csvInPlace ? session.csvSourcePath : undefined) ?? targetPath
+    workbookSavedAsHook?.(event.sender, shownPath)
+    workbookOpenedHook?.(event.sender, shownPath)
     // The file on disk now carries these edits
     clearWorkbookRecovery(targetPath)
     if (session.suggestSaveAs !== undefined) {
@@ -4186,6 +4193,7 @@ export function registerSheetsIpc(): void {
       entry.sessions.set(validatedSessionId, { ...session, path: target })
       event.sender.send(IPC_CHANNELS.workbookRenamed, basename(target))
       // Same contract as open/save: shell updates the tab title and recents
+      workbookSavedAsHook?.(event.sender, target)
       workbookOpenedHook?.(event.sender, target)
       return { renamed: true, name: basename(target) }
     },

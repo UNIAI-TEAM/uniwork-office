@@ -339,6 +339,19 @@ export function trackSlidesWebContents(wc: WebContents): void {
 }
 
 /** Shell hook: a view opened a file (including ⌘O inside a tab) — used to update tab titles and de-duplicate paths */
+let slidesSavedAsHook: ((wc: WebContents, path: string) => void) | null = null
+/** told of a deck written under a name, before the opened hook tells the tab of it */
+export function setSlidesSavedAsHook(fn: ((wc: WebContents, path: string) => void) | null): void {
+  slidesSavedAsHook = fn
+}
+
+function announceSavedAs(session: Session, path: string): void {
+  for (const id of attachedIds(session)) {
+    const wc = webContents.fromId(id)
+    if (wc && !wc.isDestroyed()) slidesSavedAsHook?.(wc, path)
+  }
+}
+
 let slidesOpenedHook: ((wc: WebContents, path: string) => void) | null = null
 export function setSlidesOpenedHook(fn: ((wc: WebContents, path: string) => void) | null): void {
   slidesOpenedHook = fn
@@ -410,6 +423,7 @@ export async function saveSessionDeckTo(
   // mirror slides:save-as: a saved deck is no longer an unsaved untitled draft
   for (const id of attachedIds(session)) dropUntitledRecovery(id)
   await pushRecent(filePath)
+  announceSavedAs(session, filePath)
   syncAttachedPaths(session, filePath)
   commitSaved(session.opened)
   if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
@@ -833,7 +847,10 @@ function hostFor(wc: WebContents): HostIO {
     saved: async ({ kind, session, path, previousPath }) => {
       if (kind === 'untitled') {
         await pushRecent(path)
-        if (sessions.get(wc.id) === session) slidesOpenedHook?.(wc, path)
+        if (sessions.get(wc.id) === session) {
+          slidesSavedAsHook?.(wc, path)
+          slidesOpenedHook?.(wc, path)
+        }
         return
       }
       autosaveBackoff.delete(path)
@@ -843,6 +860,7 @@ function hostFor(wc: WebContents): HostIO {
         // a converted legacy deck has its real home now
         forgetConvertedDocument(previousPath)
         await pushRecent(path)
+        announceSavedAs(session, path)
         syncAttachedPaths(session, path)
       }
     },
