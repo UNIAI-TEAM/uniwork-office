@@ -4018,6 +4018,11 @@ body.vib .slide-list {
   width: 96px;
 }
 
+/* "[No Sound]" is longer in other languages */
+.rb-trans-timing .gs-dd:not(:lang(en)) {
+  width: 150px;
+}
+
 .rb-anim-timing .gs-dd-btn {
   height: 22px;
 }

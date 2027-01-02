@@ -14,6 +14,13 @@ export const NEW_OBJECT_TYPES: ReadonlyArray<{ ext: NewObjectExt; label: string 
   { ext: 'docx', label: 'Microsoft Word Document' },
 ]
 
+/** what the list shows; `label` above is the object's name in the file */
+const TYPE_KEYS = {
+  xlsx: 'ribbonObjectTypeXlsx',
+  pptx: 'ribbonObjectTypePptx',
+  docx: 'ribbonObjectTypeDocx',
+} as const
+
 export function InsertObjectDialog({
   onCreate,
   onFromFile,
@@ -37,7 +44,7 @@ export function InsertObjectDialog({
           <div className="insert-object-row">
             <PickList
               label={fieldLabel(t('ribbonObjectType'))}
-              items={NEW_OBJECT_TYPES.map((type) => type.label)}
+              items={NEW_OBJECT_TYPES.map((type) => t(TYPE_KEYS[type.ext]))}
               picked={picked}
               onPick={setPicked}
               onSubmit={create}

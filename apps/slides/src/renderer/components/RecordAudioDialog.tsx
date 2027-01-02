@@ -128,7 +128,7 @@ export function RecordAudioDialog({
                 aria-describedby={failed ? errorId : undefined}
                 onClick={() => void record()}
               >
-                {t('ribbonRecord')}
+                {t('ribbonRecordAudioStart')}
               </button>
               <button
                 type="button"

@@ -81,6 +81,8 @@ export function ThemeColorsDialog({
       schemes.findIndex((s) => sameColors(s, current)),
     ),
   )
+  // Office's names are brands; the grayscale set is a word
+  const schemeLabel = (name: string) => (name === 'Grayscale' ? t('ribbonPicGrayscale') : name)
   const apply = () => {
     const scheme = schemes[picked]
     if (scheme && !sameColors(scheme, current)) onApply(scheme)
@@ -102,7 +104,9 @@ export function ThemeColorsDialog({
                   onChange={() => setPicked(i)}
                 />
                 <VariantSwatch scheme={s} />
-                {sameColors(s, current) ? `${s.name} (${t('ribbonSchemeCurrent')})` : s.name}
+                {sameColors(s, current)
+                  ? `${schemeLabel(s.name)} (${t('ribbonSchemeCurrent')})`
+                  : schemeLabel(s.name)}
               </label>
             ))}
           </div>
