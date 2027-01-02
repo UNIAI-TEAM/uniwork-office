@@ -2657,6 +2657,7 @@ export function App({
   function sheetsSkillDeps(): SheetsSkillDeps {
     return {
       getActiveSheetInfo,
+      definedNames: () => definedNameRows().names,
       aggregateRange: (sheetId, bounds, options) =>
         aggregateWorkbookRange(readContext(), sheetId, bounds, options),
       hiddenRows: (sheetId, bounds) => readHiddenRowsImpl(readContext(), bounds, sheetId),
@@ -6723,6 +6724,7 @@ export function App({
         ops,
         redactionIndexRef.current,
         getActiveSheetInfo().sheets,
+        definedNameRows().names,
       )
       if (refusal) return { ok: false, reason: refusal.reason }
       if (dryRun) {

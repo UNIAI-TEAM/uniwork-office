@@ -57,6 +57,17 @@ export function readSheetFeatures(ctx: WorkbookReadContext, sheetIdInput?: strin
   const state = ctx.lazyWorkbookRef.current
   const a1 = (range: IRange): string =>
     `${columnLabel(range.startColumn)}${range.startRow + 1}:${columnLabel(range.endColumn)}${range.endRow + 1}`
+  const holdsWithheld = (range: IRange): boolean =>
+    !redactions.isEmpty &&
+    redactions
+      .marksFor(sheetId)
+      .some(
+        (mark) =>
+          mark.startRow <= range.endRow &&
+          mark.endRow >= range.startRow &&
+          mark.startColumn <= range.endColumn &&
+          mark.endColumn >= range.startColumn,
+      )
   const lines: string[] = [`Feature state of sheet ${worksheet.getSheetName()} (id=${sheetId}):`]
 
   const fileMeta = state?.file.sheets.find((sheet) => sheet.id === sheetId)
@@ -151,10 +162,14 @@ export function readSheetFeatures(ctx: WorkbookReadContext, sheetIdInput?: strin
         const columnCriteria = filter.getColumnFilterCriteria(column)
         if (!columnCriteria) continue
         const values = (columnCriteria.filters?.filters ?? []) as string[]
+        // the kept values are the cells' own
+        const withheld = holdsWithheld({ ...bounds, startColumn: column, endColumn: column })
         criteria.push(
-          values.length > 0
-            ? `${columnLabel(column)} keeps [${values.slice(0, 10).join(', ')}${values.length > 10 ? ', …' : ''}]`
-            : `${columnLabel(column)} has custom criteria`,
+          values.length > 0 && withheld
+            ? `${columnLabel(column)} keeps ${values.length} value(s) (withheld)`
+            : values.length > 0
+              ? `${columnLabel(column)} keeps [${values.slice(0, 10).join(', ')}${values.length > 10 ? ', …' : ''}]`
+              : `${columnLabel(column)} has custom criteria`,
         )
       }
       lines.push(
@@ -177,11 +192,15 @@ export function readSheetFeatures(ctx: WorkbookReadContext, sheetIdInput?: strin
       )
       for (const rule of rules.slice(0, 20)) {
         const detail = rule.rule as unknown as Record<string, unknown>
-        const summary = ['type', 'subType', 'operator', 'value']
+        // a rule can hold the value itself, as a validation can
+        const withheld = (rule.ranges ?? []).some(holdsWithheld)
+        const summary = ['type', 'subType', 'operator', ...(withheld ? [] : ['value'])]
           .filter((key) => detail[key] !== undefined)
           .map((key) => `${key}=${JSON.stringify(detail[key])}`)
           .join(' ')
-        lines.push(`- ${(rule.ranges ?? []).map(a1).join(',')}: ${summary}`)
+        lines.push(
+          `- ${(rule.ranges ?? []).map(a1).join(',')}: ${summary}${withheld && detail.value !== undefined ? ' (withheld)' : ''}`,
+        )
       }
       if (rules.length > 20) lines.push(`- …${rules.length - 20} more`)
     }
@@ -204,19 +223,14 @@ export function readSheetFeatures(ctx: WorkbookReadContext, sheetIdInput?: strin
         // to be reported (the model must not break it), but on a range holding
         // withheld cells the formulas are dropped: their shape is the only part
         // that is not the reader's data.
-        const covered = redactions.isEmpty
-          ? false
-          : rangeList.some((range) =>
-              redactions
-                .marksFor(sheetId)
-                .some(
-                  (mark) =>
-                    mark.startRow <= range.getLastRow() &&
-                    mark.endRow >= range.getRow() &&
-                    mark.startColumn <= range.getLastColumn() &&
-                    mark.endColumn >= range.getColumn(),
-                ),
-            )
+        const covered = rangeList.some((range) =>
+          holdsWithheld({
+            startRow: range.getRow(),
+            endRow: range.getLastRow(),
+            startColumn: range.getColumn(),
+            endColumn: range.getLastColumn(),
+          }),
+        )
         const parts = [rule.type, rule.operator, rule.formula1, rule.formula2].filter(
           (part) => part !== undefined && part !== '',
         )

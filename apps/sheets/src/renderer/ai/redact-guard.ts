@@ -111,15 +111,31 @@ interface ReadSite {
   bounds: RangeBounds
 }
 
-const READS: Record<string, (op: Record<string, unknown>) => ReadSite[]> = {
+/** a defined name and what it stands for, as the workbook keeps it */
+export interface NamedFormula {
+  readonly name: string
+  readonly ref: string
+}
+
+const READS: Record<
+  string,
+  (op: Record<string, unknown>, refs: (formula: unknown) => ReadSite[]) => ReadSite[]
+> = {
   copy_range: (op) => sourceOf(op),
   move_range: (op) => sourceOf(op),
   fill_range: (op) => sourceOf(op),
-  set_formula: (op) => formulaRefs(op.formula),
-  set_cell: (op) => formulaRefs(op.value),
-  set_range: (op) => {
+  // the pivot bakes the values of its source into cells of its own
+  add_pivot: (op) => {
+    const bounds = rangeOf(op.sourceRange)
+    return bounds ? [{ bounds }] : []
+  },
+  // a formula may read the cells through the name later
+  add_defined_name: (op, refs) => refs(asFormula(op.ref)),
+  set_formula: (op, refs) => refs(op.formula),
+  set_cell: (op, refs) => refs(op.value),
+  set_range: (op, refs) => {
     const values = Array.isArray(op.values) ? op.values : []
-    return values.flatMap((row) => (Array.isArray(row) ? row.flatMap(formulaRefs) : []))
+    return values.flatMap((row) => (Array.isArray(row) ? row.flatMap(refs) : []))
   },
 }
 
@@ -133,10 +149,24 @@ function sourceOf(op: Record<string, unknown>): ReadSite[] {
 const FORMULA_REF =
   /(?:(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!)?(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w(])/g
 
-function formulaRefs(value: unknown): ReadSite[] {
+const NAME_IN_FORMULA =
+  /(?<![\p{L}\p{N}_.\\])[\p{L}_\\][\p{L}\p{N}_.\\]*(?!\s*[(!'\p{L}\p{N}_.\\])/gu
+
+const asFormula = (value: unknown): unknown =>
+  typeof value === 'string' && !value.startsWith('=') ? `=${value}` : value
+
+/** `names`: the defined names a formula may use in the place of an address */
+function formulaRefs(value: unknown, names: readonly NamedFormula[]): ReadSite[] {
   if (typeof value !== 'string' || !value.startsWith('=')) return []
   const bare = value.replace(/"(?:[^"]|"")*"/g, '""')
   const out: ReadSite[] = []
+  if (names.length > 0) {
+    const used = new Set((bare.match(NAME_IN_FORMULA) ?? []).map((name) => name.toLowerCase()))
+    const others = names.filter(({ name }) => !used.has(name.toLowerCase()))
+    // a name may stand for another one; each is followed once, so a circle ends
+    for (const { name, ref } of names)
+      if (used.has(name.toLowerCase())) out.push(...formulaRefs(asFormula(ref), others))
+  }
   for (const m of bare.matchAll(FORMULA_REF)) {
     const ref = m[3]!.replace(/\$/g, '')
     const bounds = refBounds(ref)
@@ -320,22 +350,28 @@ export function redactGuardForOps(
   index: RedactionIndex,
   sheetNameOf: (sheetId: string) => string | undefined = () => undefined,
   sheetIdOf: (sheetName: string) => string | undefined = () => undefined,
+  names: readonly NamedFormula[] = [],
+  sheetIds: readonly string[] = index.sheetIds,
 ): RedactionRefusal | null {
   if (index.isEmpty) return null
+  const refs = (formula: unknown): ReadSite[] => formulaRefs(formula, names)
   for (const raw of ops) {
     if (typeof raw !== 'object' || raw === null) continue
     const op = raw as Record<string, unknown>
     const name = String(op.op ?? '')
     if (!name) continue
     const sheetId = typeof op.sheetId === 'string' ? op.sheetId : ''
-    if (!sheetId) continue
 
     const reads = READS[name]
     if (reads) {
-      for (const site of reads(op)) {
-        const readSheetId =
+      const reached = reads(op, refs).flatMap((site) => {
+        const id =
           site.sheetId ?? (site.sheetName !== undefined ? sheetIdOf(site.sheetName) : sheetId)
-        if (!readSheetId) continue
+        // a name that does not say its sheet is read on whichever sheet uses it
+        if (id === '') return sheetIds.map((any) => ({ readSheetId: any, site }))
+        return id === undefined ? [] : [{ readSheetId: id, site }]
+      })
+      for (const { readSheetId, site } of reached) {
         for (const mark of index.marksFor(readSheetId)) {
           if (!intersects(mark, site.bounds)) continue
           return refusalAt(
@@ -349,6 +385,7 @@ export function redactGuardForOps(
       }
     }
 
+    if (!sheetId) continue
     const marks = index.marksFor(sheetId)
     if (marks.length === 0) continue
     const sheetName = sheetNameOf(sheetId)
@@ -403,12 +440,15 @@ export function redactGuardForWorkbook(
   ops: readonly unknown[],
   index: RedactionIndex,
   sheets: readonly { readonly id: string; readonly name: string }[],
+  names: readonly NamedFormula[] = [],
 ): RedactionRefusal | null {
   return redactGuardForOps(
     ops,
     index,
     (id) => sheets.find((sheet) => sheet.id === id)?.name,
     (name) => sheets.find((sheet) => sheet.name.toLowerCase() === name.toLowerCase())?.id,
+    names,
+    sheets.map((sheet) => sheet.id),
   )
 }
 

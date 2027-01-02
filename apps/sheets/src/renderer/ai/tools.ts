@@ -44,7 +44,7 @@ import {
 } from './summarize'
 import { guideCatalogSummary, loadGuides } from './guides'
 import { modelCellValueAt, NO_REDACTIONS, type RedactionIndex } from './redact'
-import { redactGuardForWorkbook } from './redact-guard'
+import { redactGuardForWorkbook, type NamedFormula } from './redact-guard'
 
 /**
  * The workbook DSL as an AgentSkill tool set: read-only context/reader tools
@@ -236,6 +236,8 @@ export interface ClarifyQuestion {
 
 export interface SheetsSkillDeps {
   getActiveSheetInfo(): ActiveSheetInfo
+  /** the workbook's defined names, which a formula may use for a withheld cell */
+  definedNames?(): readonly NamedFormula[]
   /** Ensure a lazy workbook range is present in Univer before reading it. */
   ensureRangeLoaded?(range: RangeBounds, sheetId?: string): boolean | Promise<boolean>
   /** cell values/formulas; reads the active sheet unless sheetId targets another */
@@ -2373,6 +2375,7 @@ export function executeWorkbookTool(
         operations,
         deps.redactions?.() ?? NO_REDACTIONS,
         deps.getActiveSheetInfo().sheets,
+        deps.definedNames?.(),
       )
       if (refusal) {
         return fail(

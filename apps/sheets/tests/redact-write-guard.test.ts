@@ -15,7 +15,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { buildRedactionIndex, NO_REDACTIONS, type RedactionIndex } from '../src/renderer/ai/redact'
-import { redactGuardForOps } from '../src/renderer/ai/redact-guard'
+import { redactGuardForOps, redactGuardForWorkbook } from '../src/renderer/ai/redact-guard'
 import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 
 const SHEETS = [
@@ -340,5 +340,42 @@ describe('propose_operations refuses the batch before anything is applied', () =
     )
     expect(propose).not.toHaveBeenCalled()
     expect((result as { output: string }).output).toContain('{{private}}')
+  })
+})
+
+describe('a withheld cell reached by another way', () => {
+  const NAMES = [
+    { name: 'X', ref: 'Customers!$B$2' },
+    { name: 'Alias', ref: '=X' },
+    { name: 'Free', ref: 'Customers!$A$1' },
+    { name: 'Round', ref: 'Round' },
+  ]
+  const named = (ops: unknown[]) => redactGuardForWorkbook(ops, INDEX, SHEETS, NAMES)
+
+  it('refuses a pivot over it, and allows one beside it', () => {
+    const pivot = { op: 'add_pivot', sheetId: 'sh1', targetCell: 'H1', rowFields: ['a'] }
+    expect(named([{ ...pivot, sourceRange: 'A1:C9' }])?.where).toBe('Customers!B2')
+    expect(named([{ ...pivot, sourceRange: 'C1:D9' }])).toBeNull()
+  })
+
+  it.each(['=X', '=x+1', '=SUM(Alias)', '=Customers!X'])('follows a name in %s', (formula) => {
+    expect(named([{ op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }])?.where).toBe(
+      'Customers!B2',
+    )
+  })
+
+  it.each(['=Free', '=Round', '="X"', '=X1', '=X(1)', '=MyX'])('allows %s', (formula) => {
+    expect(named([{ op: 'set_formula', sheetId: 'sh2', address: 'A1', formula }])).toBeNull()
+  })
+
+  it.each(['Customers!$B$2', '=Customers!$A$1:$C$5', '$B$2', 'Alias'])(
+    'refuses a new name for it: %s',
+    (ref) => {
+      expect(named([{ op: 'add_defined_name', name: 'Y', ref }])?.where).toBe('Customers!B2')
+    },
+  )
+
+  it('allows a name for other cells', () => {
+    expect(named([{ op: 'add_defined_name', name: 'Y', ref: 'Orders!$B$2' }])).toBeNull()
   })
 })
