@@ -51,6 +51,21 @@ function cellOf(state: EditorState, op: Record<string, unknown>): { row: number;
 
 const textOf = (node: Node): string => mindExcerpt(node.textBetween(0, node.content.size, ' ', ' '))
 
+/**
+ * The words a format on "selection" really touches: the ones selected, not the blocks around
+ * them. A new block type takes whole paragraphs, but only those the selection is in. Empty for
+ * every other op.
+ */
+function selectedWords({ doc, selection }: EditorState, op: Record<string, unknown>): string {
+  if (op.target !== 'selection' || typeof op.find === 'string') return ''
+  const { $from, $to } = selection
+  if (op.op === 'setStyle' || op.op === 'setLink') {
+    return mindExcerpt(doc.textBetween($from.pos, $to.pos, ' ', ' '))
+  }
+  if (op.op !== 'setBlockType' || !$from.parent.isTextblock || !$to.parent.isTextblock) return ''
+  return mindExcerpt(doc.textBetween($from.start(), $to.end(), ' ', ' '))
+}
+
 /** what a block without words is */
 function kindOf(node: Node): StringKey {
   if (node.type.name === 'horizontalRule') return 'mindCardDivider'
@@ -261,14 +276,12 @@ function opLines(
     }
     case 'setStyle':
     case 'setLink':
-      if (typeof op.find !== 'string') return [format()]
-      return [
-        {
-          words: placed(say('willFormatText', { text: text(op.find) }), start),
-          at: `${start}-${end}`,
-        },
-      ]
-    case 'setBlockType':
+    case 'setBlockType': {
+      const words = typeof op.find === 'string' ? text(op.find) : selectedWords(state, op)
+      if (!words) return [format()]
+      const line = say('willFormatText', { text: words })
+      return [{ words: placed(line, start), at: `${start}-${end}` }]
+    }
     case 'toggleList':
       return [format()]
     case 'duplicateBlocks':
@@ -280,7 +293,9 @@ function opLines(
         ),
       ]
     case 'moveBlocks': {
-      const after = Math.min(Number(op.after), state.doc.childCount - 1)
+      // the edit itself refuses a move with nowhere to go
+      if (typeof op.after !== 'number') return [unknown]
+      const after = Math.min(op.after, state.doc.childCount - 1)
       const moved =
         after < 0
           ? ranged(
@@ -389,6 +404,10 @@ export function pointedBy(
     if (op.op === 'setFrontmatter') found.push(frontmatter)
     if (op.target !== undefined) blocks(op.target)
     under(op.after)
+    // and the words themselves, where an edit takes less than the block: another selection
+    // in the same paragraph is another edit
+    const words = selectedWords(state, op)
+    if (words) found.push(words, state.selection.$from.parentOffset)
     if (op.op === 'editTable') found.push(...Object.values(cellOf(state, op)))
   }
   return found

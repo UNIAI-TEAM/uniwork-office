@@ -216,7 +216,7 @@ describe('the Markdown Mind dock', () => {
     )
     await ask()
     expect(el.querySelector('.mind-doc-review')?.textContent).toContain(
-      `${mindText('en', 'willReplace')}: ¶2 “Two”`,
+      mindText('en', 'willReplaceText', { text: 'Two' }),
     )
     expect(blocks()).toEqual(['One', 'Two'])
     return server
