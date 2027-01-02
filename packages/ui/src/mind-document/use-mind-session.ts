@@ -18,6 +18,7 @@ import type {
 } from '@genoffice/ai-provider/askuni'
 import type { Lang } from '@genoffice/i18n'
 import type { UniworkNotice } from '../ai-uniwork-composer/notice'
+import { useUniworkSendGate } from '../ai-uniwork-composer/send-gate'
 import type { AskUniStreamHandle } from '../ask-uni/use-ask-uni-stream'
 import type { ChatRunQueue } from '../chat-run-queue'
 import { mindText } from '../strings-mind-document'
@@ -181,13 +182,15 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
   const noticeRef = useRef(notice)
   noticeRef.current = notice
   /** a question goes only for the account and organization it was asked for, confirmed */
+  const gate = useUniworkSendGate()
+  gate.setPanelBlocked(notice.blocked, notice.subject)
   const permit = useCallback(() => {
-    const { account, org } = noticeRef.current.subject
-    return (): boolean => {
-      const { blocked, subject } = noticeRef.current
-      return !blocked && (!account || subject.account === account) && (!org || subject.org === org)
-    }
-  }, [])
+    // under the queue's gate this is the permit of the press that queued the words
+    const given = gate.permit()
+    return (): boolean => !noticeRef.current.blocked && given() === 'same'
+  }, [gate])
+  /** the permit of the question sent last */
+  const sentFor = useRef<ReturnType<typeof gate.permit> | null>(null)
   const mind = useMindStream<S>({
     routes: host?.routes ?? null,
     editor,
@@ -400,11 +403,12 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       queued: boolean,
       conversationId: string | null = mindRef.current.conversationId,
     ) => {
+      sentFor.current = gate.permit()
       go()
       const requestKey = mindRef.current.lastKey()
       if (requestKey) startAsked({ requestKey, conversationId, queued })
     },
-    [startAsked],
+    [startAsked, gate],
   )
 
   /** the panel turns to something else */
@@ -663,6 +667,7 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     conversationId: mind.conversationId,
     blocked,
     cardWaiting: mind.cardWaiting,
+    gate,
     initial: options.initialQueue,
     ready: phase === 'ready',
     onChange: options.onQueueChange,
@@ -721,7 +726,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     setRefusal(failed === 'withheld' ? null : failed)
     endStart()
     mindRef.current.dismiss()
-    if (sentJob.current?.key === key) setJob(sentJob.current!.job)
+    // only one that never left is kept: a server that refused it would refuse it again
+    if (failed === 'withheld' && sentJob.current?.key === key) setJob(sentJob.current!.job)
     const last = recover.current
     recover.current = null
     if (!last || last.key !== key) return
@@ -755,6 +761,8 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
       // an undo has the file: it is sent once the file is back
       if (mind.held()) return
       if (!endStart(id)) return
+      // the panel shows someone else by now: sending it again is the person's own press
+      if ((sentFor.current?.() ?? 'same') !== 'same') return
       // its words were taken out of the queue meanwhile: they are not wanted any more
       if (start.queued && !queue.queued.some((m) => m.meta.requestKey === requestKey)) return
       // the same key: the server answers with the turn it opened, or says the chat is busy

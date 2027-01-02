@@ -345,8 +345,6 @@ export class MindTurn<TSnapshot = unknown> {
         return
       }
     }
-    // what it waited for may have taken long: whom it goes for is asked again
-    if (options.permitted && !options.permitted()) throw new MindRouteError(MIND_NOT_PERMITTED)
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
@@ -354,7 +352,11 @@ export class MindTurn<TSnapshot = unknown> {
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(
-      () => routes.start(request),
+      () => {
+        // before every try: what it waited for, and the wait between tries, may take long
+        if (options.permitted && !options.permitted()) throw new MindRouteError(MIND_NOT_PERMITTED)
+        return routes.start(request)
+      },
       signal,
       () => (lost = true),
       left,
@@ -368,7 +370,10 @@ export class MindTurn<TSnapshot = unknown> {
       if (known && left() && (await this.stopOnServer(known))) return null
       // a try that got no answer may have opened the turn, whatever the next one says
       if (!known) this.unsure = true
-      throw err instanceof MindRouteError ? err : new MindRouteError('connection_lost')
+      // an earlier try may have arrived: that it may not be tried again does not unask it
+      throw err instanceof MindRouteError && err.code !== MIND_NOT_PERMITTED
+        ? err
+        : new MindRouteError('connection_lost')
     })
     if (!started) {
       run.stopHeard?.(true)

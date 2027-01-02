@@ -142,6 +142,37 @@ describe('the Mind notice', () => {
     expect(server.starts).toHaveLength(1)
   })
 
+  it('asks a job the server refuses for good only once', async () => {
+    cloud()
+    ack({ account: 'a1', org: 'o1' })
+    const { host, server } = fakeHost({ pending: { title: 'Bảng lương' } })
+    server.refuse.start = 'invalid_request'
+    panel = await mountPanel({ host, editor: editor(), useNotice })
+    await panel.settle(30_000)
+    expect(server.starts).toHaveLength(1)
+  })
+
+  it('does not send words queued for one organization in another until the person does', async () => {
+    const status = cloud()
+    ack({ account: 'a1', org: 'o1' })
+    ack({ account: 'a1', org: 'o2' })
+    const first = gate()
+    const { host, server } = fakeHost({}, [answer('một', first.promise), answer('hai')])
+    panel = await mountPanel({ host, editor: editor(), useNotice })
+    await panel.settle()
+    await panel.say('câu một')
+    await panel.say('câu hai')
+
+    await status.moveTo('o2')
+    first.open()
+    await panel.settle(2_000)
+    expect(server.starts.map((s) => s.question)).toEqual(['câu một'])
+
+    await act(async () => panel.session().queue.setPaused(false))
+    await panel.settle(2_000)
+    expect(server.starts.map((s) => s.question)).toEqual(['câu một', 'câu hai'])
+  })
+
   it('keeps a preset waiting while it is not known whom it would be for', async () => {
     const status = cloud(false)
     const { host, server } = fakeHost()
