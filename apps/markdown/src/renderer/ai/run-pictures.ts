@@ -74,7 +74,12 @@ export function createRunPictures(
     if (direction !== 'undo' || names.length === 0) return
     discarded.add(runId)
     // only files a run saved are named, and the main process drops what is still pending
-    void window.markdownApi?.discardPendingAssets?.(names)?.catch(() => {})
+    void Promise.resolve(window.markdownApi?.discardPendingAssets?.(names))
+      .then((result) => {
+        // a host that keeps no pending files deleted nothing: a redo has nothing to write back
+        if (!result?.deleted.length) discarded.delete(runId)
+      })
+      .catch(() => {})
   })
   runHistoryOf(editor).refuseRedo((runId) => {
     if (!discarded.has(runId)) return false

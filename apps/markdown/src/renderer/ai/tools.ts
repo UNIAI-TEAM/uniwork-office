@@ -475,9 +475,13 @@ function sniffImageExt(base64: string): string | null {
   return null
 }
 
-/** download a direct image URL, persist it beside the document, insert an image block */
+/** the bytes of a picture, as Mind's arrive */
 const DATA_PICTURE = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/
 
+/** a picture given as its own bytes (what Mind made), not as an address to download */
+export const isOwnPicture = (url: unknown): boolean => DATA_PICTURE.test(String(url ?? ''))
+
+/** download a direct image URL, persist it beside the document, insert an image block */
 async function insertImageFromUrl(
   editor: Editor,
   url: string,

@@ -21,4 +21,11 @@ describe('the Markdown skill for Mind', () => {
     expect(plain.tools).toEqual([])
     expect(plain.buildContext?.()).toBe('{"a": 1}')
   })
+
+  it('sends none of a plain file that marks words as hidden', () => {
+    const marked = 'Giá <span class="redact-span" data-redaction="" data-label="gia">9 tỷ</span>'
+    const context = forMind(skill, () => marked).buildContext?.()
+    expect(context).not.toContain('9 tỷ')
+    expect(context).toContain('hidden')
+  })
 })

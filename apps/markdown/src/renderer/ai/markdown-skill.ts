@@ -5,6 +5,7 @@ import type { AiDocWriter } from './doc-writer'
 import { redactLabelsOf, placeholderInstruction } from '../editor/redact'
 import {
   AGENT_TOOLS,
+  isOwnPicture,
   buildDocContext,
   executeTool,
   markDocSeen,
@@ -166,7 +167,9 @@ export function createMarkdownSkill(
           summary: call.name,
         }
       }
-      if (!hostOffers(call.name)) {
+      // a picture that arrives as its own bytes needs no download route
+      const ownPicture = call.name === 'insert_image' && isOwnPicture(call.input.url)
+      if (!hostOffers(call.name) && !ownPicture) {
         return { output: `${call.name} is not available here.`, isError: true, summary: call.name }
       }
       const editor = getEditor()
