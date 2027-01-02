@@ -700,6 +700,11 @@ export async function parseDocx(
     const i = elements.length
     elements.push(el)
     const block = await buildBlock(el, i, xml, buildCtx, zoteroFieldParagraphs.get(el.start))
+    if (block.type === 'image') {
+      const hyperlink = pictureHyperlinkOf(xml, rels)
+      if (hyperlink) block.imageHlink = hyperlink
+      if (!/<wp:docPr\b/.test(xml)) block.imageNoHlink = true
+    }
     if (el.name === 'w:p') attachInlineContentControls(block, xml)
     attachRevisionRecords(block, xml)
     if (permRanges?.paragraphs.has(el.start)) block.permEditable = true
