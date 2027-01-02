@@ -16,6 +16,8 @@ import { editorExtensions } from '../src/renderer/editor/extensions'
 import { mountHfEditor } from '../src/renderer/editor/hf-editor'
 import { hfModelText } from '../src/renderer/editor/hf-text'
 import { buildDocContext } from '../src/renderer/ai/protocol'
+import { buildNotesContext } from '../src/renderer/ai/note-ops'
+import { hiddenPassages } from '../src/renderer/ai/redact-guard'
 import { modelTextOf } from '../src/renderer/ai/redact-view'
 
 /**
@@ -23,9 +25,8 @@ import { modelTextOf } from '../src/renderer/ai/redact-view'
  * hidden from Mind, and "Show to Mind again" takes the border away with the mark.
  */
 
-const WORD_FILE = readFileSync(
-  join(__dirname, '../../../packages/docx-engine/tests/fixtures/word-saved-hidden-words.docx'),
-)
+const FIXTURES = join(__dirname, '../../../packages/docx-engine/tests/fixtures')
+const WORD_FILE = readFileSync(join(FIXTURES, 'word-saved-hidden-words.docx'))
 const editors = new Set<Editor>()
 afterEach(() => {
   for (const e of editors) e.destroy()
@@ -180,4 +181,20 @@ it('a header with a hidden word is shown and edited, and the word stays hidden',
     words: [{ label: 'private', held: 'SECRET-HEAD' }],
   })
   expect(xml).toMatch(/^[^>]*>?\s*<w:hdr [^>]*mc:Ignorable="[^"]*\bgo\b/)
+})
+
+it('a word hidden here and copied in Word to a note and a footer is hidden there', async () => {
+  const { parsed, editor } = await open(
+    readFileSync(join(FIXTURES, 'word-copied-hidden-word.docx')),
+  )
+  const notes = buildNotesContext(editor.state.doc, parsed.footnotes, parsed.endnotes)
+  const footer = { text: parsed.footerText ?? '', paras: parsed.footerParas! }
+  expect(JSON.stringify(footer)).toContain('SECRET-4711')
+  expect(hiddenPassages(parsed.footnotes).map(({ held }) => held)).toEqual([
+    'SECRET-4711',
+    'SECRET-NOTE',
+  ])
+  const read = [notes, JSON.stringify(hfModelText(footer)), buildDocContext(editor)].join('\n')
+  expect(notes.match(/\{\{private\}\}/g)).toHaveLength(2)
+  expect(read).not.toContain('SECRET')
 })
