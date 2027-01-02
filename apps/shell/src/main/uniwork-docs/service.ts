@@ -338,6 +338,9 @@ export type OfflineCopyOpen =
     }
   | null
 
+/** stands for the hash of a file that is there and cannot be read: equal to no other */
+const UNREADABLE = 'unreadable'
+
 export interface SignOutLockResult {
   ok: boolean
   captureFailed: string[]
@@ -3659,7 +3662,7 @@ export class UniworkDocsService {
           dirs.map(async (dir) => {
             if (this.store.newerStoreIn(dir)) return
             // what an earlier switch is still putting there is the newest of the document
-            await step(this.keeping.get(dir) ?? Promise.resolve())
+            await step<unknown>(this.keeping.get(dir) ?? Promise.resolve())
             bindings.set(dir, await step(this.store.readDir(dir)))
           }),
         ),
@@ -3757,8 +3760,15 @@ export class UniworkDocsService {
     }
     /** open documents with unsaved edits, and those whose page has not said */
     const captures = new Map<string, Capture>()
-    const fileHash = (path: string): string | null =>
-      this.store.exists(path) ? sha256Hex(new Uint8Array(readFileSync(path))) : null
+    /** null: there is no file */
+    const fileHash = (path: string): string | null => {
+      if (!this.store.exists(path)) return null
+      try {
+        return sha256Hex(new Uint8Array(readFileSync(path)))
+      } catch {
+        return UNREADABLE
+      }
+    }
     const capture = async (step: Step, dir: string): Promise<void> => {
       const path = this.documentPathIn(dir, bindings.get(dir))
       if (!path || !this.deps.isPathOpen(path)) return
@@ -3796,18 +3806,14 @@ export class UniworkDocsService {
           finish()
           return
         }
-        const afterHash = this.store.exists(path)
-          ? sha256Hex(new Uint8Array(readFileSync(path)))
-          : null
+        const afterHash = fileHash(path)
         if (afterHash !== before || !this.armedCaptures.has(pathKey(path))) {
           taken.landed = true
           finish()
           return
         }
         void Promise.resolve().then(() => {
-          const nextHash = this.store.exists(path)
-            ? sha256Hex(new Uint8Array(readFileSync(path)))
-            : null
+          const nextHash = fileHash(path)
           if (nextHash !== before || !this.armedCaptures.has(pathKey(path))) {
             taken.landed = true
             finish()
@@ -3829,14 +3835,14 @@ export class UniworkDocsService {
         const exists = this.store.exists(path)
         // a changed file is the capture only where one was asked for
         if (taken.dirty && !taken.landed && exists) {
-          taken.landed = sha256Hex(new Uint8Array(readFileSync(path))) !== taken.before
+          taken.landed = fileHash(path) !== taken.before
         }
         if (taken.dirty && (!taken.landed || !exists)) captureFailedKeys.add(basename(dir))
       }
     }
 
-    /** what there is of a document: its file, and a recovery copy newer than it */
-    const look = (path: string): string => {
+    /** what there is of a document: its file, and a recovery copy newer than it; null: unreadable */
+    const look = (path: string): string | null => {
       let mtimeMs: number | null = null
       try {
         mtimeMs = statSync(path).mtimeMs
@@ -3844,13 +3850,18 @@ export class UniworkDocsService {
         // no file
       }
       const newer = this.findNewestRecoveryBytes(path, mtimeMs)
-      return `${fileHash(path)} ${newer && sha256Hex(newer)}`
+      const file = fileHash(path)
+      return file === UNREADABLE ? null : `${file} ${newer && sha256Hex(newer)}`
     }
     /** what was there of each document when its bytes were taken for parking */
-    const judged = new Map<string, string>()
+    const judged = new Map<string, string | null>()
+    /** the store still has an older copy of them that waits for an answer: both stay */
+    const bothStay = new Set<string>()
     const changedSince = (dir: string): boolean => {
       const binding = bindings.get(dir)
-      return !!binding && judged.has(dir) && look(join(dir, binding.filename)) !== judged.get(dir)
+      if (!binding || !judged.has(dir)) return false
+      const now = look(join(dir, binding.filename))
+      return now === null || now !== judged.get(dir)
     }
     /** the folders nobody needs any more: parked, clean, or with nothing that can be kept */
     const putAway = new Set<string>()
@@ -3870,9 +3881,27 @@ export class UniworkDocsService {
         await step(intents!.put(basename(dir), reconciled, stored.payload))
       }
 
-      const parkedHere = new Set<string>()
-      /** the store still has an older copy of them that nobody was offered: both stay */
-      const bothStay = new Set<string>()
+      const asked = new Set<string>()
+      /**
+       * Whether the store has an older copy of the document that its person was not asked about,
+       * or has not answered: then that copy and the folder both stay. One that was answered goes.
+       */
+      const copyWaits = async (dir: string, path: string): Promise<boolean> => {
+        const key = basename(dir)
+        if (asked.has(key)) return false
+        asked.add(key)
+        const left = await step(parked!.take(key))
+        // a record of an older build is written over, as it was then
+        if (!left || left.fileHash === undefined) return false
+        const hash = sha256Hex(left.bytes)
+        const answered = this.offers.get(dir) === hash && !this.hasRecoveryCopy(path, hash)
+        if (!answered && hash !== fileHash(path)) {
+          this.offers.set(dir, hash)
+          return true
+        }
+        await step(parked!.remove(key))
+        return false
+      }
       const parkBytes = async (
         key: string,
         binding: Binding,
@@ -3880,14 +3909,6 @@ export class UniworkDocsService {
         fileHash: string | null,
       ): Promise<boolean> => {
         try {
-          if (!parkedHere.has(key)) {
-            const left = await step(parked!.take(key))
-            if (left && sha256Hex(left.bytes) !== sha256Hex(bytes)) {
-              bothStay.add(key)
-              return true
-            }
-            parkedHere.add(key)
-          }
           return (
             (await step(
               parked!.park({
@@ -3935,6 +3956,10 @@ export class UniworkDocsService {
         const taken = captures.get(dir)
         const isOpen = this.deps.isPathOpen(path)
         judged.set(dir, look(path))
+        if (await copyWaits(dir, path)) {
+          bothStay.add(key)
+          return
+        }
         const diskExists = this.store.exists(path)
         let diskMtimeMs: number | null = null
         let diskBytes: Uint8Array | null = null
@@ -3950,7 +3975,7 @@ export class UniworkDocsService {
         }
         // d1-1: whatever the page said, a recovery copy newer than its file is the newest there
         // is, and it goes with the tab. Without one the file is judged as below.
-        const recoveryBytes = isOpen ? this.findNewestRecoveryBytes(path, diskMtimeMs) : null
+        const recoveryBytes = isOpen ? this.newestUnsaved(dir, path, diskMtimeMs) : null
         if (recoveryBytes) {
           if (!(await parkBytes(key, binding, recoveryBytes, diskHash))) {
             const disk = diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null
@@ -4024,13 +4049,35 @@ export class UniworkDocsService {
         if (!lostKeys.delete(key) && !bothStay.has(key)) putAway.add(dir)
       }
     })
+    const mayGo = (dir: string): boolean =>
+      parkFailedDirs.has(dir) ||
+      this.store.newerStoreIn(dir) !== null ||
+      (putAway.has(dir) && !changedSince(dir))
+    const keep = (dir: string): void => {
+      const stays = this.keepInFolder(dir, bindings.get(dir), captures.has(dir))
+      if (stays || bothStay.has(basename(dir))) lateKeys.add(basename(dir))
+    }
+    if (!switching) {
+      // A sign-out can wait for what goes into a kept folder, and is called off when that fails
+      // or when the document is written once more meanwhile.
+      const waited = dirs.filter((dir) => !mayGo(dir))
+      const copyOf = (dir: string) => {
+        const path = this.documentPathIn(dir, bindings.get(dir))
+        return path && this.newestRecovery(path)?.mtimeMs
+      }
+      for (const dir of waited) {
+        const copy = copyOf(dir)
+        keep(dir)
+        const landed = (await this.keeping.get(dir)) !== false
+        if (!landed || copyOf(dir) !== copy) parkFailedDirs.add(dir)
+      }
+      for (const dir of dirs) {
+        if (!waited.includes(dir) && !mayGo(dir)) parkFailedDirs.add(dir)
+      }
+    }
     // Nothing is waited for from here to the closing of the tabs. A folder goes only when its
     // document is proved to be what was parked; in every doubt it stays.
-    for (const dir of dirs) {
-      if (parkFailedDirs.has(dir) || this.store.newerStoreIn(dir)) continue
-      if (putAway.has(dir) && !changedSince(dir)) continue
-      if (this.keepInFolder(dir, bindings.get(dir), captures.has(dir))) lateKeys.add(basename(dir))
-    }
+    if (switching) for (const dir of dirs) if (!mayGo(dir)) keep(dir)
 
     // Step 3: close every view of the owner's copies with NO prompt, forget AI history + locks
     this.closeConflictPrompt()
@@ -4095,6 +4142,8 @@ export class UniworkDocsService {
 
     // Step 5: clear all 16 in-memory caches on the service
     this.lockedScopes.add(scopeToken)
+    // a copy that still waits in the store is offered again when its owner is back
+    for (const dir of dirs) this.offers.delete(dir)
     // be-10: only the owner's own locks go (`forgetLocksWhere` already matched
     // this account): another account's S11 panel is not this sign-out's to drop
     for (const [key, lock] of [...this.locks]) {
@@ -4184,7 +4233,13 @@ export class UniworkDocsService {
   }
 
   /** folders a switch is still putting the newest bytes of their document into */
-  private readonly keeping = new Map<string, Promise<void>>()
+  private readonly keeping = new Map<string, Promise<boolean>>()
+  /**
+   * sha256 of the parked copy that was put at the recovery copy of the document in this folder,
+   * to be offered. While it is there nobody has answered: it is no autosave, and the store keeps
+   * its copy.
+   */
+  private readonly offers = new Map<string, string>()
 
   /** the document of a folder; without a binding only an open page can name it */
   private documentPathIn(dir: string, binding: Binding | null | undefined): string | undefined {
@@ -4204,9 +4259,10 @@ export class UniworkDocsService {
 
   /**
    * For a folder a switch could not put away in time (`binding` undefined: it did not even
-   * answer; `edited`: its page had unsaved edits). False when it holds nothing unsaved. Otherwise it stays, marked as unsaved, and
-   * a recovery copy newer than its file becomes its file: the tab that closes next takes
-   * that copy with it. Nobody waits for these writes but the next lock of this owner.
+   * answer; `edited`: its page had unsaved edits). False when it holds nothing unsaved.
+   * Otherwise it stays, marked as unsaved, and a recovery copy newer than its file becomes its
+   * file: the tab that closes next takes that copy with it. `keeping` has the end of these
+   * writes: a sign-out waits for it, a switch leaves it to the next lock of this owner.
    */
   private keepInFolder(dir: string, binding: Binding | null | undefined, edited: boolean): boolean {
     if (binding === null) return false
@@ -4220,7 +4276,7 @@ export class UniworkDocsService {
     } catch {
       // no file, or one that cannot be read
     }
-    const newer = this.deps.isPathOpen(path) ? this.findNewestRecoveryBytes(path, mtimeMs) : null
+    const newer = this.deps.isPathOpen(path) ? this.newestUnsaved(dir, path, mtimeMs) : null
     if (binding && !newer) {
       if (!disk) return this.store.exists(path)
       if (sha256Hex(disk) === binding.baseChecksum && !KEEP_LOCAL_STATES.has(binding.state)) {
@@ -4230,7 +4286,10 @@ export class UniworkDocsService {
     if (!binding && !newer && !edited) return true
     const kept = this.store
       .keepUnsaved(dir, basename(path), newer, (found) => this.asUnsaved(found))
-      .catch(() => undefined)
+      .then(
+        () => true,
+        () => false,
+      )
       .finally(() => {
         if (this.keeping.get(dir) === kept) this.keeping.delete(dir)
       })
@@ -4276,6 +4335,24 @@ export class UniworkDocsService {
    */
   private findNewestRecoveryBytes(filePath: string, diskMtimeMs: number | null): Uint8Array | null {
     return this.newestRecovery(filePath, diskMtimeMs)?.bytes ?? null
+  }
+
+  /** the same, but not a parked copy that is only offered there */
+  private newestUnsaved(dir: string, path: string, diskMtimeMs: number | null): Uint8Array | null {
+    const bytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
+    return bytes && sha256Hex(bytes) !== this.offers.get(dir) ? bytes : null
+  }
+
+  private hasRecoveryCopy(path: string, hash: string): boolean {
+    return this.recoveryCopyPaths(path).some((target) => {
+      if (!existsSync(target)) return false
+      try {
+        return sha256Hex(new Uint8Array(readFileSync(target))) === hash
+      } catch {
+        // one that cannot be read may be it
+        return true
+      }
+    })
   }
 
   private newestRecovery(
@@ -4440,7 +4517,7 @@ export class UniworkDocsService {
         try {
           return sha256Hex(new Uint8Array(readFileSync(inPlace)))
         } catch {
-          return 'unreadable'
+          return UNREADABLE
         }
       }
       // a record of an older build does not say what the file was: it is restored as it was then
@@ -4456,8 +4533,13 @@ export class UniworkDocsService {
         }
         if (now !== null && now !== copy.fileHash) {
           // Written since it was parked, and nothing says which of the two is wanted: the file
-          // stays, and the parked copy is offered as its recovery copy, or waits in the store.
-          if (await this.offerAsRecovery(inPlace, copy)) await parked.remove(key)
+          // stays, and the parked copy is offered as its recovery copy. The store keeps it until
+          // it is no longer there: taken or discarded.
+          if (this.hasRecoveryCopy(inPlace, saved)) this.offers.set(dir, saved)
+          else if (this.offers.get(dir) === saved) {
+            await parked.remove(key)
+            this.offers.delete(dir)
+          } else if (await this.offerAsRecovery(inPlace, copy)) this.offers.set(dir, saved)
           continue
         }
       }

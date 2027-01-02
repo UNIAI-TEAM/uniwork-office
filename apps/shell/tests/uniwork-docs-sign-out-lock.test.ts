@@ -53,6 +53,8 @@ const disk = vi.hoisted(() => ({
   holds: (_file: string): boolean => false,
   /** called before a folder is removed; may throw, as if the program had stopped there */
   removing: (_path: string): void => undefined,
+  /** a file that is there and that the program cannot read */
+  unreadable: '',
 }))
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>()
@@ -60,7 +62,11 @@ vi.mock('node:fs', async (original) => {
     disk.removing(String(path))
     fs.rmSync(path, options)
   }
-  return { ...fs, rmSync, default: { ...fs, rmSync } }
+  const readFileSync = ((file: string, ...rest: []) => {
+    if (disk.unreadable && String(file) === disk.unreadable) throw new Error('EBUSY')
+    return fs.readFileSync(file, ...rest)
+  }) as typeof fs.readFileSync
+  return { ...fs, rmSync, readFileSync, default: { ...fs, rmSync, readFileSync } }
 })
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
@@ -1321,7 +1327,8 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
               : null
           await vi.waitFor(async () => {
             await ctx.service.restoreParked(ownerA)
-            expect(await parkedBytes(ctx)).toBeNull()
+            // the older copy that was parked first waits for an answer beside the newer file
+            expect(await parkedBytes(ctx)).toBe(hangs ? 'version A' : null)
           })
           if (newest === 'v3 base') {
             expect([null, 'v3 base']).toContain(inPlace())
@@ -1378,10 +1385,64 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(readFileSync(path, 'utf8')).toBe('version 2')
     })
 
+    it.each([
+      ['waits until a recovery copy is in the kept folder', false],
+      ['is called off when that copy cannot be written', true],
+    ])('a sign-out %s', async (_, fails) => {
+      const path = seedWorkingCopy({ bytes: 'version A', baseBytes: 'v3 base' })
+      const recovery = recoveryOf(path)
+      mkdirSync(dirname(recovery), { recursive: true })
+      let parkings = 0
+      const ctx = setup({
+        openPaths: [path],
+        closeNow: true,
+        // the page writes its copy each time the document is being parked
+        storeWriting: async (file) => {
+          if (!file.includes(PARKED_STORE_REGISTRATION.name)) return
+          writeFileSync(recovery, `version B${++parkings}`)
+          const later = Date.now() / 1000 + parkings * 10
+          utimesSync(recovery, later, later)
+        },
+        onClosed: () => {
+          expect(readFileSync(path, 'utf8')).toBe('version B2')
+          rmSync(recovery, { force: true })
+        },
+      })
+      let answer!: (error?: Error) => void
+      disk.held = new Promise<void>((resolve, reject) => {
+        answer = (error) => (error ? reject(error) : resolve())
+      })
+      disk.holds = (file) => file.startsWith('write') && file.includes('.Plan.docx.')
+      const out = ctx.service.lockSession(ownerA)
+      expect(await settled(out, 600)).toBe('still waiting')
+      answer(fails ? new Error('disk full') : undefined)
+      expect((await out).ok).toBe(!fails)
+      expect(ctx.openSet.has(path)).toBe(fails)
+      expect(readFileSync(path, 'utf8')).toBe(fails ? 'version A' : 'version B2')
+      expect(existsSync(recovery)).toBe(fails)
+    })
+
+    it('a file that cannot be read keeps its folder and holds up no other', async () => {
+      const NEXT = '01J8X4DOCZLAST0000000000'
+      const bad = seedWorkingCopy({ bytes: 'version A', baseBytes: 'v3 base' })
+      seedWorkingCopy({ docId: NEXT, bytes: 'next', baseBytes: 'v3 base' })
+      const ctx = setup({ closeNow: true })
+      disk.unreadable = bad
+      expect((await ctx.service.lockSession(ownerA)).ok).toBe(true)
+      disk.unreadable = ''
+      expect(readFileSync(bad, 'utf8')).toBe('version A')
+      expect(existsSync(docDir(NEXT))).toBe(false)
+      expect(await parkedBytes(ctx, NEXT)).toBe('next')
+    })
+
     describe('a parked copy beside a file', () => {
-      async function beside(file: string, fileHash?: string) {
+      async function beside(
+        file: string,
+        fileHash?: string,
+        opts: Parameters<typeof setup>[0] = {},
+      ) {
         const path = seedWorkingCopy({ bytes: file, baseBytes: 'v3 base' })
-        const ctx = setup()
+        const ctx = setup({ closeNow: true, ...opts })
         const open = await ctx.service.openSyncStore()
         if (open.kind !== 'ok') throw new Error(open.kind)
         const parked = createParkedStore(open.records(PARKED_STORE_REGISTRATION.name))
@@ -1405,6 +1466,51 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         expect(readFileSync(path, 'utf8')).toBe('version X')
         expect(readFileSync(recovery, 'utf8')).toBe('version B')
         expect(statSync(recovery).mtimeMs).toBeGreaterThan(statSync(path).mtimeMs)
+        // not opened, so not answered: the next restore asks still
+        await ctx.service.restoreParked(ownerA)
+        expect(await parkedBytes(ctx)).toBe('version B')
+      })
+
+      it.each([
+        ['has not answered', 'version C', 'version B'],
+        ['took it', 'version B, edited', null],
+        ['discarded it', 'version C', null],
+      ])('outlives a second switch when its person %s', async (answer, file, waits) => {
+        const open = { dirty: null as boolean | null }
+        const { ctx, path, recovery } = await beside('version C', hex(enc('version A')), {
+          switchWaitMs: 5_000,
+          editorStateOf: async () => ({ ...open, aiRunning: false, aiEpoch: 0 }),
+          requestModuleSave: (target) => {
+            writeFileSync(target, 'version B, edited')
+            rmSync(recoveryOf(target), { force: true })
+            return true
+          },
+          // as the modules do when a tab closes
+          onClosed: () => rmSync(recovery, { force: true }),
+        })
+        await ctx.service.restoreParked(ownerA)
+        ctx.openSet.add(path)
+        if (answer === 'took it') open.dirty = true
+        if (answer === 'discarded it') {
+          open.dirty = false
+          rmSync(recovery)
+        }
+        await ctx.service.lockSession(ownerA, undefined, { switch: true })
+        expect(ctx.openSet.has(path)).toBe(false)
+        await ctx.service.restoreParked(ownerA)
+        expect(readFileSync(path, 'utf8')).toBe(file)
+        expect(await parkedBytes(ctx)).toBe(waits)
+        expect(existsSync(recovery) ? readFileSync(recovery, 'utf8') : null).toBe(waits)
+      })
+
+      it('goes when its person discarded it, without a lock', async () => {
+        const { ctx, path, recovery } = await beside('version C', hex(enc('version A')))
+        await ctx.service.restoreParked(ownerA)
+        rmSync(recovery)
+        await ctx.service.restoreParked(ownerA)
+        expect(await parkedBytes(ctx)).toBeNull()
+        expect(existsSync(recovery)).toBe(false)
+        expect(readFileSync(path, 'utf8')).toBe('version C')
       })
 
       it('waits in the store while there is a recovery copy, and the next lock leaves both', async () => {
