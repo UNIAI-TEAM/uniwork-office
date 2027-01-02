@@ -35,7 +35,7 @@ import { queueAnchorRange } from '../editor/aiQueueAnchors'
 import { uiOp } from '../editor/ops'
 import { redactDocRange } from '../editor/redact'
 import { aiLangDirective, useI18n } from '../i18n/locale'
-import { IconCollapse, type AiPreset, type MarkdownAiDeps } from './AiPanel'
+import { IconCollapse, MODEL_BRIDGE, type AiPreset, type MarkdownAiDeps } from './AiPanel'
 import { streamDocDraft } from './doc-draft'
 import { navigateToBlock } from './doc-nav'
 import { clearEditFence, selectionFence, setEditFence } from './edit-fence'
@@ -503,6 +503,7 @@ export function MarkdownMindPanel({
         aria-label="Mind"
       />
       <MindPanel
+        modelBridge={MODEL_BRIDGE}
         session={session}
         documentName={documentName}
         editsDirectly={!viewOnly && !sourceView}
