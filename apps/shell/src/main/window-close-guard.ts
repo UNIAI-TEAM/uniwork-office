@@ -12,6 +12,7 @@ import { requestPdfClose } from '../../../pdf/src/main/pdf-main'
 import { requestMarkdownClose } from '../../../markdown/src/main/markdown-main'
 import { requestHtmlClose } from '../../../html/src/main/html-main'
 import { keepNotes, noteEdits, requestNoteClose } from './uninote/view'
+import { mayLeaveMindRun } from './mind-run-close'
 import type { TabManager } from './tab-manager'
 import {
   confirmUniworkClose,
@@ -176,11 +177,41 @@ export function installShellCloseGuard(
     resetSheetsShuttingDown()
     quit?.clear()
   }
+  /** running editors already asked about in this close */
+  const leaving = new Set<number>()
   win.on('close', (event) => {
     if (pending) {
       event.preventDefault()
       return
     }
+    // a turn is stopped first, so that the save prompts below are about what it left
+    const running = manager.runningTabs().filter((t) => !leaving.has(t.webContents.id))
+    if (running.length) {
+      event.preventDefault()
+      pending = true
+      void (async () => {
+        try {
+          for (const { id, webContents } of running) {
+            manager.activateTab(id)
+            if (!(await mayLeaveMindRun(webContents, win))) {
+              leaving.clear()
+              return veto()
+            }
+            leaving.add(webContents.id)
+          }
+          pending = false
+          if (win.isDestroyed()) return
+          if (quit?.inFlight()) quit.resume()
+          else win.close()
+        } catch (err) {
+          console.error('[shell] window close prompt failed:', err)
+          leaving.clear()
+          veto()
+        }
+      })()
+      return
+    }
+    leaving.clear()
     const targets = checks()
     const replay = approval
     approval = undefined

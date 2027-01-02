@@ -1,15 +1,23 @@
-import { dialog, type BrowserWindow } from 'electron'
+import { dialog, type BrowserWindow, type WebContents } from 'electron'
+import { AI_RUN_STOP_CHANNEL } from '@genoffice/electron-utils/ai-run'
 import { getUiLang } from '@genoffice/i18n'
 import { isAiRunning } from './ai-run-registry'
 import { tUniworkDocs } from './uniwork-docs/strings'
 
+/** how long a stopped turn is given to settle its edits before the close goes on anyway */
+const STOP_WAIT_MS = 15_000
+
 /**
  * A document that closes while Mind works in it is asked about once, before its save prompt
- * (UNI-3062): closing ends the turn, and what was changed so far stays in the document. True when
- * the close may go on.
+ * (UNI-3062). "Stop and close" stops the turn and waits for its edits to settle, so that the save
+ * question is about all of them and nothing writes after it. True when the close may go on.
  */
-export async function mayLeaveMindRun(wcId: number, win: BrowserWindow): Promise<boolean> {
-  if (!isAiRunning(wcId)) return true
+export async function mayLeaveMindRun(
+  wc: Pick<WebContents, 'id' | 'send' | 'isDestroyed'>,
+  win: BrowserWindow,
+  waitMs = STOP_WAIT_MS,
+): Promise<boolean> {
+  if (!isAiRunning(wc.id)) return true
   const lang = getUiLang()
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning',
@@ -20,5 +28,11 @@ export async function mayLeaveMindRun(wcId: number, win: BrowserWindow): Promise
     cancelId: 1,
     noLink: true,
   })
-  return response === 0
+  if (response !== 0) return false
+  if (!wc.isDestroyed()) wc.send(AI_RUN_STOP_CHANNEL)
+  const until = Date.now() + waitMs
+  while (isAiRunning(wc.id) && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  return true
 }

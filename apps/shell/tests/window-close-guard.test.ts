@@ -47,6 +47,11 @@ vi.mock('../../html/src/main/html-main', () => ({
   requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
 }))
 
+const mayLeaveMindRun = vi.fn((_wc: unknown, _win: unknown) => Promise.resolve(true))
+vi.mock('../src/main/mind-run-close', () => ({
+  mayLeaveMindRun: (wc: unknown, win: unknown) => mayLeaveMindRun(wc, win),
+}))
+
 const requestNoteClose = vi.fn(() => Promise.resolve(true))
 /** how many times a page reported typed work, by webContents id */
 const noteEdits = vi.fn((_wcId: number) => 0)
@@ -230,6 +235,7 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
     dirtyNoteTabs: () => dirty.note ?? [],
     docsTabs: () => dirty.docs ?? [],
     uniworkGuardedTabs: () => [],
+    runningTabs: (): unknown[] => [],
   }
 }
 
@@ -531,6 +537,33 @@ describe('edits made while another question is open', () => {
     } finally {
       sheetsEditVersion.mockImplementation(() => 0)
     }
+  })
+})
+
+describe('a window closed while Mind works in a clean editor', () => {
+  const running = () => {
+    const tabs = [{ id: 's', webContents: { id: 5 } }]
+    const manager = { ...fakeManager(), runningTabs: () => tabs }
+    const win = new FakeWindow()
+    install(win as never, manager as never)
+    return win
+  }
+
+  it('asks before it closes, and closes once the turn is stopped', async () => {
+    const win = running()
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(mayLeaveMindRun).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(true)
+  })
+
+  it('stays open when the person keeps the turn', async () => {
+    mayLeaveMindRun.mockResolvedValueOnce(false)
+    const win = running()
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(mayLeaveMindRun).toHaveBeenCalledTimes(1)
+    expect(win.destroyed).toBe(false)
   })
 })
 

@@ -67,6 +67,10 @@ function makeFakeView(): FakeView {
       }),
       once: vi.fn(),
       close: vi.fn(),
+      // an editor asked to stop reports idle once it has
+      send: vi.fn(function (this: FakeWebContents, channel: string) {
+        if (channel === AI_RUN_STOP_CHANNEL) noteAiRun(this as never, { state: 'idle' })
+      }),
       loadURL: vi.fn(async () => undefined),
       reload: vi.fn(),
       focus: vi.fn(),
@@ -196,6 +200,7 @@ vi.mock('../../html/src/main/html-main', () => ({
   requestHtmlClose: (...args: unknown[]) => requestHtmlClose(...(args as [])),
 }))
 
+import { AI_RUN_STOP_CHANNEL } from '@genoffice/electron-utils/ai-run'
 import { isAiRunning, noteAiRun, resetAiRunRegistry } from '../src/main/ai-run-registry'
 import { TabManager } from '../src/main/tab-manager'
 import { setUniworkCloseGuard } from '../src/main/uniwork-docs/close-guard'

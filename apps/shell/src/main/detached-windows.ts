@@ -400,7 +400,7 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
  *  true when the window may close (same helpers as the tab close path) */
 function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
   rec.closing ??= (async () =>
-    (await mayLeaveMindRun(rec.view.webContents.id, rec.window)) &&
+    (await mayLeaveMindRun(rec.view.webContents, rec.window)) &&
     confirmDocumentClose(
       {
         path: () => rec.filePath,

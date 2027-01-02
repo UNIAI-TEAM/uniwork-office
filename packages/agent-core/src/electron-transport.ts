@@ -100,7 +100,11 @@ export interface IpcTransportOptions<S> {
 /** the narrow slice of the preload's window.uniworkAiRun bridge used here (agent-core imports no Electron types) */
 interface AiRunWindowBridge {
   reportAiRun?(report: { state: 'running' | 'idle'; runId?: string }): void
+  onStopRequest?(listener: () => void): void
 }
+
+/** the bridges whose stop requests this window already hears */
+const heard = new WeakSet<AiRunWindowBridge>()
 
 /**
  * The renderer's one tracker for window.uniworkAiRun.reportAiRun: every AI turn of every provider
@@ -111,6 +115,11 @@ export const desktopAiRun: AiRunTracker = createAiRunTracker({
   report: (payload) => {
     const bridge = (globalThis as { window?: { uniworkAiRun?: AiRunWindowBridge } }).window
       ?.uniworkAiRun
+    // the shell asks for a stop before it closes a document a turn works in
+    if (bridge?.onStopRequest && !heard.has(bridge)) {
+      heard.add(bridge)
+      bridge.onStopRequest(() => void desktopAiRun.stop())
+    }
     bridge?.reportAiRun?.({
       state: payload.state,
       ...(payload.run_id !== undefined ? { runId: payload.run_id } : {}),

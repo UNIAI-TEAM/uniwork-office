@@ -1196,6 +1196,15 @@ export class TabManager {
   }
 
   /** all live docs tabs — dirtiness lives renderer-side, caller queries async (shell-close guard) */
+  /** editors an AI turn is working in: closing the window asks about each before anything else */
+  runningTabs(): Array<{ id: string; webContents: WebContents }> {
+    return this.tabs.flatMap((t) =>
+      t.view && !t.present && isAiRunning(t.view.webContents.id)
+        ? [{ id: t.id, webContents: t.view.webContents }]
+        : [],
+    )
+  }
+
   dirtyNoteTabs(): Array<{ id: string; webContents: WebContents }> {
     return this.tabs
       .filter((t) => t.kind === 'note' && t.view && noteIsDirty(t.view.webContents.id))
@@ -1319,7 +1328,7 @@ export class TabManager {
     if (!tab.present && isAiRunning(webContents.id)) {
       // the question is about what is on screen
       if (this.activeId !== id) this.activateTab(id)
-      const leave = await mayLeaveMindRun(webContents.id, this.shellWindow).catch(() => false)
+      const leave = await mayLeaveMindRun(webContents, this.shellWindow).catch(() => false)
       if (!leave || !this.tabs.includes(tab)) {
         this.closingIds.delete(id)
         return !this.tabs.includes(tab)
