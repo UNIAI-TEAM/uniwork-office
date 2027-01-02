@@ -37,6 +37,8 @@ export const id = {
   noUndo: 'Perubahan ini tidak dapat diurungkan dari sini.',
   undoKeysDocument: 'Untuk mengurungkan, klik dokumen lalu tekan {keys}.',
   undoKeysSheet: 'Untuk mengurungkan, klik lembar lalu tekan {keys}.',
+  undoKeysDocumentTimes: 'Untuk mengurungkan, klik dokumen lalu tekan {keys} {count} kali.',
+  undoKeysSheetTimes: 'Untuk mengurungkan, klik lembar lalu tekan {keys} {count} kali.',
   undoKeysLater: '{undo} Perubahan yang Anda buat sesudahnya diurungkan lebih dulu.',
   undoFailed: 'Tidak dapat diurungkan.',
   pendingQuestion: 'Susun isi: {title}',

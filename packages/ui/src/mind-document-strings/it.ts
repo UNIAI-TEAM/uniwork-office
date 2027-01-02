@@ -37,6 +37,8 @@ export const it = {
   noUndo: 'Questa modifica non può essere annullata da qui.',
   undoKeysDocument: 'Per annullare, fai clic nel documento e premi {keys}.',
   undoKeysSheet: 'Per annullare, fai clic nel foglio e premi {keys}.',
+  undoKeysDocumentTimes: 'Per annullare, fai clic nel documento e premi {keys} {count} volte.',
+  undoKeysSheetTimes: 'Per annullare, fai clic nel foglio e premi {keys} {count} volte.',
   undoKeysLater: '{undo} Prima viene annullato ciò che hai modificato in seguito.',
   undoFailed: 'Impossibile annullare.',
   pendingQuestion: 'Scrivi il contenuto: {title}',

@@ -37,6 +37,9 @@ export const de = {
   noUndo: 'Diese Änderung lässt sich hier nicht rückgängig machen.',
   undoKeysDocument: 'Zum Rückgängigmachen ins Dokument klicken und {keys} drücken.',
   undoKeysSheet: 'Zum Rückgängigmachen in die Tabelle klicken und {keys} drücken.',
+  undoKeysDocumentTimes:
+    'Zum Rückgängigmachen ins Dokument klicken und {count}-mal {keys} drücken.',
+  undoKeysSheetTimes: 'Zum Rückgängigmachen in die Tabelle klicken und {count}-mal {keys} drücken.',
   undoKeysLater: '{undo} Was Sie danach geändert haben, wird zuerst rückgängig gemacht.',
   undoFailed: 'Rückgängig nicht möglich.',
   pendingQuestion: 'Inhalt entwerfen: {title}',
