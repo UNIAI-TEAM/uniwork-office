@@ -967,8 +967,10 @@ export function createSheetsWebApi(port: ModuleBridgePort, opts: SheetsWebApiOpt
     ...aiStubs,
     // the document's Mind, where the host grants it (capability `mindDocument`); it is the Mind of
     // the document the frame was opened for, not of one opened or saved as inside it
-    mindHost: async (path: string) =>
-      idFromPath(path) === (await port.whenInitialized()).documentId ? mindHost() : null,
+    mindHost: async (path: string | undefined) =>
+      path === undefined || idFromPath(path) === (await port.whenInitialized()).documentId
+        ? mindHost()
+        : null,
     mindKey: idFromPath,
     mindRun: (running: boolean, stop?: () => void) => {
       if (running) frameAiRun.begin('mind', stop)

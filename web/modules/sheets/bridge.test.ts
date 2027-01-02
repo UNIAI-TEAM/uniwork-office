@@ -269,6 +269,7 @@ describe('the document’s Mind', () => {
     })
     await flush()
 
+    expect(await t.desktop.mindHost!(undefined)).not.toBeNull()
     expect(await t.desktop.mindHost!(pathFor(t.file))).not.toBeNull()
     expect(await t.desktop.mindHost!(pathFor({ fileId: 'other', name: 'Copy.xlsx' }))).toBeNull()
     expect(t.desktop.mindKey!(pathFor({ ...t.file, name: 'Renamed.xlsx' }))).toBe(t.file.fileId)

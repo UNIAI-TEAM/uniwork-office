@@ -77,6 +77,8 @@ describe('markdown AI panel: a preset from outside', () => {
   function mount() {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     const stubs: Record<string, ReturnType<typeof vi.fn>> = {}
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'markdownApi',
       new Proxy(stubs, {
@@ -130,7 +132,7 @@ describe('markdown AI panel: a preset from outside', () => {
   }
 
   it('runs the text word for word, shows the display words, and the bubble Retry sends the text again', async () => {
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()
@@ -165,7 +167,7 @@ describe('markdown AI panel: a preset from outside', () => {
   })
 
   it('a job the host handed over that may not auto-run waits in the composer', async () => {
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()
@@ -177,7 +179,7 @@ describe('markdown AI panel: a preset from outside', () => {
   })
 
   it('a host job runs on UniWork AI; a preset refused while that run is going waits in the focused composer', async () => {
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     const render = mount()
     render(null)
     await flush()

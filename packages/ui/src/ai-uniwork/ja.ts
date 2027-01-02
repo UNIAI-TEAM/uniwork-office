@@ -12,6 +12,7 @@ export const ja = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind は、このドキュメントで開いている内容（未保存の変更を含む）を読み取り、回答のために UniWork とモデルプロバイダーに送信します。実行ごとに {org} の AI クレジットを使用します。Mind が代わりに保存することはありません。確認してから「保存」を押してください。',
+  aiUniworkItsOrg: 'この文書の組織',
   aiUniworkDisclosureLabel: 'Mind が受け取る内容',
   aiUniworkDisclosureShort: '開いている内容（未保存を含む）を UniWork に送信 · {org} のクレジット',
   aiUniworkLocalFile:

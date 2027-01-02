@@ -11,6 +11,7 @@ import {
   useDocCopy,
   type DocCopyHandle,
 } from '../src/renderer/src/uniwork-home/use-doc-copy'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 /**
  * UNI-2078 slice 1: the copy dialog (web document-copy-dialog.tsx behaviour). An optional
@@ -230,7 +231,12 @@ describe('DocCopyDialog: a successful copy', () => {
     await open()
     await check()
     await press(submit())
-    expect(Object.keys(copyFn.mock.calls[0]![0]).sort()).toEqual(['documentId', 'idempotencyKey'])
+    expect(Object.keys(copyFn.mock.calls[0]![0]).sort()).toEqual([
+      'accountId',
+      'documentId',
+      'idempotencyKey',
+      'organizationId',
+    ])
   })
 })
 
@@ -483,5 +489,21 @@ describe('useDocCopy: the host hook', () => {
     await press(cancelButton())
     await act(async () => handle.open(DOC))
     expect(q('[role="dialog"]')).toBeNull()
+  })
+})
+
+describe('UNI-3045: the dialog stays open', () => {
+  afterEach(nobodyOnScreen)
+
+  it('copies for who it opened for, not who is on screen at the press', async () => {
+    onScreen('acc-a', 'org-1')
+    await open()
+    onScreen('acc-b', 'org-2')
+    await check()
+    await press(submit())
+    expect(copyFn.mock.calls[0]![0]).toMatchObject({
+      accountId: 'acc-a',
+      organizationId: 'org-1',
+    })
   })
 })

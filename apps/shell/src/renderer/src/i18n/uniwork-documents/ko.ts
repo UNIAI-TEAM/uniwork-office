@@ -30,6 +30,7 @@ export const ko = {
   uwPickOpening: '“{title}” 여는 중…',
 
   uwErrNotSignedIn: '계속하려면 UniWork에 로그인하세요.',
+  uwNotSent: '{count}개를 보내지 않았습니다. 계정 또는 조직을 전환했습니다.',
   uwErrSessionExpired: 'UniWork 로그인이 만료되었습니다. 다시 로그인하세요.',
   uwErrWrongDeployment: '이 계정은 다른 UniWork 서버에 속해 있습니다.',
   uwErrForbidden: '해당 작업을 수행할 권한이 없습니다.',

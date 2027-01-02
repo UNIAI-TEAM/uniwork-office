@@ -105,6 +105,8 @@ const TEXT_MAX_CHARS = 32_000
 /** Max stored characters of a scope excerpt */
 const SCOPE_TEXT_MAX_CHARS = 400
 const SCOPE_LABEL_MAX_CHARS = 200
+/** Max stored characters of an account or organization id */
+const ASKED_FOR_MAX_CHARS = 200
 const TEXT_TRUNCATED_MARK = '\n\n[truncated]'
 /**
  * Max opening messages buffered in memory per chat before the first
@@ -895,6 +897,12 @@ export class ProjectStore {
           ...(msg.scope.text !== undefined
             ? { text: msg.scope.text.slice(0, SCOPE_TEXT_MAX_CHARS) }
             : {}),
+        }
+      }
+      if (msg.askedFor !== undefined) {
+        record.askedFor = {
+          account: clampChatField(msg.askedFor.account, ASKED_FOR_MAX_CHARS),
+          org: clampChatField(msg.askedFor.org, ASKED_FOR_MAX_CHARS),
         }
       }
 

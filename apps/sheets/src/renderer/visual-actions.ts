@@ -677,6 +677,8 @@ export async function insertAiChartVisual(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   op: AddChartOperation,
+  /** throws once another workbook took this one's place */
+  ifStillHere: () => void,
 ): Promise<void> {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   const target = workbook?.getSheetBySheetId(op.sheetId)
@@ -687,6 +689,8 @@ export async function insertAiChartVisual(
     grids.push(
       await whileBatchWaits(readChartValuesOnceComputed(state, runtime, op.sheetId, range)),
     )
+  // before the undo step, which Univer files under the workbook on screen
+  ifStillHere()
   const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,

@@ -3723,9 +3723,9 @@ export interface DesktopApi {
   /**
    * Web frames only (UNI-3062): the document's Mind (`MindDocumentHost` of
    * @genoffice/ui), or null where the host does not grant it or `path` is not the
-   * document the frame was opened for
+   * document the frame was opened for; with no path, that document's
    */
-  mindHost?(path: string): Promise<unknown>
+  mindHost?(path: string | undefined): Promise<unknown>
   /** what stays the same of `path` while it is one document, as through a rename */
   mindKey?(path: string): string | null
   /** a Mind turn started or ended: the frame's host and its new-version reload wait for it */
@@ -3761,7 +3761,12 @@ export interface DesktopApi {
   /// Absent outside the shell, where the author never changes.
   onCommentAuthorChanged?(handler: () => void): () => void
   /// EL-1(b) fix6: whether the open workbook is bound to UniWork and read-only
-  uniworkState?(): Promise<{ bound: boolean; readOnly: boolean }>
+  uniworkState?(): Promise<{
+    bound: boolean
+    readOnly: boolean
+    orgId?: string | null
+    orgName?: string
+  } | null>
   /// EL-1(b) fix6: pushed (`{ path }`) when `isReadOnly(path)` or `isBound(path)` may have changed
   /**
    * `newPath` is set when the workbook moved into its UniWork working copy: the renderer's file

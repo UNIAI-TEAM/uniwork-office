@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react'
-import type { UniworkFolderNode } from '../../../shared/home-api'
+import type { UniworkFolderNode, UniworkWriteOwner } from '../../../shared/home-api'
 import { useI18n } from '../locale'
 import { bulkRowsFor, bulkSummary, bulkWorkFor, runBulkAction, withSkipped } from '../doclist/bulk'
 import type { DocListScreen } from '../doclist/columns'
 import { UniworkFolderPicker } from '../uniwork-folders/UniworkFolderPicker'
 import type { MovingItem } from '../uniwork-folders/uniwork-folders-model'
 import { loadFolderTree } from '../uniwork-library-api'
+import { writeOwner } from '../write-owner'
 import type { DocumentsHomeDoc } from './documents-home-model'
 
 /** where the picker starts: the folder every item sits in, else the root */
@@ -55,6 +56,8 @@ export function useBulkMove({
   const [batch, setBatch] = useState<{
     docs: readonly DocumentsHomeDoc[]
     moving: MovingItem[]
+    /** UNI-3045: who the picker opened for; every item of the batch is sent for them alone */
+    owner: UniworkWriteOwner
   } | null>(null)
   const [busy, setBusy] = useState(false)
   // the ref answers a second pick that lands before React re-renders
@@ -69,6 +72,7 @@ export function useBulkMove({
     docs: readonly DocumentsHomeDoc[],
     skipped: readonly DocumentsHomeDoc[],
     folderId: string | null,
+    owner: UniworkWriteOwner,
   ) => {
     if (busyRef.current) return
     busyRef.current = true
@@ -76,7 +80,7 @@ export function useBulkMove({
     try {
       const result = await runBulkAction({
         docs,
-        work: bulkWorkFor('move', screen, folderId),
+        work: bulkWorkFor('move', screen, { parentId: folderId, owner }),
         refresh,
       })
       onSettled(bulkSummary('move', withSkipped(result, skipped), t))
@@ -92,6 +96,7 @@ export function useBulkMove({
       const { docs } = bulkRowsFor('move', screen, selected)
       if (busyRef.current || docs.length === 0) return
       setBatch({
+        owner: writeOwner(),
         docs,
         moving: docs.map((doc) => ({
           id: doc.id,
@@ -118,7 +123,7 @@ export function useBulkMove({
           // (the same rule the other bulk actions re-read at execution)
           const { docs, skipped } = bulkRowsFor('move', screen, currentDocs())
           if (docs.length === 0) return
-          void run(docs, skipped, picked.folderId)
+          void run(docs, skipped, picked.folderId, batch.owner)
         }}
         onCancel={() => setBatch(null)}
       />

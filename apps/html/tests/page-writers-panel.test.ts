@@ -98,7 +98,7 @@ describe('the HTML panel offers the whole-page writers everywhere (UNI-2326)', (
 
   /** Mounts the panel over a one-section document (or a blank one); `web` mounts it as the web frame */
   async function mount(opts: { blank?: boolean; readOnly?: boolean; web?: boolean } = {}) {
-    readyUniworkAi('/tmp/page.html')
+    readyUniworkAi()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', {
@@ -110,6 +110,8 @@ describe('the HTML panel offers the whole-page writers everywhere (UNI-2326)', (
       ? { capabilities: { platform: 'web' } }
       : {}
     resetForTest()
+    // the shell's answer: a file on this computer
+    bridgeStubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'htmlApi',
       new Proxy(bridgeStubs, {

@@ -12,6 +12,7 @@ export const he = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind קורא את מה שפתוח במסמך הזה, כולל שינויים שלא נשמרו, ושולח אותו ל-UniWork ולספק המודל כדי לענות. כל הרצה משתמשת בקרדיטים של AI של {org}. Mind אף פעם לא שומר בשבילך: בדוק ואז לחץ על שמירה.',
+  aiUniworkItsOrg: 'ארגון המסמך',
   aiUniworkDisclosureLabel: 'מה Mind מקבל',
   aiUniworkDisclosureShort: 'שולח את התוכן הפתוח (כולל מה שלא נשמר) ל-UniWork · קרדיטים של {org}',
   aiUniworkLocalFile:

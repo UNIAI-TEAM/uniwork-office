@@ -5,7 +5,7 @@ import type { AgentSkill } from '@genoffice/agent-core'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import { createSheetsMindPort, type SheetsMindHost } from '../src/renderer/ai/mind-port'
-import { withFrameRun, withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
+import { holdFrameRun, withFrameRun, withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
 import { planChanges, previewCall } from '../src/renderer/ai/mind-preview'
 import type { SheetsSkillDeps } from '../src/renderer/ai/tools'
 
@@ -340,10 +340,14 @@ describe('a Mind turn as an AI run of the frame', () => {
     await Promise.resolve()
     expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true])
 
+    // a turn followed meanwhile holds the same run: neither ends it for the other
+    const followed = holdFrameRun(() => {})
     finish()
     await call
-    await vi.waitFor(() =>
-      expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, false]),
-    )
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, true])
+
+    followed()
+    expect(mindRun.mock.calls.map(([running]) => running)).toEqual([true, true, false])
   })
 })

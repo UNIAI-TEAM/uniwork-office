@@ -1316,6 +1316,17 @@ describe('dirty + title events', () => {
 })
 
 describe('projectApi (in-memory, AI-only)', () => {
+  it('keeps for whom a message was, so that a panel shown again goes on with its conversation', async () => {
+    const p = api.projectApi
+    const chat = await p.resolveChat({ filePath: 'uniwork://files/asked-for.pptx' })
+    const askedFor = { account: 'acct-1', org: 'org-1' }
+    await p.appendChat({ ...chat, role: 'user', text: 'question', askedFor })
+    await p.appendChat({ ...chat, role: 'assistant', text: 'answer', askedFor })
+    await p.appendChat({ ...chat, role: 'user', text: 'by an older version' })
+    const saved = await p.loadChat(chat)
+    expect(saved.map((message) => message.askedFor)).toEqual([askedFor, askedFor, undefined])
+  })
+
   it('keeps a saved transcript when it is rebound to the same file', async () => {
     const p = api.projectApi
     const filePath = 'uniwork://files/repeated-save.docx'

@@ -13,6 +13,7 @@ export const cs = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind čte, co je v tomto dokumentu otevřené, včetně neuložených změn, a kvůli odpovědi to odesílá do UniWork a poskytovateli modelu. Každý běh spotřebuje kredity AI organizace {org}. Mind za vás nikdy neukládá: zkontrolujte a pak stiskněte Uložit.',
+  aiUniworkItsOrg: 'tohoto dokumentu',
   aiUniworkDisclosureLabel: 'Co Mind dostává',
   aiUniworkDisclosureShort: 'Odesílá otevřený obsah (i neuložený) do UniWork · kredity {org}',
   aiUniworkLocalFile:

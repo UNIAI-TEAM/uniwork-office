@@ -175,6 +175,27 @@ describe('preload keeps passwordProtected on a workbook file', () => {
   })
 })
 
+describe('preload answers what the main process said about the binding', () => {
+  it.each([null, undefined, {}, { bound: 'yes', readOnly: false }])(
+    'says nothing when the answer is %o, never "not bound"',
+    async (reply) => {
+      bridge.reply = reply
+      await expect(call('uniworkState')).resolves.toBeNull()
+    },
+  )
+
+  it("keeps the document's organization", async () => {
+    const answer = { bound: true, readOnly: false, orgId: 'org-2', orgName: 'Org Two' }
+    bridge.reply = { ...answer, extra: 'dropped' }
+    await expect(call('uniworkState')).resolves.toStrictEqual(answer)
+    // a view-only source: no document, so no organization of its own
+    bridge.reply = { bound: true, readOnly: true, orgId: null }
+    await expect(call('uniworkState')).resolves.toStrictEqual(bridge.reply)
+    bridge.reply = { bound: false, readOnly: true, orgId: 7 }
+    await expect(call('uniworkState')).resolves.toStrictEqual({ bound: false, readOnly: true })
+  })
+})
+
 it('keeps a false formula result distinct from the text FALSE across the preload', async () => {
   const text = { sheetId: 'sheet-1', row: 0, column: 0, formatted: 'FALSE', isFormula: true }
   const cells = [text, { ...text, column: 1, boolean: false }]

@@ -14,6 +14,8 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -215,7 +217,8 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('mdapp.showAi'))
   // the sidebar switch is a soft hide; it closes the panel when it turns off
   const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
-  const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<AiPreset>()
+  useHandedFor(aiHanded, { path: filePath })
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const editQueueRef = useRef(editQueue)
   editQueueRef.current = editQueue
@@ -397,17 +400,17 @@ export default function App() {
     const take = (preset: { text: string; autoRun?: boolean; displayText?: string } | null) => {
       if (!preset?.text) return
       setAiOpen(true)
-      setAiPreset((prev) => ({
+      setAiPreset({
         text: preset.text,
-        nonce: (prev?.nonce ?? 0) + 1,
+        nonce: Date.now(),
         autoRun: preset.autoRun !== false,
         ...(preset.displayText ? { displayText: preset.displayText } : {}),
         ...(platform() === 'web' ? { uniworkOnly: true } : {}),
-      }))
+      })
     }
     void window.markdownApi.consumeAiPreset?.().then(take)
     return window.markdownApi.onAiPreset?.(take)
-  }, [aiEnabled])
+  }, [aiEnabled, setAiPreset])
   const canEdit = cap('save')
 
   const markDirty = useCallback(() => {
@@ -1583,10 +1586,13 @@ export default function App() {
     current.view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())
     current.view.focus()
   }, [])
-  const askSendNow = useCallback((text: string): void => {
-    setAiOpen(true)
-    setAiPreset((prev) => ({ text, nonce: (prev?.nonce ?? 0) + 1 }))
-  }, [])
+  const askSendNow = useCallback(
+    (text: string): void => {
+      setAiOpen(true)
+      setAiPreset({ text, nonce: Date.now() })
+    },
+    [setAiPreset],
+  )
 
   // Ctrl/Cmd+Z / redo of an AI run (or a failed batch) also moves the properties block the run
   // changed: the run's undo step carries it (editor/aiRunHistory.ts)
@@ -1739,7 +1745,7 @@ export default function App() {
         onToggleAi={() => setAiOpen((v) => !v)}
         onAiPreset={(text) => {
           setAiOpen(true)
-          setAiPreset((prev) => ({ text, nonce: (prev?.nonce ?? 0) + 1 }))
+          setAiPreset({ text, nonce: Date.now() })
         }}
         redactEnabled={redactEnabled}
         onToggleRedact={(on) => {
@@ -1784,6 +1790,7 @@ export default function App() {
                 deps={aiDeps}
                 filePath={filePath}
                 preset={aiPreset}
+                handed={aiHanded}
                 onCollapse={() => setAiOpen(false)}
                 editQueue={editQueue}
                 onQueueEditInstruction={queueUpdate}

@@ -55,6 +55,10 @@ import {
   uniworkAccount,
   uniworkCloud,
 } from '../src/main/uniwork-auth'
+import { UNIWORK_CLOUD_SIGNED_OUT } from '@genoffice/ai-provider'
+import { resolveUniworkAiScope } from '../src/main/uniwork-auth/ai-chat'
+import { serializeUniworkAckKey } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
+import { uniworkNotice } from '../../../packages/ui/src/ai-uniwork-composer/notice'
 
 function mainFrameEvent(frame: object = {}) {
   return {
@@ -178,6 +182,75 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     expect(snap).not.toHaveProperty('planName')
   })
 
+  // every change of the account is pushed to the editors, before the cloud has been read again
+  it('an organization lost while a document is open: signed out at once', () => {
+    const cloud = uniworkCloud()
+    vi.spyOn(cloud, 'hasCompletedRead').mockReturnValue(true)
+    vi.spyOn(cloud, 'status').mockReturnValue({
+      ...UNIWORK_CLOUD_SIGNED_OUT,
+      state: 'ready',
+      enabled: true,
+    })
+    const refresh = vi.spyOn(cloud, 'refresh')
+    const within = {
+      loggedIn: true,
+      state: 'signed-in',
+      needsOrgChoice: false,
+      profile: { accountId: 'acct-1', email: 'a@example.com', displayName: 'A' },
+      org: { id: 'org-1', name: 'Org One' },
+    }
+    const status = vi.spyOn(uniworkAccount(), 'status').mockReturnValue(within as never)
+    expect(currentUniworkCloudStatusSnapshot()).toMatchObject({
+      state: 'ready',
+      accountId: 'acct-1',
+      orgId: 'org-1',
+    })
+
+    status.mockReturnValue({ ...within, org: undefined, needsOrgChoice: true } as never)
+    const snapshot = currentUniworkCloudStatusSnapshot()!
+    expect(snapshot).toMatchObject({
+      state: 'signed-out',
+      signedIn: false,
+      enabled: false,
+      accountId: null,
+      orgId: null,
+    })
+    const { ackKey } = uniworkNotice({
+      status: snapshot,
+      bound: true,
+      documentOrg: { id: 'org-1', name: 'Org One' },
+      waitedTooLong: false,
+    })
+    expect(serializeUniworkAckKey(ackKey)).toBeNull()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  // nothing can be asked without an organization, and the notice treats it as signed out
+  it.each([
+    ['belongs to no organization', {}],
+    ['could not read the list', { needsOrgChoice: true, orgsError: 'offline' }],
+    ['has yet to choose', { needsOrgChoice: true }],
+  ])('an account that %s: nothing is sent and nothing stored', async (_case, over) => {
+    vi.spyOn(uniworkAccount(), 'status').mockReturnValue({
+      loggedIn: true,
+      state: 'signed-in',
+      needsOrgChoice: false,
+      profile: { accountId: 'acct-1', email: 'a@example.com', displayName: 'A' },
+      ...over,
+    } as never)
+    await uniworkCloud().refresh()
+    const snapshot = currentUniworkCloudStatusSnapshot()!
+    expect(snapshot).toMatchObject({ signedIn: false, accountId: null, orgId: null })
+    const asked = resolveUniworkAiScope(1, {
+      describe: () => ({ kind: 'docs' }),
+      binding: () => null,
+      orgId: () => uniworkAccount().status().org?.id ?? null,
+    })
+    expect(asked).toEqual({ ok: false, code: 'session_expired' })
+    const { ackKey } = uniworkNotice({ status: snapshot, bound: false, waitedTooLong: false })
+    expect(serializeUniworkAckKey(ackKey)).toBeNull()
+  })
+
   it('calls the injected openHomeTab hook BEFORE sending openSettings on "Chi tiết" and unconfigured "Đăng nhập" (RB1-1)', async () => {
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
     const callOrder: string[] = []
@@ -218,6 +291,38 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
       `${HOME_CHANNELS.openSettings}:${JSON.stringify({ section: 'account' })}`,
       `${HOME_CHANNELS.openSettingsEvent}:${JSON.stringify('account')}`,
     ])
+  })
+
+  it('"Đăng nhập" of an account without an organization opens the account settings', async () => {
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    const sent: unknown[] = []
+    registerAccountIpc(
+      {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener as (event: unknown, ...args: unknown[]) => unknown)
+        },
+      } as never,
+      () =>
+        ({
+          isDestroyed: () => false,
+          send: (channel: string, payload: unknown) => sent.push([channel, payload]),
+        }) as never,
+    )
+    const account = uniworkAccount()
+    vi.spyOn(account, 'deploymentProfile').mockReturnValue({} as never)
+    const login = vi.spyOn(account, 'login').mockResolvedValue(true)
+    const status = vi
+      .spyOn(account, 'status')
+      .mockReturnValue({ loggedIn: true, state: 'signed-in', needsOrgChoice: true } as never)
+    await handlers.get(UNIWORK_CLOUD_STATUS_SIGN_IN)!(mainFrameEvent())
+    expect(sent).toContainEqual([HOME_CHANNELS.openSettings, { section: 'account' }])
+    expect(login).not.toHaveBeenCalled()
+
+    sent.length = 0
+    status.mockReturnValue({ loggedIn: false, state: 'signed-out' } as never)
+    await handlers.get(UNIWORK_CLOUD_STATUS_SIGN_IN)!(mainFrameEvent())
+    expect(sent).toEqual([])
+    expect(login).toHaveBeenCalledTimes(1)
   })
 
   it('the replace-locked-sign-in channel answers only the shell page and the manager refuses outside keystore-locked', async () => {

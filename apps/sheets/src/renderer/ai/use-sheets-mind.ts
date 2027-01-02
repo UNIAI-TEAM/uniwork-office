@@ -23,13 +23,33 @@ export interface SheetsMindOptions {
   readonly host: SheetsMindHost
 }
 
+/** how many turns, running or followed, keep the frame's one Mind run open */
+let frameHolders = 0
+
 /**
- * The frame's host and its new-version reload wait for a turn of this panel as for any AI run,
- * until the tools it started are through: a stop ends the turn without waiting for them.
+ * The frame's host and its new-version reload wait while anything of this panel holds the run.
+ * The release ends this holder's part alone.
+ */
+export function holdFrameRun(stop: () => void): () => void {
+  frameHolders += 1
+  window.desktopApi?.mindRun?.(true, stop)
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    frameHolders -= 1
+    if (frameHolders === 0) window.desktopApi?.mindRun?.(false)
+  }
+}
+
+/**
+ * A turn of this panel holds the frame's run until the tools it started are through: a stop ends
+ * the turn without waiting for them.
  */
 export function withFrameRun(port: SheetsMindPort, stop: () => void): SheetsMindPort {
-  let turns = 0
-  let working: Promise<unknown> = Promise.resolve()
+  let release: (() => void) | undefined
+  /** settles with every tool started so far, and keeps nothing of what they returned */
+  let working: Promise<void> = Promise.resolve()
   const { skill } = port
   return {
     ...port,
@@ -44,22 +64,19 @@ export function withFrameRun(port: SheetsMindPort, stop: () => void): SheetsMind
       buildContext: () => skill.buildContext?.() ?? '',
       executeTool(call, signal) {
         const work = Promise.resolve(skill.executeTool(call, signal))
-        working = Promise.allSettled([working, work])
+        working = Promise.allSettled([working, work]).then(() => {})
         return work
       },
     },
     runStarted(run) {
-      turns += 1
-      window.desktopApi?.mindRun?.(true, stop)
+      release = holdFrameRun(stop)
       port.runStarted?.(run)
     },
     runEnded(end) {
       port.runEnded?.(end)
-      const turn = turns
-      void working.then(() => {
-        // a turn begun meanwhile keeps the frame busy itself
-        if (turn === turns) window.desktopApi?.mindRun?.(false)
-      })
+      const mine = release
+      release = undefined
+      void working.then(mine)
     },
   }
 }
@@ -86,32 +103,49 @@ export function useSheetsMind(options: SheetsMindOptions): {
   wrote(footprint: ApplyFootprint | null): void
 } {
   const { path } = options
+  // whether the frame has the Mind at all is asked once: only a frame that has it waits again
+  const [frame, setFrame] = useState<MindDocumentHost | 'pending' | null>(() =>
+    window.desktopApi?.mindHost ? 'pending' : null,
+  )
+  useEffect(() => {
+    void window.desktopApi?.mindHost?.(undefined).then(
+      (made) => setFrame((made ?? null) as MindDocumentHost | null),
+      () => setFrame(null),
+    )
+  }, [])
   // a rename gives the same workbook another path: its host, and the panel's turn, stay
-  const key = path ? (window.desktopApi?.mindKey?.(path) ?? path) : undefined
+  const named = path === undefined ? undefined : window.desktopApi?.mindKey?.(path)
+  const key = typeof named === 'string' ? named : path
   const pathRef = useRef(path)
   pathRef.current = path
-  const [known, setKnown] = useState<{ key: string; host: MindDocumentHost | null } | null>(null)
+  /** whether the Mind is the open workbook's: it is the frame's document's alone */
+  const [own, setOwn] = useState<{ key: string; yes: boolean } | null>(null)
+  const granted = frame !== null && frame !== 'pending'
   useEffect(() => {
-    if (!key) return
+    if (!granted || key === undefined) return
     let current = true
-    void window.desktopApi?.mindHost?.(pathRef.current!).then(
+    void window.desktopApi?.mindHost?.(pathRef.current).then(
       (made) => {
-        if (current) setKnown({ key, host: made as MindDocumentHost | null })
+        if (current) setOwn({ key, yes: made !== null })
       },
       () => {
-        if (current) setKnown({ key, host: null })
+        if (current) setOwn({ key, yes: false })
       },
     )
     return () => {
       current = false
     }
-  }, [key])
-  // never the host of another workbook, not even for the render before this one's is known
-  const host = !window.desktopApi?.mindHost
-    ? null
-    : key !== undefined && known?.key === key
-      ? known.host
-      : 'pending'
+  }, [granted, key])
+  // before the first answer, and with no workbook open, it is the frame's document that is meant;
+  // after that never another workbook's, not even for the render before this one's is known
+  const host =
+    !granted || key === undefined || !own
+      ? frame
+      : own.key !== key
+        ? 'pending'
+        : own.yes
+          ? frame
+          : null
 
   const [footprint, wrote] = useState<ApplyFootprint | null>(null)
   const askRef = useRef<((text: string) => void) | null>(null)

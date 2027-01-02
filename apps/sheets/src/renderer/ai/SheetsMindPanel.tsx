@@ -22,6 +22,7 @@ import { describeFootprint, type ApplyFootprint } from './apply-footprint'
 import { ClarifyCard } from './ClarifyCard'
 import type { ClarifyQa } from './clarify-receipts'
 import type { SheetsPoint } from './mind-port'
+import { holdFrameRun } from './use-sheets-mind'
 import type { ClarifyQuestion } from './tools'
 import { usePanelWidth } from './use-panel-width'
 
@@ -96,8 +97,7 @@ export function SheetsMindPanel(props: SheetsMindPanelProps): React.JSX.Element 
   // a turn left running and followed again starts no run of the editor's, and is one all the same
   useEffect(() => {
     if (!session.joined) return
-    window.desktopApi.mindRun?.(true, () => stopRef.current?.())
-    return () => window.desktopApi.mindRun?.(false)
+    return holdFrameRun(() => stopRef.current?.())
   }, [session.joined, stopRef])
   useEffect(() => {
     askRef.current = (text) => void request(text)

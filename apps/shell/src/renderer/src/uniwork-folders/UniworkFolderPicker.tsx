@@ -10,6 +10,7 @@ import { ActionModal } from '../UniworkDocActions'
 import { UNIWORK_ERROR_KEYS } from '../uniwork-docs-model'
 import { onTreeChanged } from '../uniwork-library-api'
 import { MoveOutConfirm } from './MoveOutConfirm'
+import { Spinner } from './Spinner'
 import { UniworkFolderTree } from './UniworkFolderTree'
 import {
   MY_FOLDER_LABEL_KEY,
@@ -27,6 +28,9 @@ import {
   type TreeRow,
 } from './uniwork-folders-model'
 import { folderLeavesMyFolder } from './ws-folder'
+
+/** the tree's selected key when nothing is: no folder id reads like this */
+const NO_KEY = '-'
 
 /** the folder the person chose: null = the workspace root, with its root-first path */
 export interface PickedFolder {
@@ -69,6 +73,14 @@ interface FolderPickerProps {
   /** the item being moved, or the batch of them; null = a new document being placed */
   moving?: MovingItems
   initialFolderId: string | null
+  /** what this dialog calls the root; "Tài liệu (gốc)" without it */
+  rootTitle?: string
+  /** what a screen reader hears of the tree; the sidebar's "folders" without it */
+  treeLabel?: string
+  /** the host is saving the pick: the dialog stays, its buttons off and nothing closes it */
+  busy?: boolean
+  /** why the last pick was refused, said in place; the choice is kept */
+  error?: string | null
   onPick: (picked: PickedFolder) => void
   onCancel: () => void
   /** the root cannot be chosen (its row is disabled with a reason) */
@@ -100,6 +112,10 @@ function WorkspaceFolderPicker({
   description,
   moving = null,
   initialFolderId,
+  rootTitle,
+  treeLabel,
+  busy,
+  error,
   onPick,
   onCancel,
   rootBlocked = false,
@@ -187,11 +203,27 @@ function WorkspaceFolderPicker({
   const moveBlock = useMemo(() => prepareMoveBlock(index, moving), [index, moving])
   const blockOf = (folderId: string | null) =>
     rootBlocked && folderId === null ? 'root' : moveBlock(folderId)
-  // a chosen folder that vanished from the tree falls back to the root
-  const chosenId = chosen !== null && !index.has(chosen) && nodes ? null : chosen
-  const blocked = nodes ? blockOf(chosenId) !== null : true
+  // a chosen folder that was in the tree and left it: nothing is taken until one is chosen again
+  // (a starting folder the tree never held still means the root)
+  const [seen, setSeen] = useState<string | null>(null)
+  if (chosen !== null && index.has(chosen) && seen !== chosen) setSeen(chosen)
+  // it stays lost even if the folder comes back: only a choice ends it
+  const [lost, setLost] = useState(false)
+  if (!lost && !!nodes && chosen !== null && seen === chosen && !index.has(chosen)) setLost(true)
+  const choose = (folderId: string | null) => {
+    setLost(false)
+    setChosen(folderId)
+  }
+  const chosenId = lost || (chosen !== null && !index.has(chosen) && nodes) ? null : chosen
+  const blocked = !nodes || lost || blockOf(chosenId) !== null
+  // the second confirm holds its destination: it closes once that folder is lost or blocked
+  const outStale =
+    confirmingOut !== null &&
+    (blocked || chosenId !== confirmingOut.folderId || blockOf(confirmingOut.folderId) !== null)
+  if (outStale) setConfirmingOut(null)
   const path = folderPath(index, chosenId)
-  const chosenTitle = path[path.length - 1]?.title ?? t('ufRoot')
+  const rootName = rootTitle ?? t('ufRoot')
+  const chosenTitle = path[path.length - 1]?.title ?? rootName
   const shownExpanded = query.trim() ? new Set([...expanded, ...filtered.expand]) : expanded
 
   const heading = (
@@ -205,7 +237,7 @@ function WorkspaceFolderPicker({
         labelledBy={`${id}-title`}
         describedBy={description ? `${id}-desc` : undefined}
         className={`uwf-picker${className ? ` ${className}` : ''}`}
-        onCancel={onCancel}
+        onCancel={busy ? () => undefined : onCancel}
       >
         {onBack || headerAction ? (
           <div className="uwf-picker-head">
@@ -296,12 +328,13 @@ function WorkspaceFolderPicker({
             <UniworkFolderTree
               idPrefix={`${id}-tree`}
               nodes={filtered.nodes}
-              label={t('ufTreeLabel')}
+              label={treeLabel ?? t('ufTreeLabel')}
               expanded={shownExpanded}
               onExpandedChange={setExpanded}
-              selectedKey={chosenId ?? ROOT_KEY}
-              onOpen={setChosen}
+              selectedKey={lost ? NO_KEY : (chosenId ?? ROOT_KEY)}
+              onOpen={choose}
               blockOf={blockOf}
+              rootTitle={rootName}
               tagOf={tagOf}
               checkLabel={checkLabel}
             />
@@ -310,23 +343,36 @@ function WorkspaceFolderPicker({
         {note && <p className="uwf-picker-note">{note}</p>}
         {nodes && (
           <p className="uwf-picker-path" aria-live="polite">
-            {t('ufPathLabel', {
-              path: [t('ufRoot'), ...path.map((p) => p.title)].join(' › '),
-            })}
+            {lost
+              ? t('ufFolderGone')
+              : t('ufPathLabel', {
+                  path: [rootName, ...path.map((p) => p.title)].join(' › '),
+                })}
+          </p>
+        )}
+        {error && (
+          <p className="uw-act-error" role="alert">
+            {error}
           </p>
         )}
         <div className="modal-buttons">
           {!onBack && (
-            <button type="button" className="btn btn-secondary" onClick={onCancel}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              aria-disabled={busy || undefined}
+              onClick={busy ? undefined : onCancel}
+            >
               {t('cancel')}
             </button>
           )}
           <button
             type="button"
             className="btn btn-primary uwf-picker-confirm"
-            aria-disabled={blocked || undefined}
+            aria-disabled={blocked || busy || undefined}
+            aria-busy={busy || undefined}
             onClick={() => {
-              if (blocked) return
+              if (blocked || busy) return
               const picked = { folderId: chosenId, path }
               // a folder out of My Folder becomes visible to the workspace: ask before it is sent
               // (once for a batch, with every folder of it)
@@ -340,17 +386,18 @@ function WorkspaceFolderPicker({
               onPick(picked)
             }}
           >
-            {confirmLabelFor ? confirmLabelFor(chosenTitle) : confirmLabel}
+            {busy && <Spinner />}
+            {confirmLabelFor && !lost ? confirmLabelFor(chosenTitle) : confirmLabel}
           </button>
         </div>
       </ActionModal>
-      {confirmingOut && (
+      {confirmingOut && !outStale && (
         <MoveOutConfirm
           onCancel={() => setConfirmingOut(null)}
           onConfirm={() => {
             const picked = confirmingOut
             setConfirmingOut(null)
-            onPick(picked)
+            if (!outStale) onPick(picked)
           }}
         />
       )}

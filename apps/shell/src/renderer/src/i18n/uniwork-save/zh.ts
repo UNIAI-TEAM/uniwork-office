@@ -26,6 +26,8 @@ export const zh = {
     '已创建“{title}”（ID {id}），但无法关联到此标签页。该文档已移至回收站，可以恢复。',
   usErrOrphaned:
     '已在 UniWork 中创建“{title}”（ID {id}），但无法关联到此标签页，也无法移至回收站。请在 UniWork 中删除或使用该文档。',
+  usErrMadeEarlier:
+    '之前的保存已在 UniWork 中创建此文档。请从 UniWork 打开，或用其他名称保存以创建新文档。',
   usErrAlreadyBound: '此标签页已关联到一个 UniWork 文档。请照常保存。',
   usErrNotFound: '找不到要保存的文件或所选文件夹。请重新选择保存位置后重试。',
   usShareToggle: 'Share with workspace',

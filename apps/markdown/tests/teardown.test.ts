@@ -108,7 +108,7 @@ describe('AiPanel teardown', () => {
       restoreSnapshot: () => {},
       onRunDone: () => {},
     }
-    readyUniworkAi(null)
+    readyUniworkAi()
     const { root, container } = mount(
       createElement(AiPanel, { deps, filePath: null, onCollapse: () => {} }),
     )

@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
-import { clearUniworkAcks, setAiModelNeedHint } from '@genoffice/ui'
+import { clearUniworkAcks, handedQuestions, setAiModelNeedHint } from '@genoffice/ui'
 import type { AiSettings } from '../src/shared/ipc'
 import { readyUniworkAi } from '../../../packages/ui/tests/helpers/uniwork-ack'
 
@@ -98,7 +98,7 @@ describe('slides AI panel: a preset from outside', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
-    const seen = { current: null as number | null }
+    const handed = { current: handedQuestions<never>() }
     return (
       preset: {
         text: string
@@ -123,7 +123,7 @@ describe('slides AI panel: a preset from outside', () => {
             open: true,
             onExpand: () => {},
             onCollapse: () => {},
-            presetSeen: seen,
+            handed,
             ...(preset ? { preset } : {}),
           }),
         ),
@@ -162,11 +162,13 @@ describe('slides AI panel: a preset from outside', () => {
   it('a panel remounted for another deck key does not run the preset it already took', async () => {
     readyUniworkAi()
     const render = mount()
-    render({ text: JOB, nonce: 7, autoRun: true })
+    // App keeps one object for one question
+    const preset = { text: JOB, nonce: 7, autoRun: true }
+    render(preset)
     await flush()
     await flush()
     expect(harness.runs).toEqual([JOB])
-    render({ text: JOB, nonce: 7, autoRun: true }, 2)
+    render(preset, 2)
     await flush()
     await flush()
     expect(harness.runs).toEqual([JOB])
