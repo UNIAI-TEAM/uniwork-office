@@ -134,7 +134,16 @@ function Stage({
 /* ================= Remove background ================= */
 
 // Both app-specific dialog shells use the same preview pixels and encode the full-resolution selection.
-export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) => void) {
+export function useCutoutPreview(
+  image: string,
+  onApply: (pngDataUrl: string) => void,
+  /** the part of the picture its file shows: the rest is left out of the result */
+  part?: CropFractions,
+) {
+  const partL = part?.l ?? 0
+  const partT = part?.t ?? 0
+  const partR = part?.r ?? 1
+  const partB = part?.b ?? 1
   const [tolerance, setTolerance] = useState(DEFAULT_CUTOUT_TOLERANCE)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
@@ -174,14 +183,17 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
     const cancelLoad = loadPicture(
       image,
       (img) => {
-        const w = img.naturalWidth
-        const h = img.naturalHeight
+        const x = Math.round(partL * img.naturalWidth)
+        const y = Math.round(partT * img.naturalHeight)
+        const w = Math.round(partR * img.naturalWidth) - x
+        const h = Math.round(partB * img.naturalHeight) - y
         const grab = (dw: number, dh: number): PixelImage => {
           const c = document.createElement('canvas')
           c.width = dw
           c.height = dh
           const ctx = c.getContext('2d')!
-          ctx.drawImage(img, 0, 0, dw, dh)
+          if (w === img.naturalWidth && h === img.naturalHeight) ctx.drawImage(img, 0, 0, dw, dh)
+          else ctx.drawImage(img, x, y, w, h, 0, 0, dw, dh)
           const d = ctx.getImageData(0, 0, dw, dh)
           return { data: d.data, width: dw, height: dh }
         }
@@ -228,7 +240,7 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
       window.clearTimeout(applyTimer.current)
       applyTimer.current = undefined
     }
-  }, [image, renderPreview])
+  }, [image, partL, partT, partR, partB, renderPreview])
 
   const onTolerance = (v: number) => {
     setTolerance(v)
