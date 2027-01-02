@@ -62,11 +62,19 @@ vi.mock('node:fs', async (original) => {
     disk.removing(String(path))
     fs.rmSync(path, options)
   }
+  // in the order of the names, as Windows has it; Linux gives any
+  const readdirSync = ((path: string, ...rest: []) => {
+    const found = fs.readdirSync(path, ...rest) as unknown as Array<string | { name: string }>
+    const name = (entry: string | { name: string }) =>
+      typeof entry === 'string' ? entry : entry.name
+    return found.sort((a, b) => (name(a) < name(b) ? -1 : 1))
+  }) as unknown as typeof fs.readdirSync
   const readFileSync = ((file: string, ...rest: []) => {
     if (disk.unreadable && String(file) === disk.unreadable) throw new Error('EBUSY')
     return fs.readFileSync(file, ...rest)
   }) as typeof fs.readFileSync
-  return { ...fs, rmSync, readFileSync, default: { ...fs, rmSync, readFileSync } }
+  const over = { rmSync, readdirSync, readFileSync }
+  return { ...fs, ...over, default: { ...fs, ...over } }
 })
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
@@ -1357,14 +1365,15 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         switchWaitMs: 1_500,
         storeWriting: async (file) => {
           if (!file.includes(PARKED_STORE_REGISTRATION.name) || ++parkings < 2) return
-          writeFileSync(first, 'version B')
+          // both, because a disk lists its folders in any order: one is parked, one hangs
+          for (const path of [first, next]) writeFileSync(path, 'version B')
           await never()
         },
       })
       await ctx.service.lockSession(ownerA, undefined, { switch: true })
       expect(parkings).toBe(2)
       expect(readFileSync(first, 'utf8')).toBe('version B')
-      expect(readFileSync(next, 'utf8')).toBe('next')
+      expect(readFileSync(next, 'utf8')).toBe('version B')
     })
 
     it('a document that goes on changing is parked twice and then keeps its folder', async () => {
