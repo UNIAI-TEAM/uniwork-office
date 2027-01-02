@@ -812,4 +812,5 @@ export const es = {
   appCompareOpened:
     'Comparación abierta en un documento nuevo: {ins} inserciones, {del} eliminaciones, {fmt} cambios de formato, {moves} movimientos, marcados como cambios de {author}.',
   appCombineMoved: 'Movimientos: {n}.',
+  appPrefsStyleArea: 'Ancho del área de estilo en la vista Esquema',
 } satisfies Record<keyof typeof zh, string>

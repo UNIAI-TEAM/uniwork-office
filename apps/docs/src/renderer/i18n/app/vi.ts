@@ -796,4 +796,5 @@ export const vi = {
   appCompareOpened:
     'Đã mở kết quả so sánh trong tài liệu mới: chèn {ins}, xóa {del}, {fmt} thay đổi định dạng, di chuyển {moves}, đánh dấu là thay đổi của {author}.',
   appCombineMoved: 'Đã di chuyển: {n}.',
+  appPrefsStyleArea: 'Độ rộng vùng kiểu trong dạng xem Dàn bài',
 } satisfies Record<keyof typeof zh, string>

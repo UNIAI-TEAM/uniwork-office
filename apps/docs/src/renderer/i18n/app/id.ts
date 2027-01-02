@@ -804,4 +804,5 @@ export const id = {
   appCompareOpened:
     'Perbandingan dibuka di dokumen baru: {ins} disisipkan, {del} dihapus, {fmt} perubahan format, {moves} dipindahkan, ditandai sebagai perubahan oleh {author}.',
   appCombineMoved: 'Dipindahkan: {n}.',
+  appPrefsStyleArea: 'Lebar area gaya dalam tampilan Kerangka',
 } satisfies Record<keyof typeof zh, string>

@@ -806,4 +806,5 @@ export const zh = {
   appCompareOpened:
     '比较结果已在新文档中打开:插入 {ins} 处,删除 {del} 处,格式更改 {fmt} 处,移动 {moves} 处,修订作者为 {author}。',
   appCombineMoved: '移动 {n} 处。',
+  appPrefsStyleArea: '大纲视图中的样式区域宽度',
 }

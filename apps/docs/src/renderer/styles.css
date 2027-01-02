@@ -5966,6 +5966,63 @@ th[data-rev-fmt] {
   padding-left: 40px;
 }
 
+.editor-scroll.has-style-area,
+.editor-area.with-rulers .editor-scroll.has-style-area {
+  /* where the column starts, and the room between it and the page */
+  --style-area-x: 0px;
+  --scroll-pad-x: 24px;
+  padding-left: calc(var(--style-area-x) + var(--style-area-w) + var(--scroll-pad-x));
+}
+
+/* clear of the vertical ruler */
+.editor-area.with-rulers .editor-scroll.has-style-area {
+  --style-area-x: 24px;
+  --scroll-pad-x: 16px;
+}
+
+.style-area {
+  position: sticky;
+  left: calc(-1 * (var(--scroll-pad-x) + var(--style-area-w)));
+  height: 0;
+  margin-left: calc(-1 * (var(--scroll-pad-x) + var(--style-area-w)));
+  /* above the page, which paints its own paper */
+  z-index: 2;
+  pointer-events: none;
+}
+
+.style-area-band {
+  position: absolute;
+  left: 0;
+  width: var(--style-area-w);
+  box-sizing: border-box;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.style-area-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  pointer-events: auto;
+}
+
+.style-area-name {
+  position: absolute;
+  left: 0;
+  width: var(--style-area-w);
+  box-sizing: border-box;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .vruler-bar {
   position: absolute;
   left: 0;
@@ -15668,6 +15725,12 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   flex-direction: column;
   gap: 6px;
   margin: 12px 0 4px;
+}
+
+.prefs-length {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .prefs-field select {

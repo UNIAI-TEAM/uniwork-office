@@ -807,4 +807,5 @@ export const pt = {
   appCompareOpened:
     'Comparação aberta em um novo documento: {ins} inserções, {del} exclusões, {fmt} alterações de formatação, {moves} movimentações, marcadas como alterações de {author}.',
   appCombineMoved: 'Movimentações: {n}.',
+  appPrefsStyleArea: 'Largura da área de estilo no modo de exibição Estrutura de Tópicos',
 } satisfies Record<keyof typeof zh, string>

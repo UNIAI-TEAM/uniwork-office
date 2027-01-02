@@ -798,4 +798,5 @@ export const en = {
   appCompareOpened:
     'Comparison opened in a new document: {ins} inserted, {del} deleted, {fmt} formatting changes, {moves} moved, marked as changes by {author}.',
   appCombineMoved: 'Moved: {n}.',
+  appPrefsStyleArea: 'Style area width in Outline view',
 } satisfies Record<keyof typeof zh, string>

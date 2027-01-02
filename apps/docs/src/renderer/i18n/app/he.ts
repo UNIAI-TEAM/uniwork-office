@@ -782,4 +782,5 @@ export const he = {
   appCompareOpened:
     'ההשוואה נפתחה במסמך חדש: {ins} הוספות, {del} מחיקות, {fmt} שינויי עיצוב, {moves} העברות, מסומנות כשינויים של {author}.',
   appCombineMoved: 'העברות: {n}.',
+  appPrefsStyleArea: 'רוחב אזור הסגנונות בתצוגת חלוקה לרמות',
 } satisfies Record<keyof typeof zh, string>

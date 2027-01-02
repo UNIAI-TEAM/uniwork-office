@@ -821,4 +821,5 @@ export const de = {
   appCompareOpened:
     'Vergleich in einem neuen Dokument geöffnet: {ins} eingefügt, {del} gelöscht, {fmt} Formatierungsänderungen, {moves} verschoben, als Änderungen von {author} markiert.',
   appCombineMoved: 'Verschoben: {n}.',
+  appPrefsStyleArea: 'Breite der Formatvorlagenanzeige in der Gliederungsansicht',
 } satisfies Record<keyof typeof zh, string>

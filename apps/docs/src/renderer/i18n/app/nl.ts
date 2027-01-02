@@ -815,4 +815,5 @@ export const nl = {
   appCompareOpened:
     'Vergelijking geopend in een nieuw document: {ins} ingevoegd, {del} verwijderd, {fmt} opmaakwijzigingen, {moves} verplaatst, gemarkeerd als wijzigingen van {author}.',
   appCombineMoved: 'Verplaatst: {n}.',
+  appPrefsStyleArea: 'Breedte van het stijlgebied in de overzichtsweergave',
 } satisfies Record<keyof typeof zh, string>

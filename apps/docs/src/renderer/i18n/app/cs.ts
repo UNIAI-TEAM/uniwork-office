@@ -801,4 +801,5 @@ export const cs = {
   appCompareOpened:
     'Porovnání otevřeno v novém dokumentu: vloženo {ins}, odstraněno {del}, změn formátování {fmt}, přesunuto {moves}; označeno jako změny autora {author}.',
   appCombineMoved: 'Přesuny: {n}.',
+  appPrefsStyleArea: 'Šířka oblasti stylů v zobrazení Osnova',
 } satisfies Record<keyof typeof zh, string>

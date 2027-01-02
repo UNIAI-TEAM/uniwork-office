@@ -821,4 +821,5 @@ export const ko = {
   appCompareOpened:
     '비교 결과를 새 문서로 열었습니다: 삽입 {ins}건, 삭제 {del}건, 서식 변경 {fmt}건, 이동 {moves}건을 {author}의 변경 내용으로 기록했습니다.',
   appCombineMoved: '이동: {n}개.',
+  appPrefsStyleArea: '개요 보기의 스타일 영역 너비',
 } satisfies Record<keyof typeof zh, string>

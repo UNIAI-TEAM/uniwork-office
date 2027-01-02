@@ -822,4 +822,5 @@ export const fr = {
   appCompareOpened:
     'Comparaison ouverte dans un nouveau document : {ins} insertions, {del} suppressions, {fmt} modifications de mise en forme, {moves} déplacements, marqués comme modifications de {author}.',
   appCombineMoved: 'Déplacements : {n}.',
+  appPrefsStyleArea: 'Largeur de la zone de style en mode Plan',
 } satisfies Record<keyof typeof zh, string>

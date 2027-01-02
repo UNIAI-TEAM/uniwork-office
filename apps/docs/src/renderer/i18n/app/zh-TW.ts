@@ -777,4 +777,5 @@ export const zhTW = {
   appCompareOpened:
     '比較結果已在新文件中開啟:插入 {ins} 處,刪除 {del} 處,格式變更 {fmt} 處,移動 {moves} 處,修訂作者為 {author}。',
   appCombineMoved: '移動 {n} 處。',
+  appPrefsStyleArea: '大綱檢視中的樣式區域寬度',
 } satisfies Record<keyof typeof zh, string>

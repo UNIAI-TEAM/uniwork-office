@@ -648,6 +648,8 @@ import {
   selectionSnippet,
 } from './editor/auto-text'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { StyleArea } from './components/StyleArea'
+import { useStyleAreaTwips } from './use-measurement'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { toggleHiddenText } from './editor/hidden-text'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
@@ -1437,6 +1439,8 @@ export function App() {
   // Review → Reviewing Pane: the outermost right-edge panel (Word's vertical pane)
   const [showReviewPane, setShowReviewPane] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('print')
+  // Word's style area: a window setting, shown in Outline view only
+  const styleAreaTwips = useStyleAreaTwips()
   const [readMode, setReadMode] = useState(false)
   // Read mode is a print-layout reading, so a view pick and Read Mode are exclusive
   const switchView = (mode: ViewMode) => {
@@ -10765,6 +10769,7 @@ export function App() {
       ? { ...rulerBase, marginLeft: rulerBase.marginRight, marginRight: rulerBase.marginLeft }
       : rulerBase
   /** View ▸ Ruler: fixed bars around the document view (none in Multiple Pages) */
+  const styleAreaPx = viewMode === 'outline' && !readMode ? twipsToPx(styleAreaTwips) : 0
   const rulersShown = Boolean(
     doc &&
     showRuler &&
@@ -11114,7 +11119,12 @@ export function App() {
                 />
               )}
               <main
-                className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}`}
+                className={`editor-scroll${imageDragOver ? ' image-drop-target' : ''}${doc ? '' : ' start-screen-host'}${doc && styleAreaPx > 0 ? ' has-style-area' : ''}`}
+                style={
+                  doc && styleAreaPx > 0
+                    ? ({ '--style-area-w': `${styleAreaPx}px` } as CSSProperties)
+                    : undefined
+                }
                 ref={scrollContainerRef}
                 onScroll={(e) => {
                   scrollPosRef.current = {
@@ -11145,6 +11155,9 @@ export function App() {
                   }
                 }}
               >
+                {doc && editor && styleAreaPx > 0 && (
+                  <StyleArea editor={editor} widthPx={styleAreaPx} styles={ribbonStyles} />
+                )}
                 {doc ? (
                   <div
                     className={docZoomClass}
