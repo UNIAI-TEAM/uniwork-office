@@ -19,7 +19,6 @@ import {
   loadAiPanelWidth,
   MindPanel,
   saveAiPanelWidth,
-  UniAiMark,
   useHandedQuestion,
   useMindSession,
   useOverlayDock,
@@ -90,7 +89,6 @@ export function MarkdownMindPanel({
   preset,
   handed,
   onCollapse,
-  onExpand,
   open = true,
   editQueue = [],
   onQueueEditInstruction,
@@ -110,7 +108,6 @@ export function MarkdownMindPanel({
   preset?: AiPreset | null
   handed?: { current: HandedQuestions<AiPreset> }
   onCollapse: () => void
-  onExpand?: () => void
   open?: boolean
   editQueue?: EditQueueItem[]
   onQueueEditInstruction?: (qid: string, instruction: string) => void
