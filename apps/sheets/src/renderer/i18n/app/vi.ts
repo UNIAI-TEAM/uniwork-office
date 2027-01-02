@@ -316,6 +316,8 @@ export const vi = {
   appSparklineOutsideGrid: 'Các ô đích của biểu đồ mini nằm ngoài lưới trang tính.',
   appSparklinesInserted:
     'Đã chèn {count} biểu đồ mini ở cột bên phải vùng chọn — {saveKeys} để lưu vào tệp.',
+  appSavePivotTorn:
+    'PivotTable "{name}" chưa có trong tệp: có hàng hoặc cột được chèn hay xóa bên trong bảng này hoặc trong dữ liệu nguồn của nó. Hãy hoàn tác thao tác đó rồi lưu lại.',
   appSaveLateUnsaved:
     'Tệp đã được ghi, nhưng những thay đổi trong lúc lưu chưa có trong đó. Hãy lưu lại lần nữa.',
   appSaveLateStranded:

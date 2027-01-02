@@ -7,6 +7,7 @@
  */
 import type { WorkbookFile, WorkbookSaveRequest } from '../shared/desktop-api'
 import {
+  beginJournalWrite,
   carryLateJournalCells,
   isSheetRemoved,
   captureJournalFlush,
@@ -15,6 +16,7 @@ import {
   commitJournalFlush,
   journalSize,
   snapshotJournalCells,
+  tornPivotName,
   type JournalCellSnapshot,
   toSaveChartEdits,
   toSaveBulkConstantFills,
@@ -37,6 +39,7 @@ import { cap, isViewOnly, platform } from './capabilities'
 import {
   activeCsvSheet,
   cellPatternLookup,
+  csvSheetById,
   handleExportCsv,
   serializeActiveSheetCsv,
 } from './csv-export'
@@ -488,9 +491,30 @@ interface SavePress {
   /** the file it wrote last, open beside the workbook that was saved */
   opened: WorkbookFile | null
   /** the last write is behind the workbook: something came meanwhile, or is still being entered */
-  late: 'changed' | 'busy' | null
+  late: 'changed' | 'busy' | 'pivot' | null
   /** this write follows one that was behind */
   following: boolean
+  /** the sheet a .csv is written from, whatever sheet is looked at later */
+  readonly csvSheetId: string | undefined
+}
+
+/** Link changes that a save wrote, for as long as the workbook is saved from its bytes of before. */
+const writtenLinkOps = new WeakMap<LazyWorkbookState, ExternalLinkOps>()
+
+export function linkOpsWritten(state: LazyWorkbookState): boolean {
+  return writtenLinkOps.has(state)
+}
+
+function withWrittenLinkOps(
+  state: LazyWorkbookState,
+  ops: ExternalLinkOps | null,
+): ExternalLinkOps | null {
+  const written = writtenLinkOps.get(state)
+  if (written === undefined || ops === null) return ops ?? written ?? null
+  const broken = [...new Set([...written.broken, ...ops.broken])].sort((a, b) => a - b)
+  const retargets = new Map([...written.retargets, ...ops.retargets].map((op) => [op.index, op]))
+  for (const index of broken) retargets.delete(index)
+  return { broken, retargets: [...retargets.values()].sort((a, b) => a.index - b.index) }
 }
 
 /** All a save writes of the workbook but its plain cells and the values of its formulas. */
@@ -583,7 +607,7 @@ function collectSaveContent(ctx: SaveContext, state: LazyWorkbookState) {
   const slicerState = ctx.slicerState?.() ?? null
   // External-link breaks/retargets are one-shot: the panel sets them, this
   // save carries them, and the caller clears them once it settles.
-  const externalLinkOps = ctx.externalLinkOps?.() ?? null
+  const externalLinkOps = withWrittenLinkOps(state, ctx.externalLinkOps?.() ?? null)
   return {
     bulkConstantFills,
     structuralOps,
@@ -649,7 +673,15 @@ export async function handleSave(
   session?: 'keep' | 'reopen',
 ): Promise<SaveOutcome> {
   const state = ctx.lazyWorkbookRef.current
-  const press: SavePress = { opened: null, late: null, following: false }
+  const press: SavePress = {
+    opened: null,
+    late: null,
+    following: false,
+    csvSheetId:
+      state?.file.csvPath === undefined
+        ? undefined
+        : activeCsvSheet(ctx.univerRef.current)?.sheet.getSheetId(),
+  }
   try {
     const outcome = await writeOnce(ctx, mode, quiet, explicitTarget, inPlace, session, press)
     if (press.late === null) return outcome
@@ -663,13 +695,19 @@ export async function handleSave(
       if (last.ok) return last
     }
     if (ctx.lazyWorkbookRef.current !== state || state === null) return last
-    commitJournalFlush(state.editJournal, null)
+    // written in place while the next cell is being typed: only that cell is unsaved
+    const typing = press.late === 'busy' && press.opened === null
+    if (!typing) commitJournalFlush(state.editJournal, null)
     ctx.setPendingEdits?.(journalSize(state.editJournal))
     // refused or failed: it has said so itself
     if (press.late === null) return last
-    ctx.setMessage(t('appSaveLateUnsaved'))
-    if (!quiet) showToast(t('appSaveLateUnsaved'))
-    return { ok: false, error: t('appSaveLateUnsaved') }
+    const unsaved =
+      press.late === 'pivot'
+        ? t('appSavePivotTorn', { name: tornPivotName(state.editJournal) ?? '' })
+        : t('appSaveLateUnsaved')
+    ctx.setMessage(unsaved)
+    if (!quiet) showToast(unsaved)
+    return { ok: false, error: unsaved }
   } finally {
     const open = ctx.lazyWorkbookRef.current
     if (press.opened !== null && open?.file.sessionId !== press.opened.sessionId) {
@@ -901,11 +939,16 @@ async function writeOnce(
     !forceWrite &&
     !rewrites
   ) {
+    const torn = mode === 'save' ? tornPivotName(state.editJournal) : null
+    if (torn !== null) return pivotRefused(ctx, torn, quiet)
     // A quiet save is background work (autosave, the links panel's pre-Update
     // save): nothing to write is a no-op there, not a status message.
     if (mode !== 'recovery' && !quiet) ctx.setMessage(t('appNoEditsToSave'))
     return { ok: false, reason: 'no-edits' }
   }
+  // the web bridge goes on with the written file at once, and the pivot would be gone
+  const torn = platform() === 'web' && mode !== 'recovery' ? tornPivotName(state.editJournal) : null
+  if (torn !== null) return pivotRefused(ctx, torn, quiet)
   // CSV session: Save keeps the CSV identity — Excel's "keep this format?"
   // question once per file, then the active sheet rides the save request as
   // serialized CSV text for the main process to write back.
@@ -936,15 +979,15 @@ async function writeOnce(
     const runtime = ctx.univerRef.current
     await settleFormulas(runtime)
     if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
-    const active = activeCsvSheet(runtime)
+    const sheet = press.csvSheetId === undefined ? null : csvSheetById(runtime, press.csvSheetId)
     const serialized =
-      active === null || runtime === null
+      sheet === null || runtime === null
         ? null
         : serializeActiveSheetCsv(
-            active.sheet,
+            sheet,
             state,
             false,
-            cellPatternLookup(runtime, active.sheet.getSheetId(), state.file.date1904 === true),
+            cellPatternLookup(runtime, sheet.getSheetId(), state.file.date1904 === true),
             true,
           )
     if (serialized === 'too-large') {
@@ -1060,6 +1103,7 @@ async function writeOnce(
     press.opened = result.file
     adoptSavedFile(state, result.file)
     commitJournalFlush(state.editJournal, null)
+    if (externalLinkOps !== null) writtenLinkOps.set(state, externalLinkOps)
     return true
   }
   // Goes on with the written file, unless it is behind the workbook by now.
@@ -1074,13 +1118,27 @@ async function writeOnce(
         mayReplace: async () => {
           const idle = (await ctx.untilIdle?.()) ?? true
           if (ctx.lazyWorkbookRef.current !== state) return false
-          press.late = !idle ? 'busy' : changedSince() ? 'changed' : null
+          press.late = !idle
+            ? 'busy'
+            : changedSince()
+              ? 'changed'
+              : tornPivotName(state.editJournal) !== null
+                ? 'pivot'
+                : null
           if (press.late !== null) return false
           stash()
           return true
         },
       })) !== false
     )
+  }
+  // from here to the end of it nothing counts as saved, also what is taken back meanwhile
+  const undoBegin = beginJournalWrite(state.editJournal)
+  const nothingWritten = (): void => {
+    const shown = journalSize(state.editJournal)
+    undoBegin()
+    const left = journalSize(state.editJournal)
+    if (left !== shown && ctx.lazyWorkbookRef.current === state) ctx.setPendingEdits?.(left)
   }
   try {
     ctx.setMessage(t('appSavingEdits', { count: total }))
@@ -1138,11 +1196,12 @@ async function writeOnce(
     const beside = !result.canceled && 'file' in result && keepBeside(result)
     // Another workbook was opened meanwhile. The second half of a split save is
     // still written: only the workbook it would reopen is given up.
-    if (ctx.lazyWorkbookRef.current !== state && !(splitSave && 'file' in result)) {
+    if (ctx.lazyWorkbookRef.current !== state && !(splitSave && beside)) {
       if (!beside && 'file' in result) closeSaved(result.file)
       return { ok: false }
     }
     if (result.canceled) {
+      nothingWritten()
       if (result.csvSaveAsPath !== undefined) {
         // The user picked CSV in the Save As dialog: no xlsx was written —
         // serialize the active sheet to the chosen path instead. The journal
@@ -1163,9 +1222,14 @@ async function writeOnce(
       return { ok: false }
     }
     if (!('file' in result)) {
-      if (flushAtSave !== null) commitJournalFlush(state.editJournal, flushAtSave)
-      if (changedSince()) {
-        press.late = 'changed'
+      const idle = (await ctx.untilIdle?.()) ?? true
+      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+      const changed = changedSince()
+      // the same content in other entries (a value typed over by itself) is in the file too
+      const inFile = (changed ? null : captureJournalFlush(state.editJournal)) ?? flushAtSave
+      if (inFile !== null) commitJournalFlush(state.editJournal, inFile)
+      if (changed || !idle) {
+        press.late = changed ? 'changed' : 'busy'
         return { ok: false }
       }
       ctx.setPendingEdits?.(journalSize(state.editJournal))
@@ -1284,12 +1348,22 @@ async function writeOnce(
     // The save may have failed before consuming the chunked transfer (e.g.
     // request validation); freeing it is a no-op when it was consumed.
     await abortStagedEditsTransfer(window.desktopApi, state.file.sessionId, staged.editsTransferId)
+    // whether it was written is not known, so the workbook stays unsaved, unless
+    // the file would hold the same either way
+    if (unsaved === 0 && !differsFromFile && !changedSince()) nothingWritten()
     const message = stripIpcErrorWrapper(error instanceof Error ? error.message : '')
     const failed = localizeSaveError(message) ?? (message || t('appSaveFailed'))
     ctx.setMessage(failed)
     if (!quiet) showToast(failed, 'error')
     return { ok: false, error: message || failed }
   }
+}
+
+function pivotRefused(ctx: SaveContext, name: string, quiet: boolean): SaveOutcome {
+  const refused = t('appSavePivotTorn', { name })
+  ctx.setMessage(refused)
+  if (!quiet) showToast(refused, 'error')
+  return { ok: false, error: refused }
 }
 
 /// Another workbook was opened during the save: nobody else knows the session

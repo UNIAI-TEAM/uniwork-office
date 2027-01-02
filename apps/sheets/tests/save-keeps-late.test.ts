@@ -22,9 +22,13 @@ vi.mock('../src/renderer/univer-sync', async (original) => ({
   collectDefinedNamesState: () => grid.names,
 }))
 const toasts = vi.hoisted(() => [] as string[])
+vi.mock('../src/renderer/csv-export', async (original) => ({
+  ...(await original<object>()),
+  serializeActiveSheetCsv: (sheet: { getSheetId(): string }) => `values of ${sheet.getSheetId()}`,
+}))
 vi.mock('../src/renderer/toast-bus', () => ({ showToast: (text: string) => toasts.push(text) }))
 
-import { handleSave, type SaveContext } from '../src/renderer/save-actions'
+import { handleSave, linkOpsWritten, type SaveContext } from '../src/renderer/save-actions'
 import {
   createEditJournal,
   journalSize,
@@ -33,6 +37,7 @@ import {
   recordPivotAdd,
   recordSetRangeValues,
   recordSheetInsert,
+  recordSheetRename,
   recordStructuralOp,
   recordTableAdd,
   recordVisualAdd,
@@ -40,9 +45,21 @@ import {
 } from '../src/renderer/edit-journal'
 import { t } from '../src/renderer/i18n/locale'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import {
+  workbookSaveRequestSchema,
+  type ExternalLinkOps,
+  type WorkbookPivotAdd,
+} from '../src/shared/desktop-api'
 
 const SHEET = 'sheet-1'
 const BOOK = 'saved-session'
+/** the wire takes uuids; the tests read names */
+const sessionIds: string[] = []
+const idOf = (name: string): string => {
+  if (!sessionIds.includes(name)) sessionIds.push(name)
+  return `00000000-0000-4000-8000-${String(sessionIds.indexOf(name)).padStart(12, '0')}`
+}
+const nameOf = (id: string): string => sessionIds[Number(id.slice(-12))]!
 
 const cell = (journal: EditJournal, row: number, value: string): void => {
   recordSetRangeValues(journal, SHEET, { [row]: { 0: { v: value } } })
@@ -51,9 +68,39 @@ const table = (journal: EditJournal, sheetId = SHEET): void =>
   recordTableAdd(journal, {
     sheetId,
     name: 'Table1',
-    range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+    area: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
     columnNames: ['A', 'B'],
-  } as never)
+    bandedRows: true,
+  })
+const ANCHOR = {
+  fromRow: 0,
+  fromColumn: 5,
+  fromRowOffset: 0,
+  fromColumnOffset: 0,
+  toRow: 9,
+  toColumn: 9,
+  toRowOffset: 0,
+  toColumnOffset: 0,
+}
+const MARK = { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1, label: 'Hidden' }
+const FILTER = {
+  sheetId: SHEET,
+  filter: null,
+  hiddenRows: [],
+  visibilityRange: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+}
+/** output at D5:E8, source A1:B4 */
+const PIVOT: WorkbookPivotAdd = {
+  sheetId: SHEET,
+  sourceSheetId: SHEET,
+  sourceArea: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+  location: { startRow: 4, endRow: 7, startColumn: 3, endColumn: 4 },
+  name: 'PivotTable1',
+  fieldNames: ['Region', 'Sales'],
+  rowFieldIndices: [0],
+  rowItems: ['North', 'South'],
+  values: [{ fieldIndex: 1, agg: 'sum' }],
+}
 const insertRow = (journal: EditJournal): void => {
   recordStructuralOp(journal, SHEET, { kind: 'insert-rows', index: 0, count: 1 })
 }
@@ -68,7 +115,7 @@ function bookState(sessionId: string, file: object = {}): LazyWorkbookState {
     sheetProtectedRanges: new Map(),
     flags: { preloadComplete: true },
     file: {
-      sessionId,
+      sessionId: idOf(sessionId),
       path: '/books/a.xlsx',
       name: 'a.xlsx',
       sha256: 'as-opened',
@@ -93,7 +140,12 @@ function setUp(file: object = {}) {
   let swaps = 0
   const lazyWorkbookRef: { current: LazyWorkbookState | null } = { current: state }
   const saveWorkbookEdits = vi.fn(async (request: Request) => {
-    requests.push(JSON.parse(JSON.stringify(request)) as Request)
+    // what main would refuse is no save
+    workbookSaveRequestSchema.parse(request)
+    requests.push({
+      ...(JSON.parse(JSON.stringify(request)) as Request),
+      sessionId: nameOf(request.sessionId),
+    })
     const nth = requests.length
     await duringWrite[nth - 1]?.()
     const answer = answers[nth - 1]
@@ -108,7 +160,7 @@ function setUp(file: object = {}) {
   ;(globalThis as unknown as { window: unknown }).window = {
     desktopApi: {
       saveWorkbookEdits,
-      closeWorkbook: async (sessionId: string) => void closed.push(sessionId),
+      closeWorkbook: async (sessionId: string) => void closed.push(nameOf(sessionId)),
     },
   }
   const keepWorkbook = vi.fn()
@@ -122,7 +174,7 @@ function setUp(file: object = {}) {
     openLazyWorkbook: async (opened, opts) => {
       await beforeSwap[swaps++]?.()
       if (opts?.mayReplace && !(await opts.mayReplace())) return false
-      lazyWorkbookRef.current = { ...bookState(opened.sessionId), file: opened }
+      lazyWorkbookRef.current = { ...bookState(nameOf(opened.sessionId)), file: opened }
       pending.push(0)
       return true
     },
@@ -140,7 +192,7 @@ function setUp(file: object = {}) {
     answers,
     lazyWorkbookRef,
     keepWorkbook,
-    open: () => lazyWorkbookRef.current?.file.sessionId,
+    open: () => nameOf(lazyWorkbookRef.current!.file.sessionId),
   }
 }
 
@@ -184,8 +236,12 @@ const late: [string, (app: ReturnType<typeof setUp>) => unknown, (request: Reque
           id: 'chart-1',
           sheetId: SHEET,
           kind: 'chart',
-          anchor: {},
-          chart: { chartTypes: ['barChart'], title: 'Late', series: [] },
+          anchor: ANCHOR,
+          chart: {
+            chartTypes: ['barChart'],
+            title: 'Late',
+            series: [{ name: 'S', categories: ['a'], values: [1] }],
+          },
         } as never),
       (r) => r.visualAdditions,
     ],
@@ -203,7 +259,8 @@ const late: [string, (app: ReturnType<typeof setUp>) => unknown, (request: Reque
           kind: 'image',
           mediaType: 'image/png',
           mediaDataUrl: 'data:image/png;base64,AA==',
-          anchor: {},
+          name: 'Picture',
+          anchor: ANCHOR,
         } as never),
       (r) => r.visualAdditions,
     ],
@@ -226,28 +283,24 @@ const late: [string, (app: ReturnType<typeof setUp>) => unknown, (request: Reque
       (app) =>
         recordStructuralOp(app.journal, SHEET, {
           kind: 'move-rows',
-          from: 2,
+          index: 2,
           count: 1,
-          to: 5,
-        } as never),
+          before: 6,
+        }),
       (r) => r.structuralOps,
     ],
-    ['a filter', () => (grid.filters = [{ sheetId: SHEET }]), (r) => r.filterStates],
-    ['a conditional format', () => (grid.formats = [{ sheetId: SHEET }]), (r) => r.cfStates],
-    ['a name', () => (grid.names = { names: [{ name: 'Late' }] }), (r) => r.definedNamesState],
+    ['a filter', () => (grid.filters = [FILTER]), (r) => r.filterStates],
     [
-      'a pivot',
-      (app) =>
-        recordPivotAdd(app.journal, {
-          sheetId: SHEET,
-          sourceSheetId: SHEET,
-          fieldNames: ['A'],
-          rowItems: [],
-          columnItems: [],
-          sharedItems: [],
-        } as never),
-      (r) => r.pivotAdditions,
+      'a conditional format',
+      () => (grid.formats = [{ sheetId: SHEET, rules: [] }]),
+      (r) => r.cfStates,
     ],
+    [
+      'a name',
+      () => (grid.names = { names: [{ name: 'Late', formula: 'Sheet1!$A$1' }], preserveNames: [] }),
+      (r) => r.definedNamesState,
+    ],
+    ['a pivot', (app) => recordPivotAdd(app.journal, PIVOT), (r) => r.pivotAdditions],
   ]
 
 describe.each(late)('%s that came', (_name, change, written) => {
@@ -283,10 +336,18 @@ describe.each(late)('%s that came', (_name, change, written) => {
   })
 })
 
+const SLICER = {
+  sheetId: SHEET,
+  pivotPath: 'xl/pivotTables/pivotTable1.xml',
+  sourceName: 'Region',
+  caption: 'Region',
+  items: [{ x: 0, selected: true }],
+}
+
 describe('what else counts as new', () => {
   it.each([
-    ['a mark', 'redactionStates', [{ sheetName: 'S', marks: [{ row: 1, column: 1 }] }]],
-    ['a slicer', 'slicerState', { slicers: [{ sourceName: 'Region' }], removals: [] }],
+    ['a mark', 'redactionStates', [{ sheetName: 'S', marks: [MARK] }]],
+    ['a slicer', 'slicerState', { slicers: [SLICER], removals: [] }],
   ])('%s', async (_name, member, value) => {
     const app = setUp()
     table(app.journal)
@@ -319,7 +380,8 @@ describe('what else counts as new', () => {
       recordSheetInsert(app.journal, 'n', 'New')
       recordSetRangeValues(app.journal, 'n', { 0: { 0: { v: 'on it' } } })
     }
-    await handleSave(app.ctx, 'save').catch(() => undefined)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.open()).toBe('written-2')
     expect(app.requests[1]!.sheetOps).toHaveLength(1)
     expect(JSON.stringify(app.requests[1]!.edits)).toContain('on it')
   })
@@ -544,7 +606,7 @@ describe('the other ways to save', () => {
     app.answers[1] = app.answers[0]
     await handleSave(app.ctx, 'save-as')
     expect(app.lazyWorkbookRef.current!.file).toMatchObject({
-      sessionId: BOOK,
+      sessionId: idOf(BOOK),
       path: '/books/b.xlsx',
       needsSaveAs: false,
       sha256: 'as-opened',
@@ -601,4 +663,291 @@ it('an edit taken back after a write in place is unsaved until it is written', a
   })
   expect(app.requests[1]).toMatchObject({ edits: [], forceWrite: true })
   expect(journalSize(app.journal)).toBe(0)
+})
+
+describe('what is taken back while the save runs', () => {
+  const rename = (journal: EditJournal, name: string): void =>
+    recordSheetRename(journal, SHEET, name, 'Budget')
+
+  it('a sheet renamed and named back: unsaved from the first moment, and written again', async () => {
+    const app = setUp()
+    app.ctx.univerRef = {
+      current: {
+        univerAPI: {
+          getActiveWorkbook: () => ({ getSheets: () => [{ getSheetId: () => SHEET }] }),
+        },
+      },
+    } as never
+    rename(app.journal, 'Plan')
+    const during: number[] = []
+    app.duringWrite[0] = () => {
+      rename(app.journal, 'Budget')
+      // the badge and the close question take this number
+      during.push(journalSize(app.journal))
+    }
+    app.duringWrite[1] = () => {
+      during.push(journalSize(app.journal))
+    }
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(during).toEqual([1, 1])
+    expect(app.requests.map((request) => (request.sheetOps as unknown[]).length)).toEqual([1, 0])
+    expect(app.requests[1]).toMatchObject({ forceWrite: true })
+    expect(app.open()).toBe('written-2')
+  })
+
+  it('a write whose end is not known leaves it unsaved, and the next Save writes it', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    app.duringWrite[0] = () => {
+      app.journal.cells.get(SHEET)!.delete('1:0')
+      return Promise.reject(new Error('the saved workbook could not be reopened'))
+    }
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.open()).toBe(BOOK)
+    expect(journalSize(app.journal)).toBe(1)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests[1]).toMatchObject({ edits: [], forceWrite: true })
+  })
+
+  it('a canceled Save As leaves nothing unsaved that was not', async () => {
+    const app = setUp()
+    app.answers[0] = { canceled: true }
+    await handleSave(app.ctx, 'save-as')
+    expect(journalSize(app.journal)).toBe(0)
+  })
+
+  it('a refused write of an unchanged workbook does not make it unsaved', async () => {
+    const app = setUp({ uniworkBound: true })
+    app.duringWrite[0] = () => Promise.reject(new Error('disk full'))
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(journalSize(app.journal)).toBe(0)
+  })
+})
+
+describe('a save in place', () => {
+  const inPlace = (app: ReturnType<typeof setUp>) =>
+    handleSave(app.ctx, 'save', false, undefined, false, 'keep')
+
+  it('waits for the cell that is being typed in, and writes it', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    let typed = false
+    app.ctx.untilIdle = async () => {
+      // still unsaved while it waits
+      expect(journalSize(app.journal)).toBeGreaterThan(0)
+      if (!typed) cell(app.journal, 9, 'entered')
+      typed = true
+      return true
+    }
+    await expect(inPlace(app)).resolves.toMatchObject({ ok: true })
+    expect(app.requests).toHaveLength(2)
+    expect(JSON.stringify(app.requests[1]!.edits)).toContain('entered')
+    expect(journalSize(app.journal)).toBe(0)
+  })
+
+  it('is not called saved while the typing goes on', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    app.ctx.untilIdle = async () => false
+    await expect(inPlace(app)).resolves.toMatchObject({ ok: false })
+    expect(app.requests).toHaveLength(1)
+    expect(app.status).not.toContain(t('appSaved'))
+    // the file has all but the cell that is open, and that one counts by itself
+    expect(journalSize(app.journal)).toBe(0)
+  })
+
+  it('takes a value typed over by itself as written', async () => {
+    const app = setUp()
+    cell(app.journal, 1, 'x')
+    app.duringWrite[0] = () => cell(app.journal, 1, 'x')
+    await expect(inPlace(app)).resolves.toMatchObject({ ok: true })
+    expect(app.requests).toHaveLength(1)
+    expect(journalSize(app.journal)).toBe(0)
+  })
+})
+
+describe('link changes', () => {
+  it('are written again by every save from the same base', async () => {
+    const app = setUp()
+    let queued: ExternalLinkOps | null = { broken: [2], retargets: [] }
+    app.ctx.externalLinkOps = () => queued
+    app.duringWrite[0] = () => cell(app.journal, 5, 'one')
+    app.duringWrite[1] = () => cell(app.journal, 0, 'two')
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(linkOpsWritten(app.state)).toBe(true)
+
+    // the panel has let go of it; the next one comes on top
+    queued = { broken: [], retargets: [{ index: 1, target: 'file:///b.xlsx' }] }
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests.map((request) => request.externalLinkOps)).toEqual([
+      { broken: [2], retargets: [] },
+      { broken: [2], retargets: [] },
+      { broken: [2], retargets: [{ index: 1, target: 'file:///b.xlsx' }] },
+    ])
+  })
+
+  it('that no write took are not kept', async () => {
+    const app = setUp()
+    let queued: ExternalLinkOps | null = { broken: [2], retargets: [] }
+    app.ctx.externalLinkOps = () => queued
+    app.answers[0] = { canceled: true }
+    await handleSave(app.ctx, 'save')
+    expect(linkOpsWritten(app.state)).toBe(false)
+    queued = null
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ reason: 'no-edits' })
+  })
+})
+
+it('a .csv is written from the sheet it was saved from, both times', async () => {
+  const file = { csvPath: '/books/a.csv', path: '/tmp/a.xlsx' }
+  const app = setUp(file)
+  app.answers[0] = {
+    canceled: false,
+    sessionKept: true,
+    file: { ...bookState('written-1').file, ...file },
+  }
+  ;(window.desktopApi as unknown as Record<string, unknown>).confirmCsvSave = async () => 'csv'
+  let active = SHEET
+  const sheets = [SHEET, 'sheet-2'].map((id) => ({ getSheetId: () => id, getSheet: () => null }))
+  app.ctx.univerRef = {
+    current: {
+      univerAPI: {
+        getActiveWorkbook: () => ({
+          getSheets: () => sheets,
+          getActiveSheet: () => sheets.find((sheet) => sheet.getSheetId() === active),
+          getSheetBySheetId: (id: string) => sheets.find((sheet) => sheet.getSheetId() === id),
+        }),
+      },
+    },
+  } as never
+  cell(app.journal, 1, 'x')
+  app.duringWrite[0] = () => {
+    cell(app.journal, 2, 'late')
+    active = 'sheet-2'
+  }
+  await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+  expect(app.requests.map((request) => request.csvContent)).toEqual([
+    'values of sheet-1',
+    'values of sheet-1',
+  ])
+})
+
+describe('a pivot made in this session, and rows that come during the save', () => {
+  const row = (app: ReturnType<typeof setUp>, index: number): void =>
+    void recordStructuralOp(app.journal, SHEET, { kind: 'insert-rows', index, count: 1 })
+
+  it('is written where it stands by then', async () => {
+    const app = setUp()
+    recordPivotAdd(app.journal, PIVOT)
+    app.duringWrite[0] = () => row(app, 0)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    // once more, the row first and the pivot on top of it
+    expect(app.requests).toHaveLength(3)
+    expect(app.requests[1]!.pivotAdditions).toEqual([])
+    expect(app.requests[2]!.pivotAdditions).toEqual([
+      {
+        ...PIVOT,
+        location: { ...PIVOT.location, startRow: 5, endRow: 8 },
+        sourceArea: { ...PIVOT.sourceArea, startRow: 1, endRow: 4 },
+      },
+    ])
+    expect(app.open()).toBe('written-3')
+  })
+
+  it('stays out of the file when a row cuts it, and the workbook stays unsaved and says so', async () => {
+    const app = setUp()
+    recordPivotAdd(app.journal, PIVOT)
+    cell(app.journal, 1, 'x')
+    app.duringWrite[0] = () => row(app, 6)
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.requests).toHaveLength(2)
+    expect(app.requests[1]).toMatchObject({ pivotAdditions: [], structuralOps: [{}] })
+    expect(app.open()).toBe(BOOK)
+    expect(app.status.at(-1)).toBe(t('appSavePivotTorn', { name: PIVOT.name }))
+    expect(app.pending.at(-1)).toBeGreaterThan(0)
+
+    // the row taken out again: the pivot is whole, and is written
+    recordStructuralOp(
+      app.journal,
+      SHEET,
+      { kind: 'remove-rows', index: 6, count: 1 },
+      undefined,
+      true,
+    )
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(app.requests[2]!.pivotAdditions).toEqual([PIVOT])
+  })
+})
+
+it('a row and the fill of a cell hidden from Mind, both during the save, are both written', async () => {
+  const app = setUp()
+  table(app.journal)
+  cell(app.journal, 4, 'secret')
+  app.duringWrite[0] = () => {
+    insertRow(app.journal)
+    recordSetRangeValues(app.journal, SHEET, { 5: { 0: { s: { bg: { rgb: '#FFE699' } } } } })
+  }
+  await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+  const edits = app.requests[1]!.edits as { row: number; value: unknown; style?: object }[]
+  expect(edits).toEqual([
+    expect.objectContaining({
+      row: 5,
+      value: 'secret',
+      style: expect.objectContaining({ fillColor: '#FFE699' }),
+    }),
+  ])
+  expect(app.requests[1]!.structuralOps).toHaveLength(1)
+})
+
+describe('a cell hidden from Mind during the save, on a sheet added before it', () => {
+  function addedSheet() {
+    const app = setUp()
+    app.ctx.univerRef = {
+      current: {
+        univerAPI: { getActiveWorkbook: () => ({ getSheets: () => [{ getSheetId: () => 'n' }] }) },
+      },
+    } as never
+    recordSheetInsert(app.journal, 'n', 'New')
+    recordSetRangeValues(app.journal, 'n', { 0: { 0: { v: 'secret' } } })
+    app.duringWrite[0] = () =>
+      recordSetRangeValues(app.journal, 'n', { 0: { 0: { s: { bg: { rgb: '#FFE699' } } } } })
+    return app
+  }
+
+  it('is written with its fill before the written file takes over', async () => {
+    const app = addedSheet()
+    const openWhileWriting: string[] = []
+    app.duringWrite[1] = () => openWhileWriting.push(app.open())
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: true })
+    expect(openWhileWriting).toEqual([BOOK])
+    expect(JSON.stringify(app.requests[0])).not.toContain('#FFE699')
+    expect(app.requests[1]!.sheetOps).toHaveLength(1)
+    expect(app.requests[1]!.edits).toEqual([
+      expect.objectContaining({
+        value: 'secret',
+        style: expect.objectContaining({ fillColor: '#FFE699' }),
+      }),
+    ])
+    expect(app.open()).toBe('written-2')
+  })
+
+  it('stays in the open workbook, unsaved, when the following write fails', async () => {
+    const app = addedSheet()
+    app.duringWrite[1] = () => Promise.reject(new Error('disk full'))
+    await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+    expect(app.open()).toBe(BOOK)
+    expect(app.pending.at(-1)).toBeGreaterThan(0)
+    expect(app.journal.cells.get('n')?.get('0:0')?.value).toBe('secret')
+  })
+})
+
+it('the second step is not written for a host that has no session beside, once another is open', async () => {
+  const app = setUp()
+  insertRow(app.journal)
+  table(app.journal)
+  app.answers[0] = { canceled: false, file: bookState('swapped').file }
+  app.duringWrite[0] = () => (app.lazyWorkbookRef.current = bookState('other'))
+  await expect(handleSave(app.ctx, 'save')).resolves.toMatchObject({ ok: false })
+  expect(app.requests).toHaveLength(1)
+  expect(app.closed).toEqual(['swapped'])
 })

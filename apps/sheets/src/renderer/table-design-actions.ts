@@ -64,6 +64,8 @@ export interface TableDesignContext {
   refreshSelection: () => void
   /// Fires after Ctrl+T succeeds so the shell can activate Table Design.
   onTableCreated?: () => void
+  /// Runs work that changes the workbook only after a wait, so that a save waits for it.
+  working?: (work: () => Promise<void>) => Promise<void>
 }
 
 /// What the ribbon shows for the table under the selection.
@@ -287,7 +289,7 @@ function runGuarded(
   ctx: TableDesignContext,
   action: () => string | void | Promise<string | void>,
 ): void {
-  void (async () => {
+  const run = async (): Promise<void> => {
     try {
       const message = await action()
       const state = ctx.lazyWorkbookRef.current
@@ -297,7 +299,8 @@ function runGuarded(
       ctx.setMessage(error instanceof Error ? error.message : t('appTableCreateFailed'))
     }
     ctx.refreshSelection()
-  })()
+  }
+  void (ctx.working?.(run) ?? run())
 }
 
 /// Streamed sheets may not have the rows around the table resident yet; an
@@ -325,7 +328,8 @@ async function ensureRowsLoaded(
     range,
     ctx.setMessage,
   )
-  if (!loaded) throw new Error(t('appTableRowsNotLoaded'))
+  if (!loaded || ctx.lazyWorkbookRef.current !== target.state)
+    throw new Error(t('appTableRowsNotLoaded'))
 }
 
 function parseA1(ref: string): TableRegion {

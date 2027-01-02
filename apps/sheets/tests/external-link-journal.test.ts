@@ -35,6 +35,16 @@ function fakeRuntime(): {
             ? {
                 executeCommand: (command: string, params: Record<string, unknown>) => {
                   executed.push({ command, params })
+                  const value = params.value as Record<number, Record<number, FakeCell>>
+                  for (const [row, cells] of Object.entries(value)) {
+                    for (const [column, cell] of Object.entries(cells)) {
+                      const { f: _f, ...kept } = {
+                        ...matrix[Number(row)]![Number(column)],
+                        ...cell,
+                      }
+                      matrix[Number(row)]![Number(column)] = cell.f ? { ...cell } : kept
+                    }
+                  }
                   return Promise.resolve(true)
                 },
               }
@@ -70,6 +80,14 @@ describe('journalExternalLinkLiterals', () => {
     const previous = executed[1]!.params.value as Record<number, Record<number, FakeCell>>
     expect(previous[0]![0]).toEqual({ f: '[1]Sheet1!A1', v: 20, t: 2 })
     expect(previous[0]![1]).toEqual({ f: '[1]Sheet1!B1', v: 'gone!', t: 1 })
+  })
+
+  it('puts back only what was not changed since', async () => {
+    const { runtime, matrix, executed } = fakeRuntime()
+    const journal = await journalExternalLinkLiterals(runtime, CELLS)
+    matrix[0]![0] = { v: 'typed since', t: 1 }
+    await journal.restore()
+    expect(executed[1]!.params.value).toEqual({ 0: { 1: { f: '[1]Sheet1!B1', v: 'gone!', t: 1 } } })
   })
 
   it('does not journal cells whose cache is an error or missing', async () => {

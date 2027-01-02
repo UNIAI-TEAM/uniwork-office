@@ -289,6 +289,8 @@ export const zhTW = {
   appSparklineNoSpace: '選取範圍右側沒有放走勢圖的空間。',
   appSparklineOutsideGrid: '走勢圖的目標儲存格超出工作表格線範圍。',
   appSparklinesInserted: '已插入 {count} 個走勢圖（選取範圍右側欄），{saveKeys} 儲存進檔案。',
+  appSavePivotTorn:
+    '樞紐分析表「{name}」未寫入檔案：在其內部或其來源資料中插入或刪除了列或欄。請復原該操作，然後再次儲存。',
   appSaveLateUnsaved: '檔案已寫入，但儲存期間所做的變更尚未包含在內。請再次儲存。',
   appSaveLateStranded:
     '儲存期間列或欄發生了變更，無法與新的表格或樞紐分析表一起寫入。請復原該變更，儲存後再重新操作。',

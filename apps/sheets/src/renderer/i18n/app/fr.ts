@@ -350,6 +350,8 @@ export const fr = {
   appSparklineOutsideGrid: 'Les cellules hôtes des sparklines sortent de la grille de la feuille.',
   appSparklinesInserted:
     '{count} graphique(s) sparkline inséré(s) dans la colonne à droite de la sélection — {saveKeys} enregistre dans le fichier.',
+  appSavePivotTorn:
+    'Le tableau croisé dynamique « {name} » n’est pas dans le fichier : des lignes ou des colonnes ont été insérées ou supprimées dans ce tableau ou dans ses données sources. Annulez cette action, puis enregistrez à nouveau.',
   appSaveLateUnsaved:
     'Le fichier a été écrit, mais les modifications faites pendant l’enregistrement n’y sont pas encore. Enregistrez à nouveau.',
   appSaveLateStranded:

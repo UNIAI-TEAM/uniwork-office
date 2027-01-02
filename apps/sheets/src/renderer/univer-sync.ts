@@ -9603,6 +9603,12 @@ export function applyExternalLinkValues(
 
 const SET_RANGE_VALUES_COMMAND = 'sheet.command.set-range-values'
 
+/// The grid keeps a logical value as 1 or 0.
+function sameCellValue(a: unknown, b: unknown): boolean {
+  const plain = (value: unknown): unknown => (typeof value === 'boolean' ? Number(value) : value)
+  return plain(a) === plain(b)
+}
+
 /** What journalExternalLinkLiterals did, and how to undo it. */
 export interface ExternalLinkLiteralJournal {
   /** Cells rewritten as literals. */
@@ -9646,6 +9652,7 @@ export async function journalExternalLinkLiterals(
   )
   const patches = new Map<string, CellMatrix>()
   const previous = new Map<string, CellMatrix>()
+  const sheets = new Map(workbook.getSheets().map((sheet) => [sheet.getSheetId(), sheet]))
   let journaled = 0
   for (const cell of cells) {
     const kind = cell.value.kind
@@ -9696,5 +9703,26 @@ export async function journalExternalLinkLiterals(
     }
   }
   await apply(patches)
-  return { journaled, restore: () => apply(previous) }
+  return {
+    journaled,
+    // only what is still the literal: a cell that was changed since is the person's
+    restore: () => {
+      const untouched = new Map<string, CellMatrix>()
+      for (const [sheetId, matrix] of previous) {
+        const now = sheets.get(sheetId)?.getSheet().getCellMatrix().getMatrix() as unknown as
+          CellMatrix | undefined
+        for (const [row, cells] of Object.entries(matrix)) {
+          for (const [column, cell] of Object.entries(cells)) {
+            const shown = now?.[Number(row)]?.[Number(column)]
+            const literal = patches.get(sheetId)?.[Number(row)]?.[Number(column)]
+            if (shown?.f || shown?.si || !sameCellValue(shown?.v, literal?.v)) continue
+            const kept = untouched.get(sheetId) ?? {}
+            kept[Number(row)] = { ...kept[Number(row)], [Number(column)]: cell }
+            untouched.set(sheetId, kept)
+          }
+        }
+      }
+      return apply(untouched)
+    },
+  }
 }

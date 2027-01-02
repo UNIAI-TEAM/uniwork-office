@@ -896,6 +896,73 @@ describe('a run of Sheets when another workbook is opened', () => {
       }
     }))
 
+  /** the close question of main, its answer, and what it is told of unsaved work */
+  const closing = () => {
+    const reported = vi.fn()
+    const told: number[] = []
+    let ask = () => {}
+    return {
+      reported,
+      told,
+      ask: async () => {
+        await act(async () => ask())
+        await heldSettle()
+      },
+      api: {
+        onCloseSaveRequest: (handler: () => void) => {
+          ask = handler
+          return () => {}
+        },
+        reportCloseSaveResult: reported,
+        notifyPendingEdits: (count: number) => void told.push(count),
+      },
+    }
+  }
+
+  it('closing waits for a change of Mind that has begun, which counts as unsaved', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, close.api)
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        expect(close.told.at(-1) ?? 0).toBe(0)
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await heldSettle()
+        expect(close.told.at(-1)).toBe(1)
+        await close.ask()
+        expect(close.reported).not.toHaveBeenCalled()
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle(150)
+        expect(close.told.at(-1)).toBe(0)
+        expect(close.reported.mock.calls).toEqual([[true]])
+      } finally {
+        plans.apply = null
+      }
+    }))
+
+  it('closing one workbook is not answered for another that was opened meanwhile', () =>
+    on(async (world) => {
+      const { asked, api, give } = slowSave({ sessionKept: true })
+      const close = closing()
+      const at = await saving(world, two(), chats, {}, { ...api, ...close.api })
+      await at.act('open')
+      await at.act('save')
+      await close.ask()
+      await at.act('open')
+      await give()
+      await heldSettle(150)
+      expect(close.reported.mock.calls).toEqual([[false]])
+      expect(asked, 'the other one is not saved for it').toEqual(['s1'])
+    }))
+
   it('closing asks for the save that runs, and not for another one', () =>
     on(async (world) => {
       const { asked, api, give } = slowSave({ sessionKept: true })

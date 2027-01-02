@@ -310,6 +310,8 @@ export const en = {
   appSparklineOutsideGrid: 'The sparkline host cells fall outside the worksheet grid.',
   appSparklinesInserted:
     'Inserted {count} sparkline(s) in the column right of the selection — {saveKeys} saves to the file.',
+  appSavePivotTorn:
+    'PivotTable "{name}" is not in the file: rows or columns were inserted or deleted inside it or its source data. Undo that, then save again.',
   appSaveLateUnsaved:
     'The file was written, but changes made during the save are not in it yet. Save again.',
   appSaveLateStranded:

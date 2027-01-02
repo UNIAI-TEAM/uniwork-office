@@ -655,6 +655,7 @@ import { effectivePageBreaks, installPageBreakPreview } from './page-break-previ
 import { mapProtectedRanges } from './protected-ranges'
 import {
   closeSaved,
+  linkOpsWritten,
   handleSave as handleSaveImpl,
   localizeSaveError,
   mainProcessReason,
@@ -920,6 +921,7 @@ export function App({
   const getRuntime = useCallback(() => univerRef.current, [])
   /// True while Univer's in-cell editor is open (AutoSave must not save-reload then).
   const editingCellRef = useRef(false)
+  const workRunningRef = useRef(0)
   const visualDisposablesRef = useRef<{ dispose(): void }[]>([])
   const traceArrowsRef = useRef<{ disposables: { dispose(): void }[]; nextId: number }>({
     disposables: [],
@@ -990,14 +992,22 @@ export function App({
   /// and an answer to the close prompt covers only the edits it was given about.
   const editRevisionRef = useRef(0)
   /// A changed mark alone is unsaved work too; its tint is counted already.
-  const unsavedCount = (edits: number): number =>
-    Math.max(edits, marksRef.current.pending() ? 1 : 0)
+  /// So is a changed slicer.
+  const unsavedCount = (edits: number): number => {
+    const slicers =
+      slicersDirtyRef.current &&
+      (slicersRef.current.length > 0 || removedSlicerPartsRef.current.length > 0)
+    return Math.max(edits, marksRef.current.pending() || slicers ? 1 : 0)
+  }
+  /// A change that has begun and is in no journal yet: an open cell editor, a plan that
+  /// is being applied, a picture or a chart whose bytes or values are still read.
+  const workBegun = (): boolean => editingCellRef.current || workRunningRef.current > 0
   const setPendingEdits = useCallback((edits: number) => {
     const count = unsavedCount(edits)
     editRevisionRef.current += 1
     setPendingEditCount(count)
     window.desktopApi?.notifyPendingEdits?.(
-      pendingEditsForClose(count, editingCellRef.current),
+      pendingEditsForClose(count, workBegun()),
       editRevisionRef.current,
     )
   }, [])
@@ -1071,7 +1081,7 @@ export function App({
   // The close guard lives in the main process; keep it fed with the badge count.
   useEffect(() => {
     window.desktopApi?.notifyPendingEdits?.(
-      pendingEditsForClose(pendingEdits, editingCellRef.current),
+      pendingEditsForClose(pendingEdits, workBegun()),
       editRevisionRef.current,
     )
   }, [pendingEdits])
@@ -1111,7 +1121,7 @@ export function App({
           saveInFlight: saveGateRef.current.busy,
           hasWorkbook: true,
           journalEmpty: journalSize(state.editJournal) === 0,
-          redactionsPendingSave: marksRef.current.pending(),
+          redactionsPendingSave: unsavedCount(0) > 0,
           editingCell: editingCellRef.current,
           needsSaveAsNotUnsavedNew: Boolean(state.file.needsSaveAs) && !state.file.unsavedNew,
           isCsv: state.file.csvPath !== undefined,
@@ -1149,7 +1159,7 @@ export function App({
           saveInFlight: saveGateRef.current.busy,
           hasWorkbook: true,
           journalEmpty: journalSize(state.editJournal) === 0,
-          redactionsPendingSave: marksRef.current.pending(),
+          redactionsPendingSave: unsavedCount(0) > 0,
           editingCell: editingCellRef.current,
           needsSaveAsNotUnsavedNew: Boolean(state.file.needsSaveAs) && !state.file.unsavedNew,
           isCsv: state.file.csvPath !== undefined,
@@ -1553,6 +1563,11 @@ export function App({
   /// next save should persist the slicers as OOXML parts. Timelines are
   /// session-only, so they never contribute here.
   const slicersDirtyRef = useRef(false)
+  // a changed slicer is all there is to save, and nothing else tells of it
+  useEffect(() => {
+    const state = lazyWorkbookRef.current
+    if (state && slicersDirtyRef.current) setPendingEdits(journalSize(state.editJournal))
+  }, [slicers, setPendingEdits])
   /// File-restored controls deleted this session: their parts and references
   /// are removed on save (nothing else may ever be listed here).
   const removedSlicerPartsRef = useRef<{ partPath: string; cachePath: string }[]>([])
@@ -1584,7 +1599,6 @@ export function App({
   /// Latest MCP bridge handlers (assigned each render; see the install below).
   const mcpSheetHandlersRef = useRef<McpSheetHandlers | null>(null)
   const closeSaveRef = useRef<() => Promise<void>>(() => Promise.resolve())
-  const appliesRunningRef = useRef(0)
   const commitActiveEditor = useCallback(async (): Promise<boolean> => {
     return commitActiveCellEditor(cellEditorInPlace(univerRef.current)).catch(() => false)
   }, [])
@@ -1673,6 +1687,7 @@ export function App({
 
   function tableDesignContext(): TableDesignContext {
     return {
+      working: whileWorking,
       univerRef,
       lazyWorkbookRef,
       setMessage,
@@ -1791,46 +1806,73 @@ export function App({
       redactionStates: () => marksRef.current.forSave(),
       redactionsTaken: () => marksRef.current.beginSave(),
       redactionsPending: () => marksRef.current.pending(),
-      slicerState: () => {
-        // Only a session that changed its slicers rides them on the save:
-        // untouched panels keep their parts byte-identical (raw-copied), and
-        // a file without slicers never gains any.
-        if (!slicersDirtyRef.current) return null
-        const slicers = slicersRef.current
-        if (slicers.length === 0 && removedSlicerPartsRef.current.length === 0) {
-          return null
-        }
-        return {
-          slicers: slicers.map((slicer) => ({
-            sheetId: slicer.sheetId,
-            pivotPath: slicer.pivotPath,
-            sourceName: slicer.fieldName,
-            caption: slicer.caption ?? slicer.fieldName,
-            ...(slicer.name === undefined ? {} : { name: slicer.name }),
-            ...(slicer.partPath === undefined ? {} : { partPath: slicer.partPath }),
-            ...(slicer.cachePath === undefined ? {} : { cachePath: slicer.cachePath }),
-            ...(slicer.cacheName === undefined ? {} : { cacheName: slicer.cacheName }),
-            items: slicer.members.map((member) => ({
-              x: member.x,
-              selected: slicer.selected.includes(member.member),
-            })),
-          })),
-          removals: removedSlicerPartsRef.current.map((removal) => ({ ...removal })),
-        }
-      },
+      slicerState: slicerSaveState,
       externalLinkOps: () => pendingExternalLinkOpsRef.current,
-      untilIdle: async () => {
-        const left = workbookLeft()
-        for (let waited = 0; waited < 10_000 && !left(); waited += 100) {
-          if (!isCellEditing() && appliesRunningRef.current === 0) return true
-          await new Promise((resolve) => setTimeout(resolve, 100))
-        }
-        return left()
-      },
+      untilIdle: () => untilIdle(),
       keepWorkbook: setWorkbookFile,
       stashViewRestore: (view) => {
         viewRestoreRef.current = view
       },
+    }
+  }
+
+  /** No cell is being typed in and no change is on its way; false when that takes too long. */
+  async function untilIdle(busy = () => isCellEditing() || workRunningRef.current > 0) {
+    const left = workbookLeft()
+    for (let waited = 0; waited < 10_000 && !left(); waited += 100) {
+      if (!busy()) return true
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    return left()
+  }
+
+  /** What is unsaved, for main's close question. */
+  function tellPendingEdits(): void {
+    const state = lazyWorkbookRef.current
+    window.desktopApi?.notifyPendingEdits?.(
+      pendingEditsForClose(unsavedCount(state ? journalSize(state.editJournal) : 0), workBegun()),
+      editRevisionRef.current,
+    )
+  }
+
+  /** Runs a change that reaches the journal only after a wait: a save and a close wait for it. */
+  async function whileWorking<T>(work: () => Promise<T>): Promise<T> {
+    workRunningRef.current += 1
+    editRevisionRef.current += 1
+    tellPendingEdits()
+    try {
+      return await work()
+    } finally {
+      workRunningRef.current -= 1
+      tellPendingEdits()
+    }
+  }
+
+  function slicerSaveState(): ReturnType<NonNullable<SaveContext['slicerState']>> {
+    // Only a session that changed its slicers rides them on the save:
+    // untouched panels keep their parts byte-identical (raw-copied), and
+    // a file without slicers never gains any.
+    if (!slicersDirtyRef.current) return null
+    const slicers = slicersRef.current
+    if (slicers.length === 0 && removedSlicerPartsRef.current.length === 0) {
+      return null
+    }
+    return {
+      slicers: slicers.map((slicer) => ({
+        sheetId: slicer.sheetId,
+        pivotPath: slicer.pivotPath,
+        sourceName: slicer.fieldName,
+        caption: slicer.caption ?? slicer.fieldName,
+        ...(slicer.name === undefined ? {} : { name: slicer.name }),
+        ...(slicer.partPath === undefined ? {} : { partPath: slicer.partPath }),
+        ...(slicer.cachePath === undefined ? {} : { cachePath: slicer.cachePath }),
+        ...(slicer.cacheName === undefined ? {} : { cacheName: slicer.cacheName }),
+        items: slicer.members.map((member) => ({
+          x: member.x,
+          selected: slicer.selected.includes(member.member),
+        })),
+      })),
+      removals: removedSlicerPartsRef.current.map((removal) => ({ ...removal })),
     }
   }
 
@@ -1867,6 +1909,7 @@ export function App({
       refreshCellImages,
       viewImage: setViewImage,
       openPicturePane: setPicturePaneId,
+      working: whileWorking,
     }
   }
   visualCommandRef.current = (command, visualId) =>
@@ -3692,29 +3735,19 @@ export function App({
     // The main-process close guard only sees what the renderer reports, so an
     // open editor counts as one pending edit until it closes (its commit, if
     // any, then lands in the journal).
-    const syncCellEditorPending = (): void => {
-      const state = lazyWorkbookRef.current
-      window.desktopApi?.notifyPendingEdits?.(
-        pendingEditsForClose(
-          unsavedCount(state ? journalSize(state.editJournal) : 0),
-          editingCellRef.current,
-        ),
-        editRevisionRef.current,
-      )
-    }
     // Typed on in an editor that was open at the answer to the close prompt
     const editChangingDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.SheetEditChanging,
       () => {
         editRevisionRef.current += 1
-        syncCellEditorPending()
+        tellPendingEdits()
       },
     )
     const editStartDisposable = runtime.univerAPI.addEvent(
       runtime.univerAPI.Event.SheetEditStarted,
       () => {
         editingCellRef.current = true
-        syncCellEditorPending()
+        tellPendingEdits()
         setAiSelectionAskAnchor(null)
       },
     )
@@ -3722,7 +3755,7 @@ export function App({
       runtime.univerAPI.Event.SheetEditEnded,
       () => {
         editingCellRef.current = false
-        syncCellEditorPending()
+        tellPendingEdits()
       },
     )
     const sheetDisposable = runtime.univerAPI.addEvent(
@@ -5956,12 +5989,8 @@ export function App({
   }
 
   /** A save does not replace the workbook under changes that are half applied. */
-  const applyPlan: typeof applyChangePlan = (...args) => {
-    appliesRunningRef.current += 1
-    return applyChangePlan(...args).finally(() => {
-      appliesRunningRef.current -= 1
-    })
-  }
+  const applyPlan: typeof applyChangePlan = (...args) =>
+    whileWorking(() => applyChangePlan(...args))
 
   /** Ribbon/dialog edits run the same executor as AI proposals (op-executor.ts). */
   function runUiOps(
@@ -6195,6 +6224,7 @@ export function App({
         })
       },
       setPendingEdits,
+      working: whileWorking,
       visualContext,
       dataToolsContext,
       tableDesignContext,
@@ -6234,7 +6264,7 @@ export function App({
   ): Promise<string | null> {
     const runtime = univerRef.current
     if (!runtime) return t('dlgPasteSpecialNothing')
-    const result = await applyPasteSpecial(runtime, source, options)
+    const result = await whileWorking(() => applyPasteSpecial(runtime, source, options))
     if (result.ok) return null
     return t(
       result.reason === 'out-of-bounds'
@@ -7348,24 +7378,30 @@ export function App({
     }
   }
   closeSaveRef.current = async () => {
-    if (!(await commitActiveEditor())) {
-      window.desktopApi?.reportCloseSaveResult?.(false)
-      return
-    }
+    // The question was about this workbook: one opened meanwhile is not saved for it,
+    // and nothing it holds can answer for it.
+    const left = workbookLeft()
+    const answer = (saved: boolean) => window.desktopApi?.reportCloseSaveResult?.(saved)
+    if (!(await commitActiveEditor()) || left()) return answer(false)
+    await saveGateRef.current.run(async () => {}) // what a running save writes is no longer unsaved
+    // a cell that is open by then is entered by the save below
+    await untilIdle(() => workRunningRef.current > 0)
+    if (left()) return answer(false)
     // An AutoSave leaves the journal of a new workbook empty, but the work is
     // only saved once Save As has given it a file.
-    await saveGateRef.current.run(async () => {}) // what a running save writes is no longer unsaved
     const hasUnsavedWork = () => {
       const state = lazyWorkbookRef.current
       return (
         state !== null &&
-        (unsavedCount(journalSize(state.editJournal)) > 0 || state.file.unsavedNew === true)
+        (workBegun() ||
+          unsavedCount(journalSize(state.editJournal)) > 0 ||
+          state.file.unsavedNew === true)
       )
     }
     if (hasUnsavedWork()) await handleSave('save')
     // handleSave swallows errors into the status bar; nothing left to save
     // (fresh state after openLazyWorkbook) is the success signal.
-    window.desktopApi?.reportCloseSaveResult?.(!hasUnsavedWork())
+    answer(!left() && !hasUnsavedWork())
   }
   function sortColumnOptions(): SortColumn[] {
     const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
@@ -7387,8 +7423,10 @@ export function App({
   // A write the file or its folder refuses goes on to Save As; only this, the
   // user's own Save, does: autosave, close and tool saves just report.
   function saveFromGrid(): void {
+    const left = workbookLeft()
     void handleSave('save', false, undefined, undefined, 'keep').then((saved) => {
-      if (!saved.ok && saved.error && isWriteRefused(saved.error)) void handleSave('save-as')
+      if (!saved.ok && !left() && saved.error && isWriteRefused(saved.error))
+        void handleSave('save-as')
     })
   }
 
@@ -7880,7 +7918,7 @@ export function App({
         onDataTable={(input) => {
           const runtime = univerRef.current
           if (!runtime) return Promise.reject(new Error(t('appWorkbookNotReady')))
-          return applyDataTable(runtime, input)
+          return whileWorking(() => applyDataTable(runtime, input))
         }}
         onGetDataTableRange={() => {
           // Excel's flow starts from the selected table region; a single-cell
@@ -8005,7 +8043,7 @@ export function App({
         onPageLayoutSelectCell={(row, column) => selectPageLayoutCell(row, column, false)}
         onPageLayoutOpenCell={(row, column) => selectPageLayoutCell(row, column, true)}
         onGetProtectedRanges={protectedRangesSnapshot}
-        onApplyProtectedRanges={applyProtectedRanges}
+        onApplyProtectedRanges={(ranges) => whileWorking(() => applyProtectedRanges(ranges))}
         onGetDefinedNames={definedNameRows}
         onDefinedNameAction={handleDefinedNameAction}
         onGetPivotFields={(sourceRange) => pivotFieldOptionsImpl(pivotContext(), sourceRange)}
@@ -8221,7 +8259,7 @@ export function App({
       {recommendedCharts !== null && (
         <RecommendedChartsDialog
           recommendations={recommendedCharts}
-          onPick={(kind) => void handleInsertChartImpl(visualContext(), kind)}
+          onPick={(kind) => void whileWorking(() => handleInsertChartImpl(visualContext(), kind))}
           onClose={() => setRecommendedCharts(null)}
         />
       )}
@@ -8339,8 +8377,11 @@ export function App({
                       // a split save can land phase one (which carried the ops)
                       // and then fail phase two after reopening the workbook:
                       // the file has the break, so putting the formulas back
-                      // would now contradict it
-                      if (lazyWorkbookRef.current !== stateAtJournal) return
+                      // would now contradict it. The workbook that stays open
+                      // beside such a file keeps the break for its next save.
+                      if (stateAtJournal === null || lazyWorkbookRef.current !== stateAtJournal)
+                        return
+                      if (linkOpsWritten(stateAtJournal)) return
                       await restore()
                     }
                   },
@@ -8651,6 +8692,8 @@ export function App({
         return { name: range.name, sqref: range.sqref, hasPassword: false }
       }),
     )
+    // another workbook was opened while the passwords were hashed
+    if (lazyWorkbookRef.current !== state) return t('appApplyTxFailed')
     state.sheetProtectedRanges.set(sheetId, hashed)
     recordProtectedRangesChange(state.editJournal, sheetId)
     setPendingEdits(journalSize(state.editJournal))

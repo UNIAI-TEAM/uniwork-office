@@ -161,11 +161,14 @@ describe('handleSave with keepSession', () => {
     const journal = createEditJournal()
     recordSetRangeValues(journal, 'sheet-1', { 0: { 0: { v: 'typed' } } })
     const { ctx, setPendingEdits } = setup(journal)
+    // another value during each write: the following one holds the first
     saveWorkbookEdits.mockImplementation(async () => {
-      recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v: 'late' } } })
+      const v = `late ${saveWorkbookEdits.mock.calls.length}`
+      recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v } } })
       return kept
     })
     await autoSave(ctx)
+    expect(saveWorkbookEdits).toHaveBeenCalledTimes(2)
     expect(setPendingEdits).toHaveBeenLastCalledWith(2)
   })
 

@@ -319,6 +319,8 @@ export const ko = {
   appSparklineOutsideGrid: '스파크라인 대상 셀이 워크시트 그리드 밖에 있습니다.',
   appSparklinesInserted:
     '스파크라인 {count}개를 삽입했습니다(선택 영역 오른쪽 열). {saveKeys}로 파일에 저장합니다.',
+  appSavePivotTorn:
+    '피벗 테이블 "{name}"이(가) 파일에 없습니다. 피벗 테이블이나 원본 데이터 안에서 행 또는 열이 삽입되거나 삭제되었습니다. 실행을 취소한 다음 다시 저장하세요.',
   appSaveLateUnsaved:
     '파일이 기록되었지만 저장 중에 변경한 내용은 아직 포함되지 않았습니다. 다시 저장하세요.',
   appSaveLateStranded:

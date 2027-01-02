@@ -230,6 +230,8 @@ export async function handleInsertChart(
     ctx.setMessage(error instanceof Error ? error.message : t('appChartNeedsNumericColumn'))
     return
   }
+  // another workbook took the place while the values were read
+  if (ctx.lazyWorkbookRef.current !== state) return
   // Scatter reads its X values from the first data vector.
   let parsed = chartDataFromValues(
     values,
@@ -347,6 +349,7 @@ export async function handleInsertPivotChart(
     ctx.setMessage(error instanceof Error ? error.message : t('appPivotNoChartData'))
     return
   }
+  if (ctx.lazyWorkbookRef.current !== state) return
   const chartData = buildPivotChartData(
     found.definition,
     worksheet.getSheetName(),
@@ -684,6 +687,7 @@ export async function insertAiChartVisual(
   const grids: ChartGridValue[][][] = []
   for (const { range } of reads)
     grids.push(await readChartValuesOnceComputed(state, runtime, op.sheetId, range))
+  if (ctx.lazyWorkbookRef.current !== state) throw new Error(t('appWorkbookNotReady'))
   const values = assembleChartGrid(reads, grids)
   const visual: WorkbookVisualObject = buildChartVisual({
     id: `added-chart-${Date.now().toString(36)}-${state.editJournal.visualAdds.length + 1}`,

@@ -212,6 +212,8 @@ export interface RibbonCommandContext {
   openRecommendedCharts: () => void
   setPendingEdits: (count: number) => void
   visualContext: () => VisualActionContext
+  /** Runs work that changes the workbook only after a wait, so that a save waits for it. */
+  working: (work: () => Promise<void>) => Promise<void>
   dataToolsContext: () => DataToolsContext
   tableDesignContext: () => TableDesignContext
   visualArrangeContext: () => VisualArrangeContext
@@ -1529,11 +1531,15 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     return
   }
   if (command.startsWith('insert-chart:')) {
-    void handleInsertChart(ctx.visualContext(), command.slice('insert-chart:'.length))
+    void ctx.working(() =>
+      handleInsertChart(ctx.visualContext(), command.slice('insert-chart:'.length)),
+    )
     return
   }
   if (command.startsWith('insert-pivot-chart:')) {
-    void handleInsertPivotChart(ctx.visualContext(), command.slice('insert-pivot-chart:'.length))
+    void ctx.working(() =>
+      handleInsertPivotChart(ctx.visualContext(), command.slice('insert-pivot-chart:'.length)),
+    )
     return
   }
   if (command === 'slicer-open') {

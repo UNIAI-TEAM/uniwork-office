@@ -297,8 +297,10 @@ export interface EditJournal {
   >
   /// Set by a save that wrote the journal to the file but kept this session
   /// (and so the journal) alive; see JournalFlush.
-  /** `written`: the file holds a write of this journal, whether or not it still is the same. */
-  readonly flushed: { mark: JournalFlush | null; written?: boolean }
+  /// `written`: the file holds a write of this journal, whether or not it still is the
+  /// same. `writing`: a save was sent and what came of it is not known, so nothing of it
+  /// is clean, an edit taken back included.
+  readonly flushed: { mark: JournalFlush | null; written?: boolean; writing?: boolean }
 }
 
 /// The journal as a background save wrote it while the workbook stayed open.
@@ -1036,7 +1038,9 @@ export function toSavePivotAdds(journal: EditJournal): WorkbookPivotAdd[] {
   return journal.pivotAdds
     .filter(
       (pivot) =>
-        !isSheetRemoved(journal, pivot.sheetId) && !isSheetRemoved(journal, pivot.sourceSheetId),
+        !tornPivots.has(pivot) &&
+        !isSheetRemoved(journal, pivot.sheetId) &&
+        !isSheetRemoved(journal, pivot.sourceSheetId),
     )
     .map((pivot) => ({
       ...pivot,
@@ -2089,6 +2093,7 @@ export function recordStructuralOp(
   if (cancels) {
     for (const [key, resizes] of resized) journal.tableResizes.set(key, resizes)
     restoreTableAdds(journal, sheetId, last)
+    restorePivotAdds(journal, last)
     const since = ops.splice(at).slice(1)
     if (op.kind !== 'move-rows') {
       const sizes = since.filter((entry) => !isMergeOp(entry))
@@ -2099,7 +2104,10 @@ export function recordStructuralOp(
   } else {
     ops.push(op)
     journal.structuralOps.set(sheetId, ops)
-    if ('index' in op) shiftTableAdds(journal, sheetId, op)
+    if ('index' in op) {
+      shiftTableAdds(journal, sheetId, op)
+      shiftPivotAdds(journal, sheetId, op)
+    }
   }
 
   // Merges don't move cells; covered-cell clears arrive as value mutations.
@@ -2535,6 +2543,103 @@ function nameInsertedTableColumns(
     }
     journal.cells.set(sheetId, cells)
   }
+}
+
+type PivotArea = WorkbookPivotAdd['location']
+
+/// Pivots whose output or source had rows or columns put into it or taken out: their
+/// layout is baked, so there is no place they could be written to.
+const tornPivots = new WeakSet<WorkbookPivotAdd>()
+const pivotAddsBefore = new WeakMap<object, Map<WorkbookPivotAdd, WorkbookPivotAdd>>()
+
+/// The first pivot of this session that cannot be written as the sheet stands.
+export function tornPivotName(journal: EditJournal): string | null {
+  const torn = journal.pivotAdds.find(
+    (pivot) =>
+      tornPivots.has(pivot) &&
+      !isSheetRemoved(journal, pivot.sheetId) &&
+      !isSheetRemoved(journal, pivot.sourceSheetId),
+  )
+  return torn?.name ?? null
+}
+
+/// Where an area lands in one piece and with its size; null when `op` cuts into it.
+function movedWhole(area: PivotArea, op: RowColumnOp): PivotArea | null {
+  if (op.kind === 'move-rows') {
+    const swap = toSwapSpans(op)
+    const cut = [swap.first, swap.second].some(
+      (span) =>
+        area.startRow <= span.end &&
+        area.endRow >= span.start &&
+        (area.startRow < span.start || area.endRow > span.end),
+    )
+    return cut
+      ? null
+      : {
+          ...area,
+          startRow: swapPosition(area.startRow, swap),
+          endRow: swapPosition(area.endRow, swap),
+        }
+  }
+  const moved = shiftCellArea(area, [op])
+  return moved !== null &&
+    moved.endRow - moved.startRow === area.endRow - area.startRow &&
+    moved.endColumn - moved.startColumn === area.endColumn - area.startColumn
+    ? moved
+    : null
+}
+
+/// The source may gain, lose and reorder data rows; its header and its columns are
+/// the pivot's fields.
+function movedSource(area: PivotArea, op: RowColumnOp): PivotArea | null {
+  const whole = movedWhole(area, op)
+  if (whole !== null) return whole
+  if (op.kind === 'move-rows') {
+    const { first, second } = toSwapSpans(op)
+    return first.start > area.startRow && second.end <= area.endRow ? area : null
+  }
+  const moved = shiftCellArea(area, [op])
+  const headerGone =
+    op.kind === 'remove-rows' && op.index <= area.startRow && op.index + op.count > area.startRow
+  return moved !== null &&
+    !headerGone &&
+    moved.endRow > moved.startRow &&
+    moved.endColumn - moved.startColumn === area.endColumn - area.startColumn
+    ? moved
+    : null
+}
+
+function shiftPivotAdds(journal: EditJournal, sheetId: string, op: RowColumnOp): void {
+  const before = new Map<WorkbookPivotAdd, WorkbookPivotAdd>()
+  journal.pivotAdds.forEach((pivot, at) => {
+    if (tornPivots.has(pivot)) return
+    if (pivot.sheetId !== sheetId && pivot.sourceSheetId !== sheetId) return
+    // the report filters stand above the output, a free row between them
+    const filters = pivot.pageFieldIndices?.length ? pivot.pageFieldIndices.length + 1 : 0
+    const block = { ...pivot.location, startRow: pivot.location.startRow - filters }
+    const moved = pivot.sheetId === sheetId ? movedWhole(block, op) : block
+    const sourceArea =
+      pivot.sourceSheetId === sheetId ? movedSource(pivot.sourceArea, op) : pivot.sourceArea
+    const next: WorkbookPivotAdd = {
+      ...pivot,
+      ...(moved && sourceArea
+        ? { location: { ...moved, startRow: moved.startRow + filters }, sourceArea }
+        : {}),
+    }
+    if (!moved || !sourceArea) tornPivots.add(next)
+    journal.pivotAdds[at] = next
+    before.set(next, pivot)
+  })
+  if (before.size > 0) pivotAddsBefore.set(op, before)
+}
+
+function restorePivotAdds(journal: EditJournal, undone: object): void {
+  const before = pivotAddsBefore.get(undone)
+  if (before === undefined) return
+  journal.pivotAdds.forEach((pivot, at) => {
+    const was = before.get(pivot)
+    if (was !== undefined) journal.pivotAdds[at] = was
+  })
 }
 
 function restoreTableAdds(journal: EditJournal, sheetId: string, undone: object): void {
@@ -3559,13 +3664,25 @@ export function carryLateJournalCells(
 /// taken back after it was written is unsaved too, though nothing is left of it.
 export function journalSize(journal: EditJournal): number {
   const total = journalWriteCount(journal)
-  if (journalMatchesFlush(journal, total)) return 0
-  return journal.flushed.written ? Math.max(total, 1) : total
+  const { written, writing } = journal.flushed
+  if (!writing && journalMatchesFlush(journal, total)) return 0
+  return written || writing ? Math.max(total, 1) : total
 }
 
-/// Whether a save wrote this journal and it has changed since.
+/// A save is on its way. Ends with commitJournalFlush, or with the returned undo when
+/// it is known that nothing was written.
+export function beginJournalWrite(journal: EditJournal): () => void {
+  const before = journal.flushed.writing === true
+  journal.flushed.writing = true
+  return () => {
+    journal.flushed.writing = before
+  }
+}
+
+/// Whether a save wrote this journal, or may have, and it has changed since.
 export function journalDiffersFromFile(journal: EditJournal): boolean {
-  return journal.flushed.written === true && journalSize(journal) > 0
+  const { written, writing } = journal.flushed
+  return (written === true || writing === true) && journalSize(journal) > 0
 }
 
 /// Whether a save would write other cells than it did at `snapshot`, one taken
@@ -3608,6 +3725,7 @@ export function captureJournalFlush(journal: EditJournal): JournalFlush | null {
 export function commitJournalFlush(journal: EditJournal, flush: JournalFlush | null): void {
   journal.flushed.mark = flush
   journal.flushed.written = true
+  journal.flushed.writing = false
 }
 
 function journalMatchesFlush(journal: EditJournal, size: number): boolean {

@@ -332,6 +332,8 @@ export const ja = {
   appSparklineOutsideGrid: 'スパークラインの配置先セルがワークシートのグリッド外です。',
   appSparklinesInserted:
     'スパークラインを {count} 個挿入しました（選択範囲の右隣の列）。{saveKeys} でファイルに保存します。',
+  appSavePivotTorn:
+    'ピボットテーブル「{name}」はファイルに含まれていません。テーブル内または元データ内で行か列が挿入または削除されました。その操作を元に戻してから、もう一度保存してください。',
   appSaveLateUnsaved:
     'ファイルは書き込まれましたが、保存中の変更はまだ含まれていません。もう一度保存してください。',
   appSaveLateStranded:
