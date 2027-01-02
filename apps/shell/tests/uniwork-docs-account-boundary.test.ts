@@ -410,7 +410,7 @@ describe('an account switch that is already effective (Q2 = a)', () => {
     await h.boundary.enforce({ ...ownerA, deviceSessionId: 's1' } as typeof ownerA)
     await h.boundary.enforce(later)
     await h.boundary.enforce(ownerB)
-    expect(h.deps.lockStore).toHaveBeenCalledWith(later, { switch: true })
+    expect(h.deps.lockStore).toHaveBeenCalledWith(later, expect.objectContaining({ switch: true }))
   })
 
   it('cleans up after the newer of two sign-ins pushed on each other', async () => {
@@ -419,7 +419,7 @@ describe('an account switch that is already effective (Q2 = a)', () => {
     const newer = { ...ownerA, deviceSessionId: 's2' }
     await Promise.all([h.boundary.enforce(older), h.boundary.enforce(newer)])
     await h.boundary.enforce(ownerB)
-    expect(h.deps.lockStore).toHaveBeenCalledWith(newer, { switch: true })
+    expect(h.deps.lockStore).toHaveBeenCalledWith(newer, expect.objectContaining({ switch: true }))
   })
 
   it('d5-1: a switch lock that could not keep N+1 is told it is a switch, and the one notice counts the lost documents with the RAM-only ones', async () => {
@@ -431,7 +431,7 @@ describe('an account switch that is already effective (Q2 = a)', () => {
     })
     await h.boundary.enforce(ownerA)
     await h.boundary.enforce(ownerB)
-    expect(h.deps.lockStore).toHaveBeenCalledWith(ownerA, { switch: true })
+    expect(h.deps.lockStore).toHaveBeenCalledWith(ownerA, expect.objectContaining({ switch: true }))
     expect(h.deps.noticeSwitchLoss).toHaveBeenCalledTimes(1)
     expect(h.deps.noticeSwitchLoss).toHaveBeenCalledWith(
       ownerA,

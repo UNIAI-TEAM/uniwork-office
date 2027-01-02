@@ -209,7 +209,7 @@ import {
   type ParkedStore,
 } from '../uniwork-sync/queue/parked'
 import { SIGN_OUT_RECEIPT_WAIT_MS } from '../uniwork-sync/queue/limits'
-import { SWITCH_WAIT_MS, waitLimit } from './wait-limit'
+import { SWITCH_WAIT_MS, waitLimit, type WaitLimit } from './wait-limit'
 import {
   QueueDispatcher,
   type QueueCapabilityRead,
@@ -545,7 +545,7 @@ export interface UniworkDocsServiceDeps {
   /** SIZE-F1: overrides `documents.limits` (`GET /api/v1/config`); a test seam */
   limits?: () => Promise<DocumentLimits> | DocumentLimits
   sleep?(ms: number): Promise<void>
-  /** how long a switch waits for the account that left; SWITCH_WAIT_MS without it */
+  /** how long a switch waits that comes without a deadline; SWITCH_WAIT_MS without it */
   switchWaitMs?: number
   now?(): number
   /**
@@ -3584,21 +3584,32 @@ export class UniworkDocsService {
   async lockSession(
     owner?: LastOwner | null,
     onWaiting?: () => void,
-    options?: { switch?: boolean },
+    options?: { switch?: boolean; limit?: WaitLimit },
   ): Promise<SignOutLockResult> {
-    // UNI-1993: a source view belongs to the session, not to a stored document: it goes first
-    await this.dropSourceViews()
-    const target = owner ?? this.liveIdentity() ?? this.lastOwner
-    if (!target) return { ok: true, captureFailed: [] }
     // d5-1: an account switch is already effective, so a refused park cannot
     // abort it; an explicit sign-out keeps the folder and aborts instead
     const switching = options?.switch === true
     // A disk or a store that hangs holds up a sign-out, which can be called off.
-    // A switch has happened: after the limit the next account gets its window, and
+    // A switch has happened: at its deadline the next account gets its window, and
     // what could not be parked stays in the folder of its owner (`lateKeys`).
-    const switchWait = switching ? (this.deps.switchWaitMs ?? SWITCH_WAIT_MS) : null
-    const limit = waitLimit(switchWait)
+    const limit =
+      options?.limit ?? waitLimit(switching ? (this.deps.switchWaitMs ?? SWITCH_WAIT_MS) : null)
     const lateKeys = new Set<string>()
+    let storeHangs = false
+    /** undefined: the store took too long; from then on a switch asks it nothing more */
+    const ofStore = async <T>(ask: () => Promise<T>, parts: number): Promise<T | undefined> => {
+      if (storeHangs) return undefined
+      const answer = await limit.within(
+        ask().then((value) => ({ value })),
+        parts,
+      )
+      if (!answer) storeHangs = true
+      return answer?.value
+    }
+    // UNI-1993: a source view belongs to the session, not to a stored document: it goes first
+    await limit.within(this.dropSourceViews(), 8)
+    const target = owner ?? this.liveIdentity() ?? this.lastOwner
+    if (!target) return { ok: true, captureFailed: [] }
     const scopeToken = `${target.deploymentId}/${target.accountId}`
     const keystoreLocked = this.storeLocked()
     // d7-2/d1-3: what the plan of THIS scope just counted as RAM-only is not
@@ -3622,7 +3633,7 @@ export class UniworkDocsService {
     if (this.queuePass) savingPromises.push(this.queuePass.catch(() => undefined))
     let hasInFlightRecord = false
     const open = !keystoreLocked
-      ? ((await limit.within(this.openStoreOf(target))) ?? ({ kind: 'no_session' } as const))
+      ? ((await ofStore(() => this.openStoreOf(target), 2)) ?? ({ kind: 'no_session' } as const))
       : ({ kind: 'keystore_locked' } as const)
     const intents =
       open.kind === 'ok' ? createIntentStore(open.records(INTENT_STORE_REGISTRATION.name)) : null
@@ -3637,13 +3648,15 @@ export class UniworkDocsService {
         savingPromises.push(this.coordinator.settled(path).catch(() => undefined))
       }
       if (intents) {
-        const stored = await limit.within(
-          intents.read(key, {
-            orgId: binding.orgId,
-            workspaceId: binding.workspaceId,
-            baseVersion: binding.baseVersion,
-            length: 0,
-          }),
+        const stored = await ofStore(
+          () =>
+            intents.read(key, {
+              orgId: binding.orgId,
+              workspaceId: binding.workspaceId,
+              baseVersion: binding.baseVersion,
+              length: 0,
+            }),
+          2,
         )
         if (
           stored &&
@@ -3660,13 +3673,13 @@ export class UniworkDocsService {
       onWaiting?.()
       this.deps.pushSignOutProgress?.({ phase: 'waiting' })
       const receipt = this.sleepMs(SIGN_OUT_RECEIPT_WAIT_MS)
-      // a limit of its own: an upload that takes long says nothing of the store
-      await waitLimit(switchWait).within(
+      await limit.within(
         savingPromises.length > 0 ? Promise.race([Promise.all(savingPromises), receipt]) : receipt,
+        2,
       )
     }
     if (this.pendingApplyRecords.size > 0) {
-      await limit.within(Promise.all(this.pendingApplyRecords.keys()))
+      await ofStore(() => Promise.all(this.pendingApplyRecords.keys()), 2)
     }
 
     // Mark the queue session dead so any late HTTP response writes nothing.
@@ -3686,13 +3699,15 @@ export class UniworkDocsService {
         const binding = await this.store.readDir(dir)
         if (!binding) continue
         const key = basename(dir)
-        const stored = await limit.within(
-          intents.read(key, {
-            orgId: binding.orgId,
-            workspaceId: binding.workspaceId,
-            baseVersion: binding.baseVersion,
-            length: 0,
-          }),
+        const stored = await ofStore(
+          () =>
+            intents.read(key, {
+              orgId: binding.orgId,
+              workspaceId: binding.workspaceId,
+              baseVersion: binding.baseVersion,
+              length: 0,
+            }),
+          2,
         )
         if (
           stored &&
@@ -3706,7 +3721,7 @@ export class UniworkDocsService {
             reconcileSince: stored.intent.reconcileSince ?? now,
             updatedAt: now,
           }
-          await limit.within(intents.put(key, reconciled, stored.payload))
+          await ofStore(() => intents.put(key, reconciled, stored.payload), 2)
         }
       }
     }
@@ -3723,10 +3738,14 @@ export class UniworkDocsService {
     const captureFailedKeys = new Set<string>()
     const lostKeys = new Set<string>()
     let parked: ParkedStore | null = null
-    if (!keystoreLocked && (open.kind === 'ok' || limit.passed)) {
+    if (!keystoreLocked && (open.kind === 'ok' || storeHangs)) {
       const store =
         open.kind === 'ok' ? createParkedStore(open.records(PARKED_STORE_REGISTRATION.name)) : null
       parked = store
+      // each open document has the same part of the time left, and one part is for the store
+      let openLeft = (this.deps.openPaths?.() ?? []).filter((p) =>
+        this.pathBelongsTo(target, p),
+      ).length
       const parkBytes = async (
         key: string,
         binding: Binding,
@@ -3739,19 +3758,24 @@ export class UniworkDocsService {
           minAppVersion: this.buildVersion(),
         }
         try {
-          const res =
-            store && !limit.passed
-              ? await limit.within(
+          const res = store
+            ? await ofStore(
+                () =>
                   store.park({ documentKey: key, binding: dirty, bytes, parkedAt: this.nowIso() }),
-                )
-              : undefined
+                openLeft + 1,
+              )
+            : undefined
           if (res !== undefined) return res === 'ok'
-          // not refused, only late: nothing of it is lost while its folder stays
+          // not refused, only late: nothing of it is lost while its folder stays. These
+          // bytes go into it: a tab that closes takes its recovery copy with it.
           lateKeys.add(key)
-          await this.store.write(
-            this.store.dirFor(target.deploymentId, target.accountId, key),
-            dirty,
-          )
+          void this.store
+            .keepUnsaved(
+              this.store.dirFor(target.deploymentId, target.accountId, key),
+              dirty,
+              bytes,
+            )
+            .catch(() => undefined)
           return true
         } catch {
           return false
@@ -3791,8 +3815,8 @@ export class UniworkDocsService {
         const isOpen = this.deps.isPathOpen(path)
         let edDirty = this.editorDirty.has(path) || this.editorDirty.has(pathKey(path))
         if (!edDirty && isOpen && this.deps.editorStateOf) {
-          const st = await this.editorState(path)
-          if (st.dirty === true) edDirty = true
+          const st = await limit.within(this.editorState(path), Math.max(1, openLeft))
+          if (st?.dirty === true) edDirty = true
         }
         const captureNeeded = isOpen && edDirty
         let beforeHash: string | null = null
@@ -3801,7 +3825,7 @@ export class UniworkDocsService {
           beforeHash = this.store.exists(path)
             ? sha256Hex(new Uint8Array(readFileSync(path)))
             : null
-          await new Promise<void>((resolveCapture) => {
+          const captured = new Promise<void>((resolveCapture) => {
             let done = false
             const finish = () => {
               if (done) return
@@ -3837,6 +3861,8 @@ export class UniworkDocsService {
             })
             void this.sleepMs(5_000).then(finish)
           })
+          await limit.within(captured, Math.max(1, openLeft))
+          this.armedCaptures.delete(pathKey(path))
           if (!captureLanded && this.store.exists(path)) {
             const endHash = sha256Hex(new Uint8Array(readFileSync(path)))
             if (endHash !== beforeHash) captureLanded = true
@@ -3845,6 +3871,7 @@ export class UniworkDocsService {
             captureFailedKeys.add(key)
           }
         }
+        if (isOpen) openLeft = Math.max(0, openLeft - 1)
         const diskExists = this.store.exists(path)
         let diskMtimeMs: number | null = null
         let diskBytes: Uint8Array | null = null
@@ -3871,16 +3898,19 @@ export class UniworkDocsService {
           continue
         }
         if (!diskBytes || diskHash === null) continue
-        const stored = await limit.within(
-          intents
-            ? intents.read(key, {
-                orgId: binding.orgId,
-                workspaceId: binding.workspaceId,
-                baseVersion: binding.baseVersion,
-                length: diskBytes.byteLength,
-              })
-            : Promise.resolve(null),
-        )
+        const { byteLength } = diskBytes
+        const stored = intents
+          ? await ofStore(
+              () =>
+                intents.read(key, {
+                  orgId: binding.orgId,
+                  workspaceId: binding.workspaceId,
+                  baseVersion: binding.baseVersion,
+                  length: byteLength,
+                }),
+              openLeft + 1,
+            )
+          : null
         const hasActiveIntent = !!stored && !isTerminalQueueState(stored.intent.state)
         const needsPark =
           diskHash !== binding.baseChecksum ||
@@ -3908,7 +3938,7 @@ export class UniworkDocsService {
     // folders still go below: every dirty or keep-local copy is lost and is
     // counted, so the notice tells it. A locked keychain of the live session is
     // already counted by the plan as RAM-only content.
-    if (switching && !parked && !keystoreLocked && !limit.passed) {
+    if (switching && !parked && !keystoreLocked && !storeHangs) {
       for (const dir of dirs) {
         if (this.store.newerStoreIn(dir)) continue
         const binding = await this.store.readDir(dir)
@@ -3970,7 +4000,7 @@ export class UniworkDocsService {
     // be-8: recovery copies of a path whose folder is already gone have no
     // folder left to walk; the parked records and the owner's still-open paths
     // are the only names that can still find them
-    for (const path of (await limit.within(this.sweepRecoveryPaths(target, parked))) ?? []) {
+    for (const path of (await ofStore(() => this.sweepRecoveryPaths(target, parked), 2)) ?? []) {
       // a kept folder keeps its recovery copy: that may be the newest of it
       if (lateKeys.has(basename(dirname(path)))) continue
       deletedPaths.add(path)

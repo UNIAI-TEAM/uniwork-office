@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { SignOutPlan } from '../../shared/home-api'
 import type { LastOwner, SessionOwner } from './binding-store'
+import { SWITCH_WAIT_MS, waitLimit, type WaitLimit } from './wait-limit'
 
 /**
  * The account boundary of UniWork documents on a shared computer. A working
@@ -26,9 +27,13 @@ export interface LockOptions {
   confirmed?: boolean
   prompt?: boolean
   switch?: boolean
+  /** the one deadline of a switch */
+  limit?: WaitLimit
 }
 
 export interface AccountBoundaryDeps {
+  /** how long a switch waits; SWITCH_WAIT_MS without it */
+  switchWaitMs?: number
   /** the working-copy root (BindingStore.root) */
   root: string
   /** every file path a tab or detached editor window shows */
@@ -315,12 +320,16 @@ export class AccountBoundary {
       // the switched-out account is locked exactly as on a confirmed sign-out
       // (N+1 parked, plaintext copies wiped, store locked). The plan is read
       // first, while the RAM-only content it counts still exists.
+      const limit = waitLimit(this.deps.switchWaitMs ?? SWITCH_WAIT_MS)
       const plan = this.deps.planSignOut
-        ? await this.deps.planSignOut(previous).catch(() => null)
+        ? await limit.within(
+            this.deps.planSignOut(previous).catch(() => null),
+            4,
+          )
         : null
       // d5-1: the lock's own result counts what it could not keep (a refused
       // park); RAM-only content is counted by the plan
-      const locked = await this.lock(previous, { switch: true })
+      const locked = await this.lock(previous, { switch: true, limit })
       const ramOnly = plan?.ramOnly ?? 0
       // only lost content is worth a notice, and it comes after the lock so a
       // user who has not read it yet never keeps the old plaintext on disk

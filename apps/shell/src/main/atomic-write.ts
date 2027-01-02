@@ -13,11 +13,20 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /// Not the electron-utils helper: that one falls back to an in-place write, this
 /// one must leave the destination untouched on failure (export-atomicity.test.ts).
-export function atomicWriteFile(filePath: string, data: Uint8Array): Promise<void> {
-  return viaTemp(filePath, (tmp) => writeFile(tmp, data))
+/// `still` is asked when the data is there: false leaves the destination as it is, and throws.
+export function atomicWriteFile(
+  filePath: string,
+  data: Uint8Array,
+  still?: () => boolean,
+): Promise<void> {
+  return viaTemp(filePath, (tmp) => writeFile(tmp, data), still)
 }
 
-async function viaTemp(filePath: string, fill: (tmp: string) => Promise<void>): Promise<void> {
+async function viaTemp(
+  filePath: string,
+  fill: (tmp: string) => Promise<void>,
+  still?: () => boolean,
+): Promise<void> {
   const tmp = join(
     dirname(filePath),
     `.${basename(filePath)}.${randomBytes(6).toString('hex')}.tmp`,
@@ -26,6 +35,7 @@ async function viaTemp(filePath: string, fill: (tmp: string) => Promise<void>): 
     await fill(tmp)
     await fsyncPath(tmp)
     for (let attempt = 0; ; attempt += 1) {
+      if (still?.() === false) throw new Error('the file changed while this was written')
       try {
         await rename(tmp, filePath)
         // the rename is only durable once the directory entry is flushed; opening

@@ -1592,7 +1592,8 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
       // G5-05: every library download stops before the scope locks; the
       // read-only offline copies of the account go with its plaintext working copies
       runtime.library?.lockBoundary()
-      await offlineCopies.dropAll()
+      const limit = options?.limit ?? waitLimit(options?.switch === true ? SWITCH_WAIT_MS : null)
+      await limit.within(offlineCopies.dropAll(), 8)
       stopFeed()
       let captureFailed = 0
       try {
@@ -1600,6 +1601,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
         // on a switch a refused park cannot abort (d5-1), its loss is counted
         const res = await service.lockSession(owner, undefined, {
           switch: options?.switch === true,
+          limit,
         })
         captureFailed = res.captureFailed.length
         // G5-05 OQ-UX11 (a): the pinned offline copies go at sign-out and at a
@@ -1607,7 +1609,7 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
         // data); an aborted lock keeps them, as it keeps the working copies
         if (res.ok && owner) {
           // locked from the call on: a switch does not wait for a download that hangs on the disk
-          await waitLimit(options?.switch === true ? SWITCH_WAIT_MS : null).within(
+          await limit.within(
             libraryLayerFor().lockAndWipe({
               deploymentId: owner.deploymentId,
               accountId: owner.accountId,

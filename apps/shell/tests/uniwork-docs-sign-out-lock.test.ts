@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   SignOutProgress,
@@ -20,7 +20,7 @@ import type {
 } from '../src/shared/home-api'
 import { pathKey } from '../src/shared/path-key'
 import type { DeploymentProfile } from '../src/main/uniwork-auth/deployment'
-import { AccountBoundary } from '../src/main/uniwork-docs/account-boundary'
+import { AccountBoundary, type LockOptions } from '../src/main/uniwork-docs/account-boundary'
 import {
   BINDING_FILE,
   LAST_OWNER_FILE,
@@ -44,6 +44,17 @@ import {
   createLockableSafeStorage,
   type LockableSafeStorage,
 } from '../src/main/uniwork-sync/test-kit/compliance'
+
+// a disk that does not finish a write of a binding while `held` is set
+const disk = vi.hoisted(() => ({ held: null as Promise<void> | null }))
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  const writeFile: typeof fs.writeFile = async (file, ...rest) => {
+    if (disk.held && String(file).includes('binding.json')) await disk.held
+    return fs.writeFile(file, ...rest)
+  }
+  return { ...fs, writeFile, default: { ...fs, writeFile } }
+})
 
 const TOKEN = 'secret-access-token-0123456789'
 const ORIGIN = 'https://uniwork.example'
@@ -144,6 +155,7 @@ function setup(
     fetch?: (url: string, init?: RequestInit) => Promise<Response>
     /** wires the service's own no-prompt close (lockSession step 3) to the open set */
     closeNow?: boolean
+    onClosed?: () => void
     /** runs while a write of the sync store has its temp file and not yet its record */
     storeWriting?: (tempFile: string) => Promise<void>
     switchWaitMs?: number
@@ -267,7 +279,14 @@ function setup(
     }),
     isPathOpen: vi.fn((p: string) => openSet.has(p)),
     openPaths: () => [...openSet],
-    ...(opts.closeNow ? { closePathNow: (p: string) => void openSet.delete(p) } : {}),
+    ...(opts.closeNow
+      ? {
+          closePathNow: (p: string) => {
+            openSet.delete(p)
+            opts.onClosed?.()
+          },
+        }
+      : {}),
     requestModuleSave,
     reloadPath: vi.fn(),
     activePath: () => undefined,
@@ -931,6 +950,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       ctx.service.noteEditorDirty(typed, true)
       const noticeSwitchLoss = vi.fn()
       const boundary = new AccountBoundary({
+        switchWaitMs: LIMIT,
         root: join(dir, 'uniwork-documents'),
         openPaths: () => [...ctx.openSet],
         closeDocument: async () => false,
@@ -966,8 +986,9 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(readFileSync(over.typed, 'utf8')).toBe('typed just before the switch')
       expect(readFileSync(over.waiting, 'utf8')).toBe('cells not sent yet')
       for (const id of [DOC, OTHER]) {
-        const binding = JSON.parse(readFileSync(join(docDir(id), BINDING_FILE), 'utf8'))
-        expect(JSON.stringify(binding)).toContain('dirty')
+        await vi.waitFor(() =>
+          expect(readFileSync(join(docDir(id), BINDING_FILE), 'utf8')).toContain('dirty'),
+        )
       }
       expect(existsSync(over.clean)).toBe(false)
       expect(over.noticeSwitchLoss).not.toHaveBeenCalled()
@@ -1006,6 +1027,137 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect([...over.ctx.openSet]).toEqual([])
       expect([over.typed, over.waiting].filter((path) => existsSync(path))).toHaveLength(1)
       expect(over.noticeSwitchLoss).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('a switch has one deadline, whatever hangs', () => {
+    const never = () => new Promise<never>(() => {})
+    const settled = (work: Promise<unknown>, ms: number) =>
+      Promise.race([
+        work.then(() => 'switched'),
+        new Promise((resolve) => setTimeout(() => resolve('still waiting'), ms)),
+      ])
+
+    it('the waits for the store and for an upload do not add up', async () => {
+      const ctx = setup({ closeNow: true, switchWaitMs: 1_000, sleep: never })
+      const service = ctx.service as unknown as Record<string, unknown>
+      service.queuePass = never()
+      service.openStoreOf = never
+      const since = performance.now()
+      await ctx.service.lockSession(ownerA, undefined, { switch: true })
+      expect(performance.now() - since).toBeLessThan(1_500)
+    })
+
+    it('marking the folder as unsaved holds up nothing, and a late mark leaves a newer binding', async () => {
+      const path = seedWorkingCopy({ bytes: 'not sent yet', baseBytes: 's1', state: 'saved' })
+      const ctx = setup({ openPaths: [path], closeNow: true, switchWaitMs: 200 })
+      ;(ctx.service as unknown as Record<string, unknown>).openStoreOf = never
+      const file = join(docDir(), BINDING_FILE)
+      let answer!: () => void
+      disk.held = new Promise((resolve) => (answer = resolve))
+      try {
+        const over = ctx.service.lockSession(ownerA, undefined, { switch: true })
+        expect(await settled(over, 2_000)).toBe('switched')
+        expect(ctx.openSet.has(path)).toBe(false)
+        expect(readFileSync(path, 'utf8')).toBe('not sent yet')
+        // its owner is back and has saved
+        const newer = readFileSync(file, 'utf8').replace('"saved"', '"conflict"')
+        writeFileSync(file, newer)
+        answer()
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        expect(readFileSync(file, 'utf8')).toBe(newer)
+        expect(readdirSync(docDir()).sort()).toEqual(['Plan.docx', BINDING_FILE])
+      } finally {
+        disk.held = null
+        answer()
+      }
+    })
+
+    it('counts from the plan on: what the lock gets is what is left', async () => {
+      const lockSession = vi.fn(async (_owner, _onWaiting, options?: LockOptions) => {
+        await options?.limit?.within(never())
+        return { ok: true, lost: 0 }
+      })
+      const boundary = new AccountBoundary({
+        root: join(dir, 'uniwork-documents'),
+        openPaths: () => [],
+        closeDocument: async () => true,
+        confirmClose: async () => true,
+        closeNow: () => undefined,
+        aiHistoryPaths: () => [],
+        forgetAiHistory: () => undefined,
+        forgetLocks: () => undefined,
+        closeConflictPrompt: () => undefined,
+        planSignOut: never,
+        lockSession,
+        switchWaitMs: 400,
+      })
+      await boundary.enforce(ownerA)
+      const over = boundary.enforce({ deploymentId: 'default', accountId: 'acc_2' })
+      expect(await settled(over, 700)).toBe('switched')
+      expect(lockSession).toHaveBeenCalledOnce()
+    })
+
+    it('a page that does not answer leaves the others their time', async () => {
+      const dead = seedWorkingCopy({ docId: '01J8X4DOCADEAD0000000000', state: 'saved' })
+      const alive = seedWorkingCopy({ state: 'saved' })
+      const ctx = setup({
+        openPaths: [dead, alive],
+        closeNow: true,
+        switchWaitMs: 1_000,
+        sleep: never,
+        requestModuleSave: (path) => {
+          if (path === alive) setTimeout(() => writeFileSync(path, 'typed last'), 50)
+          if (path === alive) setTimeout(() => ctx.service.onUserSave(path), 60)
+          return true
+        },
+      })
+      ctx.service.noteEditorDirty(dead, true)
+      ctx.service.noteEditorDirty(alive, true)
+      await ctx.service.lockSession(ownerA, undefined, { switch: true })
+      const reopen = await ctx.layer.open(ownerA)
+      if (reopen.kind !== 'ok') throw new Error(reopen.kind)
+      const parked = createParkedStore(reopen.store.records(PARKED_STORE_REGISTRATION.name))
+      expect(new TextDecoder().decode((await parked.take(DOC))?.bytes)).toBe('typed last')
+    })
+
+    it('a recovery copy newer than the file outlives the closed tab and the next sign-out', async () => {
+      const path = seedWorkingCopy({ bytes: 'v3 base', baseBytes: 'v3 base', state: 'saved' })
+      const recovery = join(
+        dir,
+        'docs-autosave',
+        `${createHash('sha1').update(path).digest('hex').slice(0, 16)}.docx`,
+      )
+      mkdirSync(dirname(recovery), { recursive: true })
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      writeFileSync(recovery, 'typed, only in the recovery copy')
+      let answer!: () => void
+      let hangs: Promise<void> | null = new Promise((resolve) => (answer = resolve))
+      const ctx = setup({
+        openPaths: [path],
+        closeNow: true,
+        switchWaitMs: 300,
+        storeWriting: () => hangs ?? Promise.resolve(),
+        requestModuleSave: () => true,
+        // as the Word module does when its tab closes
+        onClosed: () => rmSync(recovery, { force: true }),
+      })
+      ctx.service.noteEditorDirty(path, true)
+      await ctx.service.lockSession(ownerA, undefined, { switch: true })
+      hangs = null
+      answer()
+      await vi.waitFor(() =>
+        expect(readFileSync(path, 'utf8')).toBe('typed, only in the recovery copy'),
+      )
+      // back again, and out without opening it
+      await ctx.service.restoreParked(ownerA)
+      await ctx.service.lockSession(ownerA)
+      const reopen = await ctx.layer.open(ownerA)
+      if (reopen.kind !== 'ok') throw new Error(reopen.kind)
+      const parked = createParkedStore(reopen.store.records(PARKED_STORE_REGISTRATION.name))
+      expect(new TextDecoder().decode((await parked.take(DOC))?.bytes)).toBe(
+        'typed, only in the recovery copy',
+      )
     })
   })
 

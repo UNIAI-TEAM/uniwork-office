@@ -198,6 +198,10 @@ export function bindingKindAt(dir: string): BindingKind | null {
   }
 }
 
+function bindingBytes(binding: Binding): Uint8Array {
+  return new TextEncoder().encode(`${JSON.stringify(bindingJson(binding), null, 2)}\n`)
+}
+
 /** the document file name a folder's lock shows: the first in sorted order, so it is deterministic */
 export function documentNameIn(dir: string): string {
   let name = basename(dir)
@@ -527,11 +531,38 @@ export class BindingStore {
   async write(dir: string, binding: Binding): Promise<boolean> {
     if (this.holdWrite(dir)) return false
     await mkdir(dir, { recursive: true })
-    await atomicWriteFile(
-      join(dir, BINDING_FILE),
-      new TextEncoder().encode(`${JSON.stringify(bindingJson(binding), null, 2)}\n`),
-    )
+    await atomicWriteFile(join(dir, BINDING_FILE), bindingBytes(binding))
     return true
+  }
+
+  /**
+   * For a folder that stays when its account left and the store took too long: `bytes`,
+   * the newest there are of the document, become its working copy, and `binding` says it
+   * is unsaved. Nobody waits for this. Each file is left alone when it was changed
+   * meanwhile, for then its owner is back.
+   */
+  async keepUnsaved(dir: string, binding: Binding, bytes: Uint8Array): Promise<void> {
+    const put = (name: string, data: Uint8Array): (() => Promise<void>) => {
+      const file = join(dir, name)
+      const read = (): Buffer | null => {
+        try {
+          return readFileSync(file)
+        } catch {
+          return null
+        }
+      }
+      const before = read()
+      if (before?.equals(data)) return () => Promise.resolve()
+      return () =>
+        atomicWriteFile(file, data, () => {
+          const now = read()
+          return before === null ? now === null : now?.equals(before) === true
+        })
+    }
+    const copy = put(basename(binding.filename), bytes)
+    const mark = put(BINDING_FILE, bindingBytes(binding))
+    await copy()
+    if (!this.holdWrite(dir)) await mark()
   }
 
   async writeWorkingCopy(dir: string, filename: string, bytes: Uint8Array): Promise<string> {
