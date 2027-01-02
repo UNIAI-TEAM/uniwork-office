@@ -5,6 +5,7 @@ import type { AgentSkill } from '@genoffice/agent-core'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import { createSheetsMindPort, type SheetsMindHost } from '../src/renderer/ai/mind-port'
+import { withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
 import { planChanges, previewCall } from '../src/renderer/ai/mind-preview'
 import type { SheetsSkillDeps } from '../src/renderer/ai/tools'
 
@@ -274,6 +275,15 @@ describe('the sheet as the Mind sees it', () => {
     expect(s.port.undoable!(point)).toBe(false)
     await writing
     expect(s.port.undoable!(point)).toBeUndefined()
+  })
+
+  it('leaves the card without an undo, for the workbook’s own to take a change back', async () => {
+    const s = sheet()
+    const port = withoutUndoButton(s.port)
+    const point = port.captureSnapshot!()
+    await s.apply()
+    expect(port.undo).toBeUndefined()
+    expect(port.undoable!(point)).toBe(false)
   })
 
   it('does not keep the cells of a step the stack let go of', async () => {

@@ -302,11 +302,7 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
   return sheets
 }
 
-/**
- * What points at a row, a column or a table by its place. The person is stopped before this
- * (look-only.ts); it is for the MCP bridge, whose other ops wait their turn: these would meet
- * another row than the one they were sent for.
- */
+/** What points at a row, a column or a table by its place. */
 const PLACE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
   'insert_rows',
   'delete_rows',

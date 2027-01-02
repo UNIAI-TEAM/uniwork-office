@@ -54,7 +54,7 @@ import {
 import { createSheetsMindPort } from '../src/renderer/ai/mind-port'
 import { executeWorkbookTool, type SheetsSkillDeps } from '../src/renderer/ai/tools'
 import { anchorTileExpansion } from '../src/renderer/clipboard-anchor-tile'
-import { MOVE_ROWS_COMMAND, ROW_COLUMN_MUTATIONS } from '../src/renderer/app-constants'
+import { ROW_COLUMN_MUTATIONS } from '../src/renderer/app-constants'
 import { applyDataTable } from '../src/renderer/data-table'
 import {
   bulkConstantFillValueAt,
@@ -74,8 +74,7 @@ import {
   type UniverRuntime,
 } from '../src/renderer/univer-state'
 import { ServerAnchorStore } from '../src/renderer/server-comments/anchor-store'
-import { installLookOnlyGate } from '../src/renderer/look-only'
-import { handleRibbonCommand, type RibbonCommandContext } from '../src/renderer/ribbon-actions'
+import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
 import { beginUndoBatch, changeRunning, UNDOABLE_OPS } from '../src/renderer/undo-batch'
 import { undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
@@ -718,47 +717,15 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
 })
 
 describe('UNI-3062: undo of a Mind turn', () => {
-  /** ends the apply a failed test left waiting, which would hold up those after it */
-  let release = async (): Promise<void> => {}
-  afterEach(async () => {
-    await release()
-    release = async () => {}
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-  })
+  afterEach(() => vi.unstubAllGlobals())
 
   /** the Mind's port over the real tool, the real apply and the real undo stack */
+  const reads = { fail: false }
   function mind(...boot: Parameters<typeof bootWorkbook>) {
     installJournalSuppressionUndoFilter()
     const book = bootWorkbook(...boot)
     const said: string[] = []
     book.execCtx.setMessage = (message) => said.push(message)
-    const gate = { lines: 0 }
-    const refused = (line: string): void => {
-      expect(line).toBe(t('appChangeRunning'))
-      gate.lines += 1
-    }
-    installLookOnlyGate(book.runtime, refused)
-    /** a click in the ribbon, over the same executor and journal as the app */
-    const ribbon = (command: string): void => {
-      const { runtime, workbook, execCtx } = book
-      const common = {
-        univerRef: { current: runtime },
-        lazyWorkbookRef: execCtx.lazyWorkbookRef,
-        setMessage: execCtx.setMessage,
-        setPendingEdits: () => {},
-      }
-      const ctx = {
-        ...common,
-        sayRefused: refused,
-        runOps: (ops: readonly WorkbookOperation[]) =>
-          applyChangePlan(planFromOps(ops, workbook, 'ribbon'), execCtx, { userFacing: true }),
-        dataToolsContext: () => common,
-        tableDesignContext: () => ({ ...common, refreshSelection: () => {} }),
-      }
-      handleRibbonCommand(ctx as unknown as RibbonCommandContext, command)
-    }
-    const reads = { fail: false }
     const deps = {
       getActiveSheetInfo: () => ({
         mode: 'lazy',
@@ -804,7 +771,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
     const write = (address: string, value: number) =>
       run({ op: 'set_cell', sheetId: SHEET_ID, address, value })
     const cell = (address: string) => book.worksheet.getRange(address).getValue()
-    return { ...book, port, run, write, cell, said, reads, ribbon, refusals: () => gate.lines }
+    return { ...book, port, run, write, cell, said }
   }
 
   const rows = (from: number, to: number) => ({
@@ -842,10 +809,6 @@ describe('UNI-3062: undo of a Mind turn', () => {
     })
     vi.stubGlobal('desktopApi', { readWorkbookRange: read })
     const done = m.run(...first, { op: 'clear_range', sheetId: SHEET_ID, range: 'A51:G400' })
-    release = async () => {
-      open()
-      await done
-    }
     await vi.waitFor(() => expect(read).toHaveBeenCalled())
     return {
       finish: async () => {
@@ -878,6 +841,28 @@ describe('UNI-3062: undo of a Mind turn', () => {
     expect(m.port.undoable!(point)).toBe(true)
     await m.port.undo!(point)
     expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
+  })
+
+  it('a readback that throws leaves the turn changed, with no undo and its first point', async () => {
+    const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+    const point = m.port.captureSnapshot!()
+    reads.fail = true
+    const failed = await m.run({
+      op: 'set_formula',
+      sheetId: SHEET_ID,
+      address: 'A1',
+      formula: '=1+1',
+    })
+    reads.fail = false
+    expect(m.worksheet.getRange('A1').getFormula()).toBe('=1+1')
+    expect(failed).toMatchObject({ isError: true, mutated: true })
+    expect(failed.output).toContain('the workbook has changed')
+    expect(failed.output).toContain('the grid is gone')
+    expectNoWayBack(failed.output)
+
+    expect((await m.write('B1', 2)).isError).toBeFalsy()
+    expect(m.port.undoable!(point)).toBe(false)
+    await expect(m.port.undo!(point)).rejects.toThrow()
   })
 
   it('refuses once the person typed after an apply, and leaves both', async () => {
@@ -1157,36 +1142,15 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(m.port.undoable!(point)).toBe(true)
     })
 
-    it('refuses undo and redo meanwhile, which would take the entry off the stack', async () => {
+    it('offers none when the person took the entry off the stack meanwhile', async () => {
       const m = mind()
+      const point = m.port.captureSnapshot!()
       const apply = await pendingClear(m, [
         { op: 'merge_cells', sheetId: SHEET_ID, range: 'X1:Y1' },
       ])
-      expect(m.undoDepth()).toBe(1)
-      expect(await m.univerAPI.undo()).toBe(false)
-      expect(await m.univerAPI.redo()).toBe(false)
-      expect(m.refusals()).toBe(2)
+      await m.univerAPI.undo()
       await apply.finish()
-      expect(m.undoDepth()).toBe(1)
-      expect(m.worksheet.getRange('X1:Y1').isMerged()).toBe(true)
-    })
-
-    it('a readback that throws leaves the turn changed, with no undo and its first point', async () => {
-      const m = mind()
-      const point = m.port.captureSnapshot!()
-      m.reads.fail = true
-      const failed = await m.run({ op: 'set_formula', ...on, address: 'A1', formula: '=1+1' })
-      expect(m.worksheet.getRange('A1').getFormula()).toBe('=1+1')
-      expect(failed).toMatchObject({ isError: true, mutated: true })
-      expect(failed.output).toContain('the workbook has changed')
-      expect(failed.output).toContain('the grid is gone')
-      expectNoWayBack(failed.output)
       expect(m.port.undoable!(point)).toBe(false)
-
-      m.reads.fail = false
-      expect((await m.write('B1', 2)).isError).toBeFalsy()
-      expect(m.port.undoable!(point)).toBe(false)
-      await expect(m.port.undo!(point)).rejects.toThrow()
     })
   })
 
@@ -1202,39 +1166,41 @@ describe('UNI-3062: undo of a Mind turn', () => {
       beginUndoBatch(m.runtime).settle()
     })
 
-    it('refuses what the person types before a waiting apply wrote, and takes the apply back', async () => {
+    it('keeps what the person typed before a waiting apply wrote, and takes the apply back', async () => {
       const m = mind()
       const point = m.port.captureSnapshot!()
       const apply = await pendingClear(m)
       m.worksheet.getRange('Z1').setValue('typed')
-      expect(m.refusals()).toBe(1)
       await apply.finish()
-      expect(m.cell('Z1')).toBeNull()
-      expect(m.undoDepth()).toBe(1)
+      expect(m.undoDepth()).toBe(2)
 
       await m.port.undo!(point)
-      expect(m.undoDepth()).toBe(0)
-      m.worksheet.getRange('Z1').setValue('typed')
+      expect(m.undoDepth()).toBe(1)
       expect(m.cell('Z1')).toBe('typed')
-      expect(m.refusals()).toBe(1)
     })
 
-    it('refuses what the person types between two writes of one apply, which stays one step', async () => {
+    it('keeps what the person typed between two writes of one apply, which then has no undo', async () => {
       const m = mind()
+      const point = m.port.captureSnapshot!()
       const apply = await pendingClear(m, [
         { op: 'merge_cells', sheetId: SHEET_ID, range: 'X1:Y1' },
       ])
       expect(m.undoDepth()).toBe(1)
       m.worksheet.getRange('Z1').setValue('typed')
-      expect(m.refusals()).toBe(1)
-      await apply.finish()
-      expect(m.cell('Z1')).toBeNull()
-      expect(m.undoDepth()).toBe(1)
+      expectNoWayBack((await apply.finish()).output)
+      expect(m.undoDepth()).toBe(3)
+
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      // the person's own undo goes back through the same steps, each one whole
       await m.univerAPI.undo()
-      expect(m.worksheet.getRange('X1:Y1').isMerged()).toBe(false)
+      expect(m.cell('Z1')).toBe('typed')
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBeNull()
+      expect(m.worksheet.getRange('X1:Y1').isMerged()).toBe(true)
     })
 
-    it('refuses what the person types while a Data Table calculates', async () => {
+    it('what the person types while a Data Table calculates keeps an undo of its own', async () => {
       const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
       m.worksheet.getRange('K1').setValue(1)
       m.worksheet.getRange('N1').setFormula('=K1*2')
@@ -1247,13 +1213,27 @@ describe('UNI-3062: undo of a Mind turn', () => {
       })
       await vi.waitFor(() => expect(m.cell('K1')).toBe(5), { interval: 0 })
       m.worksheet.getRange('Z1').setValue('typed')
-      expect(m.refusals()).toBe(1)
       await made
-      expect([m.cell('N2'), m.cell('Z1')]).toEqual([10, null])
-      expect(m.undoDepth()).toBe(before + 1)
+      expect(m.undoDepth()).toBe(before + 2)
       await m.univerAPI.undo()
-      expect(m.cell('N2')).toBeNull()
+      expect([m.cell('N2'), m.cell('Z1')]).toEqual([null, 'typed'])
+      await m.univerAPI.undo()
+      expect(m.cell('Z1')).toBeNull()
     }, 20_000)
+
+    /** what an action of the person's on rows needs of the app */
+    const person = (m: ReturnType<typeof mind>) => ({
+      runtime: m.runtime,
+      lazyWorkbookRef: m.execCtx.lazyWorkbookRef,
+      setMessage: m.execCtx.setMessage,
+      refuse: vi.fn(),
+    })
+    const row5 = {
+      kind: 'steps',
+      deletes: [{ start: 4, end: 4 }],
+      blank: null,
+      lastRow: false,
+    } as const
     const rowRange = (row: number) => ({
       startRow: row,
       endRow: row,
@@ -1263,101 +1243,39 @@ describe('UNI-3062: undo of a Mind turn', () => {
     })
     const moveOfRow5 = { range: rowRange(4), fromRange: rowRange(4), toRange: rowRange(1) }
 
-    /** selects the cells a click is about, as a click in the grid does */
-    const select = (m: ReturnType<typeof mind>, range: string) =>
-      m.worksheet.getRange(range).activate()
-
-    it.each<[string, (m: ReturnType<typeof mind>) => unknown]>([
-      ['the move of a row', (m) => m.univerAPI.executeCommand(MOVE_ROWS_COMMAND, moveOfRow5)],
+    it.each<[string, (m: ReturnType<typeof mind>, ctx: ReturnType<typeof person>) => unknown]>([
+      ['the delete of a table row', (m, ctx) => runRowDelete(ctx, m.worksheet, row5)],
+      [
+        'the move of a row',
+        (m, ctx) => runRowMove(ctx, m.workbook, moveOfRow5, { formulas: new Map(), merges: [] }),
+      ],
       ['a row inserted in the grid', (m) => m.worksheet.insertRowsBefore(1, 1)],
       ['a row deleted in the grid', (m) => m.worksheet.deleteRows(4, 1)],
       ['a column deleted in the grid', (m) => m.worksheet.deleteColumns(0, 1)],
-      [
-        'the drag of a row edge',
-        (m) =>
-          m.univerAPI.executeCommand('sheet.command.delta-row-height', {
-            anchorRow: 4,
-            deltaY: 30,
-          }),
-      ],
-      [
-        'the drag of a column edge',
-        (m) =>
-          m.univerAPI.executeCommand('sheet.command.delta-column-width', {
-            anchorCol: 4,
-            deltaX: 30,
-          }),
-      ],
-      [
-        'the fill handle',
-        (m) =>
-          m.univerAPI.executeCommand('sheet.command.auto-fill', {
-            sourceRange: m.worksheet.getRange('Z5').getRange(),
-            targetRange: m.worksheet.getRange('Z5:Z8').getRange(),
-          }),
-      ],
-      ['Insert > Table', (m) => m.ribbon('format-as-table')],
-      ['Format as Table with a style', (m) => m.ribbon('format-as-table:TableStyleLight1')],
-      ['Row Height', (m) => m.ribbon('row-height:40')],
-      ['Row Height 0, which hides the row', (m) => m.ribbon('row-height:0')],
-      ['Column Width', (m) => m.ribbon('col-width:40')],
-      ['Column Width 0, which hides the column', (m) => m.ribbon('col-width:0')],
-      ['AutoFit Row Height', (m) => m.ribbon('autofit-row-height')],
-      ['bold', (m) => m.ribbon('bold')],
     ])('refuses %s while an apply waits, and never does it later', async (_, act) => {
-      const made = (m: ReturnType<typeof mind>) => [
-        m.undoDepth(),
-        content(m),
-        m.state.editJournal.tableAdds.length,
-      ]
-      const during = async (meanwhile: (m: ReturnType<typeof mind>) => unknown) => {
-        const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
-        m.worksheet.getRange('Z5').setValue('row 5')
-        select(m, 'Y4:Z6')
-        const apply = await pendingClear(m)
-        const before = made(m)
-        void meanwhile(m)
-        expect(made(m)).toEqual(before)
-        await apply.finish()
-        // time for what might have been kept for later
-        await new Promise((resolve) => setTimeout(resolve, 20))
-        return m
-      }
-      const alone = made(await during(() => undefined))
-      const m = await during(act)
-      expect(m.refusals()).toBe(1)
-      expect(made(m)).toEqual(alone)
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      m.worksheet.getRange('Z5').setValue('row 5')
+      const ctx = person(m)
+      m.univerAPI.addEvent(m.univerAPI.Event.BeforeCommandExecute, (event) => {
+        refusedDuringChange(event, ctx.refuse)
+      })
+      const apply = await pendingClear(m)
+      void act(m, ctx)
+      expect(ctx.refuse.mock.calls).toEqual([['appChangeRunning']])
+      await apply.finish()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(m.cell('Z5')).toBe('row 5')
+      expect(m.worksheet.getMaxColumns()).toBe(26)
+      // what the person typed, and the clear
+      expect(m.undoDepth()).toBe(2)
 
       // the apply is over, and Mind may be thinking: nothing holds the sheet
-      await act(m)
-      expect(m.refusals()).toBe(1)
-      await vi.waitFor(() => expect(made(m)).not.toEqual(alone))
+      await act(m, ctx)
+      expect(ctx.refuse).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(m.undoDepth()).toBe(3))
     })
 
-    it('lets the person look around meanwhile', async () => {
-      const m = mind()
-      const apply = await pendingClear(m)
-      const before = content(m)
-      select(m, 'C3:D9')
-      expect(m.workbook.getActiveRange()?.getA1Notation()).toBe('C3:D9')
-      m.ribbon('workbook-statistics')
-      expect(m.refusals()).toBe(0)
-      expect(content(m)).toEqual(before)
-      await apply.finish()
-    })
-
-    it('one click of several commands goes through whole', async () => {
-      const m = mind()
-      select(m, 'A1:B2')
-      // Format Cells sends what was changed on each of its tabs, the merge over the executor
-      m.ribbon('freeze-here')
-      m.ribbon('bold:on')
-      expect(m.refusals()).toBe(0)
-      await vi.waitFor(() => expect(changeRunning()).toBe(false))
-      expect(m.worksheet.getRange('A1').getCellStyleData()?.bl).toBe(1)
-    })
-
-    it('refuses an outside agent a row op with the reason, and never does it later', async () => {
+    it('refuses the same from the ribbon with a line, and never does it later', async () => {
       const m = mind()
       m.worksheet.getRange('Z5').setValue('row 5')
       const plan = planFromOps(
@@ -1373,6 +1291,20 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(m.cell('Z5')).toBe('row 5')
       await expect(click()).resolves.toMatchObject({ ok: true })
       expect(m.cell('Z5')).toBeNull()
+    })
+
+    it('refuses a Data Table meanwhile, and leaves the apply its own batch', async () => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      m.worksheet.getRange('K1').setValue(1)
+      m.worksheet.getRange('N1').setFormula('=K1*2')
+      m.worksheet.getRange('M2').setValue(5)
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m)
+      const table = { tableRange: 'M1:N2', rowInputCell: null, columnInputCell: 'K1' }
+      await expect(applyDataTable(m.runtime, table)).rejects.toThrow(t('appChangeRunning'))
+      await apply.finish()
+      expect(m.cell('N2')).toBeNull()
+      expect(m.port.undoable!(point)).toBe(true)
     })
 
     it('holds nothing between two calls of a turn', async () => {

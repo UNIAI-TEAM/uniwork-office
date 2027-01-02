@@ -19,7 +19,13 @@ import {
   type RowSpan,
   type TableRowDeletePlan,
 } from './table-row-guard'
-import { beginUndoBatch, inBatchTurn, whileBatchWaits } from './undo-batch'
+import {
+  beginUndoBatch,
+  changeRunning,
+  inBatchTurn,
+  insideBatch,
+  whileBatchWaits,
+} from './undo-batch'
 import {
   lazySheetMeta,
   type ActiveWorkbook,
@@ -115,8 +121,27 @@ export async function deletePlannedRows(
   return null
 }
 
+const ROW_COLUMN_COMMAND = /^sheet\.command\.((table-)?(insert|remove)-(row|col)|move-rows$)/
+
+/// Cancels a grid command of the person's that inserts, deletes or moves rows
+/// or columns while another change is being made: the rows that change is about
+/// to write, and those the command names, would not be where they were.
+export function refusedDuringChange(
+  event: { readonly id: string; cancel?: boolean },
+  refuse: RowActionContext['refuse'],
+): boolean {
+  if (!ROW_COLUMN_COMMAND.test(event.id) || !changeRunning() || insideBatch()) return false
+  event.cancel = true
+  refuse('appChangeRunning')
+  return true
+}
+
 /// Runs a row action as one undo step, at once or not at all.
 async function runRowAction(ctx: RowActionContext, action: () => Promise<void>): Promise<void> {
+  if (changeRunning()) {
+    ctx.refuse('appChangeRunning')
+    return
+  }
   await inBatchTurn(async () => {
     const batch = beginUndoBatch(ctx.runtime)
     try {

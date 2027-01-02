@@ -26,7 +26,7 @@ import {
 import { calculateNow, isManualCalculation } from './calc-options'
 import { FieldError } from './error-text'
 import { t } from './i18n/locale'
-import { beginUndoBatch, inBatchTurn, whileBatchWaits } from './undo-batch'
+import { beginUndoBatch, changeRunning, inBatchTurn, whileBatchWaits } from './undo-batch'
 import { undoSuppression, type UniverRuntime, type UniverWorksheet } from './univer-state'
 
 /// Excel caps nothing; we do, because every result cell is a full
@@ -247,7 +247,7 @@ const wrongField = (
 /**
  * Evaluates and writes a Data Table. Throws a user-facing Error on any
  * validation failure; the input cells keep (or are restored to) their
- * original contents in every case.
+ * original contents in every case. Refused while another change is being made.
  */
 export async function applyDataTable(
   runtime: UniverRuntime,
@@ -255,6 +255,7 @@ export async function applyDataTable(
 ): Promise<DataTableOutcome> {
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   if (!worksheet) throw new Error(t('appNoActiveSheet'))
+  if (changeRunning()) throw new Error(t('appChangeRunning'))
   return inBatchTurn(() => runDataTable(runtime, worksheet, input))
 }
 

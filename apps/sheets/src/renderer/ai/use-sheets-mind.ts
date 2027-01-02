@@ -27,6 +27,11 @@ export type SheetsMindShared = Pick<
   'host' | 'port' | 'documentName' | 'draft' | 'onDraftTaken' | 'footprint' | 'askRef'
 >
 
+/** Mind's card offers no undo and says so: the workbook's own Undo takes a change back. */
+export function withoutUndoButton({ undo: _button, ...port }: SheetsMindPort): SheetsMindPort {
+  return { ...port, undoable: () => false }
+}
+
 export function useSheetsMind(options: SheetsMindOptions): {
   /** undefined: this frame has the earlier panel; null: not known yet */
   panel: SheetsMindShared | null | undefined
@@ -59,7 +64,7 @@ export function useSheetsMind(options: SheetsMindOptions): {
   let panel: SheetsMindShared | null | undefined
   if (host === 'pending') panel = null
   else if (host) {
-    port.current ??= createSheetsMindPort(options.skill(), () => shell.current)
+    port.current ??= withoutUndoButton(createSheetsMindPort(options.skill(), () => shell.current))
     panel = {
       host,
       port: port.current,
