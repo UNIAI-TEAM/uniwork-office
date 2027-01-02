@@ -309,6 +309,7 @@ import { AutoCorrectExtension } from './autocorrect'
 import { autoTextListId, autoTextNoteAttrs } from './autotext-paste'
 import { resizeDragOf, sizesAboutCentre, snappedResize } from './drawing-grid'
 import { holdsNoMarkup, htmlAlign, htmlSpan, htmlVAlign, modelAttrs } from './pasted-values'
+import { linkMarkPairing } from './link-mark-pairing'
 import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { FieldCodesExtension } from './field-codes'
@@ -610,12 +611,52 @@ export const DocXeMark = Node.create({
   atom: true,
   selectable: true,
   addAttributes() {
-    return modelAttrs({ term: { default: '' } })
+    return modelAttrs({
+      // read back from the data attributes renderHTML writes, so a copy keeps its entry
+      term: {
+        default: '',
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-xe-term') ?? '',
+        rendered: false,
+      },
+      // where a link field (INCLUDETEXT, INCLUDEPICTURE, LINK) opens: its instruction
+      linkBegin: {
+        default: null as string | null,
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-link-begin'),
+        rendered: false,
+      },
+      // where the link field opened before it closes
+      linkEnd: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute('data-link-end'),
+        rendered: false,
+      },
+      locked: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute('data-link-locked'),
+        rendered: false,
+      },
+    })
   },
   parseHTML() {
     return [{ tag: 'span[data-xe-term]' }]
   },
+  addProseMirrorPlugins() {
+    return [linkMarkPairing()]
+  },
   renderHTML({ node }) {
+    const linkBegin = node.attrs.linkBegin as string | null
+    if (linkBegin !== null || node.attrs.linkEnd)
+      return [
+        'span',
+        {
+          'data-xe-term': '',
+          ...(linkBegin !== null
+            ? { 'data-link-begin': linkBegin, 'data-link-code': `{ ${linkBegin.trim()}` }
+            : { 'data-link-end': '', 'data-link-code': '}' }),
+          ...(node.attrs.locked ? { 'data-link-locked': '' } : {}),
+          class: 'doc-xe-mark doc-link-mark',
+        },
+      ]
     return [
       'span',
       {

@@ -48,6 +48,7 @@ import type { Capabilities } from '../protocol/types'
  * | capability      | hides (renderer entry)                                              |
  * |-----------------|---------------------------------------------------------------------|
  * | zotero          | References tab > Zotero group (4 buttons)                           |
+ * | linkSources     | Edit > Links > Update Now, Change Source, Open Source (local files) |
  * | mailMerge       | Mailings tab (local data source dialog, per-record folder output)   |
  * | docPassword     | Protect dialog > open-password + confirm fields                     |
  * | tabs            | View > Window > New Tab, Switch Tabs                                |
@@ -75,6 +76,7 @@ type WebCapabilities = Readonly<Required<Omit<DesktopCapabilities, 'saveChrome'>
 export const webCapabilities: WebCapabilities = Object.freeze({
   platform: 'web',
   zotero: false,
+  linkSources: false,
   mailMerge: false,
   docPassword: false,
   tabs: false,
@@ -151,6 +153,11 @@ export default {
 
   // ---- document passwords / ECMA-376 encryption (main-process crypto) ------
   openDocxDecrypt: async () => ({ ok: false as const, reason: 'unsupported' as const }),
+  // Edit > Links: the files a link names are local ones, out of a frame's reach
+  pickDocx: async () => null,
+  pickLinkFile: async () => null,
+  readLinkSource: async () => ({ ok: false as const, reason: 'unsupported' as const }),
+  openLinkSource: async () => false,
   // ok:false => renderer does NOT mark the doc encrypted (App.tsx:1835), so the
   // UI never claims a password that will not be applied on save
   setDocPassword: async () => ({ ok: false }),

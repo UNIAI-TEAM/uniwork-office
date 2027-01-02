@@ -235,11 +235,15 @@ import {
   type HfEditorHandle,
 } from './editor/hf-editor'
 import type { HfAction, HfEditingInfo } from './components/ribbon-hf-tab'
-import { HfPictureLinksDialog } from './components/HfPictureLinksDialog'
+import { LinksDialog, type HfLinkHost, type PartLinkHost } from './components/LinksDialog'
+import type { InsertFileNotes } from './editor/insert-file'
+import { noteFieldLinks, partFieldLink } from './editor/link-fields'
 import {
   hfCommitTarget,
   hfLinked,
   hfPictureLinkRows,
+  hfFieldLinkRows,
+  withHfFieldLink,
   hfShownValues,
   hfTextCommit,
   ownHf,
@@ -782,6 +786,7 @@ import {
   replayedHfEdits,
   replayHfEditSwaps,
   type HfEditSwap,
+  type HfFieldChange,
 } from './editor/hf-link-history'
 import {
   namedApply,
@@ -2322,15 +2327,66 @@ export function App() {
   const commitHfStripChange = (
     change: (state: typeof hfState) => Pick<typeof hfState, 'edits'> | null,
     join?: boolean,
+    field?: HfFieldChange,
   ): boolean => {
     const before = sectionHfEditsRef.current
     const after = change({ ...hfState, edits: before })?.edits
     if (!after || !editor) return false
     sectionHfEditsRef.current = after
     setSectionHfEdits(after)
-    const made = { era: hfState.parsed ?? null }
+    const made = { era: hfState.parsed ?? null, ...(field ? { field } : {}) }
     recordHfEdit(editor, hfEditSwaps(before, after, made), join === true)
     return true
+  }
+  // Edit > Links: what it lists outside the body, and how a change reaches its part
+  const commitHfPictureLink: HfLinkHost['set'] = (row, change, join) =>
+    commitHfStripChange((state) => withHfPictureLink(state, row, change), join)
+  const partFieldLinks = useMemo(
+    () => [
+      ...hfFieldLinkRows(hfState).flatMap((row) => partFieldLink(row, { in: 'hf', row }) ?? []),
+      ...noteFieldLinks('footnote', footnotes),
+      ...noteFieldLinks('endnote', endnotes),
+    ],
+    [hfState, footnotes, endnotes],
+  )
+  const commitPartFieldLink: PartLinkHost['set'] = (link, change, join) => {
+    if (link.type !== 'blockField' || !link.part) return false
+    const { part } = link
+    if (part.in === 'hf') {
+      const { row } = part
+      const becomes = change.broken
+        ? null
+        : { instr: change.instr ?? row.instr, locked: change.locked ?? row.locked }
+      return commitHfStripChange((state) => withHfFieldLink(state, row, change), join, {
+        row,
+        was: { instr: row.instr, locked: row.locked },
+        becomes,
+      })
+    }
+    const setList = part.kind === 'footnote' ? setFootnotes : setEndnotes
+    setList((list) =>
+      list.map((note) =>
+        note.id === part.id
+          ? {
+              ...note,
+              linkFieldEdits: {
+                ...note.linkFieldEdits,
+                [link.index]: { ...note.linkFieldEdits?.[link.index], ...change },
+              },
+            }
+          : note,
+      ),
+    )
+    setNotesDirty(true)
+    return true
+  }
+  /** the document's notes, for an updated link that brings notes of its own */
+  const linkNotes: InsertFileNotes = {
+    list: (kind) => (kind === 'footnote' ? footnotes : endnotes),
+    add: (kind, notes) => {
+      ;(kind === 'footnote' ? setFootnotes : setEndnotes)((list) => [...list, ...notes])
+      setNotesDirty(true)
+    },
   }
   const replayHfEditsRef = useRef((_swaps: HfEditSwap[]) => {})
   replayHfEditsRef.current = (swaps) => {
@@ -8538,6 +8594,9 @@ export function App() {
         case 'export-pdf':
           void exportPdf()
           break
+        case 'edit-links':
+          if (doc) setHfLinksDoc(doc.parsed)
+          break
         case 'export-html':
           void exportHtml()
           break
@@ -11676,22 +11735,16 @@ export function App() {
 
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
-      {hfLinksDoc === doc?.parsed &&
-        hfLinkRows.length > 0 &&
-        !readMode &&
-        !isProtected &&
-        editor.isEditable && (
-          <HfPictureLinksDialog
-            rows={hfLinkRows}
-            onClose={() => setHfLinksDoc(null)}
-            onChange={(row, change) => {
-              setSectionHfEdits(
-                (edits) => withHfPictureLink({ ...hfState, edits }, row, change)?.edits ?? edits,
-              )
-              setHfLinksDoc(null)
-            }}
-          />
-        )}
+      {doc && hfLinksDoc === doc.parsed && !readMode && !isProtected && editor.isEditable && (
+        <LinksDialog
+          editor={editor}
+          blocks={doc.parsed.blocks}
+          notes={linkNotes}
+          hf={{ rows: hfLinkRows, set: commitHfPictureLink }}
+          parts={{ links: partFieldLinks, set: commitPartFieldLink }}
+          onClose={() => setHfLinksDoc(null)}
+        />
+      )}
       {fieldEdit && (
         <FieldDialog
           instr={fieldEdit.instr}

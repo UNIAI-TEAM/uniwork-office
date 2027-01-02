@@ -1232,6 +1232,14 @@ export function InsertTab({
             <button
               className="rb-small"
               disabled={!hasDoc}
+              data-tip={t('ribbonEditLinks')}
+              onClick={() => onHfAction({ type: 'pictureLinks' })}
+            >
+              <IconLink size={14} /> {t('ribbonEditLinks')}
+            </button>
+            <button
+              className="rb-small"
+              disabled={!hasDoc}
               data-tip={t('ribbonBookmarkTip')}
               onClick={() => setBookmarkOpen(true)}
             >

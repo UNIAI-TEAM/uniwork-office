@@ -15437,6 +15437,10 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   content: 'XE:' attr(data-xe-term);
 }
 
+.show-marks .doc-link-mark::before {
+  content: attr(data-link-code);
+}
+
 .ProseMirror-focused .doc-xe-mark.ProseMirror-selectednode {
   outline: 2px solid var(--word-blue);
 }
@@ -19374,4 +19378,106 @@ tr > .page-gap-cut {
 
 .watermark-dialog .wm-preview-text p {
   margin: 0 0 0.8em;
+}
+
+.tco-dialog.links-dialog {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.links-dialog .links-body {
+  display: flex;
+  gap: 12px;
+}
+
+.links-dialog .links-list {
+  flex: 1;
+  min-width: 0;
+  height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.links-dialog .links-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1.4fr;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  text-align: start;
+}
+
+.links-dialog .links-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.links-dialog .links-head {
+  position: sticky;
+  top: 0;
+  color: var(--text-dim);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.links-dialog button.links-row:hover {
+  background: var(--hover);
+}
+
+.links-dialog button.links-row.selected {
+  background: var(--accent-soft);
+}
+
+.links-dialog .links-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 150px;
+}
+
+.links-dialog .links-source {
+  min-height: 16px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.links-dialog .links-options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.links-dialog .links-options .tco-check {
+  margin: 0;
+}
+
+.links-dialog .links-actions button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.links-dialog .links-actions button:hover:not(:disabled) {
+  background: var(--color-bg-subtle);
+}
+
+.links-dialog .links-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
