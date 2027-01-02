@@ -34,6 +34,7 @@ import '@genoffice/ui/ai-uniwork-composer.css'
 import {
   AgentLoop,
   composeSkills,
+  createImageUrlRegistry,
   droppedCallsOfNotes,
   endsQuietly,
   getEntryResultChipView,
@@ -786,7 +787,13 @@ export function AiPanel({
         onDeckProgressRef.current?.(event)
         patchProgressInLastAssistant((prev) => applyDeckProgress(prev, event))
       },
-      turnAttachments: () => lastAttachmentsRef.current,
+      imageUrls: createImageUrlRegistry({
+        enforce: () => true,
+        attachments: () =>
+          lastAttachmentsRef.current
+            .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
+            .map((a) => a.path),
+      }),
       chatFiles: () => sentAttachmentsRef.current,
       readPaths: () => readAttachmentPathsRef.current,
     })

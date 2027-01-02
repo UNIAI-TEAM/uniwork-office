@@ -888,7 +888,10 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     }
     // what the person has in the box is theirs: the preset waits beside it
     const own =
-      valueRef.current !== '' || skills.selected.length > 0 || boxRef.current?.empty() === false
+      box?.whole === true ||
+      valueRef.current !== '' ||
+      skills.selected.length > 0 ||
+      boxRef.current?.empty() === false
     if (!own) {
       compose(text)
       return 'composer'

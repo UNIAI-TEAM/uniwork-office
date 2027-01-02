@@ -23,6 +23,8 @@
  */
 import { createBlankPptx, savePptx, type OpenedPptx } from '@genoffice/pptx-engine'
 import { runTxn } from '@genoffice/pptx-ops'
+import { coverCropFractions } from '@genoffice/pipelines/slides'
+import type { RenderSlide } from '@genoffice/pptx-render'
 import { buildPagePptx, parsePageSpec } from '@genoffice/pipelines/slides/page-spec'
 import type { AiPanelPrefs } from '@genoffice/ui'
 import { readPendingTextEdit } from '../../../apps/slides/src/renderer/pending-text-edit'
@@ -242,6 +244,32 @@ const noop = (): void => {}
 const disposer = (): (() => void) => noop
 
 /** slides:local-page-generate of the frame: the page's one-slide pptx is kept in `store` */
+/**
+ * A picture given as bytes, as a deck holds it (PNG, JPEG or GIF), with its size; null when the
+ * browser cannot read it.
+ */
+async function deckPicture(
+  base64: string,
+  ext: string,
+): Promise<{ base64: string; ext: string; width: number; height: number } | null> {
+  try {
+    const type = `image/${ext === 'jpg' ? 'jpeg' : ext}`
+    // decoded into a buffer of its own, which is what a Blob takes
+    const source = new Blob([base64ToBytes(base64) as BlobPart], { type })
+    const bitmap = await createImageBitmap(source)
+    const { width, height } = bitmap
+    if (ext !== 'webp') return { base64, ext, width, height }
+    const canvas = new OffscreenCanvas(width, height)
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+    const png = await canvas.convertToBlob({ type: 'image/png' })
+    const bytes = new Uint8Array(await png.arrayBuffer())
+    return { base64: bytesToBase64(bytes), ext: 'png', width, height }
+  } catch (err) {
+    console.warn('[slides-web] the picture could not be read:', err)
+    return null
+  }
+}
+
 async function generatePage(
   specJson: string,
   store: GeneratedPageStore,
@@ -541,6 +569,9 @@ export function createWebSlidesApi(
     (channel: SessionChannel) =>
     (...args: unknown[]): Promise<any> =>
       invoke(channel, ...args)
+  const addImageBytes = engine('slides:add-image-bytes')
+  const replacePictureBytes = engine('slides:replace-picture-bytes')
+  const editPictureSrcRect = engine('slides:edit-picture-src-rect')
 
   // ------------------------------------------------------------ open
 
@@ -1218,7 +1249,7 @@ export function createWebSlidesApi(
     editConnectorEndpoints: engine('slides:edit-connector-endpoints'),
     batchEditTransform: engine('slides:batch-edit-transform'),
     getRenderSlides: engine('slides:get-render-slides'),
-    editPictureSrcRect: engine('slides:edit-picture-src-rect'),
+    editPictureSrcRect,
     editPictureOpacity: engine('slides:edit-picture-opacity'),
     editImageFill: engine('slides:edit-image-fill'),
     changeShape: engine('slides:change-shape'),
@@ -1412,8 +1443,8 @@ export function createWebSlidesApi(
     // pictures, media, clipboard
     pickPictureFile: engine('slides:pick-picture-file'),
     insertImage: engine('slides:insert-image'),
-    addImageBytes: engine('slides:add-image-bytes'),
-    replacePictureBytes: engine('slides:replace-picture-bytes'),
+    addImageBytes,
+    replacePictureBytes,
     insertMedia: engine('slides:insert-media'),
     addMediaBytes: engine('slides:add-media-bytes'),
     getMediaData: mediaData,
@@ -1539,8 +1570,50 @@ export function createWebSlidesApi(
       method: 'none',
       error: aiUnavailableMessage('image search'),
     }),
-    insertImageUrl: async () => null,
-    replacePictureUrl: async () => null,
+    // the frame fetches no web picture; one given as bytes (a picture Mind made) is put in
+    insertImageUrl: async (op) => {
+      if (op.base64 == null || viewOnly()) return null
+      const picture = await deckPicture(op.base64, op.ext ?? '')
+      if (!picture) return null
+      const { url: _url, base64: _base64, ext: _ext, ...place } = op
+      const added = await addImageBytes({ ...place, base64: picture.base64, ext: picture.ext })
+      if (!added || 'error' in added) return null
+      // never stretched: it fills the asked frame, and what overflows is cropped from the middle
+      const srcRect = coverCropFractions(picture.width, picture.height, op.wPx, op.hPx)
+      if (!srcRect) return added
+      const { slideIndex, fitWidthPx } = op
+      const cropped = await editPictureSrcRect({
+        slideIndex,
+        fitWidthPx,
+        sourceId: added.sourceId,
+        srcRect,
+      })
+      return { slide: cropped ?? added.slide, sourceId: added.sourceId }
+    },
+    replacePictureUrl: async (op) => {
+      if (op.base64 == null || viewOnly()) return null
+      const picture = await deckPicture(op.base64, op.ext ?? '')
+      if (!picture) return null
+      const { slideIndex, sourceId, keepSrcRect } = op
+      const replaced = await replacePictureBytes({
+        slideIndex,
+        sourceId,
+        base64: picture.base64,
+        ext: picture.ext,
+        ...(keepSrcRect ? { keepSrcRect } : {}),
+      })
+      if (!replaced || 'error' in replaced) return null
+      if (keepSrcRect) return replaced
+      // the new picture fills the frame that stays, cropped from the middle
+      const slide: RenderSlide = replaced
+      const frame = slide.nodes.find(
+        (n) => n.sourceId === sourceId || n.durableId === sourceId,
+      )?.box
+      const srcRect = frame && coverCropFractions(picture.width, picture.height, frame.w, frame.h)
+      if (!srcRect) return replaced
+      const { fitWidthPx } = sessions.get(WEB_CLIENT_ID)!
+      return (await editPictureSrcRect({ slideIndex, fitWidthPx, sourceId, srcRect })) ?? replaced
+    },
     generateImage: async () => ({ error: aiUnavailableMessage('image generation') }),
     analyzeMedia: async () => ({ error: aiUnavailableMessage('media analysis') }),
     cloudGenStatus: async () => ({ enabled: false }),

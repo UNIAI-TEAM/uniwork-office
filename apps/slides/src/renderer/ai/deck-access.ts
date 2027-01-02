@@ -3,8 +3,8 @@
  * page) behind it. Both AI panels run the same tools on this.
  */
 import {
-  createImageUrlRegistry,
   IPC_STREAM_SILENCE_TIMEOUT_MS,
+  type ImageUrlRegistry,
   type WriterCall,
 } from '@genoffice/agent-core'
 import {
@@ -54,12 +54,14 @@ export interface DeckAccessEnv {
     | undefined
   askClarification(questions: ClarifyQuestion[]): Promise<{ answers: string; cancelled?: boolean }>
   progress(event: DeckProgressEvent): void
-  /** the files the question on its way went with */
-  turnAttachments(): AttachmentMeta[]
   /** the files of this chat, earlier questions included */
   chatFiles(): AttachmentMeta[]
   /** the text files the model has read */
   readPaths(): ReadonlySet<string>
+  /** the addresses the image tools may take; without one the server is the guard */
+  imageUrls?: ImageUrlRegistry | undefined
+  /** the host puts a picture given as bytes into the deck */
+  bytePictures?: boolean
 }
 
 export function createDeckAccess(env: DeckAccessEnv): DeckAccess {
@@ -191,14 +193,8 @@ export function createDeckAccess(env: DeckAccessEnv): DeckAccess {
     uniworkAi: () => true,
     // the web frame cannot fetch an image URL into the deck or keep style templates
     pictureTools: () => platform() !== 'web',
-    imageUrls: createImageUrlRegistry({
-      enforce: () => true,
-      attachments: () =>
-        env
-          .turnAttachments()
-          .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
-          .map((a) => a.path),
-    }),
+    ...(env.imageUrls ? { imageUrls: env.imageUrls } : {}),
+    bytePictures: () => env.bytePictures === true,
     getSlides: () => env.slides(),
     getCurrent: () => env.current(),
     getSelectedIds: () => env.selectedIds(),

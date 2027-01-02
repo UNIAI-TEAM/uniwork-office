@@ -88,7 +88,6 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
   const sentRef = useRef<AttachmentMeta[]>([])
   /** files of the question on its way: they join those once the server took it */
   const stagedRef = useRef<AttachmentMeta[]>([])
-  const askedFilesRef = useRef<AttachmentMeta[]>([])
   const chatFiles = (): AttachmentMeta[] => {
     const seen = new Set(sentRef.current.map((a) => a.path))
     return [...sentRef.current, ...stagedRef.current.filter((a) => !seen.has(a.path))]
@@ -209,7 +208,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
         live.current.onDeckProgress?.(event)
         setProgress((prev) => applyDeckProgress(prev ?? {}, event))
       },
-      turnAttachments: () => askedFilesRef.current,
+      // Mind's pictures reach the tools as bytes, and the server answers for the web addresses
+      bytePictures: true,
       chatFiles,
       readPaths: () => readPathsRef.current,
     })
@@ -228,9 +228,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       ? `${t('aiScopeSlide', { n: current + 1 })} · ${t('aiScopeSelection', { count })}`
       : undefined
 
-  /** what a preset being asked now takes along, and whether more than its words goes with it */
+  /** what a preset being asked now takes along */
   const presetRef = useRef<MindBoxContents | null>(null)
-  const detailRef = useRef(false)
   const hold = (
     files: AttachmentMeta[],
     picked: string | null,
@@ -251,9 +250,9 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
     return {
       ...(label ? { label } : {}),
       ...(files.length > 0 ? { files: files.map((f) => f.name) } : {}),
+      ...(detail ? { whole: true } : {}),
       apply: () => {
         askedRef.current = asked
-        askedFilesRef.current = [...files]
         stagedRef.current = files
       },
       restore: () => {
@@ -276,10 +275,7 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
     notice,
     onLeaveChat: () => dropHanded.current(),
     box: {
-      // a preset whose instruction stands beside its words is not given up to the box while Mind
-      // is busy: it waits in the queue, whole
-      empty: () =>
-        attachmentsRef.current.length === 0 && !templateRef.current && !detailRef.current,
+      empty: () => attachmentsRef.current.length === 0 && !templateRef.current,
       // a preset's selection is that of the moment it is asked for, whenever it goes out
       preset: () => presetRef.current ?? hold([], null),
       take: () => {
@@ -315,7 +311,6 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
       return
     sentRef.current = []
     stagedRef.current = []
-    askedFilesRef.current = []
     readPathsRef.current.clear()
     conversationRef.current = newSkillState()
     setProgress(null)
@@ -363,10 +358,8 @@ export function SlidesMindPanel(props: SlidesMindPanelProps): React.JSX.Element 
         return
       }
       presetRef.current = hold([], null, shown === preset.text ? undefined : preset.text)
-      detailRef.current = shown !== preset.text
       request(shown)
       presetRef.current = null
-      detailRef.current = false
     },
   })
   dropHanded.current = () => dropHandedQuestions()

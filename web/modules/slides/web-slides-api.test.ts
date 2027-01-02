@@ -165,6 +165,39 @@ describe('the document’s Mind', () => {
   })
 })
 
+describe('a picture Mind made', () => {
+  it('is put in from its bytes, cropped to fill its frame, and one Undo takes it out', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 4, height: 1 }))
+    const { api } = await setup()
+    await api.consumePendingOpen(1280)
+    const before = (await api.getRenderSlides())![0]!.nodes.length
+    const place = { slideIndex: 0, xPx: 40, yPx: 40, wPx: 200, hPx: 200, fitWidthPx: 1280 }
+    const png = Buffer.from('iVBORw0KGgo=', 'base64').toString('base64')
+
+    // a web address is not fetched by the frame
+    expect(await api.insertImageUrl({ ...place, url: 'https://example.test/a.png' })).toBeNull()
+    await api.beginHistoryBatch(true)
+    const added = await api.insertImageUrl({ ...place, base64: png, ext: 'png' })
+    const swapped = await api.replacePictureUrl({
+      slideIndex: 0,
+      sourceId: added!.sourceId,
+      base64: png,
+      ext: 'png',
+    })
+    await api.endHistoryBatch()
+    expect(swapped).not.toBeNull()
+
+    const node = added!.slide.nodes.find((n) => n.sourceId === added!.sourceId)
+    expect(node?.type).toBe('picture')
+    const session = [...sessions.values()][0]!
+    const element = session.opened.deck.slides[0]!.elements.at(-1)!
+    expect(element).toMatchObject({ type: 'picture', srcRect: { l: 0.375, r: 0.375 } })
+    await api.undo()
+    expect((await api.getRenderSlides())![0]!.nodes).toHaveLength(before)
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('slidesApi contract', () => {
   it('implements every preload method (no Proxy fallback)', async () => {
     const { api } = await setup()

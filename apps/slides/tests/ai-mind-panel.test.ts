@@ -38,7 +38,9 @@ vi.mock('electron', () => ({
   session: {
     defaultSession: { protocol: { handle: () => {} }, setDisplayMediaRequestHandler: () => {} },
   },
-  nativeImage: {},
+  nativeImage: {
+    createFromBuffer: () => ({ getSize: () => ({ width: 4, height: 2 }), isEmpty: () => false }),
+  },
   shell: {},
   desktopCapturer: { getSources: async () => [] },
   WebContentsView: class {},
@@ -54,7 +56,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   shapedMeasure: () => ({ width: 0 }),
 }))
 
-import { createBlankPptx, openPptx } from '@genoffice/pptx-engine'
+import { createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
 import { buildPagePptx, parsePageSpec } from '@genoffice/pipelines/slides/page-spec'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { ack } from '../../../packages/ui/src/ai-uniwork-composer/ack-store'
@@ -133,6 +135,9 @@ function installSlidesApi() {
       at?: number,
     ) => landGeneratedPagesInSession(WC, markers, pages, fitWidthPx, mode, at),
     mindRun: vi.fn(),
+    // a picture Mind made arrives as bytes
+    insertImageUrl: async (op: unknown) => ipc('ai:insert-image-url', op),
+    replacePictureUrl: async (op: unknown) => ipc('ai:replace-picture-url', op),
   }
   Object.assign(window, { slidesApi: api })
   return api
@@ -542,6 +547,64 @@ describe('PowerPoint’s Mind dock', () => {
 
     expect(host.routes.starts[1]!.question).toBe('shorten')
     expect(host.routes.starts[1]!.context).toContain('Shorten exactly element A')
+  })
+
+  it('a selection edit handed while the chat still loads keeps its instruction', async () => {
+    const first = gate()
+    const { host } = fakeHost(
+      {
+        conversation: { id: 'c1', title: 't' },
+        messages: [],
+        liveTurn: { id: 'T0', segment: 0, state: 'running' },
+      },
+      [{ frames: [runFrame(1), done_(2, 'Done.')], after: first.promise }, answer('Again.')],
+    )
+    props = {
+      preset: {
+        text: 'Shorten exactly element A on page 1',
+        displayText: 'shorten',
+        autoRun: true,
+        nonce: 1,
+      },
+    }
+    await mount(host)
+    first.open()
+    await until(() => !!el.querySelector(`[aria-label="${AI_QUEUE_LABELS.zh.resumeTitle}"]`))
+    await until(() => !el.querySelector('.mind-send.is-stop'))
+    await act(async () =>
+      el
+        .querySelector<HTMLButtonElement>(`[aria-label="${AI_QUEUE_LABELS.zh.resumeTitle}"]`)!
+        .click(),
+    )
+    await until(() => host.routes.starts.length === 1)
+
+    expect(host.routes.starts[0]!.question).toBe('shorten')
+    expect(host.routes.starts[0]!.context).toContain('Shorten exactly element A')
+  })
+
+  it('a picture Mind made is put in the deck and saved, and one Undo takes it out', async () => {
+    const before = deckState()
+    await mount(
+      turn([
+        [
+          [
+            'insert_web_image',
+            { slideIndex: 0, url: `mind-image:${'0'.repeat(26)}`, x: 40, y: 40, w: 200, h: 100 },
+          ],
+        ],
+      ]),
+    )
+    await ask()
+    await until(done)
+    await until(() => undoLine().includes('Z'))
+
+    const saved = await openPptx(await savePptx(deck()))
+    expect(saved.deck.slides[0]!.elements.map((e) => e.type)).toContain('picture')
+    const parts = [...saved.archive.entries]
+    expect(parts.some(([path]) => /^ppt\/media\/.*\.png$/.test(path))).toBe(true)
+    expect(parts.some(([, bytes]) => Buffer.from(bytes).includes('mind-image:'))).toBe(false)
+    ipc('slides:undo')
+    expect(deckState()).toBe(before)
   })
 
   it('a deck resumes at the part it stopped, and Undo takes back that part alone', async () => {
