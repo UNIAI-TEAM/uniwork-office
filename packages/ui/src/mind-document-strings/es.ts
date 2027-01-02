@@ -37,6 +37,7 @@ export const es = {
   noUndo: 'Este cambio no se puede deshacer desde aquí.',
   undoKeysDocument: 'Para deshacerlo, haz clic en el documento y pulsa {keys}.',
   undoKeysSheet: 'Para deshacerlo, haz clic en la hoja y pulsa {keys}.',
+  undoKeysLater: '{undo} Primero se deshace lo que hayas cambiado después.',
   undoFailed: 'No se pudo deshacer.',
   pendingQuestion: 'Redactar el contenido: {title}',
   answering: 'Mind está respondiendo…',

@@ -37,6 +37,7 @@ export const ar = {
   noUndo: 'لا يمكن التراجع عن هذا التغيير من هنا.',
   undoKeysDocument: 'للتراجع، انقر على المستند ثم اضغط {keys}.',
   undoKeysSheet: 'للتراجع، انقر على الورقة ثم اضغط {keys}.',
+  undoKeysLater: '{undo} سيتم التراجع أولاً عمّا غيّرته بعد ذلك.',
   undoFailed: 'تعذّر التراجع.',
   pendingQuestion: 'صياغة المحتوى: {title}',
   answering: 'Mind يجيب…',

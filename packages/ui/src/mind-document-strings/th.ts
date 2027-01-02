@@ -37,6 +37,7 @@ export const th = {
   noUndo: 'เลิกทำการเปลี่ยนแปลงนี้จากที่นี่ไม่ได้',
   undoKeysDocument: 'หากต้องการเลิกทำ ให้คลิกที่เอกสารแล้วกด {keys}',
   undoKeysSheet: 'หากต้องการเลิกทำ ให้คลิกที่ชีตแล้วกด {keys}',
+  undoKeysLater: '{undo} สิ่งที่คุณแก้ไขหลังจากนั้นจะถูกเลิกทำก่อน',
   undoFailed: 'เลิกทำไม่ได้',
   pendingQuestion: 'ร่างเนื้อหา: {title}',
   answering: 'Mind กำลังตอบ…',

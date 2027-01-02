@@ -37,6 +37,7 @@ export const pt = {
   noUndo: 'Não é possível desfazer esta alteração daqui.',
   undoKeysDocument: 'Para desfazer, clique no documento e pressione {keys}.',
   undoKeysSheet: 'Para desfazer, clique na planilha e pressione {keys}.',
+  undoKeysLater: '{undo} O que você alterou depois é desfeito primeiro.',
   undoFailed: 'Não foi possível desfazer.',
   pendingQuestion: 'Redigir o conteúdo: {title}',
   answering: 'O Mind está respondendo…',

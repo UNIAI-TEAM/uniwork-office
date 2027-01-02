@@ -37,6 +37,7 @@ export const ja = {
   noUndo: 'この変更はここから元に戻せません。',
   undoKeysDocument: '元に戻すには、文書をクリックして {keys} を押してください。',
   undoKeysSheet: '元に戻すには、シートをクリックして {keys} を押してください。',
+  undoKeysLater: '{undo}その後に加えた変更が先に元に戻ります。',
   undoFailed: '元に戻せませんでした。',
   pendingQuestion: '内容を作成：{title}',
   answering: 'Mind が回答しています…',
