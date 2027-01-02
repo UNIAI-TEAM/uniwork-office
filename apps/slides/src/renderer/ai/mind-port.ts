@@ -5,18 +5,33 @@
  */
 import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@genoffice/agent-core'
 import { mindText, type MindStringKey } from '@genoffice/ui'
+import { tokenizer } from 'acorn'
 
 import { getLang, t } from '../i18n/locale'
 import { opLabel } from './slides-skill'
 
 /** what a layout script's writes do, by the name it calls them with */
 const SCRIPT_LABELS = [
-  [/\bsetText\b/, 'aiOpEditText'],
-  [/\bsetStyle\b/, 'aiOpEditFormat'],
-  [/\bsetFill\b/, 'aiOpSetFill'],
-  [/\bsetStroke\b/, 'aiOpSetStroke'],
-  [/\b(setBox|moveBy|resizeBy)\b/, 'aiOpMoveElement'],
+  [['setText'], 'aiOpEditText'],
+  [['setStyle'], 'aiOpEditFormat'],
+  [['setFill'], 'aiOpSetFill'],
+  [['setStroke'], 'aiOpSetStroke'],
+  [['setBox', 'moveBy', 'resizeBy'], 'aiOpMoveElement'],
 ] as const
+
+/** the names a script uses, as its runner reads them: none from a string or a comment */
+function scriptNames(code: string): Set<string> {
+  const names = new Set<string>()
+  try {
+    for (const token of tokenizer(code, { ecmaVersion: 'latest' })) {
+      // `value` is the decoded name, whatever way the script spelled it
+      if (token.type.label === 'name') names.add(String((token as { value?: unknown }).value))
+    }
+  } catch {
+    // a script that cannot be read does not run either
+  }
+  return names
+}
 
 /** whether an op takes something out that its own label does not already say is deleted */
 function destroys(op: object, name: string): boolean {
@@ -56,8 +71,10 @@ function describeEdit({ name, input }: AgentToolCall): MindChange[] {
         // the model's own sentence, and beside it what the script itself calls: the sentence is
         // not held to the script
         const said = typeof input.explanation === 'string' ? input.explanation.trim() : ''
-        const code = typeof input.code === 'string' ? input.code : ''
-        const calls = SCRIPT_LABELS.filter(([name]) => name.test(code)).map(([, key]) => t(key))
+        const used = scriptNames(typeof input.code === 'string' ? input.code : '')
+        const calls = SCRIPT_LABELS.filter(([names]) => names.some((n) => used.has(n))).map(
+          ([, key]) => t(key),
+        )
         return [...(said ? [said] : []), ...calls].map((what) => line(what))
       }
       case 'generate_deck':

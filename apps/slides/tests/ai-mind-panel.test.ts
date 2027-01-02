@@ -750,6 +750,13 @@ describe('what PowerPoint’s card says of an edit', () => {
     expect(lines).toEqual([onSlide('Move the title'), onSlide(t('aiOpEditText'))])
   })
 
+  it('reads a script’s names as the runner does, not as they are spelled', async () => {
+    const names = async (code: string) =>
+      (await said('execute_slide_script', { slideIndex: 0, code })).join()
+    expect(await names('s\\u0065tText("title", "X")')).toContain(t('aiOpEditText'))
+    expect(await names('// setText\nmoveBy("title", -1, 0)')).toBe(onSlide(t('aiOpMoveElement')))
+  })
+
   it('tells a deletion from an insertion, and a redone slide from a new one', async () => {
     const deleted = onSlide(mindText(getLang(), 'willDelete'))
     expect(await op({ op: 'tableStructure', kind: 'insert-row', index: 0 })).not.toContain(deleted)

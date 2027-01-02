@@ -361,6 +361,10 @@ describe('Word’s Mind port under a card of "ask"', () => {
   it('names what takes something out of the file', async () => {
     const w = wired()
     expect(await said(w, 'set_watermark', { text: null })).toEqual([vi_('willWatermarkRemove')])
+    expect(await said(w, 'set_watermark', { image: 'mind-image:x' })).toEqual([
+      vi_('willPage'),
+      vi_('willPicture'),
+    ])
     expect(await said(w, 'set_header_footer', { kind: 'header', text: '' })).toContain(
       vi_('willDelete'),
     )

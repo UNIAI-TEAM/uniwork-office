@@ -135,7 +135,13 @@ function describeEdit(call: AgentToolCall, editor: Editor): MindChange[] {
       case 'set_header_footer':
         return input.text === '' ? ['willHeader', 'willDelete'] : ['willHeader']
       case 'set_watermark':
-        return [typeof input.text === 'string' && input.text ? 'willPage' : 'willWatermarkRemove']
+        if (typeof input.image === 'string') return ['willPage', 'willPicture']
+        // the two ways `resolveWatermark` reads as "take it off"
+        return [
+          input.text === null || (input.image === null && input.text === undefined)
+            ? 'willWatermarkRemove'
+            : 'willPage',
+        ]
       default:
         return [TOOL_WORDS[name] ?? 'willEdit']
     }
