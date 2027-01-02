@@ -71,6 +71,11 @@ interface MindEditorBase<TSnapshot> {
    */
   undoable?(snapshot: TSnapshot): boolean | undefined
   /**
+   * Asked where `undoable` says no: what the person clicks before the undo key, which pressed as
+   * often as it takes still gets back all this turn changed. Undefined when the key does not.
+   */
+  undoKeys?(snapshot: TSnapshot): 'document' | 'sheet' | undefined
+  /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.
    */

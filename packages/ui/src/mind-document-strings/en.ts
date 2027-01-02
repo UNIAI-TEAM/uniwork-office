@@ -35,6 +35,8 @@ export const en = {
   undo: 'Undo',
   undone: 'Undone',
   noUndo: 'This change can’t be undone from here.',
+  undoKeysDocument: 'To undo it, click the document and press {keys}.',
+  undoKeysSheet: 'To undo it, click the sheet and press {keys}.',
   undoFailed: 'Couldn’t undo.',
   pendingQuestion: 'Draft the content: {title}',
   answering: 'Mind is answering…',

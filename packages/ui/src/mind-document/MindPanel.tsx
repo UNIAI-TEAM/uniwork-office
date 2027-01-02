@@ -238,6 +238,8 @@ function Chat({
   const { lang, stream, conversationId, queue, moved } = session
   const empty = conversationId === null && stream.state.status === 'idle'
   const waiting = queue.queued.length
+  /** a card waits for the person: nothing runs */
+  const asked = session.review !== null || !!slots.asking
   const workKey = workLineKey(session)
   const unsent =
     waiting === 0
@@ -271,7 +273,7 @@ function Chat({
           // a stored question asked again takes nothing of what stands in the box
           onRegenerate={(question, skillNames = []) => session.ask(question, skillNames)}
           canRegenerate={() => !session.locked}
-          waiting={session.review !== null}
+          waiting={asked}
           {...(session.host?.feedback ? {} : { onFeedback: null })}
           quoteOf={session.quoteOf}
           rollBack={(messageId) => {
@@ -289,11 +291,11 @@ function Chat({
           }
           // the queue or a card growing under the thread shortens it, as the work line does
           tail={{
-            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}`,
+            key: `${workKey}:${waiting}:${session.review?.id ?? ''}:${asked}:${session.otherTurn ?? ''}:${slots.below ? 1 : 0}`,
             node:
               workKey || session.review || slots.below ? (
                 <>
-                  <MindWorkLine session={session} />
+                  <MindWorkLine session={session} quiet={asked} />
                   <Review session={session} />
                   {slots.below}
                 </>

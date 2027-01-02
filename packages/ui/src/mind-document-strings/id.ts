@@ -35,6 +35,8 @@ export const id = {
   undo: 'Urungkan',
   undone: 'Diurungkan',
   noUndo: 'Perubahan ini tidak dapat diurungkan dari sini.',
+  undoKeysDocument: 'Untuk mengurungkan, klik dokumen lalu tekan {keys}.',
+  undoKeysSheet: 'Untuk mengurungkan, klik lembar lalu tekan {keys}.',
   undoFailed: 'Tidak dapat diurungkan.',
   pendingQuestion: 'Susun isi: {title}',
   answering: 'Mind sedang menjawab…',

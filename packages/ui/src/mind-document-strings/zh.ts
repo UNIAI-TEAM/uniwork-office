@@ -34,6 +34,8 @@ export const zh = {
   undo: '撤销',
   undone: '已撤销',
   noUndo: '无法从这里撤销此更改。',
+  undoKeysDocument: '如需撤销，请单击文档后按 {keys}。',
+  undoKeysSheet: '如需撤销，请单击工作表后按 {keys}。',
   undoFailed: '无法撤销。',
   pendingQuestion: '起草内容：{title}',
   answering: 'Mind 正在回答…',
