@@ -78,7 +78,7 @@ test('ordinary presentation exports MP4 and cancellation preserves an existing v
     const timings = dialog.getByRole('checkbox')
     if (await timings.isEnabled()) await timings.uncheck()
     await page.screenshot({ path: info.outputPath('export-options.png') })
-    await dialog.getByRole('button', { name: 'Create Video', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Export', exact: true }).click()
     await expect(dialog).toHaveCount(0, { timeout: 120_000 })
     const { stdout } = await exec(
       process.env.UNIWORK_FFPROBE_PATH ?? 'ffprobe',
@@ -125,7 +125,7 @@ test('ordinary presentation exports MP4 and cancellation preserves an existing v
     await cancelDialog.getByLabel('Seconds spent on each slide').fill('600')
     const cancelTimings = cancelDialog.getByRole('checkbox')
     if (await cancelTimings.isEnabled()) await cancelTimings.uncheck()
-    await cancelDialog.getByRole('button', { name: 'Create Video', exact: true }).click()
+    await cancelDialog.getByRole('button', { name: 'Export', exact: true }).click()
     await expect
       .poll(async () =>
         (await readdir(info.outputDir)).some((name) => name.startsWith('.uniwork-video-')),

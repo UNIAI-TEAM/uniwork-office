@@ -70,7 +70,16 @@ export function RibbonDrawTab({
       const r = anchor.getBoundingClientRect()
       const zoom = anchor.offsetHeight > 0 ? r.height / anchor.offsetHeight : 1
       const available = Math.max(r.top - 10, window.innerHeight - r.bottom - 10, 0)
-      popup.style.maxHeight = `${available / (zoom || 1)}px`
+      // the pen properties are sized content-box: their padding and border come on top
+      const css = getComputedStyle(popup)
+      const frame =
+        css.boxSizing === 'border-box'
+          ? 0
+          : [css.paddingTop, css.paddingBottom, css.borderTopWidth, css.borderBottomWidth].reduce(
+              (sum, side) => sum + (parseFloat(side) || 0),
+              0,
+            )
+      popup.style.maxHeight = `${available / (zoom || 1) - frame}px`
     }
     fit()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
