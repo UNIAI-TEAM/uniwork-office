@@ -190,6 +190,10 @@ describe('mind document review', () => {
     const trigger = panel.el.querySelector<HTMLButtonElement>('.askuni-mode-trigger')!
     expect(trigger.textContent).toContain('Hỏi trước khi sửa')
     await panel.press(trigger.getAttribute('aria-label')!)
+    // the menu says what the modes do to the document, not to the person's data
+    const menu = panel.el.querySelector('[role="menu"]')!.textContent
+    expect(menu).toContain(vt('modeTitle'))
+    expect(menu).toContain(vt('modeAuto'))
     const auto = [...panel.el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].at(-1)!
     auto.click()
     await panel.settle()
@@ -199,7 +203,11 @@ describe('mind document review', () => {
   })
 
   it.each([
-    ['no mode button on a file one can only view', { ...BOUND, canEdit: false }, () => editor(true)],
+    [
+      'no mode button on a file one can only view',
+      { ...BOUND, canEdit: false },
+      () => editor(true),
+    ],
     ['no mode button before the server tells the mode', { ...BOUND, mode: undefined }, previewing],
   ])('%s', async (_, view, port) => {
     const { host } = fakeHost(view)
@@ -223,6 +231,18 @@ describe('mind document review', () => {
     await panel.press(vt('refuse'))
     expect(ran).not.toHaveBeenCalled()
     expect(server.sent[0]!.results[0]!.content).toMatch(/did not agree/)
+  })
+
+  it('shows the mode chosen in another window once the person is back', async () => {
+    const { host, view } = fakeHost(BOUND)
+    panel = await mountPanel({ host, editor: editor(true) })
+    const trigger = () => panel.el.querySelector('.askuni-mode-trigger')?.textContent
+    expect(trigger()).toContain('Hỏi trước khi sửa')
+
+    view.mode = { mode: 'auto', ceiling: 'auto' }
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    await panel.settle()
+    expect(trigger()).toContain('Tự động')
   })
 
   it('says why when the organization lets Mind only read', async () => {

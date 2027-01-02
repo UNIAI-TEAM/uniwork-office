@@ -103,6 +103,7 @@ export const ar = {
   aiSidePartHeaderFooter: 'الرأس والتذييل',
   aiSidePartStyles: 'الأنماط',
   aiSidePartPageSetup: 'إعداد الصفحة',
+  aiSidePartNotes: 'الحواشي السفلية والختامية',
   aiSidePartWatermark: 'العلامة المائية',
   aiSidePartSep: '، ',
   aiScopeSelected: 'تم تحديد {count} فقرة',

@@ -1585,6 +1585,7 @@ export function registerSlidesIpc(): void {
         mode,
         atIndex,
         draft,
+        () => !uniworkIsReadOnly(sessions.get(e.sender.id)?.path ?? ''),
       )
     },
   )

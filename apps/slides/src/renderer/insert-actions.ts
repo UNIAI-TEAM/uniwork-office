@@ -33,6 +33,7 @@ import {
   type IconDef,
   type SmartArtDef,
 } from './insert-presets'
+import { refusedEdit } from './ai/mind-lock'
 import { t } from './i18n/locale'
 import { isLineDrawKind, type DrawRect } from './draw-shape'
 import { equationInsertFrame, graphicFrameInsertFrame } from './insert-defaults'
@@ -174,7 +175,8 @@ export async function insertObject(
   if (!ctx.slide) return
   const slideIndex = ctx.current
   const picked = create ? null : await window.slidesApi.pickObjectFile()
-  if (!create && !picked) return
+  // picked while a turn of Mind's began: not into its step
+  if (!create && (!picked || refusedEdit())) return
   if (picked?.blocked) {
     ctx.setStatus(t('ribbonStatusObjectProgram'))
     return
@@ -311,7 +313,8 @@ export async function insertTextBoxAt(ctx: ActionCtx, rect: DrawRect): Promise<v
 export async function insertImage(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
   const r = await window.slidesApi.insertImage(ctx.current, FIT_WIDTH)
-  if (!r) return
+  // nothing comes of a picker a turn of Mind's overtook, and the person is told
+  if (!r) return void refusedEdit()
   if ('error' in r) {
     ctx.setSelectedIds([])
     ctx.setStatus(t('appStatusImageUnsupported', { ext: r.ext.toUpperCase() }))
@@ -656,7 +659,8 @@ export async function insertEquation(
 export async function insertMediaFile(ctx: ActionCtx, kind: 'video' | 'audio'): Promise<void> {
   if (!ctx.slide) return
   const r = await window.slidesApi.insertMedia(ctx.current, kind, FIT_WIDTH)
-  if (r) {
+  if (!r) refusedEdit()
+  else {
     ctx.applySlide(ctx.current, r.slide)
     ctx.setSelectedIds([r.sourceId])
     ctx.setStatus(kind === 'video' ? t('appStatusVideoInserted') : t('appStatusAudioInserted'))

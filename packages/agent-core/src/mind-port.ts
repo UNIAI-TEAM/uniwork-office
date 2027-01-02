@@ -26,7 +26,7 @@ export interface MindPlanStep {
 export type MindReview =
   /** `fileChanged`: asked again because the file changed while the last card waited */
   | { kind: 'changes'; changes: MindChange[]; fileChanged: boolean }
-  | { kind: 'plan'; steps: MindPlanStep[] }
+  | { kind: 'plan'; steps: MindPlanStep[]; fileChanged?: true }
 
 /**
  * A refusal the server answered with its code (mind_busy, mind_moved, …). The
@@ -90,6 +90,8 @@ interface MindEditorBase<TSnapshot> {
   undoable?(snapshot: TSnapshot): boolean | undefined
   /** asked where `undoable` says no; undefined when the editor's undo key does not get there */
   undoKeys?(snapshot: TSnapshot): MindUndoKeys | undefined
+  /** asked where `undoable` says yes: pressing the editor's undo key would not get all of it back */
+  keysMiss?(snapshot: TSnapshot): boolean
   /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.

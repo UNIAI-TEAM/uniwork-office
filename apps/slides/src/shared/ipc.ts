@@ -2513,7 +2513,20 @@ export interface LocalPageResult {
   patchFirst?: boolean
 }
 
+export interface DeckHistoryState {
+  canUndo: boolean
+  canRedo: boolean
+  /** per AI rollback point still held: the presses of Undo that take its run back, 0 once it is */
+  steps?: Array<[step: number, presses: number]>
+}
+
 export interface SlidesApi {
+  /** the document's Mind, where the web host grants it; null for a document it is not of */
+  mindHost?(path: string): Promise<unknown>
+  /** what a renamed file keeps: one Mind per document */
+  mindKey?(path: string): string | null
+  /** a Mind turn is, or is no longer, an AI run of the frame */
+  mindRun?(running: boolean, stop?: () => void): void
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage: () => Promise<
     'zh' | 'en' | 'ja' | 'ko' | 'fr' | 'de' | 'es' | 'th' | 'id' | 'ru' | 'ar'
@@ -3110,8 +3123,9 @@ export interface SlidesApi {
   /** macOS: the system Character Viewer, which types into the focused text; false where there is none */
   showCharacterViewer: () => Promise<boolean>
   /** Nestable history transaction; all edits between begin/end become one undo step.
-      The outermost end registers an AI rollback point and returns its id (null when nothing changed). */
-  beginHistoryBatch: () => Promise<boolean>
+      The outermost end registers an AI rollback point and returns its id (null when nothing changed).
+      `held`: the caller is at work until it ends the batch, so an Undo made meanwhile keeps it open. */
+  beginHistoryBatch: (held?: boolean) => Promise<boolean>
   endHistoryBatch: () => Promise<number | null>
   /** Apply an edit script's collected primitives as ONE atomic op transaction (the executor rolls back on any failure); returns the rebuilt slide or a guided error */
   applyEditScript: (
@@ -3208,7 +3222,7 @@ export interface SlidesApi {
   /** The close guard chose "Save": the main process asks the renderer to run the full save flow */
   onCloseSaveRequest: (handler: (origin?: 'user' | 'auto') => void) => () => void
   /** Undo/redo stack occupancy pushed by the main process (drives the QAT button gray states) */
-  onHistoryChanged: (handler: (state: { canUndo: boolean; canRedo: boolean }) => void) => () => void
+  onHistoryChanged: (handler: (state: DeckHistoryState) => void) => () => void
   /** Another window attached to the same file changed the deck (shared session): fresh render state to apply */
   onDeckChanged: (handler: (state: DeckChange) => void) => () => void
   reportCloseSaveResult: (ok: boolean) => void

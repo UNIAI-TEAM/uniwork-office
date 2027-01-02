@@ -75,7 +75,7 @@ const ADD_A_PARAGRAPH = [
 async function askForAParagraph(
   editor: Editor,
   extra: Partial<DocsMindPanelProps> = {},
-  calls: { id: string; name: string; input: Record<string, unknown> }[] = ADD_A_PARAGRAPH,
+  calls: Parameters<typeof clientTools>[2] = ADD_A_PARAGRAPH,
   made = fakeHost({}, [{ frames: [clientTools(1, 1, calls)] }]),
 ) {
   const { host } = made
@@ -106,6 +106,7 @@ async function askForAParagraph(
   })
   await settle()
   await settle()
+  return host.routes
 }
 
 // the language a test renders in
@@ -113,6 +114,58 @@ const lang = 'zh'
 const insertLabel = '插入文档'
 
 describe('Word’s Mind dock', () => {
+  const ASKED = ADD_A_PARAGRAPH.map((call) => ({ ...call, needs_person: true }))
+  const card = () => el.querySelector('.mind-doc-review')
+  const press = async (name: string) => {
+    await act(async () => button(name)!.click())
+    await settle()
+    await settle()
+  }
+
+  it('asks with what it is about to do, and writes on the page after the press alone', async () => {
+    const editor = createEditor('Before')
+    const routes = await askForAParagraph(editor, {}, ASKED)
+    await settle()
+    expect(editor.state.doc.textContent).toBe('Before')
+    expect(card()?.textContent).toContain(mindText(lang, 'willAddAfter', { text: 'Before' }))
+
+    await press(mindText(lang, 'apply'))
+    expect(editor.state.doc.textContent).toBe('BeforeAdded')
+    expect(routes.sent[0]!.results[0]!.content).not.toMatch(/^Error/)
+  })
+
+  it('writes nothing once the document changed while the card waited', async () => {
+    const editor = createEditor('Before')
+    const routes = await askForAParagraph(editor, {}, ASKED)
+    await act(async () => void editor.commands.insertContentAt(1, 'Typed '))
+    await press(mindText(lang, 'apply'))
+
+    expect(editor.state.doc.textContent).toBe('Typed Before')
+    expect(routes.sent[0]!.results[0]!.content).toMatch(/file changed/)
+  })
+
+  it('names a deletion on the card beside the formatting that comes with it', async () => {
+    const ops = [{ op: 'setFont' }, { op: 'deleteBlocks' }]
+    await askForAParagraph(createEditor('Before'), {}, [
+      { id: 'a', name: 'apply_ops', input: { ops }, needs_person: true },
+    ])
+
+    expect(card()?.textContent).toContain(mindText(lang, 'willFormat'))
+    expect(card()?.textContent).toContain(mindText(lang, 'willDelete'))
+  })
+
+  it('asks with what its own model picker has', async () => {
+    const desktop = {
+      getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),
+    }
+    Object.assign(window, { desktop })
+    const routes = await askForAParagraph(createEditor('Before'))
+    delete (window as unknown as { desktop?: unknown }).desktop
+
+    expect(el.querySelector('.ai-model-chip')).not.toBeNull()
+    expect(routes.starts[0]).toMatchObject({ model: '', effort: 'high' })
+  })
+
   it('takes back the whole turn, and unlocks the page once it is over', async () => {
     const editor = createEditor('Before')
     await askForAParagraph(editor)

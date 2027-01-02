@@ -101,6 +101,7 @@ export const zhTW = {
   aiSidePartHeaderFooter: '頁首和頁尾',
   aiSidePartStyles: '樣式',
   aiSidePartPageSetup: '版面設定',
+  aiSidePartNotes: '註腳與章節附註',
   aiSidePartWatermark: '浮水印',
   aiSidePartSep: '、',
   aiScopeSelected: '已選取 {count} 段',

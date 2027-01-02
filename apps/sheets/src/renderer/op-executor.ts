@@ -158,6 +158,8 @@ export interface OpExecutorContext {
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
   /** another workbook was opened since: nothing more is written */
   left?: () => boolean
+  /** the workbook turned view-only since: nothing more is written */
+  locked?: () => boolean
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -174,13 +176,12 @@ interface OpRun {
   >
   readonly imageData: ReadonlyMap<string, LoadedImage>
   readonly notices: string[]
-  /// Asked after an op's own await, before it goes on: throws when another
-  /// workbook was opened meanwhile.
-  readonly ifStillHere: () => void
   readonly userFacing: boolean
   /** cells left to the person, who typed there while the change waited */
   readonly left: string[]
-  /** throws when one of `ops` may not run now: cells may have been hidden while the change waited */
+  /** Asked after every wait, before anything is written: throws when another workbook was opened
+   * meanwhile, when this one turned view-only, or when one of `ops` may not run any more because
+   * cells were hidden. */
   readonly ifAllowed: (ops: readonly WorkbookOperation[]) => void
 }
 
@@ -266,35 +267,6 @@ async function webpAsPng(base64: string): Promise<string> {
 }
 
 /**
- * A WebP drawn again as PNG, as much of the web's pictures are WebP and the xlsx holds PNG, JPEG or
- * GIF. Anything else, and a WebP that cannot be drawn, is returned as it came.
- */
-async function webpAsPng(base64: string): Promise<string> {
-  try {
-    const head = atob(base64.slice(0, 16))
-    if (!head.startsWith('RIFF') || head.slice(8, 12) !== 'WEBP') return base64
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }))
-    try {
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
-      const png = await canvas.convertToBlob({ type: 'image/png' })
-      const url = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(reader.error)
-        reader.readAsDataURL(png)
-      })
-      return url.slice(url.indexOf(',') + 1)
-    } finally {
-      bitmap.close()
-    }
-  } catch {
-    return base64
-  }
-}
-
-/**
  * Image bytes load BEFORE any drift check and the (synchronous) mutation
  * loop, so a slow disk read can never interleave with edits.
  */
@@ -335,7 +307,7 @@ export async function prefetchOpImages(
 /**
  * The batch waits for each chunk to load; only the chunk's own write is the batch's. Given `left`,
  * the chunks leave out the cells the person typed into meanwhile, and `left` gets their addresses.
- * `ifAllowed` is asked before each chunk and throws when nothing more may be read or written.
+ * `ifAllowed` is asked right before each chunk and throws when nothing more may be read or written.
  */
 function applyRangeInLoadedChunks(
   runtime: UniverRuntime,
@@ -356,12 +328,13 @@ function applyRangeInLoadedChunks(
       lazyWorkbookRef,
       worksheet,
       bounds,
-      (chunk) =>
+      (chunk) => {
+        ifAllowed()
         whileBatchWrites(() => {
-          ifAllowed()
           const parts = left ? aroundTyped(worksheet.getSheetId(), chunk, left) : [chunk]
           parts.forEach(applyChunk)
-        }),
+        })
+      },
       setMessage,
       options,
     ),
@@ -551,14 +524,19 @@ async function applyChangePlanNow(
     }
     const ifStillHere = () => {
       if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
+      if (ctx.locked?.()) throw new Error(t('aiViewOnlyNotice'))
     }
-    const ifAllowed = (ops: readonly WorkbookOperation[]) => {
+    const ifNotHidden = (ops: readonly WorkbookOperation[]) => {
       const reason = options.refusal?.(ops)
       if (reason) throw new Error(reason)
     }
+    const ifAllowed = (ops: readonly WorkbookOperation[]) => {
+      ifStillHere()
+      ifNotHidden(ops)
+    }
     const runPlan = async (plan: ChangePlan) => {
       const plannedOps = opsOf(plan)
-      ifAllowed([...plannedOps, ...cellOps(plan)])
+      ifNotHidden([...plannedOps, ...cellOps(plan)])
       // Range operations execute before cellChanges so structural inserts
       // establish the final coordinate space first. A fill source can itself
       // be one of those pending cell changes (for example CT2="north"
@@ -584,7 +562,6 @@ async function applyChangePlanNow(
         plannedCellContents,
         imageData,
         notices,
-        ifStillHere,
         userFacing: options.userFacing ?? false,
         left,
         ifAllowed,
@@ -598,7 +575,6 @@ async function applyChangePlanNow(
         throw new Error(t('appWorkbookStructureLocked'))
       }
       for (const op of plannedOps) {
-        ifStillHere()
         ifAllowed([op])
         ran.add(op.op)
         await executeOp(op, run)
@@ -656,7 +632,6 @@ async function applyChangePlanNow(
           )
         }
       }
-      ifStillHere()
       ifAllowed(cellOps(plan))
       for (const change of plan.cellChanges) {
         const at = parseRange(change.address)
@@ -938,7 +913,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     }
     setPendingEdits(journalSize(state.editJournal))
   } else if (op.op === 'add_chart') {
-    await insertAiChartVisual(ctx.visualContext(), runtime, state, op, run.ifStillHere)
+    await insertAiChartVisual(ctx.visualContext(), runtime, state, op, ifAllowed)
   } else if (op.op === 'add_shape') {
     insertAiShapeVisual(ctx.visualContext(), runtime, state, op)
   } else if (op.op === 'edit_shape') {
@@ -979,6 +954,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         : current?.protected
           ? current.password
           : null
+    ifAllowed()
     recordSheetProtection(
       state.editJournal,
       op.sheetId,
@@ -1410,7 +1386,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             readCopySourceDirect(lazyWorkbookRef, op.sourceSheetId ?? op.sheetId, src, setMessage),
           )
         : null
-    run.ifStillHere()
+    ifAllowed()
     if (directSource) {
       for (let row = 0; row < directSource.length; row += 1) {
         const rowIn = directSource[row]
@@ -1550,7 +1526,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         }
       }
     }
-    run.ifStillHere()
+    ifAllowed()
     // Copied formulas need real neighbor values at the target to
     // compute against; value-only copies load just the target columns.
     const copyWritesFormulas =
@@ -1813,7 +1789,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       // Sorting only moves plain values; formulas are rejected above.
       { ifAllowed, neighborColumns: false },
     )
-    run.ifStillHere()
+    ifAllowed()
     // the rows were read before or after that change: moving them would lose a value
     if (aroundTyped(op.sheetId, bounds)[0] !== bounds) {
       throw new Error('The range was changed while it was read — nothing was sorted; sort again.')
@@ -1896,7 +1872,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     }
   } else {
     const edit = await whileBatchWaits(buildAiChartEdit(ctx.visualContext(), state, workbook, op))
-    run.ifStillHere()
+    ifAllowed()
     ctx.chartEditRef.current(op.chartPath, edit)
   }
 }

@@ -108,6 +108,7 @@ export const de = {
   aiSidePartHeaderFooter: 'Kopf- und Fußzeile',
   aiSidePartStyles: 'Formatvorlagen',
   aiSidePartPageSetup: 'Seiteneinrichtung',
+  aiSidePartNotes: 'Fuß- und Endnoten',
   aiSidePartWatermark: 'Wasserzeichen',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} Absatz/Absätze ausgewählt',
