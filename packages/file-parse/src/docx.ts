@@ -1,5 +1,9 @@
 import JSZip from 'jszip'
-import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
+import {
+  assertZipInflatesWithinLimits,
+  assertZipWithinLimits,
+  restoreRedactMarks,
+} from '@genoffice/docx-engine'
 import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { placeholderSource } from '@genoffice/agent-core/redact-core'
 import { decodeEntities } from './xml-entities'
@@ -186,6 +190,8 @@ function scanBody(
   out: TextSink,
   options: HiddenTextOptions & { notes?: boolean } = {},
 ): void {
+  // Word keeps the border of a hidden run and drops our mark
+  if (!options.includeHidden) xml = restoreRedactMarks(xml)
   const paras: Para[] = []
   const tables: Table[] = []
   let skip: { name: string; depth: number } | null = null

@@ -1,5 +1,13 @@
 // one definition, in the package both carriers and both apps can reach
 export { REDACT_EL, REDACT_NS, REDACT_PREFIX } from '@genoffice/agent-core/redact-range'
+export {
+  DEFAULT_REDACT_LABEL,
+  isRedactBorder,
+  isRedactBorderTag,
+  redactProps,
+  REDACT_BDR,
+  restoreRedactMarks,
+} from './redact-marks'
 export * from './types'
 export {
   listStylesXml,

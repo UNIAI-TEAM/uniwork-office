@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import JSZip from 'jszip'
-import { assertZipInflatesWithinLimits } from '@genoffice/docx-engine'
+import { assertZipInflatesWithinLimits, restoreRedactMarks } from '@genoffice/docx-engine'
 import { placeholderSource } from '@genoffice/agent-core/redact-core'
 import { REDACT_EL } from '@genoffice/agent-core/redact-range'
 import { REDACT_EXT_URI } from '@genoffice/pptx-engine/redaction-xml'
@@ -89,7 +89,8 @@ const WORD_PARTS = /^word\/[^/]+\.xml$/
 const WORD_MARK_RE = new RegExp(`<${REDACT_EL}\\b(?:[^>]*?\\bw:label="([^"]*)")?[^>]*>`)
 
 export function withholdInDocx(bytes: Uint8Array): Promise<Uint8Array> {
-  return rewriteParts(bytes, WORD_PARTS, (xml) => {
+  return rewriteParts(bytes, WORD_PARTS, (source) => {
+    const xml = restoreRedactMarks(source)
     if (!xml.includes(`<${REDACT_EL}`)) return xml
     const current = xml.replace(/<w:rPrChange\b[^]*?<\/w:rPrChange>/g, (former) =>
       // what the run looked like before; a mark there counts as one on the run
@@ -170,7 +171,8 @@ export async function hiddenPassages(
   const zip = await JSZip.loadAsync(bytes)
   const out: HiddenPassage[] = []
   for (const file of zip.file(parts)) {
-    const xml = await file.async('string')
+    const source = await file.async('string')
+    const xml = kind === 'docx' ? restoreRedactMarks(source) : source
     const hidden = hiddenElements(xml, names, mark)
     if (hidden.length === 0) continue
     const digestOf = await pictures(zip, file.name)

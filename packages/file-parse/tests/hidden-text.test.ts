@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseFileToText, type ParseFileOptions } from '../src/parse'
+import { hiddenPassages, withholdInDocx } from '../src/hidden-in-package'
 import { sheetXmlByteLimit } from '../src/xlsx'
 import { markAt, mayHideCells, PLACES_UNKNOWN, readMarkAreas } from '../src/xlsx-hidden'
 
@@ -247,6 +249,25 @@ describe('xlsx', () => {
 })
 
 describe('docx', () => {
+  it('withholds what is hidden in a file Word has saved, where only the border is left', async () => {
+    const file = '../../docx-engine/tests/fixtures/word-saved-hidden-words.docx'
+    const bytes = readFileSync(new URL(file, import.meta.url))
+    const path = join(dir, 'by-word.docx')
+    await writeFile(path, bytes)
+    const text = (await parseFileToText(path)).text!
+    expect(text).toMatch(/Call \{\{private\}\}/)
+    expect(text.match(/\{\{private\}\}/g)!.length).toBeGreaterThanOrEqual(4)
+    expect(text).not.toMatch(/SECR|4755/)
+    expect((await parseFileToText(path, { includeHidden: true })).text).toContain('SECRET-CELL')
+
+    const held = (await hiddenPassages('docx', bytes)).map((passage) => passage.held)
+    for (const word of ['SECRET-CELL', 'SECRET-BOX', 'SECRET-HEAD', 'SECRET-NOTE', 'SECRET-REMARK'])
+      expect(held).toContain(word)
+    const zip = await JSZip.loadAsync(await withholdInDocx(bytes))
+    for (const part of zip.file(/^word\/[^/]+\.xml$/))
+      expect(await part.async('string'), part.name).not.toMatch(/SECR|4755/)
+  })
+
   const MARK = '<w:rPr><w:b/><go:redact w:label="client"/></w:rPr>'
   const hidden = (content: string): string => `<w:r>${MARK}${content}</w:r>`
   const say = (text: string): string => `<w:r><w:t>${text}</w:t></w:r>`
