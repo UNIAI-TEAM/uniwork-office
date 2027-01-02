@@ -800,4 +800,6 @@ export const nl = {
     '{name} heeft geen enkele alinea gemeen met dit document; er is niets gecombineerd.',
   appThemeFileNoTheme: '{name} bevat geen thema',
   appThemeSaved: 'Thema "{name}" is opgeslagen',
+  appDirRtl: 'Van rechts naar links',
+  appDirLtr: 'Van links naar rechts',
 } satisfies Record<keyof typeof zh, string>

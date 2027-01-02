@@ -1094,4 +1094,6 @@ export const hi = {
   ribbonCrossRefAbove: 'ऊपर',
   ribbonCrossRefBelow: 'नीचे',
   ribbonCrossRefOnPage: 'पृष्ठ {n} पर',
+  ribbonTableDirection: 'तालिका की दिशा',
+  ribbonPreferredWidthOutOfRange: 'पसंदीदा चौड़ाई {min} और {max} के बीच होनी चाहिए',
 } satisfies Record<keyof typeof zh, string>

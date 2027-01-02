@@ -1089,4 +1089,6 @@ export const ar = {
   ribbonCrossRefAbove: 'أعلاه',
   ribbonCrossRefBelow: 'أدناه',
   ribbonCrossRefOnPage: 'في الصفحة {n}',
+  ribbonTableDirection: 'اتجاه الجدول',
+  ribbonPreferredWidthOutOfRange: 'يجب أن يكون العرض المفضل بين {min} و{max}',
 } satisfies Record<keyof typeof zh, string>

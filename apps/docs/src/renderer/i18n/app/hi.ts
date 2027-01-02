@@ -785,4 +785,6 @@ export const hi = {
     '{name} का कोई अनुच्छेद इस दस्तावेज़ से साझा नहीं है; कुछ भी संयोजित नहीं किया गया।',
   appThemeFileNoTheme: '{name} में कोई थीम नहीं है',
   appThemeSaved: 'थीम "{name}" सहेजी गई',
+  appDirRtl: 'दाएँ से बाएँ',
+  appDirLtr: 'बाएँ से दाएँ',
 } satisfies Record<keyof typeof zh, string>

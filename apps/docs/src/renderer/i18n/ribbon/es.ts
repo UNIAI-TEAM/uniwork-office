@@ -1109,4 +1109,6 @@ export const es = {
   ribbonCrossRefAbove: 'más arriba',
   ribbonCrossRefBelow: 'más abajo',
   ribbonCrossRefOnPage: 'en la página {n}',
+  ribbonTableDirection: 'Dirección de la tabla',
+  ribbonPreferredWidthOutOfRange: 'El ancho preferido debe estar entre {min} y {max}',
 } satisfies Record<keyof typeof zh, string>

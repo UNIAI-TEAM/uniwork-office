@@ -1100,4 +1100,6 @@ export const ru = {
   ribbonCrossRefAbove: 'выше',
   ribbonCrossRefBelow: 'ниже',
   ribbonCrossRefOnPage: 'на стр. {n}',
+  ribbonTableDirection: 'Направление таблицы',
+  ribbonPreferredWidthOutOfRange: 'Предпочитаемая ширина должна быть от {min} до {max}',
 } satisfies Record<keyof typeof zh, string>

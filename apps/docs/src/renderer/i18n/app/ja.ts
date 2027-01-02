@@ -814,4 +814,6 @@ export const ja = {
     '{name} にはこの文書と共通する段落がありません。組み込みは行われませんでした。',
   appThemeFileNoTheme: '{name} にテーマがありません',
   appThemeSaved: 'テーマ「{name}」を保存しました',
+  appDirRtl: '右から左',
+  appDirLtr: '左から右',
 } satisfies Record<keyof typeof zh, string>

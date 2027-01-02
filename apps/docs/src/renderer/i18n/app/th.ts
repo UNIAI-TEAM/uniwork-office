@@ -777,4 +777,6 @@ export const th = {
   appCombineUnrelated: '{name} ไม่มีย่อหน้าใดตรงกับเอกสารนี้ จึงไม่ได้รวม',
   appThemeFileNoTheme: '{name} ไม่มีธีม',
   appThemeSaved: 'บันทึกธีม "{name}" แล้ว',
+  appDirRtl: 'ขวาไปซ้าย',
+  appDirLtr: 'ซ้ายไปขวา',
 } satisfies Record<keyof typeof zh, string>

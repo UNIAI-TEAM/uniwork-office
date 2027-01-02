@@ -770,4 +770,6 @@ export const ar = {
   appCombineUnrelated: 'لا يشترك {name} مع هذا المستند في أي فقرة؛ لم يُدمج شيء.',
   appThemeFileNoTheme: 'لا يحتوي {name} على نسق',
   appThemeSaved: 'تم حفظ النسق "{name}"',
+  appDirRtl: 'من اليمين إلى اليسار',
+  appDirLtr: 'من اليسار إلى اليمين',
 } satisfies Record<keyof typeof zh, string>

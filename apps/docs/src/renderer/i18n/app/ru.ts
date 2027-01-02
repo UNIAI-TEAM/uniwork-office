@@ -792,4 +792,6 @@ export const ru = {
   appCombineUnrelated: 'В {name} нет общих абзацев с этим документом; объединение не выполнено.',
   appThemeFileNoTheme: 'В файле {name} нет темы',
   appThemeSaved: 'Тема «{name}» сохранена',
+  appDirRtl: 'Справа налево',
+  appDirLtr: 'Слева направо',
 } satisfies Record<keyof typeof zh, string>

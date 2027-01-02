@@ -789,4 +789,6 @@ export const id = {
     '{name} tidak memiliki paragraf yang sama dengan dokumen ini; tidak ada yang digabungkan.',
   appThemeFileNoTheme: '{name} tidak memiliki tema',
   appThemeSaved: 'Tema "{name}" disimpan',
+  appDirRtl: 'Kanan ke kiri',
+  appDirLtr: 'Kiri ke kanan',
 } satisfies Record<keyof typeof zh, string>

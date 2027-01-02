@@ -786,4 +786,6 @@ export const cs = {
     '{name} nemá s tímto dokumentem žádný společný odstavec; nic nebylo sloučeno.',
   appThemeFileNoTheme: '{name} neobsahuje motiv',
   appThemeSaved: 'Motiv „{name}“ byl uložen',
+  appDirRtl: 'Zprava doleva',
+  appDirLtr: 'Zleva doprava',
 } satisfies Record<keyof typeof zh, string>

@@ -1106,4 +1106,6 @@ export const cs = {
   ribbonCrossRefAbove: 'výše',
   ribbonCrossRefBelow: 'níže',
   ribbonCrossRefOnPage: 'na straně {n}',
+  ribbonTableDirection: 'Směr tabulky',
+  ribbonPreferredWidthOutOfRange: 'Požadovaná šířka musí být mezi {min} a {max}',
 } satisfies Record<keyof typeof zh, string>

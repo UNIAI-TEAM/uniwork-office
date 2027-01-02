@@ -806,4 +806,6 @@ export const de = {
     '{name} hat keinen Absatz mit diesem Dokument gemeinsam; es wurde nichts kombiniert.',
   appThemeFileNoTheme: '{name} enthält kein Design',
   appThemeSaved: 'Design „{name}“ wurde gespeichert',
+  appDirRtl: 'Von rechts nach links',
+  appDirLtr: 'Von links nach rechts',
 } satisfies Record<keyof typeof zh, string>

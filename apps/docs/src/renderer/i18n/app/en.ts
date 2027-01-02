@@ -783,4 +783,6 @@ export const en = {
   appCombineUnrelated: '{name} shares no paragraph with this document; nothing was combined.',
   appThemeFileNoTheme: '{name} has no theme',
   appThemeSaved: 'Theme "{name}" saved',
+  appDirRtl: 'Right-to-left',
+  appDirLtr: 'Left-to-right',
 } satisfies Record<keyof typeof zh, string>

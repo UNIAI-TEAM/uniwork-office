@@ -1111,4 +1111,6 @@ export const it = {
   ribbonCrossRefAbove: 'sopra',
   ribbonCrossRefBelow: 'sotto',
   ribbonCrossRefOnPage: 'a pagina {n}',
+  ribbonTableDirection: 'Direzione della tabella',
+  ribbonPreferredWidthOutOfRange: 'La larghezza preferita deve essere compresa tra {min} e {max}',
 } satisfies Record<keyof typeof zh, string>

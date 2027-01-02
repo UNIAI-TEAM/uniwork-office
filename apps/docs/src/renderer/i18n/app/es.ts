@@ -797,4 +797,6 @@ export const es = {
   appCombineUnrelated: '{name} no comparte ningún párrafo con este documento; no se combinó nada.',
   appThemeFileNoTheme: '{name} no contiene ningún tema',
   appThemeSaved: 'Tema «{name}» guardado',
+  appDirRtl: 'De derecha a izquierda',
+  appDirLtr: 'De izquierda a derecha',
 } satisfies Record<keyof typeof zh, string>

@@ -792,4 +792,6 @@ export const pt = {
     '{name} não tem nenhum parágrafo em comum com este documento; nada foi combinado.',
   appThemeFileNoTheme: '{name} não contém um tema',
   appThemeSaved: 'Tema "{name}" salvo',
+  appDirRtl: 'Da direita para a esquerda',
+  appDirLtr: 'Da esquerda para a direita',
 } satisfies Record<keyof typeof zh, string>

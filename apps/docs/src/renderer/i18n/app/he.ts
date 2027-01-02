@@ -767,4 +767,6 @@ export const he = {
   appCombineUnrelated: 'ל-{name} אין אף פסקה משותפת עם מסמך זה; דבר לא שולב.',
   appThemeFileNoTheme: '{name} אינו מכיל ערכת נושא',
   appThemeSaved: 'ערכת הנושא "{name}" נשמרה',
+  appDirRtl: 'מימין לשמאל',
+  appDirLtr: 'משמאל לימין',
 } satisfies Record<keyof typeof zh, string>

@@ -793,4 +793,6 @@ export const pl = {
     '{name} nie ma żadnego wspólnego akapitu z tym dokumentem; niczego nie połączono.',
   appThemeFileNoTheme: '{name} nie zawiera motywu',
   appThemeSaved: 'Zapisano motyw „{name}”',
+  appDirRtl: 'Od prawej do lewej',
+  appDirLtr: 'Od lewej do prawej',
 } satisfies Record<keyof typeof zh, string>

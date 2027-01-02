@@ -806,4 +806,6 @@ export const ko = {
   appCombineUnrelated: '{name}에는 이 문서와 공통된 단락이 없어 병합하지 않았습니다.',
   appThemeFileNoTheme: '{name}에 테마가 없습니다',
   appThemeSaved: '테마 "{name}"을(를) 저장했습니다',
+  appDirRtl: '오른쪽에서 왼쪽',
+  appDirLtr: '왼쪽에서 오른쪽',
 } satisfies Record<keyof typeof zh, string>

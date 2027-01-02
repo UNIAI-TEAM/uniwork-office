@@ -791,4 +791,6 @@ export const zh = {
   appCombineUnrelated: '{name} 与当前文档没有相同的段落,未合并。',
   appThemeFileNoTheme: '{name} 中没有主题',
   appThemeSaved: '主题“{name}”已保存',
+  appDirRtl: '从右向左',
+  appDirLtr: '从左向右',
 }

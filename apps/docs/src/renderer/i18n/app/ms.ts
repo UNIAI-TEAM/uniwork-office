@@ -792,4 +792,6 @@ export const ms = {
     '{name} tidak berkongsi sebarang perenggan dengan dokumen ini; tiada apa-apa digabungkan.',
   appThemeFileNoTheme: '{name} tidak mempunyai tema',
   appThemeSaved: 'Tema "{name}" disimpan',
+  appDirRtl: 'Kanan ke kiri',
+  appDirLtr: 'Kiri ke kanan',
 } satisfies Record<keyof typeof zh, string>

@@ -1129,4 +1129,7 @@ export const hu = {
   ribbonCrossRefAbove: 'fent',
   ribbonCrossRefBelow: 'lent',
   ribbonCrossRefOnPage: '{n}. oldal',
+  ribbonTableDirection: 'Táblázat iránya',
+  ribbonPreferredWidthOutOfRange:
+    'Az előnyben részesített szélesség megengedett tartománya: {min} – {max}',
 } satisfies Record<keyof typeof zh, string>

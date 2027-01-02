@@ -1121,4 +1121,6 @@ export const vi = {
   ribbonCrossRefAbove: 'ở trên',
   ribbonCrossRefBelow: 'ở dưới',
   ribbonCrossRefOnPage: 'ở trang {n}',
+  ribbonTableDirection: 'Hướng bảng',
+  ribbonPreferredWidthOutOfRange: 'Chiều rộng ưu tiên phải nằm trong khoảng {min} đến {max}',
 } satisfies Record<keyof typeof zh, string>

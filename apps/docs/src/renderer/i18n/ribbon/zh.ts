@@ -1087,4 +1087,6 @@ export const zh = {
   ribbonCrossRefAbove: '见上方',
   ribbonCrossRefBelow: '见下方',
   ribbonCrossRefOnPage: '第 {n} 页',
+  ribbonTableDirection: '表格方向',
+  ribbonPreferredWidthOutOfRange: '指定宽度须在 {min} 到 {max} 之间',
 }

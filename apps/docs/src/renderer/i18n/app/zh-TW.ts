@@ -762,4 +762,6 @@ export const zhTW = {
   appCombineUnrelated: '{name} 與目前文件沒有相同的段落,未合併。',
   appThemeFileNoTheme: '{name} 中沒有佈景主題',
   appThemeSaved: '佈景主題「{name}」已儲存',
+  appDirRtl: '從右至左',
+  appDirLtr: '從左至右',
 } satisfies Record<keyof typeof zh, string>

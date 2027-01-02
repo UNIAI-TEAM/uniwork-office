@@ -807,4 +807,6 @@ export const fr = {
     '{name} ne partage aucun paragraphe avec ce document ; rien n’a été combiné.',
   appThemeFileNoTheme: '{name} ne contient pas de thème',
   appThemeSaved: 'Thème « {name} » enregistré',
+  appDirRtl: 'De droite à gauche',
+  appDirLtr: 'De gauche à droite',
 } satisfies Record<keyof typeof zh, string>

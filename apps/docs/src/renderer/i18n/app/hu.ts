@@ -793,4 +793,6 @@ export const hu = {
     'A(z) {name} egyetlen bekezdése sem közös ezzel a dokumentummal; nem történt egyesítés.',
   appThemeFileNoTheme: 'A(z) {name} nem tartalmaz témát',
   appThemeSaved: 'A(z) „{name}” téma mentve',
+  appDirRtl: 'Jobbról balra',
+  appDirLtr: 'Balról jobbra',
 } satisfies Record<keyof typeof zh, string>

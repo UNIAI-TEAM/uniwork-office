@@ -1098,4 +1098,6 @@ export const ms = {
   ribbonCrossRefAbove: 'di atas',
   ribbonCrossRefBelow: 'di bawah',
   ribbonCrossRefOnPage: 'pada halaman {n}',
+  ribbonTableDirection: 'Arah jadual',
+  ribbonPreferredWidthOutOfRange: 'Lebar pilihan mesti antara {min} dan {max}',
 } satisfies Record<keyof typeof zh, string>

@@ -781,4 +781,6 @@ export const vi = {
   appCombineUnrelated: '{name} không có đoạn nào chung với tài liệu này; không kết hợp gì.',
   appThemeFileNoTheme: '{name} không có chủ đề',
   appThemeSaved: 'Đã lưu chủ đề "{name}"',
+  appDirRtl: 'Phải sang trái',
+  appDirLtr: 'Trái sang phải',
 } satisfies Record<keyof typeof zh, string>
