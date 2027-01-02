@@ -197,7 +197,7 @@ export const tMain = createI18n({
   vi: {
     ...nativeAttachmentLabels.vi,
     ...nativeFileLabels.vi,
-    errDeckChanged: 'Tệp trên đĩa đã thay đổi. Dùng Lưu dưới dạng để giữ chỉnh sửa.',
+    errDeckChanged: 'Tệp trên đĩa đã thay đổi. Lưu dưới dạng để giữ chỉnh sửa.',
     dlgInsertImage: 'Chèn hình ảnh',
     dlgReplacePicture: 'Thay thế hình ảnh',
     freezeTitle: 'Trang không phản hồi',
