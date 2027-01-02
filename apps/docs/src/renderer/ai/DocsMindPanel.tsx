@@ -47,7 +47,7 @@ import { countWords, findNumId, getSelectionScope, selectionOnlySpan } from './p
 import { redactDocRange } from './redact-view'
 import { AI_REVISION_AUTHOR } from './revision-author'
 import type { AskClarification, ClarifyQuestion } from './tools'
-import { aiTrackFor, aiTracksChanges, TRACK_CHANGES_KEY } from './track-policy'
+import { aiTrackFor, aiTracksChanges, aiTrackSwitchable, TRACK_CHANGES_KEY } from './track-policy'
 import { TrackPill } from './TrackPill'
 import { createElectronTransport } from './transport'
 import { usePanelWidth } from './use-panel-width'
@@ -485,8 +485,9 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
 
   const trackForced = protection === 'trackedChanges'
   const trackShown = aiTracksChanges(trackChanges, protection)
+  const trackSwitchable = aiTrackSwitchable(protection)
   const toggleTrackChanges = () => {
-    if (trackForced) return
+    if (!trackSwitchable) return
     const next = !trackChanges
     setTrackChanges(next)
     localStorage.setItem(TRACK_CHANGES_KEY, next ? '1' : '0')
@@ -668,9 +669,9 @@ export function DocsMindPanel(props: DocsMindPanelProps): React.JSX.Element | nu
           ) : undefined
         }
         control={
-          readOnly ? undefined : (
+          !readOnly && (trackSwitchable || trackForced) ? (
             <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
-          )
+          ) : undefined
         }
         onAddFile={() => void pickFiles()}
         onPasteFiles={(files) => void takeFiles(files)}

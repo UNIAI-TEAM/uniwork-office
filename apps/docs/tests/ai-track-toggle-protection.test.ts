@@ -38,6 +38,15 @@ describe('AI panel Track changes under tracked-changes protection', () => {
     expect(localStorage.getItem('ai-docs-track-changes')).toBeNull()
   })
 
+  it.each(['comments', 'forms'] as const)(
+    'is not there under protection for %s, where the AI changes no text',
+    async (protection) => {
+      localStorage.clear()
+      h = await mountDocsAiPanel(['one'], { protection })
+      expect(pill(h.container)).toBeNull()
+    },
+  )
+
   it('stays on when the stored choice was off', async () => {
     localStorage.setItem('ai-docs-track-changes', '0')
     h = await mountDocsAiPanel(['one'], { protection: 'trackedChanges' })
