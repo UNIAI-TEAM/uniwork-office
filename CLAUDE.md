@@ -11,12 +11,17 @@ Guidance for AI agents and human contributors working in this repo.
   `port/genoffice-<yyyymm>-<slug>` for upstream changes, `ci/`, `docs/` or
   `chore/` for the rest.
 - Nobody pushes to `develop` or `main`, administrators included. `main` takes a
-  pull request from `develop` only, merged with a merge commit
-  (`.github/workflows/main-from-develop.yml` checks where it comes from).
+  pull request from `develop` or from a `release/v<version>` branch only, merged
+  with a merge commit (`.github/workflows/main-from-develop.yml` checks where it
+  comes from).
+- A release branch holds a commit of `develop` still while its CI is made green,
+  so `develop` keeps moving. Name it `release/v<version>`, with `-pr<n>` after it
+  when a release goes into `main` in parts. It takes CI fixes only, no features,
+  and every fix on it also goes into `develop` by its own pull request.
 - A pull request into `develop` runs the `check` job alone: format, repository
   rules, lint, typecheck. Its author runs the tests of what it changes and lists
   them in the pull request. Every test, end to end included, runs on the pull
-  request from `develop` into `main`; to run them earlier on a branch, start the
+  request into `main`; to run them earlier on a branch, start the
   CI workflow by hand (`gh workflow run ci.yml --ref <branch>`).
 - A pull request into `develop` is merged as soon as it is reviewed and CI is
   green. While CI is red or has not finished, only a repository administrator
