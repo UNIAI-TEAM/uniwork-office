@@ -1348,6 +1348,10 @@ interface ConflictSession {
 
 /** BE-12F-01: the one wait before the copy's commit lookup is asked again */
 const COPY_LOOKUP_WAIT_MS = 1500
+/** how often the file of a page that was asked for its last save is looked at */
+const CAPTURE_LOOK_MS = 50
+/** after which looks a page that may have refused is asked once more */
+const CAPTURE_ASKS_AGAIN = [5, 20]
 
 /** the notices that make step 2 of Save as a copy the "Download my version" step */
 type DownloadStepNotice = 'save_copy_no_seat' | 'save_copy_folder_refused' | 'download_failed'
@@ -3353,6 +3357,12 @@ export class UniworkDocsService {
   private readonly refusedParkedFolderKeys = new Set<string>()
   /** paths armed for a one-shot capture save (G5-11 D3) */
   private readonly armedCaptures = new Map<string, () => void>()
+  /**
+   * The documents of an account that was switched away from whose page is asked for its last
+   * save, by `pathKey`: until that save is written they are not read-only for the next account
+   * being signed in. Nothing else opens: not the document, and nothing is sent.
+   */
+  private readonly captureGrants = new Set<string>()
 
   /**
    * G5-11 D3: arms a one-shot capture save for `path` so the owning module writes
@@ -3754,8 +3764,9 @@ export class UniworkDocsService {
       path: string
       /** what the page said; a page without an answer may have unsaved edits */
       dirty: boolean | null
-      /** the file before the capture */
+      /** the file before the capture, and when it was written */
       before: string | null
+      stamp: string | null
       landed: boolean
     }
     /** open documents with unsaved edits, and those whose page has not said */
@@ -3769,6 +3780,14 @@ export class UniworkDocsService {
         return UNREADABLE
       }
     }
+    const fileStamp = (path: string): string | null => {
+      try {
+        const { ino, size, mtimeMs } = statSync(path)
+        return `${ino} ${size} ${mtimeMs}`
+      } catch {
+        return null
+      }
+    }
     const capture = async (step: Step, dir: string): Promise<void> => {
       const path = this.documentPathIn(dir, bindings.get(dir))
       if (!path || !this.deps.isPathOpen(path)) return
@@ -3779,6 +3798,7 @@ export class UniworkDocsService {
         path,
         dirty: cached ? true : null,
         before: fileHash(path),
+        stamp: fileStamp(path),
         landed: false,
       }
       captures.set(dir, taken)
@@ -3787,39 +3807,52 @@ export class UniworkDocsService {
         if (taken.dirty === false) captures.delete(dir)
         if (taken.dirty !== true) return
         taken.before = fileHash(path)
+        taken.stamp = fileStamp(path)
       }
-      const { before } = taken
+      const key = pathKey(path)
+      const refused = this.isReadOnly(path)
+      if (refused && switching) {
+        // the page knows that it is read-only by now: it is told to ask again
+        this.captureGrants.add(key)
+        this.notifyDocStateChanged(path)
+      }
+      // The module takes the request before it writes, and may refuse or fail after that: only
+      // the file says that the text is there.
+      let accepted = false
+      const written = (): boolean =>
+        (accepted && fileStamp(path) !== taken.stamp) || fileHash(path) !== taken.before
       const captured = new Promise<void>((resolveCapture) => {
         let done = false
         const finish = () => {
           if (done) return
           done = true
-          this.armedCaptures.delete(pathKey(path))
+          this.armedCaptures.delete(key)
+          this.captureGrants.delete(key)
           resolveCapture()
         }
-        this.armCapture(path, () => {
-          taken.landed = true
-          finish()
-        })
-        const started = this.deps.requestModuleSave(path, finish, 'capture')
-        if (!started) {
-          finish()
-          return
-        }
-        const afterHash = fileHash(path)
-        if (afterHash !== before || !this.armedCaptures.has(pathKey(path))) {
-          taken.landed = true
-          finish()
-          return
-        }
-        void Promise.resolve().then(() => {
-          const nextHash = fileHash(path)
-          if (nextHash !== before || !this.armedCaptures.has(pathKey(path))) {
+        const look = (): boolean => {
+          if (!done && written()) {
             taken.landed = true
             finish()
           }
+          return done
+        }
+        this.armCapture(path, () => {
+          accepted = true
+          if (!look() && this.isReadOnly(path)) finish()
         })
+        if (!this.deps.requestModuleSave(path, finish, 'capture')) return finish()
+        if (look()) return
         void this.sleepMs(5_000).then(finish)
+        void (async () => {
+          for (let looks = 1; !done; looks += 1) {
+            await this.sleepMs(CAPTURE_LOOK_MS)
+            if (look()) return
+            // it may have refused the first one before it knew better
+            const again = refused && !accepted && CAPTURE_ASKS_AGAIN.includes(looks)
+            if (again && !this.deps.requestModuleSave(path, finish, 'capture')) return finish()
+          }
+        })()
       })
       await step(captured)
     }
@@ -3832,6 +3865,7 @@ export class UniworkDocsService {
       for (const [dir, taken] of captures) {
         const { path } = taken
         this.armedCaptures.delete(pathKey(path))
+        this.captureGrants.delete(pathKey(path))
         const exists = this.store.exists(path)
         // a changed file is the capture only where one was asked for
         if (taken.dirty && !taken.landed && exists) {
@@ -4083,6 +4117,15 @@ export class UniworkDocsService {
     // Nothing is waited for from here to the closing of the tabs. A folder goes only when its
     // document is proved to be what was parked; in every doubt it stays.
     if (switching) for (const dir of dirs) if (!mayGo(dir)) keep(dir)
+    // what a page said it had and what was got nowhere goes with its tab: that is told
+    if (switching) {
+      for (const [dir, { path, dirty, landed, before }] of captures) {
+        if (!dirty || landed || fileHash(path) !== before) continue
+        const time =
+          before === null ? null : (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? null)
+        if (!this.newestUnsaved(dir, path, time)) lostKeys.add(basename(dir))
+      }
+    }
 
     // Step 3: close every view of the owner's copies with NO prompt, forget AI history + locks
     this.closeConflictPrompt()
@@ -5014,7 +5057,8 @@ export class UniworkDocsService {
     const found: PathBinding = this.store.classify(path)
     if (found.kind === 'newer') return true
     if (found.kind !== 'bound') return false
-    if (this.isSignedOutLocked(path, found.doc)) return true
+    const granted = this.captureGrants.has(pathKey(path))
+    if (!granted && this.isSignedOutLocked(path, found.doc)) return true
     // G5-03a: a document the server has revoked or deleted while it is open is
     // read-only for good (its module refuses the save, and W4's export gate
     // reads the same answer)
@@ -5026,7 +5070,7 @@ export class UniworkDocsService {
     return (
       found.doc.binding.access === 'view' ||
       found.doc.binding.shelved === true ||
-      !this.ownsLocally(found.doc) ||
+      (!granted && !this.ownsLocally(found.doc)) ||
       this.coordinator.isOtherWindow(found.doc.key) ||
       this.editLockReadOnly(found.doc.path)
     )

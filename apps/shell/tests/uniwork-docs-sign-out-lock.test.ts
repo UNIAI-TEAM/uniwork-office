@@ -1659,6 +1659,110 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(new TextDecoder().decode((await parked.take(DOC))?.bytes)).toBe('typed last')
     })
 
+    describe('a page that saves only what is not read-only, as the real ones do', () => {
+      /** acc_2 is live; `write` is what the module of the page does with a save it may do */
+      function switched(write: (path: string) => void, more: Parameters<typeof setup>[0] = {}) {
+        const path = seedWorkingCopy({ state: 'saved' })
+        const asked: string[] = []
+        const ctx: ReturnType<typeof setup> = setup({
+          openPaths: [path],
+          closeNow: true,
+          switchWaitMs: 1_500,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          requestModuleSave: (target) => {
+            asked.push(target)
+            setTimeout(() => {
+              if (!ctx.service.consumeCapture(target) || ctx.service.isReadOnly(target)) return
+              setTimeout(() => !ctx.service.isReadOnly(target) && write(target), 60)
+            }, 5)
+            return true
+          },
+          ...more,
+        })
+        ctx.service.noteSessionIdentity()
+        ctx.service.noteEditorDirty(path, true)
+        ctx.setAccount('acc_2')
+        const over = () => ctx.service.lockSession(ownerA, undefined, { switch: true })
+        return { ctx, path, asked, over }
+      }
+
+      it('gives its text, which is there when its owner is back', async () => {
+        const { ctx, path, over } = switched((target) => writeFileSync(target, 'typed last'))
+        expect(ctx.service.isReadOnly(path)).toBe(true)
+        expect(await over()).toEqual({ ok: true, captureFailed: [] })
+        expect(existsSync(docDir())).toBe(false)
+        expect(await parkedBytes(ctx)).toBe('typed last')
+        ctx.setAccount('acc_1')
+        await ctx.service.restoreParked(ownerA)
+        expect(readFileSync(path, 'utf8')).toBe('typed last')
+      })
+
+      it('is asked again when it knew only that it is read-only', async () => {
+        let knows = false
+        const { ctx, asked, over } = switched(() => undefined, {
+          requestModuleSave: (target) => {
+            asked.push(target)
+            if (knows && ctx.service.consumeCapture(target)) writeFileSync(target, 'typed last')
+            knows = true
+            return true
+          },
+        })
+        expect((await over()).lost).toBeUndefined()
+        expect(asked).toHaveLength(2)
+        expect(await parkedBytes(ctx)).toBe('typed last')
+      })
+
+      it('took the request and wrote the same bytes: that is an answer too', async () => {
+        const { over } = switched((target) => writeFileSync(target, 'v3 base'))
+        const started = Date.now()
+        expect((await over()).lost).toBeUndefined()
+        expect(Date.now() - started).toBeLessThan(700)
+      })
+
+      it.each([
+        ['took the request and wrote nothing', true],
+        ['never answers', false],
+      ])('%s: its document counts as lost', async (_, takes) => {
+        const { ctx, over } = switched(
+          () => undefined,
+          takes ? {} : { requestModuleSave: () => true },
+        )
+        expect(await over()).toMatchObject({ ok: true, lost: [DOC] })
+        expect(ctx.openSet.size).toBe(0)
+      })
+
+      it('is not lost when its recovery copy has the text', async () => {
+        const { ctx, path, over } = switched(() => undefined)
+        mkdirSync(dirname(recoveryOf(path)), { recursive: true })
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        writeFileSync(recoveryOf(path), 'typed last')
+        expect((await over()).lost).toBeUndefined()
+        expect(await parkedBytes(ctx)).toBe('typed last')
+      })
+
+      it('opens nothing else to the next account', async () => {
+        const other = seedWorkingCopy({ docId: '01J8X4DOCCLEAN0000000000', state: 'saved' })
+        const seen: unknown[] = []
+        const { ctx, path, over } = switched((target) => {
+          seen.push(
+            ctx.service.isReadOnly(other),
+            ctx.service.owns(ctx.service.store.lookup(target)!),
+          )
+          writeFileSync(target, 'typed last')
+          // a save by hand in the same moment is nobody's: it sends nothing
+          ctx.service.onUserSave(target)
+        })
+        await over()
+        expect(seen).toEqual([true, false])
+        const sent = vi.mocked(ctx.fetch).mock.calls.map(([url]) => new URL(url).pathname)
+        expect(sent.filter((route) => !route.endsWith('/config'))).toEqual([])
+        // the way is closed again: what is there of the document now is read-only and not opened
+        seedWorkingCopy({ state: 'saved' })
+        expect(ctx.service.isReadOnly(path)).toBe(true)
+        expect(ctx.service.refuseLockedPath(path)).toBe(true)
+      })
+    })
+
     it('a recovery copy newer than the file outlives the closed tab and the next sign-out', async () => {
       const path = seedWorkingCopy({ bytes: 'v3 base', baseBytes: 'v3 base', state: 'saved' })
       const recovery = join(
