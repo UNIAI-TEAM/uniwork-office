@@ -169,6 +169,9 @@ function setup(
     /** runs while a write of the sync store has its temp file and not yet its record */
     storeWriting?: (tempFile: string) => Promise<void>
     switchWaitMs?: number
+    editorStateOf?: (
+      path: string,
+    ) => Promise<{ dirty: boolean | null; aiRunning: boolean; aiEpoch: number }>
   } = {},
 ) {
   const statuses: UniworkDocStatus[] = []
@@ -309,6 +312,7 @@ function setup(
     applyProfile: () => ({ ok: true, profile }),
     ui,
     sleep,
+    ...(opts.editorStateOf ? { editorStateOf: opts.editorStateOf } : {}),
     ...(opts.switchWaitMs === undefined ? {} : { switchWaitMs: opts.switchWaitMs }),
     now: () => 1_700_000_000_000,
   })
@@ -1165,6 +1169,34 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       await new Promise((resolve) => setTimeout(resolve, 100))
       expect(readFileSync(dead, 'utf8')).toBe('typed last')
       expect(readFileSync(join(docDir(DEAD), BINDING_FILE), 'utf8')).toContain('"dirty"')
+    })
+
+    it.each([
+      ['says too late that it has edits', 1_800, true, true, 'the recovery copy'],
+      ['cannot say whether it has edits', 0, null, true, 'the recovery copy'],
+      ['says nothing in time about a copy kept here', 1_800, false, false, 'v3 base'],
+    ])('a page that %s loses nothing', async (_, after, dirty, recovered, newest) => {
+      const path = seedWorkingCopy({ state: recovered ? 'saved' : 'conflict' })
+      const recovery = recoveryOf(path)
+      if (recovered) {
+        mkdirSync(dirname(recovery), { recursive: true })
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        writeFileSync(recovery, newest)
+      }
+      const ctx = setup({
+        openPaths: [path],
+        closeNow: true,
+        switchWaitMs: 2_000,
+        editorStateOf: async () => {
+          await new Promise((resolve) => setTimeout(resolve, after))
+          return { dirty, aiRunning: false, aiEpoch: 0 }
+        },
+        requestModuleSave: () => true,
+        onClosed: () => rmSync(recovery, { force: true }),
+      })
+      await ctx.service.lockSession(ownerA, undefined, { switch: true })
+      expect(ctx.openSet.has(path)).toBe(false)
+      expect(await parkedBytes(ctx)).toBe(newest)
     })
 
     it('a sign-out right after waits for a recovery copy that is still being put away', async () => {

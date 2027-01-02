@@ -3736,19 +3736,38 @@ export class UniworkDocsService {
       open.kind === 'ok' && !keystoreLocked
         ? createParkedStore(open.records(PARKED_STORE_REGISTRATION.name))
         : null
-    /** open documents with unsaved edits: the file before the capture, and whether that landed */
-    const captures = new Map<string, { path: string; before: string | null; landed: boolean }>()
+    interface Capture {
+      path: string
+      /** what the page said; a page without an answer may have unsaved edits */
+      dirty: boolean | null
+      /** the file before the capture */
+      before: string | null
+      landed: boolean
+    }
+    /** open documents with unsaved edits, and those whose page has not said */
+    const captures = new Map<string, Capture>()
+    const fileHash = (path: string): string | null =>
+      this.store.exists(path) ? sha256Hex(new Uint8Array(readFileSync(path))) : null
     const capture = async (step: Step, dir: string): Promise<void> => {
       const path = this.documentPathIn(dir, bindings.get(dir))
       if (!path || !this.deps.isPathOpen(path)) return
-      let edDirty = this.editorDirty.has(path) || this.editorDirty.has(pathKey(path))
-      if (!edDirty && this.deps.editorStateOf) {
-        edDirty = (await step(this.editorState(path))).dirty === true
+      const cached = this.editorDirty.has(path) || this.editorDirty.has(pathKey(path))
+      if (!cached && !this.deps.editorStateOf) return
+      // noted before the question: the answer may come when nobody waits for it any more
+      const taken: Capture = {
+        path,
+        dirty: cached ? true : null,
+        before: fileHash(path),
+        landed: false,
       }
-      if (!edDirty) return
-      const before = this.store.exists(path) ? sha256Hex(new Uint8Array(readFileSync(path))) : null
-      const taken = { path, before, landed: false }
       captures.set(dir, taken)
+      if (!cached) {
+        taken.dirty = (await step(this.editorState(path))).dirty
+        if (taken.dirty === false) captures.delete(dir)
+        if (taken.dirty !== true) return
+        taken.before = fileHash(path)
+      }
+      const { before } = taken
       const captured = new Promise<void>((resolveCapture) => {
         let done = false
         const finish = () => {
@@ -3800,7 +3819,7 @@ export class UniworkDocsService {
         if (!taken.landed && exists) {
           taken.landed = sha256Hex(new Uint8Array(readFileSync(path))) !== taken.before
         }
-        if (!taken.landed || !exists) captureFailedKeys.add(basename(dir))
+        if (taken.dirty && (!taken.landed || !exists)) captureFailedKeys.add(basename(dir))
       }
     }
 
@@ -3885,16 +3904,17 @@ export class UniworkDocsService {
           }
         }
         if (taken && !taken.landed) {
-          // d1-1: capture did not land; park the newest bytes available (recovery copy if newer than disk, else disk if != baseChecksum)
+          // d1-1: the capture did not land, or the page never said whether it has edits: a
+          // recovery copy newer than disk is parked. Without one the file is judged as below.
           const recoveryBytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
-          const candidateBytes =
-            recoveryBytes ?? (diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null)
-          if (candidateBytes && !(await parkBytes(key, binding, candidateBytes))) {
-            await parkRefused(dir, key, binding, candidateBytes, [
-              diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null,
-            ])
+          if (recoveryBytes) {
+            if (!(await parkBytes(key, binding, recoveryBytes))) {
+              await parkRefused(dir, key, binding, recoveryBytes, [
+                diskBytes && diskHash !== binding.baseChecksum ? diskBytes : null,
+              ])
+            }
+            return
           }
-          return
         }
         if (!diskBytes || diskHash === null) return
         const { byteLength } = diskBytes
@@ -3919,7 +3939,7 @@ export class UniworkDocsService {
               this.findNewestRecoveryBytes(path, diskMtimeMs),
             ])
           }
-        } else if (taken) {
+        } else if (taken?.landed) {
           // the disk still holds only the base bytes: the capture did not land
           captureFailedKeys.add(key)
           const recoveryBytes = this.findNewestRecoveryBytes(path, diskMtimeMs)
