@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { UniworkWriteOwner } from '../../../shared/home-api'
 import { useI18n, type StringKey } from '../locale'
-import { writeOwner } from '../write-owner'
+import { isOnScreen, writeOwner } from '../write-owner'
 import {
   getFolderUploadBridge,
   type FolderUploadBridge,
@@ -41,8 +41,15 @@ export interface FolderUploadController {
   available: boolean
   /** "Tải lên thư mục" is offered (the bridge says the server takes folders) */
   foldersAvailable: boolean
-  /** open the picker and stage its pre-flight; true when something was staged */
-  pick(target: FolderUploadTarget, mode: FolderUploadMode): Promise<boolean>
+  /**
+   * open the picker and stage its pre-flight; true when something was staged. A dialog hands in
+   * who it opened for (UNI-3045); left out, it is who is on screen at the press.
+   */
+  pick(
+    target: FolderUploadTarget,
+    mode: FolderUploadMode,
+    owner?: UniworkWriteOwner,
+  ): Promise<boolean>
   /** stage the pre-flights of dropped absolute paths (loose files first, then each folder) */
   drop(target: FolderUploadTarget, paths: string[]): Promise<void>
   /** a sentence the layer shows once as a notice (a drop it could not take) */
@@ -152,6 +159,8 @@ export function useFolderUpload({
           shareWithWorkspace,
         })
         if (!result.ok) return false
+        // the next one on screen is not shown it
+        if (!isOnScreen(owner)) return true
         const targetLabel = targetLabelOf(sdo.target, translate.current)
         startFolderUploadRun(bridge, {
           runId: result.runId,
@@ -196,10 +205,13 @@ export function useFolderUpload({
   const notify = useCallback((key: StringKey) => setNotice({ key }), [])
 
   const pick = useCallback(
-    async (target: FolderUploadTarget, mode: FolderUploadMode): Promise<boolean> => {
+    async (
+      target: FolderUploadTarget,
+      mode: FolderUploadMode,
+      // before the picker is open
+      owner = writeOwner(),
+    ): Promise<boolean> => {
       if (!bridge) return false
-      // who pressed, before the picker is open
-      const owner = writeOwner()
       try {
         // only the contract's fields cross: a caller's target may carry more (a folder path for a label)
         const sdo = await bridge.pick({

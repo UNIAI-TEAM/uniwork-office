@@ -4505,7 +4505,9 @@ export function DocumentsHome({
           loadTree={loadFolderTree}
           pickFile={pickUploadFile}
           pickFiles={
-            folderUpload.available ? (target) => folderUpload.pick(target, 'files') : undefined
+            folderUpload.available
+              ? (target) => folderUpload.pick(target, 'files', uploadOwner.current)
+              : undefined
           }
           onUpload={handleUploadDoc}
           progress={uploadProgress}

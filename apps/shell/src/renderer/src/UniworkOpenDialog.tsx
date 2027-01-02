@@ -1078,6 +1078,7 @@ export function UniworkOpenDialog({
                     folderUpload.pick(
                       { workspaceId: target.workspaceId, folderId: target.folderId },
                       'files',
+                      formOwner.current,
                     )
                 : undefined
             }

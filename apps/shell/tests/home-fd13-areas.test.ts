@@ -28,9 +28,17 @@ import {
   zipRuns,
 } from '../src/renderer/src/uniwork-zip-download/zip-download-store'
 import { fakeZipBridge } from './uniwork-zip-fake-bridge'
+import {
+  attachFolderUploadStore,
+  folderUploadRuns,
+  resetFolderUploadStore,
+  startFolderUploadRun,
+} from '../src/renderer/src/uniwork-folder-upload/folder-upload-store'
+import { createFakeFolderUploadBridge, progressOf } from './folder-upload-fake-bridge'
 import * as docsModel from '../src/renderer/src/uniwork-docs-model'
 import * as uniworkOpen from '../src/renderer/src/uniwork-open'
 import { onUniworkNotice } from '../src/renderer/src/uniwork-notice-bus'
+import { watchWriteOwner } from '../src/renderer/src/write-owner'
 import { wbStoreGetRaw, wbStoreSetRaw } from '../src/renderer/src/workbench-store-client'
 import { en as wbEn } from '../src/renderer/src/i18n/workbench/en'
 import { vi as wbVi } from '../src/renderer/src/i18n/workbench/vi'
@@ -38,7 +46,24 @@ import { zh as wbZh } from '../src/renderer/src/i18n/workbench/zh'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-import { watchWriteOwner } from '../src/renderer/src/write-owner'
+
+/** an upload whose bar and report name files */
+function uploadUnderWay() {
+  const bridge = createFakeFolderUploadBridge()
+  attachFolderUploadStore(bridge)
+  startFolderUploadRun(bridge, {
+    runId: 'run-1',
+    mode: 'folder',
+    name: 'Bảng lương',
+    targetLabel: 'My Folder',
+    phase: 'uploading',
+    done: 0,
+    failed: 0,
+    total: 40,
+    failures: [],
+  })
+  return bridge
+}
 
 function makeEntry(
   path: string,
@@ -1863,56 +1888,67 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       'org-2',
     ],
     ['a sign-out', null, null],
-  ])('forgets the downloads of the result bar on %s (UNI-3045)', async (_name, profile, orgId) => {
-    await mountHome()
-    const download = () =>
-      runZipDownload({
-        bridge: fakeZipBridge(),
-        workspaceId: 'ws-1',
-        screen: 'workspace',
-        docs: [
-          {
-            id: 'a',
-            workspaceId: 'ws-1',
-            title: 'Bảng lương.docx',
-            format: 'docx',
-            updatedAt: '2026-10-21T02:00:00.000Z',
-            kind: 'file',
-            parentId: null,
-          },
-        ],
-      })
-    try {
-      await act(async () => {
-        await download()
-      })
-      // the same person in the same organization keeps them
-      await act(async () => {
-        pushAccountStatus({ ...accountStatus })
-      })
-      expect(zipRuns()).toHaveLength(1)
+  ])(
+    'forgets the downloads and uploads of the bars on %s (UNI-3045)',
+    async (_n, profile, orgId) => {
+      await mountHome()
+      const uploads = uploadUnderWay()
+      const download = () =>
+        runZipDownload({
+          bridge: fakeZipBridge(),
+          workspaceId: 'ws-1',
+          screen: 'workspace',
+          docs: [
+            {
+              id: 'a',
+              workspaceId: 'ws-1',
+              title: 'Bảng lương.docx',
+              format: 'docx',
+              updatedAt: '2026-10-21T02:00:00.000Z',
+              kind: 'file',
+              parentId: null,
+            },
+          ],
+        })
+      try {
+        await act(async () => {
+          await download()
+        })
+        // the same person in the same organization keeps them
+        await act(async () => {
+          pushAccountStatus({ ...accountStatus })
+        })
+        expect(zipRuns()).toHaveLength(1)
+        expect(folderUploadRuns(uploads)).toHaveLength(1)
 
-      await act(async () => {
-        pushAccountStatus(
-          profile
-            ? {
-                state: 'signed-in',
-                loggedIn: true,
-                email: profile.email,
-                profile,
-                org: { id: orgId!, name: 'Khác' },
-              }
-            : { state: 'signed-out', loggedIn: false },
-        )
-      })
-      await flush()
-      expect(zipRuns()).toEqual([])
-    } finally {
-      resetZipDownloadStore()
-    }
-  })
+        await act(async () => {
+          pushAccountStatus(
+            profile
+              ? {
+                  state: 'signed-in',
+                  loggedIn: true,
+                  email: profile.email,
+                  profile,
+                  org: { id: orgId!, name: 'Khác' },
+                }
+              : { state: 'signed-out', loggedIn: false },
+          )
+        })
+        await flush()
+        expect(zipRuns()).toEqual([])
+        // nor does a late word of it bring it back
+        act(() => uploads.emit(progressOf({ done: 3 })))
+        expect(folderUploadRuns(uploads)).toEqual([])
+      } finally {
+        resetFolderUploadStore()
+        resetZipDownloadStore()
+      }
+    },
+  )
 
   it('closes Save to folder when the organization changes under the same name (UNI-3045)', async () => {
+    // main.tsx does this as the window starts
+    watchWriteOwner()
     const save = vi.fn(async () => ok({ id: 'd-new' }))
     Object.assign(api, {
       uniworkSaveSource: save,
@@ -1947,8 +1983,6 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
           searchable: false,
         }),
       ),
-    // main.tsx does this as the window starts
-    watchWriteOwner()
     })
     await mountHome()
     const click = async (selector: string) => {
@@ -2007,6 +2041,7 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       ),
     })
     const bridge = fakeZipBridge()
+    const uploads = uploadUnderWay()
     await act(async () => {
       root.render(
         createElement(
@@ -2051,11 +2086,14 @@ describe('FD-13 Home two-area frame (UniWork / On this device)', () => {
       })
       await flush(8)
       act(() => bridge.push({ runId: 'run-1', phase: 'done' }))
+      act(() => uploads.emit(progressOf({ phase: 'done', done: 40 })))
+      expect(folderUploadRuns(uploads)).toEqual([])
       expect(host.querySelector('.uwf-browser.uwf-pane')).not.toBeNull()
       expect(zipRuns()).toEqual([])
       expect(isZipDownloadBusy()).toBe(false)
       expect(document.querySelector('[data-testid="zip-download-bar"]')).toBeNull()
     } finally {
+      resetFolderUploadStore()
       resetZipDownloadStore()
     }
   })

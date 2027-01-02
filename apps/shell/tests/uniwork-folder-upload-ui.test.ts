@@ -515,6 +515,21 @@ describe('folder / multi-file upload screens', () => {
       nobodyOnScreen()
     })
 
+    it('UNI-3045: a run that starts after its owner left is not shown to the next one', async () => {
+      onScreen('acc-a', 'org-1')
+      await mount()
+      await stage(preflightOf())
+      bridge.start.mockImplementationOnce(async () => {
+        bridge.emit(progressOf({ runId: 'run-1', done: 4 }))
+        onScreen('acc-b', 'org-2')
+        return { ok: true, runId: 'run-1' }
+      })
+      await click(buttonNamed('Tải lên', dialog()!))
+      await act(async () => bridge.emit(progressOf({ runId: 'run-1', phase: 'done', done: 40 })))
+      expect(bars()).toEqual([])
+      nobodyOnScreen()
+    })
+
     it('UNI-3045: one dropped file that starts at once goes for who dropped it', async () => {
       onScreen('acc-a', 'org-1')
       bridge.preflight.mockImplementationOnce(async () => {

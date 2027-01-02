@@ -86,6 +86,7 @@ import {
   DocumentsHome,
   type ElsewhereSource as DocumentsHomeElsewhereSource,
 } from './uniwork-home/DocumentsHome'
+import { forgetFolderUploadRuns } from './uniwork-folder-upload/folder-upload-store'
 import { resetZipDownloadStore } from './uniwork-zip-download/zip-download-store'
 import type { DocumentsHomeDoc, DocumentsHomeSubViewId } from './uniwork-home/documents-home-model'
 import type { DriveViewState as DocumentsHomeDriveView } from './uniwork-home/DriveList'
@@ -1391,6 +1392,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
       // its lines name files: not for the next account or organization
       if (before && (!same || (before.org !== '' && before.org !== org))) {
         resetZipDownloadStore()
+        forgetFolderUploadRuns()
         setOwnerEpoch((n) => n + 1)
       }
       downloadsOwnerRef.current = { account, org }
