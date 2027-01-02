@@ -43,15 +43,16 @@ test('a linked header picture keeps its new source after saving and reopening a 
       await expect(page.locator('.page-wrap > .page-hf-header').first()).toContainText('Company')
       const dialog = await openLinks(shell.app, page)
       const row = dialog.locator('button.links-row')
-      await expect(row).toHaveCount(1)
-      await expect(row).toContainText(reopen ? 'new-logo.png' : 'logo.png')
+      // the header holds two linked pictures: the floating logo and one in its line
+      await expect(row).toHaveCount(2)
+      await expect(row.first()).toContainText(reopen ? 'new-logo.png' : 'logo.png')
       if (!reopen) {
         await shell.app.evaluate(({ dialog: native }, file) => {
           native.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
         }, picked)
-        await row.click()
+        await row.first().click()
         await dialog.locator('button[name="change"]').click()
-        await expect(row).toContainText('new-logo.png')
+        await expect(row.first()).toContainText('new-logo.png')
         await dialog.locator('button[name="close"]').click()
         await saveFromMenu(shell.app)
         await expect

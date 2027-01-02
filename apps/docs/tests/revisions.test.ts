@@ -1887,7 +1887,8 @@ describe('moves (cut + paste, drag-drop)', () => {
     )
     expect(names).toHaveLength(2)
     expect(names[0]).toBe(names[1])
-    expect(xml).toMatch(/<w:moveFrom [^>]*><w:r><w:delText[^>]*>two <\/w:delText>/)
+    // moved-away text stays w:t, as Word writes it; only a deletion takes w:delText
+    expect(xml).toMatch(/<w:moveFrom [^>]*><w:r><w:t[^>]*>two <\/w:t>/)
     expect(xml).toMatch(/<w:moveTo [^>]*><w:r><w:t[^>]*>two <\/w:t>/)
     editor.destroy()
   })

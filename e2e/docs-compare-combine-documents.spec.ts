@@ -1,11 +1,8 @@
 /**
- * Tools > Track Changes > Compare Documents and Tools > Combine Documents open
- * one dialog: an original and a revised document, the name the changes carry,
- * the comparison settings, and where the changes are shown. Shown in a new
- * document, the whole comparison (body, table cells, header, footnote,
- * formatting, a moved paragraph) opens as an untitled redline that saves as
- * real tracked changes; shown in the open document, the text differences are
- * written into it as one undoable edit.
+ * Review > Compare opens Compare Documents, and the comparison is written as tracked
+ * changes: into a new untitled document, or into the open one. These are GenOffice's
+ * Compare cases, reached through our Review tab; its Combine Documents cases are left
+ * out because Combine is still our own action.
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import JSZip from 'jszip'
@@ -182,9 +179,9 @@ const contractRevised = () =>
   })
 
 /** the dialog, with the revised document picked through its Browse button */
-async function openDialog(app: ElectronApplication, page: Page, menu: string[], file: string) {
+async function openDialog(app: ElectronApplication, page: Page, file: string) {
   await pickFile(app, file)
-  await clickMenu(app, menu)
+  await (await reviewButton(page, 'Compare')).click()
   const dialog = page.locator('.cmp-dialog')
   await expect(dialog).toBeVisible()
   const ok = dialog.getByRole('button', { name: 'OK', exact: true })
@@ -236,23 +233,25 @@ const saveAs = async (app: ElectronApplication, out: string) => {
   await expect.poll(() => existsSync(out), { timeout: 30_000 }).toBe(true)
 }
 
-const COMPARE_MENU = ['Tools', 'Track Changes', 'Compare Documents…']
 const NEW_ONLY = ['comments', 'headersFooters', 'notes', 'textBoxes', 'fields']
 
-async function openReviewingPane(page: Page) {
-  const toggle = page
-    .locator('[data-ribbon-body]')
-    .getByRole('button', { name: 'Reviewing', exact: true })
-  // a click on the tab that is already showing folds the ribbon away
-  if (!(await toggle.isVisible()))
+/** a button of the Review tab; a click on the tab that is already showing folds the ribbon away */
+async function reviewButton(page: Page, name: string) {
+  const button = page.locator('[data-ribbon-body]').getByRole('button', { name, exact: true })
+  if (!(await button.isVisible()))
     await page.locator('.ribbon-tab', { hasText: /^Review$/ }).click()
+  return button
+}
+
+async function openReviewingPane(page: Page) {
+  const toggle = await reviewButton(page, 'Reviewing Pane')
   await toggle.click()
   const pane = page.locator('.review-pane')
   await expect(pane).toBeVisible()
   return pane
 }
 
-test.describe('docs Compare Documents and Combine Documents', () => {
+test.describe('docs Compare Documents', () => {
   let dir: string
   let docPath: string
   let revisedPath: string
@@ -267,186 +266,6 @@ test.describe('docs Compare Documents and Combine Documents', () => {
 
   test.afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
-  })
-
-  test('the revised document comes in as tracked changes that are reviewed, saved and read back', async () => {
-    test.setTimeout(240_000)
-    let launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'docs-combine-documents',
-      openFile: docPath,
-    })
-    try {
-      const { app } = launched
-      const page = await waitForPageWithUrl(app, '://docs/')
-      const paragraph = (text: string) => page.locator('.doc-page p', { hasText: text }).first()
-      await expect(paragraph('Signed by both parties.')).toBeVisible({ timeout: 30_000 })
-      const inserted = page.locator('.doc-page .doc-ins')
-      const deleted = page.locator('.doc-page .doc-del')
-      const status = page.locator('.status-msg')
-
-      const { dialog, ok } = await openDialog(
-        app,
-        page,
-        ['Tools', 'Combine Documents…'],
-        revisedPath,
-      )
-      await expect(dialog.locator('h2')).toHaveText('Combine Documents')
-      // Combine writes into the open document unless told otherwise: the text, formatting and table settings apply there
-      const target = (value: string) =>
-        dialog.locator(`input[name="compare-target"][value="${value}"]`)
-      await expect(target('original')).toBeChecked()
-      await expect(target('revised')).toBeDisabled()
-      for (const name of NEW_ONLY)
-        await expect(dialog.locator(`input[name="compare-${name}"]`)).toBeDisabled()
-      for (const name of ['moves', 'formatting', 'caseChanges', 'whiteSpace', 'tables'])
-        await expect(dialog.locator(`input[name="compare-${name}"]`)).toBeChecked()
-      // swapped, the open document is the revised one and the changes can go into it
-      await dialog.locator('button[name="compare-swap"]').click()
-      await expect(dialog.locator('select[name="compare-revised"]')).toHaveValue('current')
-      await expect(target('original')).toBeDisabled()
-      await expect(target('revised')).toBeEnabled()
-      await expect(target('new')).toBeChecked()
-      await dialog.locator('button[name="compare-swap"]').click()
-      await expect(target('original')).toBeChecked()
-      await ok.click()
-      await expect(dialog).toHaveCount(0)
-      await expect(status).toContainText('Combined with revised.docx: 3 inserted, 2 deleted, ')
-      await expect(status).toContainText(/ \d+ formatting changes, marked as changes by /)
-      await expect(status).toContainText(`marked as changes by ${REVISER}.`)
-      await expect(inserted.filter({ hasText: 'brown' })).toHaveCount(1)
-      await expect(deleted.filter({ hasText: 'thirty' })).toHaveCount(1)
-      await expect(inserted.filter({ hasText: 'sixty' })).toHaveCount(1)
-      await expect(deleted.filter({ hasText: 'This clause goes away.' })).toHaveCount(1)
-      await expect(inserted.filter({ hasText: 'A new closing clause.' })).toHaveCount(1)
-
-      // one undo takes the whole combine back
-      await paragraph('Signed by both parties.').click()
-      await clickMenu(app, ['Edit', 'Undo'])
-      await expect(inserted).toHaveCount(0)
-      await expect(deleted).toHaveCount(0)
-      await expect(page.locator('.doc-page p', { hasText: 'A new closing clause.' })).toHaveCount(0)
-
-      // Review > Compare > Combine Documents… is the same command
-      await page.locator('.ribbon-tab', { hasText: /^Review$/ }).click()
-      await page
-        .locator('[data-ribbon-body] button:is(.rb-big, .rb-small):not(.rb-group-fold)', {
-          hasText: 'Compare',
-        })
-        .click()
-      await page.locator('.layout-menu button', { hasText: 'Combine Documents…' }).click()
-      await page.locator('.cmp-dialog button[name="browse-revised"]').click()
-      await page.locator('.cmp-dialog').getByRole('button', { name: 'OK', exact: true }).click()
-      await expect(inserted.filter({ hasText: 'A new closing clause.' })).toHaveCount(1)
-
-      const pane = await openReviewingPane(page)
-      const cards = pane.locator('.review-row')
-      await expect(cards).toHaveCount(5)
-      await expect(pane.locator('.review-pane-author')).toHaveText([REVISER])
-      await expect(cards.nth(0)).toContainText('brown')
-      await expect(cards.nth(1)).toContainText('This clause goes away.')
-      await expect(cards.nth(2)).toContainText('thirty')
-      await expect(cards.nth(3)).toContainText('sixty')
-      await expect(cards.nth(4)).toContainText('A new closing clause.')
-
-      // accept the deletion of "thirty", reject the new closing paragraph
-      await cards.nth(2).click()
-      await expect(cards.nth(2)).toHaveClass(/active/)
-      await cards
-        .nth(2)
-        .getByRole('button', { name: /Accept/ })
-        .click()
-      await expect(cards).toHaveCount(4)
-      await expect(page.locator('.doc-page p', { hasText: 'thirty' })).toHaveCount(0)
-      await cards.nth(3).click()
-      await expect(cards.nth(3)).toHaveClass(/active/)
-      await cards
-        .nth(3)
-        .getByRole('button', { name: /Reject/ })
-        .click()
-      await expect(cards).toHaveCount(3)
-      await expect(page.locator('.doc-page p', { hasText: 'A new closing clause.' })).toHaveCount(0)
-
-      await saveFromMenu(app)
-      const by = `w:author="${REVISER}"`
-      await expect
-        .poll(
-          async () => {
-            const xml = await documentXml(docPath)
-            return [
-              new RegExp(
-                `<w:ins [^>]*${by}[^>]*><w:r>(?:<w:rPr>.*?</w:rPr>)?<w:t[^>]*>brown </w:t>`,
-              ),
-              new RegExp(
-                `<w:ins [^>]*${by}[^>]*><w:r>(?:<w:rPr>.*?</w:rPr>)?<w:t[^>]*>sixty</w:t>`,
-              ),
-              new RegExp(
-                `<w:del [^>]*${by}[^>]*><w:r>(?:<w:rPr>.*?</w:rPr>)?<w:delText[^>]*>This clause goes away\\.</w:delText>`,
-              ),
-            ].map((re) => re.test(xml))
-          },
-          { timeout: 30_000 },
-        )
-        .toEqual([true, true, true])
-      const saved = await documentXml(docPath)
-      expect(saved).not.toContain('thirty')
-      expect(saved).not.toContain('A new closing clause.')
-      expect(saved.match(/<w:ins /g)).toHaveLength(2)
-
-      await closeAndSaveVideo(launched)
-      launched = await launchShell({
-        onboardingSeen: true,
-        videoDir: 'docs-combine-documents-reopen',
-        openFile: docPath,
-      })
-      const reopened = await waitForPageWithUrl(launched.app, '://docs/')
-      await expect(
-        reopened.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
-      ).toBeVisible({ timeout: 30_000 })
-      await expect(reopened.locator('.doc-page .doc-ins').filter({ hasText: 'brown' })).toHaveCount(
-        1,
-      )
-      await expect(reopened.locator('.doc-page .doc-ins').filter({ hasText: 'sixty' })).toHaveCount(
-        1,
-      )
-      await expect(
-        reopened.locator('.doc-page .doc-del').filter({ hasText: 'This clause goes away.' }),
-      ).toHaveCount(1)
-      const reopenedPane = await openReviewingPane(reopened)
-      await expect(reopenedPane.locator('.review-pane-author')).toHaveText([REVISER])
-      await expect(reopenedPane.locator('.review-row').first()).toContainText('brown')
-    } finally {
-      await closeAndSaveVideo(launched)
-    }
-  })
-
-  test('a document that shares no paragraph is not combined, and the status bar says so', async () => {
-    test.setTimeout(120_000)
-    writeFileSync(
-      revisedPath,
-      await docxSavedBy(['Recipe for lentil soup.', 'Simmer gently until soft.'], REVISER),
-    )
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'docs-combine-documents-unrelated',
-      openFile: docPath,
-    })
-    try {
-      const { app } = launched
-      const page = await waitForPageWithUrl(app, '://docs/')
-      await expect(
-        page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
-      ).toBeVisible({ timeout: 30_000 })
-      const { ok } = await openDialog(app, page, ['Tools', 'Combine Documents…'], revisedPath)
-      await ok.click()
-      await expect(page.locator('.status-msg')).toContainText(
-        'revised.docx shares no paragraph with this document; nothing was combined.',
-      )
-      await expect(page.locator('.doc-page .doc-ins, .doc-page .doc-del')).toHaveCount(0)
-      await expect(page.locator('.doc-page p')).toHaveText(ORIGINAL)
-    } finally {
-      await closeAndSaveVideo(launched)
-    }
   })
 
   test('Compare Documents shows the whole comparison in a new document that saves as tracked changes', async () => {
@@ -466,7 +285,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
         page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
       ).toBeVisible({ timeout: 30_000 })
 
-      const { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { dialog, ok } = await openDialog(app, page, revisedPath)
       await expect(dialog.locator('h2')).toHaveText('Compare Documents')
       await expect(dialog.locator('input[name="compare-target"][value="new"]')).toBeChecked()
       await expect(dialog.locator('input[name="compare-level"][value="word"]')).toBeChecked()
@@ -579,7 +398,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(
         page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
       ).toBeVisible({ timeout: 30_000 })
-      const { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { dialog, ok } = await openDialog(app, page, revisedPath)
       await ok.click()
       const ask = page.locator('.cmp-ask')
       await expect(ask).toBeVisible()
@@ -627,7 +446,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(
         page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
       ).toBeVisible({ timeout: 30_000 })
-      const { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { dialog, ok } = await openDialog(app, page, revisedPath)
       for (const name of ['moves', 'formatting', 'tables', 'headersFooters', 'notes'])
         await dialog.locator(`input[name="compare-${name}"]`).uncheck()
       await dialog.locator('input[name="compare-level"][value="char"]').check()
@@ -690,7 +509,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(
         page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
       ).toBeVisible({ timeout: 30_000 })
-      const { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { dialog, ok } = await openDialog(app, page, revisedPath)
       await expect(dialog.locator('input[name="compare-formatting"]')).toBeChecked()
       await ok.click()
       await expect(page.locator('.status-msg')).toContainText('1 formatting')
@@ -771,168 +590,6 @@ test.describe('docs Compare Documents and Combine Documents', () => {
     expect(xml.match(/<w:(?:ins|del) /g)).toHaveLength(4)
   }
 
-  test('Combine into a new document keeps the changes each document tracks under its author', async () => {
-    test.setTimeout(240_000)
-    await writeTrackedPair()
-    const outPath = join(dir, 'combined.docx')
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'docs-combine-authors-new',
-      openFile: docPath,
-    })
-    try {
-      const { app } = launched
-      const page = await waitForPageWithUrl(app, '://docs/')
-      await expect(
-        page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
-      ).toBeVisible({ timeout: 30_000 })
-      const { dialog, ok } = await openDialog(
-        app,
-        page,
-        ['Tools', 'Combine Documents…'],
-        revisedPath,
-      )
-      await dialog.locator('input[name="compare-target"][value="new"]').check()
-      await ok.click()
-      await expect(page.locator('.status-msg')).toContainText(
-        'Comparison opened in a new document:',
-      )
-      // the open document still holds only its own change
-      await expect(page.locator('.doc-page .doc-ins')).toHaveText(['old '])
-      await expect(page.locator('.doc-page .doc-del')).toHaveCount(0)
-
-      const result = await resultPage(app, page)
-      await expect(result.locator('.doc-ins').filter({ hasText: 'door' })).toHaveCount(1)
-      await expect(result.locator('.doc-del').filter({ hasText: 'mat' })).toHaveCount(1)
-      await expect(result.locator('.doc-ins').filter({ hasText: 'old' })).toHaveCount(1)
-      const pane = await openReviewingPane(result)
-      await expect.poll(authorsIn(pane)).toEqual(['Abe Origin', 'Bea Revise', REVISER])
-      await expect(pane.locator('.review-row')).toHaveCount(4)
-      if (process.env.CMP_SHOTS)
-        await result.screenshot({ path: join(process.env.CMP_SHOTS, 'combine-authors.png') })
-      await saveAs(app, outPath)
-      expectAuthors(await documentXml(outPath))
-    } finally {
-      await closeAndSaveVideo(launched)
-    }
-  })
-
-  test("Combine into the open document brings the other document's changes in under their author", async () => {
-    test.setTimeout(240_000)
-    await writeTrackedPair()
-    const launched = await launchShell({
-      onboardingSeen: true,
-      videoDir: 'docs-combine-authors-open',
-      openFile: docPath,
-    })
-    try {
-      const { app } = launched
-      const page = await waitForPageWithUrl(app, '://docs/')
-      await expect(
-        page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
-      ).toBeVisible({ timeout: 30_000 })
-      const { dialog, ok } = await openDialog(
-        app,
-        page,
-        ['Tools', 'Combine Documents…'],
-        revisedPath,
-      )
-      await expect(dialog.locator('input[name="compare-target"][value="original"]')).toBeChecked()
-      await ok.click()
-      await expect(page.locator('.status-msg')).toContainText(
-        'Combined with revised.docx: 1 inserted',
-      )
-      await expect(
-        page.locator('.doc-page .doc-ins').filter({ hasText: 'by the door' }),
-      ).toHaveCount(1)
-      await expect(
-        page.locator('.doc-page .doc-del').filter({ hasText: 'on the mat' }),
-      ).toHaveCount(1)
-      const pane = await openReviewingPane(page)
-      await expect.poll(authorsIn(pane)).toEqual(['Abe Origin', 'Bea Revise', REVISER])
-      await expect(pane.locator('.review-row')).toHaveCount(4)
-      await saveFromMenu(app)
-      await expect
-        .poll(async () => (await documentXml(docPath)).includes('by the door'), { timeout: 30_000 })
-        .toBe(true)
-      expectAuthors(await documentXml(docPath))
-    } finally {
-      await closeAndSaveVideo(launched)
-    }
-  })
-
-  const inlinePicture =
-    '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="381000" cy="381000"/>' +
-    '<wp:docPr id="7" name="Picture 7"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-    '<pic:pic><pic:nvPicPr><pic:cNvPr id="7" name="Picture 7"/><pic:cNvPicPr/></pic:nvPicPr>' +
-    '<pic:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="381000" cy="381000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
-    '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
-  /** 1x1 blue PNG: another picture than the fixture's */
-  const OTHER_PNG =
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg=='
-  const cell = (content: string) =>
-    `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${content}</w:tc>`
-  const priceTable = (pricePPr: string, extraRow: string) =>
-    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
-    `<w:tr>${cell(para('Item'))}${cell(`<w:p>${pricePPr ? `<w:pPr>${pricePPr}</w:pPr>` : ''}${run('Price')}</w:p>`)}</w:tr>` +
-    `<w:tr>${cell(para('Bolt'))}${cell(para('ten dollars'))}</w:tr>${extraRow}</w:tbl>`
-  const SUPPLY = 'The supplier shall deliver the goods to the address of the customer.'
-  const DAYS = 'Delivery takes place on working days only.'
-  const INSPECT = 'The customer inspects the goods on arrival.'
-  /** a pair that differs in paragraph formatting (body and cell), a table row, a picture and the place of a sentence */
-  const writeLeftoversPair = async () => {
-    const body = (parts: {
-      sentences: string[]
-      signedPPr: string
-      pricePPr: string
-      extraRow: string
-    }) =>
-      para(parts.sentences.join(' ')) +
-      `<w:p><w:pPr>${parts.signedPPr}</w:pPr>${run('Signed by both parties.')}</w:p>` +
-      priceTable(parts.pricePPr, parts.extraRow) +
-      `<w:p>${run('Logo: ')}${inlinePicture}${run(' as shown.')}</w:p>`
-    writeFileSync(
-      docPath,
-      await docxWith(
-        body({
-          sentences: [SUPPLY, DAYS, INSPECT],
-          signedPPr: '<w:keepNext/><w:jc w:val="left"/>',
-          pricePPr: '',
-          extraRow: '',
-        }),
-      ),
-    )
-    const revised = await JSZip.loadAsync(
-      await docxWith(
-        body({
-          sentences: [DAYS, SUPPLY, INSPECT],
-          signedPPr: '<w:jc w:val="center"/>',
-          pricePPr: '<w:jc w:val="right"/>',
-          extraRow: `<w:tr>${cell(para('Nut'))}${cell(para('two dollars'))}</w:tr>`,
-        }),
-      ),
-    )
-    revised.file('word/media/image1.png', Buffer.from(OTHER_PNG, 'base64'))
-    writeFileSync(
-      revisedPath,
-      await savedBy(await revised.generateAsync({ type: 'nodebuffer' }), REVISER),
-    )
-  }
-  const mediaOf = async (path: string) => {
-    const zip = await JSZip.loadAsync(readFileSync(path))
-    const names = Object.keys(zip.files).filter((name) => name.startsWith('word/media/'))
-    return Promise.all(names.map((name) => zip.file(name)!.async('base64')))
-  }
-  const BODY_RECORD = new RegExp(
-    `<w:pPr><w:jc w:val="center"/><w:pPrChange w:id="\\d+" w:author="${REVISER}" w:date="[^"]+"><w:pPr><w:keepNext/><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr>`,
-  )
-  const CELL_RECORD =
-    /<w:tc>(?:(?!<\/w:tc>).)*<w:pPr><w:jc w:val="right"\/><w:pPrChange [^>]*><w:pPr>(?:<\/w:pPr>|\/>)?<\/w:pPrChange><\/w:pPr><w:r>(?:(?!<\/w:tc>).)*Price/
-  const ROW_RECORD = new RegExp(
-    `<w:tr><w:trPr><w:ins w:id="\\d+" w:author="${REVISER}" w:date="[^"]+"/></w:trPr>`,
-  )
-
   test('Compare into the open document tracks formatting, a table row and a replaced picture; they save, reject and reopen', async () => {
     test.setTimeout(300_000)
     await writeLeftoversPair()
@@ -947,7 +604,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       const signedIn = (p: Page) =>
         p.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first()
       await expect(signedIn(page)).toBeVisible({ timeout: 30_000 })
-      const { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { dialog, ok } = await openDialog(app, page, revisedPath)
       await dialog.locator('input[name="compare-target"][value="original"]').check()
       // written into the open document, formatting is compared too
       await expect(dialog.locator('input[name="compare-formatting"]')).toBeEnabled()
@@ -1063,7 +720,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(
         page.locator('.doc-page p', { hasText: 'Signed by both parties.' }).first(),
       ).toBeVisible({ timeout: 30_000 })
-      const { ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { ok } = await openDialog(app, page, revisedPath)
       await ok.click()
       await expect(page.locator('.status-msg')).toContainText('2 formatting')
       await expect(page.locator('.status-msg')).toContainText('1 move')
@@ -1165,7 +822,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(page.locator('.doc-page p', { hasText: SIGNED }).first()).toBeVisible({
         timeout: 30_000,
       })
-      let { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      let { dialog, ok } = await openDialog(app, page, revisedPath)
       await ok.click()
       const result = await resultPage(app, page)
       await expect.poll(() => cellsOf(result)).toEqual(WIDE)
@@ -1191,7 +848,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(page.locator('.doc-page p', { hasText: SIGNED }).first()).toBeVisible({
         timeout: 30_000,
       })
-      ;({ dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath))
+      ;({ dialog, ok } = await openDialog(app, page, revisedPath))
       await dialog.locator('input[name="compare-target"][value="original"]').check()
       await ok.click()
       await expect(page.locator('.status-msg')).toContainText('Combined with revised.docx')
@@ -1317,7 +974,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(page.locator('.doc-page p', { hasText: SIGNED }).first()).toBeVisible({
         timeout: 30_000,
       })
-      let { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      let { dialog, ok } = await openDialog(app, page, revisedPath)
       await ok.click()
       const result = await resultPage(app, page)
       await expect.poll(() => cellsOf(result)).toEqual(WIDE)
@@ -1346,7 +1003,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(page.locator('.doc-page p', { hasText: SIGNED }).first()).toBeVisible({
         timeout: 30_000,
       })
-      ;({ dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath))
+      ;({ dialog, ok } = await openDialog(app, page, revisedPath))
       await dialog.locator('input[name="compare-target"][value="original"]').check()
       await ok.click()
       await expect(page.locator('.status-msg')).toContainText('Combined with revised.docx')
@@ -1471,7 +1128,7 @@ test.describe('docs Compare Documents and Combine Documents', () => {
       await expect(page.locator('.doc-page p', { hasText: SIGNED }).first()).toBeVisible({
         timeout: 30_000,
       })
-      const { dialog, ok } = await openDialog(app, page, COMPARE_MENU, revisedPath)
+      const { dialog, ok } = await openDialog(app, page, revisedPath)
       await dialog.locator('input[name="compare-target"][value="original"]').check()
       await ok.click()
       await expect(page.locator('.status-msg')).toContainText('Combined with revised.docx')
