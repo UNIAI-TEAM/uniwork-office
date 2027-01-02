@@ -60,6 +60,7 @@ import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-ba
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
 import { mayTouchPath } from '@genoffice/electron-utils/network-path'
+import { guardPrintWindow } from '@genoffice/electron-utils/print-guard'
 import {
   createI18n,
   getUiLang,
@@ -792,6 +793,7 @@ async function renderPrintPdf(
     show: false,
     webPreferences: { sandbox: true, javascript: false },
   })
+  const release = guardPrintWindow(printWin.webContents, docPath)
   try {
     await printWin.loadFile(htmlPath)
     return await printWin.webContents.printToPDF({
@@ -800,6 +802,7 @@ async function renderPrintPdf(
       margins: { top: 0.6, bottom: 0.6, left: 0.6, right: 0.6 },
     })
   } finally {
+    release()
     printWin.destroy()
   }
 }
@@ -825,12 +828,14 @@ export function sendHtmlPrintRequest(contents: WebContents): void {
 // probe needs it. Print and Export-PDF therefore differ for <script>-built content.
 function printHtml(html: string, docPath: string | undefined): Promise<PrintDialogOutcome> {
   const base = docPath ? assetBaseHref(dirname(docPath)) : null
+  const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
+  const release = guardPrintWindow(window.webContents, docPath)
   return printHtmlDocument({
     html: buildPreviewDocument(html, base),
-    window: new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
+    window,
     fileName: 'print.html',
     dirPrefix: 'genoffice-html-print-',
-  })
+  }).finally(release)
 }
 
 export function htmlIsDirty(webContentsId: number): boolean {

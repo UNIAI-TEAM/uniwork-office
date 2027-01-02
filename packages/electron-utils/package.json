@@ -20,6 +20,7 @@
     "./copy-file": "./src/copy-file.ts",
     "./network-path": "./src/network-path.ts",
     "./owned-assets": "./src/owned-assets.ts",
+    "./print-guard": "./src/print-guard.ts",
     "./asset-markup": "./src/asset-markup.ts",
     "./atomic-write": "./src/atomic-write.ts",
     "./text-save-requests": "./src/text-save-requests.ts",

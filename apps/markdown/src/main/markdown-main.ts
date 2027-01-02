@@ -724,6 +724,8 @@ async function readRemoteImage(url: string): Promise<ImageData | null> {
 
 const openDocuments = () => new Set([...openPathByWc.values(), ...savePathByWc.values()])
 
+const printedFile = (wcId: number) => savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+
 /** asked before any file call: a picture on a share is looked up only beside a document from it */
 function mayLookUpPicture(target: string): boolean {
   const folders = Array.from(openDocuments(), (doc) => dirname(doc))
@@ -1417,7 +1419,11 @@ function registerMarkdownIpc(): void {
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
       try {
-        const pdf = await printMarkdownPdf(request.html, sheetFromRequest(request.pageSize))
+        const pdf = await printMarkdownPdf(
+          request.html,
+          sheetFromRequest(request.pageSize),
+          printedFile(e.sender.id),
+        )
         await writeFile(picked.filePath, pdf)
         if (!isHiddenExport(e.sender.id)) openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
@@ -1453,7 +1459,7 @@ function registerMarkdownIpc(): void {
           picked.filePaths[0],
           String(request.suggestedName || tm('untitledFile')),
         )
-        const pdf = await printMarkdownPdf(request.html)
+        const pdf = await printMarkdownPdf(request.html, undefined, printedFile(e.sender.id))
         if (e.sender.isDestroyed()) throw new Error('Document closed during export')
         return { ok: true, id, pdfBase64: pdf.toString('base64') }
       } catch (err) {
