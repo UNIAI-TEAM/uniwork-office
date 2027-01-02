@@ -116,6 +116,15 @@ export const DocRedaction = Mark.create({
 })
 
 /**
+ * Every mark off a range except the Hide from AI one: clearing formatting is not
+ * un-hiding, which only its own command does.
+ */
+export function removeMarksKeepingHidden(tr: Transaction, from: number, to: number): void {
+  for (const type of Object.values(tr.doc.type.schema.marks))
+    if (type.name !== REDACT_MARK) tr.removeMark(from, to, type)
+}
+
+/**
  * Whether any part of a range carries the redaction mark.
  *
  * The un-hide entry needs this before it can be offered: a reader who hid a

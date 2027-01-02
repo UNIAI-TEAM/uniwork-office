@@ -622,7 +622,11 @@ import { TextEffectsDialog } from './components/TextEffectsDialog'
 import { doubleClickedPicture, watchDoubleClickOnAskButton } from './editor/picture-double-click'
 import { applyTextFx, textFillOf, textFillShownOf, textFxOf } from './editor/text-fx'
 import { RedactDialog } from './editor/RedactDialog'
-import { redactionLabelIn, redactLabelsInFile } from './editor/redaction'
+import {
+  redactionLabelIn,
+  redactLabelsInFile,
+  removeMarksKeepingHidden,
+} from './editor/redaction'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -8404,7 +8408,16 @@ export function App() {
         'all-caps': () => toggleStyle('caps', 'all'),
         'small-caps': () => toggleStyle('caps', 'small'),
         'hidden-text': () => onTarget(toggleHiddenText),
-        'clear-formatting': () => onTarget((ed) => onSelectedText(ed, (c) => c.unsetAllMarks())),
+        'clear-formatting': () =>
+          onTarget((ed) =>
+            onSelectedText(ed, (c) =>
+              c.command(({ tr }) => {
+                for (const { $from, $to } of tr.selection.ranges)
+                  removeMarksKeepingHidden(tr, $from.pos, $to.pos)
+                return true
+              }),
+            ),
+          ),
         'align-left': () => onTarget((ed) => alignSelectionOrTable(ed, 'left')),
         'align-center': () => onTarget((ed) => alignSelectionOrTable(ed, 'center')),
         'align-right': () => onTarget((ed) => alignSelectionOrTable(ed, 'right')),
