@@ -239,6 +239,8 @@ interface AiPanelProps {
   open?: boolean
   /** the dock is hidden by the frame (slideshow / presenter view): it is not an active dialog, whatever `open` says */
   dockHidden?: boolean
+  /** a view without the panel is shown: what waits in the queue does not start unseen */
+  viewAway?: boolean
   /** expand from the collapsed rail */
   onExpand?: () => void
   onCollapse?: () => void
@@ -340,6 +342,7 @@ export function AiPanel({
   presetReady,
   open = true,
   dockHidden = false,
+  viewAway = false,
   onExpand,
   onCollapse,
   onPathChange,
@@ -398,7 +401,7 @@ export function AiPanel({
     gate: permitGate,
     submit: (text, meta) => {
       // the QC pass edits the deck with busy=false: refuse and let the pump retry
-      if (needModelHint !== null || sendTaken()) return false
+      if (viewAway || needModelHint !== null || sendTaken()) return false
       if (uniworkSendBlockedRef.current) return false
       const loop = loopRef.current
       if (!loop || loop.busy) return false
@@ -702,6 +705,8 @@ export function AiPanel({
   /** a send is being prepared, or the turn before it is not over yet: no other one starts */
   const sendTaken = () =>
     runStartingRef.current || qcRunningRef.current || closingRef.current === conversationRef.current
+  /** counts Stop: one that comes while the batch of a turn closes ends what would follow the turn */
+  const stopsRef = useRef(0)
   const inputEditedSinceRunRef = useRef(false)
   /** This run's rollback batch — carried onto the QC entry when a QC pass
       follows (mid-turn segments never show the action toolbar) */
@@ -1497,13 +1502,14 @@ export function AiPanel({
           const resolveQueueRun = queueRunResolverRef.current
           queueRunResolverRef.current = null
           const conversation = conversationRef.current
+          const stops = stopsRef.current
           void finishHistoryBatch().finally(() => {
             // After the batch closes, so the next queued page opens a fresh one
             resolveQueueRun?.(!cancelled)
             if (conversationRef.current !== conversation) return
             setBusy(false)
             // Post-generation layout QC: only after a completed run that landed generated pages
-            if (cancelled) qcPagesRef.current = []
+            if (cancelled || stopsRef.current !== stops) qcPagesRef.current = []
             else if (qcPagesRef.current.length > 0) void runQcPassRef.current()
           })
           // Persist the assistant message (deckProgress not stored; tools store the whole run's full activity) —
@@ -2064,6 +2070,7 @@ export function AiPanel({
       persistMessage('user', shown)
       dropSkipped()
     }
+    const stops = stopsRef.current
     for (let i = 0; i < groups.length; i++) {
       const group = groups[i]!
       const ok = await runQueuePage(
@@ -2073,7 +2080,9 @@ export function AiPanel({
       )
       // stopped, failed or left for a new chat: what is still queued stays for a retry
       if (!ok || conversationRef.current !== conversation) break
+      // this page is done, also when Stop came while its batch closed; the next one does not start
       onQueueConsume?.(group.entries.map((e) => e.item.key))
+      if (stopsRef.current !== stops) break
     }
   }
 
@@ -2194,7 +2203,9 @@ export function AiPanel({
   const cancel = () => {
     sendRef.current?.end()
     skillAttachments.cancel()
-    if (!loopRef.current?.busy) setBusy(false)
+    stopsRef.current++
+    // while the batch of a turn closes, the end of it does this
+    if (!loopRef.current?.busy && closingRef.current !== conversationRef.current) setBusy(false)
     msgQueue.hold()
     dismissClarify()
     qcAbortRef.current?.abort()

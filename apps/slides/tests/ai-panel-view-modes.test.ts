@@ -281,6 +281,22 @@ describe('Mind in Slides while another view is shown', () => {
     expect(app.undoes()).toBe(1)
   })
 
+  it.each(['sorter', 'reading'] as const)(
+    'a queued message does not start in the %s view, but when the panel is back',
+    async (mode) => {
+      const app = await window_()
+      await app.ask('question one')
+      await app.ask('question two')
+      await app.view(mode)
+      await app.answered()
+      await heldSettle(500)
+      expect(agentRuns).toEqual(['question one'])
+      await app.view('normal')
+      await heldSettle(500)
+      expect(agentRuns).toEqual(['question one', 'question two'])
+    },
+  )
+
   it('a question handed over there waits for the panel, and then runs', async () => {
     const app = await window_()
     await app.view('sorter')

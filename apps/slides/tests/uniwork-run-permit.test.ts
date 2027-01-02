@@ -623,6 +623,39 @@ describe('slides: the later loops of one press', () => {
     expect(harness.runs).toEqual(['make the deck', 'another one'])
   })
 
+  const stop = () =>
+    act(async () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click())
+
+  it('Stop while the batch of a finished page closes: that page is done, the next does not start', async () => {
+    const { panel, onQueueConsume } = await sendQueue()
+    let close!: (id: number) => void
+    panel.api.endHistoryBatch = vi.fn(() => new Promise<number>((resolve) => (close = resolve)))
+    await panel.finishRun()
+    await stop()
+    await flush()
+    const row = container.querySelector<HTMLButtonElement>('.ai-queue-send')!
+    expect(row.disabled, 'nothing is changed or sent until it has closed').toBe(true)
+    expect(panel.busy()).toBe(true)
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    await act(async () => close(1))
+    await flush()
+    expect(onQueueConsume.mock.calls, 'a retry does not do it twice').toEqual([[['k1']]])
+    expect(harness.runs).toHaveLength(1)
+    expect(panel.busy()).toBe(false)
+  })
+
+  it('Stop while the batch of generated pages closes: no layout check starts', async () => {
+    const panel = await generatingRun()
+    let close!: (id: number) => void
+    panel.api.endHistoryBatch = vi.fn(() => new Promise<number>((resolve) => (close = resolve)))
+    await panel.finishRun()
+    await stop()
+    await act(async () => close(1))
+    await flush()
+    expect(harness.checked).toEqual([])
+    expect(panel.busy()).toBe(false)
+  })
+
   it('the line that says why a queue was not sent has its own time', async () => {
     await mount({ editQueue: [queued('k0', 7, 'deleted')] })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

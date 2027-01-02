@@ -3972,6 +3972,7 @@ export function App() {
                   handed={aiHanded}
                   presetReady={booted && !aiDockAway}
                   open={aiDockOpen && !aiDockAway}
+                  viewAway={aiDockAway}
                   dockHidden={!!slideShow || !!presenter}
                   onExpand={aiDockAway ? undefined : toggleAi}
                   onCollapse={toggleAi}
