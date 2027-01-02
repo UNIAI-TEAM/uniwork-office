@@ -36,6 +36,7 @@ export const hi = {
   undo: 'पूर्ववत करें',
   undone: 'पूर्ववत किया गया',
   noUndo: 'इस बदलाव को यहाँ से पूर्ववत नहीं किया जा सकता।',
+  undoByButton: 'वापस लेने के लिए "पूर्ववत करें" दबाएँ: {keys} इस पूरे बदलाव को वापस नहीं लेता।',
   undoKeysDocument: 'पूर्ववत करने के लिए दस्तावेज़ में क्लिक करें और {keys} दबाएँ।',
   undoKeysSheet: 'पूर्ववत करने के लिए शीट में क्लिक करें और {keys} दबाएँ।',
   undoKeysDocumentTimes:
@@ -79,6 +80,10 @@ export const hi = {
   willPictureDelete: 'चित्र हटाएँ',
   willWatermarkRemove: 'वॉटरमार्क हटाएँ',
   willRedoSlide: 'स्लाइड दोबारा बनाएँ',
+  modeTitle: 'जब Mind दस्तावेज़ संपादित करना चाहे',
+  modeAsk: 'हर बार के बदलावों से पहले आपसे पूछता है',
+  modePlan: 'एक योजना बनाता है, जिसे आप एक बार जाँचें',
+  modeAuto: 'बिना पूछे तुरंत संपादित करता है',
   willAddAfter: '“{text}” के बाद सामग्री जोड़ें',
   willAddStart: 'दस्तावेज़ के आरंभ में सामग्री जोड़ें',
   willReplaceText: '“{text}” बदलें',

@@ -36,6 +36,7 @@ export const cs = {
   undo: 'Vrátit zpět',
   undone: 'Vráceno',
   noUndo: 'Tuto změnu odtud nelze vrátit.',
+  undoByButton: 'Pro vrácení stiskněte Zpět: {keys} nevrátí celou tuto změnu.',
   undoKeysDocument: 'Chcete-li to vrátit, klikněte do dokumentu a stiskněte {keys}.',
   undoKeysSheet: 'Chcete-li to vrátit, klikněte do listu a stiskněte {keys}.',
   undoKeysDocumentTimes:
@@ -80,6 +81,10 @@ export const cs = {
   willPictureDelete: 'Odstranit obrázek',
   willWatermarkRemove: 'Odebrat vodoznak',
   willRedoSlide: 'Předělat snímek',
+  modeTitle: 'Když chce Mind upravit dokument',
+  modeAsk: 'Zeptá se před každou sadou úprav',
+  modePlan: 'Sestaví plán, který zkontrolujete najednou',
+  modeAuto: 'Upravuje hned, bez ptaní',
   willAddAfter: 'Přidat obsah za „{text}“',
   willAddStart: 'Přidat obsah na začátek dokumentu',
   willReplaceText: 'Nahradit „{text}“',

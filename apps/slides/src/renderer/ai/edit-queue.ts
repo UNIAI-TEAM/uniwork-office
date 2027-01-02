@@ -287,6 +287,34 @@ export function buildPageInstruction(
   return lines.join('\n')
 }
 
+/** The whole batch as one request, as the document Mind takes it: one turn, one undo step */
+export function buildQueueInstruction(
+  groups: { slideIndex: number; entries: Extract<ResolvedItem, { ok: true }>[] }[],
+): string {
+  return [
+    'The user marked specific elements and queued their edits; apply them all now as one batch.',
+    ...groups.flatMap((group) => [
+      '',
+      `Page ${group.slideIndex + 1} (slideIndex=${group.slideIndex}), each edit naming the element it targets:`,
+      ...group.entries.map(describeEntry),
+    ]),
+    '',
+    'Apply exactly these changes to exactly these elements. Read other elements on a page when',
+    'alignment or consistency requires it, but do not modify anything outside the listed targets.',
+    'Finish with a short summary of what was changed.',
+  ].join('\n')
+}
+
+/** why a queued edit cannot be applied, as its line says it */
+export const SKIP_REASON_KEY: Record<
+  ResolveFailure,
+  'aiQueueSkipDeleted' | 'aiQueueSkipAmbiguous' | 'aiQueueSkipNested'
+> = {
+  deleted: 'aiQueueSkipDeleted',
+  ambiguous: 'aiQueueSkipAmbiguous',
+  nested: 'aiQueueSkipNested',
+}
+
 /** Short user-facing echo of a submission, shown as the chat bubble text */
 export function buildSubmissionSummary(
   resolved: ResolvedItem[],

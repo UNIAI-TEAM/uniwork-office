@@ -107,6 +107,7 @@ export const id = {
   aiSidePartHeaderFooter: 'header dan footer',
   aiSidePartStyles: 'gaya',
   aiSidePartPageSetup: 'pengaturan halaman',
+  aiSidePartNotes: 'catatan kaki dan catatan akhir',
   aiSidePartWatermark: 'watermark',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} paragraf dipilih',

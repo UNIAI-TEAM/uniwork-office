@@ -10,12 +10,13 @@ import {
   type RenderSlide,
 } from '@genoffice/pptx-render'
 import type { OpenedPptx } from '@genoffice/pptx-engine'
+import type { DeckHistoryState } from '../shared/ipc'
 import type { Session } from './state'
 
 /** Push notifications from the session to the renderer(s) attached to it. */
 export interface SessionEventSink {
   /** slides:history-changed — the undo/redo button states of every attached client */
-  historyChanged(clientIds: number[], state: { canUndo: boolean; canRedo: boolean }): void
+  historyChanged(clientIds: number[], state: DeckHistoryState): void
   /** slides:deck-changed — render state for a session shared by two or more clients */
   deckChanged(
     clientIds: number[],

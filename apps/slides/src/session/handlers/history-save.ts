@@ -9,13 +9,12 @@ import {
   endHistoryBatch,
   registerAiSnapshot,
   restoreAiSnapshot,
-  restoreSnapshot,
   scheduleDeckBroadcast,
   scheduleHistoryNotify,
   sessionDirty,
   sessions,
   settleStaleHistoryBatch,
-  takeSnapshot,
+  stepHistory,
   type Session,
 } from '../state'
 
@@ -92,11 +91,41 @@ async function persistDeck(
   }
 }
 
+/**
+ * One Undo or Redo. A batch still open is closed first, so the step takes what it holds; one whose
+ * owner is still at work is opened again, or what it goes on to do would be a step per edit. A
+ * Redo of the run's own step opens it again where it first began, so that the run ends as one.
+ */
+function stepAfterRun(
+  session: Session,
+  from: Session['undoStack'],
+  to: Session['undoStack'],
+): boolean {
+  // nothing to step to: an open batch is left as it is
+  if (from.length === 0) return false
+  const held = session.historyBatch?.held ? session.historyBatch : undefined
+  const depth = held?.depth ?? 0
+  const closed = settleStaleHistoryBatch(session)
+  if (held && closed !== undefined) held.own.add(closed)
+  const moved = stepHistory(session, from, to)
+  if (!held) return moved
+  beginHistoryBatch(session, true)
+  const batch = session.historyBatch!
+  batch.depth = depth
+  batch.own = held.own
+  const redone = to === session.undoStack ? to.at(-1) : undefined
+  if (redone?.step !== undefined && held.own.has(redone.step)) {
+    batch.before = redone
+    batch.top = to.at(-2)
+  }
+  return moved
+}
+
 export const historySaveHandlers = {
-  'slides:history-batch-begin': (ctx: HandlerContext) => {
+  'slides:history-batch-begin': (ctx: HandlerContext, held?: boolean) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return false
-    beginHistoryBatch(session)
+    beginHistoryBatch(session, held === true)
     return true
   },
 
@@ -120,10 +149,7 @@ export const historySaveHandlers = {
     const session = sessions.get(ctx.clientId)
     // Undo disabled in master view: the masterEdit.slide model cannot roll back with snapshots (v1 trade-off; undoable after exiting)
     if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.undoStack.length === 0) return null
-    session.redoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.undoStack.pop()!)
+    if (!stepAfterRun(session, session.undoStack, session.redoStack)) return null
     keepView(session)
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)
@@ -133,10 +159,7 @@ export const historySaveHandlers = {
   'slides:redo': (ctx: HandlerContext) => {
     const session = sessions.get(ctx.clientId)
     if (!session || session.masterEdit) return null
-    settleStaleHistoryBatch(session)
-    if (session.redoStack.length === 0) return null
-    session.undoStack.push(takeSnapshot(session))
-    restoreSnapshot(session, session.redoStack.pop()!)
+    if (!stepAfterRun(session, session.redoStack, session.undoStack)) return null
     keepView(session)
     scheduleHistoryNotify(session)
     scheduleDeckBroadcast(session)

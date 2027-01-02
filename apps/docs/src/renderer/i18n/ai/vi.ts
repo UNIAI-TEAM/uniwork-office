@@ -106,6 +106,7 @@ export const vi = {
   aiSidePartHeaderFooter: 'đầu trang và chân trang',
   aiSidePartStyles: 'kiểu',
   aiSidePartPageSetup: 'thiết lập trang',
+  aiSidePartNotes: 'cước chú và hậu chú',
   aiSidePartWatermark: 'hình mờ',
   aiSidePartSep: ', ',
   aiScopeSelected: 'Đã chọn {count} đoạn',

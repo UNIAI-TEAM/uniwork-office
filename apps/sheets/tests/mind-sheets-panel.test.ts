@@ -84,6 +84,8 @@ function mountPanel(
       tools: [],
       executeTool: () => ({ output: '', summary: '' }),
     },
+    preview: () => [],
+    revision: () => '',
   }
   const selection = { now: 'A1:A5' }
   const applied: string[] = []
@@ -160,6 +162,22 @@ describe('the selection of a queued question', () => {
     expect(server.starts.map((s) => s.question)).toEqual(['Tính tổng'])
     expect(panel.applied).toEqual(['A1:A5'])
     expect(lastQuote()).toContain('A1:A5')
+  })
+})
+
+describe('the model picker', () => {
+  it('is this editor’s own, and the turn is asked with what it has', async () => {
+    Object.assign(window.desktopApi, {
+      getAiSettings: async () => ({ uniworkModels: ['openai/gpt-y'], uniworkEfforts: ['high'] }),
+    })
+    const server = new FakeMindServer([{ frames: [runFrame(1), done(2, 'một')] }])
+    const panel = mountPanel(server)
+    await panel.draw('A1:A5', false)
+    await settle()
+    await type('tính tổng')
+
+    expect(el.querySelector('.ai-model-chip')).not.toBeNull()
+    expect(server.starts[0]).toMatchObject({ model: '', effort: 'high' })
   })
 })
 

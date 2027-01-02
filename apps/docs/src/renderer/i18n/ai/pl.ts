@@ -107,6 +107,7 @@ export const pl = {
   aiSidePartHeaderFooter: 'nagłówek i stopka',
   aiSidePartStyles: 'style',
   aiSidePartPageSetup: 'ustawienia strony',
+  aiSidePartNotes: 'przypisy dolne i końcowe',
   aiSidePartWatermark: 'znak wodny',
   aiSidePartSep: ', ',
   aiScopeSelected: 'Zaznaczono akapitów: {count}',
