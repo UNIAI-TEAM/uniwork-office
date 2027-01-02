@@ -1,4 +1,12 @@
-import { chmodSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  fsyncSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +18,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return {
     ...actual,
     chmodSync: vi.fn(actual.chmodSync),
+    fsyncSync: vi.fn(actual.fsyncSync),
     openSync: vi.fn(actual.openSync),
     writeFileSync: vi.fn(actual.writeFileSync),
   }
@@ -29,6 +38,7 @@ const dirs: string[] = []
 afterEach(() => {
   vi.mocked(chmodSync).mockReset().mockImplementation(actual.chmodSync)
   vi.mocked(openSync).mockReset().mockImplementation(actual.openSync)
+  vi.mocked(fsyncSync).mockReset().mockImplementation(actual.fsyncSync)
   vi.mocked(writeFileSync).mockReset().mockImplementation(actual.writeFileSync)
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -95,6 +105,61 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         actual.chmodSync(dir, 0o755)
       }
       expect(readFileSync(target, 'utf8')).toBe('old')
+    })
+
+    /** The mount takes the bytes of the document and refuses them at the flush, `times` times. */
+    const failFlushes = (times: number) => {
+      const documents = new Set<number>()
+      let left = times
+      vi.mocked(openSync).mockImplementation((...args) => {
+        const fd = actual.openSync(...args)
+        if (args[1] === 'w') documents.add(fd)
+        else documents.delete(fd)
+        return fd
+      })
+      vi.mocked(fsyncSync).mockImplementation((fd) => {
+        if (documents.has(fd) && left > 0) {
+          left -= 1
+          throw errno('ENOSPC')
+        }
+        actual.fsyncSync(fd)
+      })
+    }
+
+    it('puts back what the file held when the flush is refused', () => {
+      const dir = tempDir()
+      dirs.push(dir)
+      const target = join(dir, 'document.docx')
+      actual.writeFileSync(target, 'old')
+      actual.chmodSync(dir, 0o555)
+      failFlushes(1)
+      try {
+        expect(() => writeOutput(target, 'new')).toThrow('ENOSPC: injected')
+      } finally {
+        actual.chmodSync(dir, 0o755)
+      }
+      expect(readFileSync(target, 'utf8')).toBe('old')
+    })
+
+    it('keeps the backup when the put back is refused at the flush too', () => {
+      const dir = tempDir()
+      dirs.push(dir)
+      const target = join(dir, 'document.docx')
+      actual.writeFileSync(target, 'old')
+      actual.chmodSync(dir, 0o555)
+      failFlushes(Infinity)
+      let message = ''
+      try {
+        writeOutput(target, 'new')
+      } catch (err) {
+        message = (err as Error).message
+      } finally {
+        actual.chmodSync(dir, 0o755)
+      }
+      const kept = /kept at (.+)\)$/.exec(message)?.[1] ?? ''
+      expect(readFileSync(kept, 'utf8')).toBe('new')
+      expect(readFileSync(join(kept, '..', '.held-original'), 'utf8')).toBe('old')
+      rmSync(join(kept, '..'), { recursive: true, force: true })
     })
 
     it('does not open a file it could not back up', () => {
@@ -213,8 +278,14 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
         return ''
       }
       try {
-        vi.mocked(openSync).mockImplementationOnce(() => {
-          throw errno('EIO')
+        // the document is the only file opened with 'w' by hand
+        let refused = false
+        vi.mocked(openSync).mockImplementation((...args) => {
+          if (args[1] === 'w' && !refused) {
+            refused = true
+            throw errno('EIO')
+          }
+          return actual.openSync(...args)
         })
         const first = keptBy(alias, 'new 1')
         let failed = false
