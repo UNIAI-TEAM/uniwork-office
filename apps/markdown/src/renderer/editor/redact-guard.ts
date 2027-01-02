@@ -1,3 +1,4 @@
+import { lostPassage, type WithheldPassage } from '@genoffice/agent-core/redact-core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { REDACT_MARK, placeholderSource } from './redact'
 import { htmlSourceOf, withheldInHtml } from './redact-html'
@@ -15,21 +16,16 @@ import { htmlSourceOf, withheldInHtml } from './redact-html'
  * without being named here. The reader's own edits never come through this.
  */
 
-/** Words, or a formula, picture or note, withheld under one label. */
-interface HiddenPassage {
-  label: string
-  held: string
-}
-
-function passagesIn(node: PmNode, out: HiddenPassage[]): void {
-  out.push(...withheldInHtml(htmlSourceOf(node) ?? ''))
+function addPassages(node: PmNode, out: WithheldPassage[]): void {
+  // a span inside a comment withholds nothing the reader can see: the comment may go
+  out.push(...withheldInHtml(htmlSourceOf(node) ?? '').filter((span) => !span.inComment))
   // neighbours under one label are one passage, however formatting splits them
-  let open: HiddenPassage | null = null
+  let open: WithheldPassage | null = null
   node.forEach((child) => {
     const mark = child.marks.find((m) => m.type.name === REDACT_MARK)
     if (!mark) {
       open = null
-      passagesIn(child, out)
+      addPassages(child, out)
       return
     }
     const label = String(mark.attrs.label)
@@ -39,36 +35,42 @@ function passagesIn(node: PmNode, out: HiddenPassage[]): void {
   })
 }
 
+/** a block never changes, and a batch asks for the same ones after every op */
+const passages = new WeakMap<PmNode, readonly WithheldPassage[]>()
+
+function passagesIn(block: PmNode): readonly WithheldPassage[] {
+  let found = passages.get(block)
+  if (!found) {
+    const out: WithheldPassage[] = []
+    addPassages(block, out)
+    passages.set(block, (found = out))
+  }
+  return found
+}
+
 /** Check one change. The message the model reads, or null when it may proceed. */
 export function redactGuardForChange(what: string, before: PmNode, after: PmNode): string | null {
   if (before === after) return null
-  // a block both documents share cannot have lost anything
-  const old = new Set<PmNode>()
-  before.forEach((block) => old.add(block))
-  const kept = new Set<PmNode>()
-  const left = new Map<string, number>()
-  const key = ({ label, held }: HiddenPassage) => JSON.stringify([label, held])
-  after.forEach((block) => {
-    if (old.has(block)) {
-      kept.add(block)
-      return
-    }
-    const found: HiddenPassage[] = []
-    passagesIn(block, found)
-    for (const passage of found) left.set(key(passage), (left.get(key(passage)) ?? 0) + 1)
+  // a block both documents hold, as often, cannot have lost anything; one block
+  // can stand in several places
+  const spare = new Map<PmNode, number>()
+  after.forEach((block) => spare.set(block, (spare.get(block) ?? 0) + 1))
+  const held: Array<WithheldPassage & { block: number }> = []
+  before.forEach((block, _offset, index) => {
+    const count = spare.get(block) ?? 0
+    if (count > 0) spare.set(block, count - 1)
+    else for (const passage of passagesIn(block)) held.push({ ...passage, block: index })
   })
-  for (let index = 0; index < before.childCount; index++) {
-    const block = before.child(index)
-    if (kept.has(block)) continue
-    const found: HiddenPassage[] = []
-    passagesIn(block, found)
-    for (const passage of found) {
-      const count = left.get(key(passage)) ?? 0
-      if (count === 0) return refusalAt(what, passage.label, `block ${index}`)
-      left.set(key(passage), count - 1)
-    }
-  }
-  return null
+  if (held.length === 0) return null
+  const now: WithheldPassage[] = []
+  after.forEach((block) => {
+    const count = spare.get(block)!
+    if (count === 0) return
+    spare.set(block, count - 1)
+    now.push(...passagesIn(block))
+  })
+  const lost = lostPassage(held, now)
+  return lost ? refusalAt(what, lost.label, `block ${lost.block}`) : null
 }
 
 /** The sentence Docs and Sheets use. */

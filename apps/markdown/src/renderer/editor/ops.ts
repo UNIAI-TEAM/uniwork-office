@@ -1,6 +1,7 @@
+import { CommandManager } from '@tiptap/core'
 import type { Editor, ChainedCommands, SingleCommands } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
-import { NodeSelection, Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { redactGuardForChange } from './redact-guard'
 import type { Mapping } from '@tiptap/pm/transform'
 import { createTable } from '@tiptap/extension-table'
@@ -74,7 +75,7 @@ export interface FrontmatterAccess {
 export interface OpsContext {
   source: 'ai' | 'ui'
   frontmatter?: FrontmatterAccess
-  /** AI only: judge the finished batch (doc before, doc after); a message rolls it back */
+  /** AI only: judge the finished batch (doc before, doc after); a message refuses it */
   verify?: (before: PmNode, after: PmNode) => string | null
 }
 
@@ -102,9 +103,9 @@ export interface RunOpsResult {
   applied: number
   /** the top-level block list changed shape — indexes the model holds are stale */
   blocksChanged: boolean
-  /** an op failed and the ops before it were undone: the document is as it was before the call */
+  /** an op failed or the batch was refused: nothing of it reached the document */
   rolledBack: boolean
-  /** ctx.verify's message when it refused the finished batch (rolled back) */
+  /** ctx.verify's message when it refused the finished batch */
   refused?: string
 }
 
@@ -970,14 +971,35 @@ function execOp(exec: Exec, op: MdOp): OpResult {
 const IN_PLACE_OPS = new Set<OpName>(['replaceText', 'setStyle', 'setLink', 'setFrontmatter'])
 
 /**
- * Execute ops in order, stopping at the first failure. An AI batch is atomic:
- * the failure also undoes every op that ran before it (body, frontmatter,
- * selection), so a failed batch never leaves a half-edited document. Index-addressed ops keep
- * meaning "the document as it was before the call": positions are mapped
- * through every transaction the earlier ops dispatched.
+ * Execute ops in order, stopping at the first failure. An AI batch is atomic: it
+ * runs on a state of its own first and reaches the editor only when all of it
+ * passes, so a failed batch leaves the document, the selection and the user's
+ * undo and redo as they were. Index-addressed ops keep meaning "the document as
+ * it was before the call": positions are mapped through every transaction the
+ * earlier ops dispatched.
  */
 let batchSeq = 0
 export function runOps(editor: Editor, ops: MdOp[], ctx: OpsContext): RunOpsResult {
+  if (ctx.source === 'ai') {
+    const trial = trialOf(editor)
+    const before = editor.state.doc
+    const results = runEach(trial, ops, { ...ctx, frontmatter: frontmatterCopy(ctx.frontmatter) })
+    const failed = results.some((r) => !r.ok)
+    const refused = failed ? undefined : (ctx.verify?.(before, trial.state.doc) ?? undefined)
+    if (failed || refused)
+      return { results, applied: 0, blocksChanged: false, rolledBack: true, refused }
+  }
+  const results = runEach(editor, ops, ctx)
+  const applied = results.filter((r) => r.ok).length
+  return {
+    results,
+    applied,
+    blocksChanged: ops.slice(0, applied).some((op) => !IN_PLACE_OPS.has(op.op)),
+    rolledBack: false,
+  }
+}
+
+function runEach(editor: Editor, ops: MdOp[], ctx: OpsContext): OpResult[] {
   const batch = ++batchSeq
   const exec: Exec = {
     editor,
@@ -986,12 +1008,6 @@ export function runOps(editor: Editor, ops: MdOp[], ctx: OpsContext): RunOpsResu
     mappings: [],
     meta: { op: ops[0]!.op, source: ctx.source, batch },
   }
-  const origSelection = editor.state.selection.toJSON()
-  const origFrontmatter = ops.some((op) => op.op === 'setFrontmatter')
-    ? ctx.frontmatter?.read()
-    : undefined
-  // every doc-changing transaction of the batch, appended ones included, for the rollback
-  const dispatched: Transaction[] = []
   const onTransaction = ({
     transaction,
     appendedTransactions,
@@ -999,12 +1015,8 @@ export function runOps(editor: Editor, ops: MdOp[], ctx: OpsContext): RunOpsResu
     transaction: Transaction
     appendedTransactions?: Transaction[]
   }) => {
-    for (const tr of [transaction, ...(appendedTransactions ?? [])]) {
-      if (tr.docChanged) {
-        exec.mappings.push(tr.mapping)
-        dispatched.push(tr)
-      }
-    }
+    for (const tr of [transaction, ...(appendedTransactions ?? [])])
+      if (tr.docChanged) exec.mappings.push(tr.mapping)
   }
   editor.on('transaction', onTransaction)
   const results: OpResult[] = []
@@ -1028,50 +1040,55 @@ export function runOps(editor: Editor, ops: MdOp[], ctx: OpsContext): RunOpsResu
   } finally {
     editor.off('transaction', onTransaction)
   }
-  // UI actions keep a failed op's partial effect (e.g. /paragraph lifting a quote, then
-  // finding the block already a paragraph); the AI batch is all-or-nothing
-  if (ctx.source === 'ai') {
-    const failed = results.some((r) => !r.ok)
-    const refused = failed ? undefined : (ctx.verify?.(exec.origDoc, editor.state.doc) ?? undefined)
-    if (failed || refused) {
-      rollbackBatch(exec, dispatched, origSelection)
-      if (origFrontmatter !== undefined && ctx.frontmatter?.read() !== origFrontmatter)
-        ctx.frontmatter?.write(origFrontmatter)
-      return { results, applied: 0, blocksChanged: false, rolledBack: true, refused }
-    }
-  }
-  const applied = results.filter((r) => r.ok).length
-  return {
-    results,
-    applied,
-    blocksChanged: ops.slice(0, applied).some((op) => !IN_PLACE_OPS.has(op.op)),
-    rolledBack: false,
-  }
+  return results
 }
 
 /**
- * Invert every transaction of a failed batch in one step-wise transaction.
- * It stays out of the undo history: the batch's own history items map
- * through it to nothing, so undo can never re-apply part of the batch.
+ * The editor as the ops see it, on a state of its own: commands and plugins run
+ * as they do in the real one, and nothing of it reaches the view, a listener or
+ * the history.
  */
-function rollbackBatch(exec: Exec, dispatched: Transaction[], selection: unknown): void {
-  const { editor } = exec
-  if (editor.isDestroyed) return
-  const tr = editor.state.tr
-  for (let t = dispatched.length - 1; t >= 0; t--) {
-    const applied = dispatched[t]!
-    for (let i = applied.steps.length - 1; i >= 0; i--) {
-      tr.step(applied.steps[i]!.invert(applied.docs[i]!))
-    }
+function trialOf(editor: Editor): Editor {
+  let state = editor.state
+  const listeners = new Set<(event: unknown) => void>()
+  const trial = Object.create(editor) as Editor
+  const dispatch = (tr: Transaction): void => {
+    const applied = state.applyTransaction(tr)
+    if (!applied.transactions.includes(tr)) return
+    state = applied.state
+    for (const listener of [...listeners])
+      listener({
+        editor: trial,
+        transaction: tr,
+        appendedTransactions: applied.transactions.slice(1),
+      })
   }
-  try {
-    tr.setSelection(Selection.fromJSON(tr.doc, selection))
-  } catch {
-    // the original selection no longer resolves; keep the mapped one
+  const view = Object.create(editor.view, {
+    state: { get: () => state },
+    dispatch: { value: dispatch },
+  }) as Editor['view']
+  Object.defineProperties(trial, {
+    state: { get: () => state },
+    view: { value: view },
+    on: { value: (_event: string, fn: (event: unknown) => void) => listeners.add(fn) },
+    off: { value: (_event: string, fn: (event: unknown) => void) => listeners.delete(fn) },
+  })
+  const commandManager = new CommandManager({ editor: trial })
+  Object.defineProperty(trial, 'commandManager', { value: commandManager })
+  return trial
+}
+
+function frontmatterCopy(
+  frontmatter: FrontmatterAccess | undefined,
+): FrontmatterAccess | undefined {
+  if (!frontmatter) return undefined
+  let inner: string | undefined
+  return {
+    read: () => inner ?? frontmatter.read(),
+    write: (next) => {
+      inner = next
+    },
   }
-  tr.setMeta(OP_META, { ...exec.meta, rollback: true })
-  tr.setMeta('addToHistory', false)
-  editor.view.dispatch(tr)
 }
 
 /** UI convenience: one op on the current selection, focus kept in the editor */

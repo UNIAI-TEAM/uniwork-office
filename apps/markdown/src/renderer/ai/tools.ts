@@ -429,7 +429,6 @@ function applyOps(
   // the properties block sits outside every selection
   if (hasEditFence(editor) && parsed.ops.some((op) => op.op === 'setFrontmatter'))
     return fail(FENCE_REFUSAL, label)
-  const edited = editedExternally(editor)
   const r = runOps(editor, parsed.ops, {
     source: 'ai',
     frontmatter: fm,
@@ -450,8 +449,7 @@ function applyOps(
     )
   }
   if (r.blocksChanged) lines.push(INDEX_CHANGE_NOTICE)
-  // a batch taken back leaves the document the model knows, as a new object
-  if (r.applied > 0 || (r.rolledBack && !edited)) markDocSeen(editor)
+  if (r.applied > 0) markDocSeen(editor)
   return {
     output: lines.join('\n'),
     isError: r.rolledBack || undefined,

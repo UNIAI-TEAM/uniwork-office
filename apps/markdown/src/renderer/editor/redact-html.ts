@@ -1,4 +1,5 @@
 import { placeholderSource } from '@genoffice/agent-core/redact-core'
+import { decodeEntities } from './inlineTokens'
 
 /**
  * Withheld spans inside HTML the editor keeps as source (rawHtml.ts). No mark
@@ -32,45 +33,71 @@ export interface HtmlSpan {
   label: string
   /** what it withholds */
   held: string
+  /** false when the source ends before its `</span>` */
+  closed: boolean
+  /** an example: the reader sees nothing of an HTML comment */
+  inComment: boolean
 }
 
-const OPEN_TAG_RE = /<([a-z][a-z0-9-]*)(?:"[^"]*"|'[^']*'|[^>"'])*(?:>|["'][^>]*$|$)/gi
+const TAG_REST = `(?:"[^"]*"|'[^']*'|[^>"'])*`
+const COMMENT = '<!--[^]*?-->'
+/** what can open a span; a tag in the quotes of another one is no tag */
+const OPENING_RE = new RegExp(`${COMMENT}|<[a-z][a-z0-9-]*(?:${TAG_REST}>|([^]*$))`, 'gi')
+/** what decides where it ends; a tag in a code span or a comment, or after a backslash, is text */
+const ENDING_RE = new RegExp(
+  `\\\\[^]|${COMMENT}|(?<!\`)(\`+)(?!\`)(?:(?!\\n\\s*\\n)[^])*?(?<!\`)\\1(?!\`)|<span\\b${TAG_REST}>|</span\\s*>`,
+  'gi',
+)
 const LABEL_RE = /\sdata-label\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
 
 /** attribute names only: the word in a value or in the text withholds nothing */
 const withholds = (tag: string): boolean =>
+  /^<span\s/i.test(tag) &&
   /\sdata-redaction(?=[\s=/>]|$)/i.test(tag.replace(/"[^"]*"|'[^']*'/g, '""'))
 
-/** The spans in order; one that is not closed runs to the end. */
+/**
+ * The spans in order, by the rule the reader of attached files keeps: one that
+ * is never closed runs to the end, and so does one whose tag is cut off.
+ */
 export function withheldInHtml(raw: string): HtmlSpan[] {
   if (!/data-redaction/i.test(raw)) return []
   const out: HtmlSpan[] = []
-  OPEN_TAG_RE.lastIndex = 0
-  for (let tag = OPEN_TAG_RE.exec(raw); tag; tag = OPEN_TAG_RE.exec(raw)) {
-    if (!withholds(tag[0])) continue
-    const start = tag.index + tag[0].length
-    const same = new RegExp(`<(/?)${tag[1]}(?=[\\s/>])[^>]*>`, 'gi')
-    same.lastIndex = start
-    let depth = 1
-    let end = raw.length
-    let to = raw.length
-    for (let m = same.exec(raw); m; m = same.exec(raw)) {
-      depth += m[1] ? -1 : 1
-      if (depth > 0) continue
-      end = m.index
-      to = same.lastIndex
-      break
+  let commentEnd = 0
+  OPENING_RE.lastIndex = 0
+  for (let tag = OPENING_RE.exec(raw); tag; tag = OPENING_RE.exec(raw)) {
+    if (!withholds(tag[0])) {
+      // look at the tags inside a comment, and after the start of one that is cut off
+      const isComment = tag[0].startsWith('<!--')
+      if (isComment) commentEnd = tag.index + tag[0].length
+      if (isComment || tag[1] !== undefined) OPENING_RE.lastIndex = tag.index + 1
+      continue
     }
+    const start = tag.index + tag[0].length
+    const { end, to } = endOf(raw, start)
     const label = LABEL_RE.exec(tag[0])
     out.push({
       from: tag.index,
       to,
-      label: (label?.[1] ?? label?.[2] ?? label?.[3] ?? '').trim() || 'private',
+      label: decodeEntities(label?.[1] ?? label?.[2] ?? label?.[3] ?? '').trim() || 'private',
       held: raw.slice(start, end),
+      closed: to > end,
+      inComment: to <= commentEnd,
     })
-    OPEN_TAG_RE.lastIndex = to
+    OPENING_RE.lastIndex = to
   }
   return out
+}
+
+/** Where the content that starts at `from` ends, and where its `</span>` does. */
+function endOf(raw: string, from: number): { end: number; to: number } {
+  let depth = 1
+  ENDING_RE.lastIndex = from
+  for (let m = ENDING_RE.exec(raw); m; m = ENDING_RE.exec(raw)) {
+    if (/^<span/i.test(m[0])) depth++
+    else if (/^<\/span/i.test(m[0]) && --depth === 0)
+      return { end: m.index, to: ENDING_RE.lastIndex }
+  }
+  return { end: raw.length, to: raw.length }
 }
 
 /** The part of the source between two offsets, every span in it as its marker. */

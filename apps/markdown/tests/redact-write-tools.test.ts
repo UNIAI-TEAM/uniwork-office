@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { closeHistory, redoDepth, undoDepth } from '@tiptap/pm/history'
+import { NodeSelection } from '@tiptap/pm/state'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { uiOp } from '../src/renderer/editor/ops'
 import { buildDocContext, executeTool, markDocSeen } from '../src/renderer/ai/tools'
@@ -37,6 +39,8 @@ function open(...blocks: string[]): Editor {
   })
   editor.commands.setContent(blocks.join('\n\n'), { contentType: 'markdown' })
   editors.add(editor)
+  // the edits of a test are steps of their own, as after a file was opened
+  editor.view.dispatch(closeHistory(editor.state.tr))
   markDocSeen(editor)
   return editor
 }
@@ -64,6 +68,17 @@ async function refused(
   expect(out.output).toContain(`(${where}, private placeholder ${MARKER})`)
   expect(out.output).not.toContain(SECRET)
   expect(source(editor)).toBe(before)
+}
+
+/** the person hides one formula, picture, … and nothing beside it */
+function hideAtom(editor: Editor, type: string): void {
+  let at = -1
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === type) at = pos
+  })
+  expect(at).toBeGreaterThan(0)
+  editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)))
+  editor.commands.setRedaction('client phone')
 }
 
 const target = { start: 1 }
@@ -137,8 +152,7 @@ describe('a write of the model that would take away a withheld word', () => {
 
   it('a formula and an HTML block that hold it', async () => {
     const formula = open('Before', 'Sum $x^2$ here')
-    formula.commands.setTextSelection({ from: 9, to: 15 })
-    formula.commands.setRedaction('client phone')
+    hideAtom(formula, 'inlineMath')
     markDocSeen(formula)
     await refused(
       formula,
@@ -147,6 +161,90 @@ describe('a write of the model that would take away a withheld word', () => {
     )
     const html = open('Before', `<div>\n<p>Call ${hidden()}</p>\n</div>`)
     await refused(html, () => ops(html, { op: 'deleteBlocks', target }), 'block 1')
+  })
+})
+
+describe('a refused batch leaves no trace', () => {
+  it('the person can still redo what they undid, and undo as often as before', async () => {
+    const editor = open('Before', CALL)
+    const withoutWords = editor.state.doc
+    editor.commands.insertContentAt(7, ' mine')
+    const typed = editor.state.doc
+    editor.commands.undo()
+    expect(editor.state.doc.eq(withoutWords)).toBe(true)
+    markDocSeen(editor)
+    const before = editor.state
+    const changes = vi.fn()
+    editor.on('transaction', changes)
+    await refused(
+      editor,
+      () =>
+        ops(
+          editor,
+          { op: 'replaceText', target: { start: 0 }, find: 'Before', replace: 'After' },
+          { op: 'setBlockType', target: { start: 0 }, type: 'heading', level: 2 },
+          { op: 'deleteBlocks', target },
+        ),
+      'block 1',
+    )
+    expect(changes).not.toHaveBeenCalled()
+    expect(editor.state.doc).toBe(before.doc)
+    expect(editor.state.selection.eq(before.selection)).toBe(true)
+    expect([undoDepth(editor.state), redoDepth(editor.state)]).toEqual([
+      undoDepth(before),
+      redoDepth(before),
+    ])
+    editor.commands.redo()
+    expect(editor.state.doc.eq(typed)).toBe(true)
+  })
+
+  it('of the properties block neither', async () => {
+    const editor = open('Before', CALL)
+    const frontmatter = { read: () => 'title: Old', write: vi.fn() }
+    const out = await executeTool(
+      editor,
+      {
+        id: '1',
+        name: 'apply_ops',
+        input: {
+          ops: [
+            { op: 'setFrontmatter', yaml: 'title: New' },
+            { op: 'deleteBlocks', target },
+          ],
+        },
+      } as never,
+      undefined,
+      frontmatter,
+    )
+    expect(out.isError).toBe(true)
+    expect(frontmatter.write).not.toHaveBeenCalled()
+  })
+})
+
+describe('every copy counts', () => {
+  it('of a paragraph that was copied, one may not go', async () => {
+    const editor = open('Before', CALL)
+    expect((await ops(editor, { op: 'duplicateBlocks', target })).isError).toBeFalsy()
+    // one paragraph in two places: the same object twice
+    expect(editor.state.doc.child(1)).toBe(editor.state.doc.child(2))
+    await refused(
+      editor,
+      () => ops(editor, { op: 'deleteBlocks', target: { start: 2 } }),
+      'block 2',
+    )
+  })
+
+  it('two passages under one label may become neighbours, and neither may go', async () => {
+    const editor = open(`${hidden('138')} ${hidden('001')}`)
+    const join = { op: 'replaceText', target: { start: 0 }, find: ' ', replace: '' }
+    const out = await ops(editor, join)
+    expect(out.isError, out.output).toBeFalsy()
+    expect(source(editor)).toContain(hidden('138001'))
+    await refused(
+      editor,
+      () => ops(editor, { op: 'replaceText', target: { start: 0 }, find: '001', replace: '' }),
+      'block 0',
+    )
   })
 })
 
@@ -211,6 +309,25 @@ describe('what the model reads of HTML kept as it is', () => {
     expect(read.output.match(/\{\{client phone\}\}/g)).toHaveLength(3)
     expect(read.output).not.toContain(SECRET)
     expect(buildDocContext(editor)).not.toContain(SECRET)
+  })
+
+  it('a comment may go, example or not, and is never read in clear', async () => {
+    const block = `<!-- write ${hidden()} by hand -->`
+    const inline = `Text <!-- ${hidden()} --> here`
+    for (const blocks of [
+      [block, 'End'],
+      [inline, 'End'],
+    ]) {
+      const editor = open(...blocks)
+      const read = await tool(editor, 'read_blocks', { startIndex: 0, endIndex: 1 })
+      expect(read.output).toContain(MARKER)
+      expect(read.output).not.toContain(SECRET)
+      const out = await ops(editor, { op: 'deleteBlocks', target: { start: 0 } })
+      expect(out.isError, out.output).toBeFalsy()
+    }
+    // the quotes of a tag start no comment
+    const real = open(`<p><a title="<!--">x</a>${hidden()}<a title="-->">y</a></p>`, 'End')
+    await refused(real, () => ops(real, { op: 'deleteBlocks', target: { start: 0 } }), 'block 0')
   })
 
   it('text that only shows such a tag is read and written as it is', async () => {
