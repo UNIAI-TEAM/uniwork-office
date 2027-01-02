@@ -35,8 +35,7 @@ afterEach(() => {
   mounted = null
 })
 
-/** `runs` false records the commands the controls ask for without running them */
-async function mount(bodyXml: string, name: string, runs = true) {
+async function mount(bodyXml: string, name: string) {
   const parsed = await parseDocx(await buildDocx({ bodyXml, withImage: true }))
   const editor = new Editor({
     element: document.createElement('div'),
@@ -51,15 +50,8 @@ async function mount(bodyXml: string, name: string, runs = true) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
-  const onCommand = vi.fn(
-    runs ? ribbonProps(editor, computeFormatState(editor)).onCommand : undefined,
-  )
   const render = () =>
-    act(() =>
-      root.render(
-        createElement(Ribbon, { ...ribbonProps(editor, computeFormatState(editor)), onCommand }),
-      ),
-    )
+    act(() => root.render(createElement(Ribbon, ribbonProps(editor, computeFormatState(editor)))))
   render()
   mounted = { editor, root, container }
   // our tooltips of the alignment buttons end in their shortcut
@@ -73,14 +65,14 @@ async function mount(bodyXml: string, name: string, runs = true) {
     )
     act(() => home!.click())
   }
-  return { editor, pos, render, tipped, onCommand, showHome, container }
+  return { editor, pos, render, tipped, showHome, container }
 }
 
 describe('Picture Format on a picture in a line of text', () => {
   it('shows Remove Background, Change Picture and Crop, each doing its own work', async () => {
     const pickImage = vi.fn(async () => null)
     ;(window as unknown as { desktop: unknown }).desktop = { pickImage }
-    const { tipped, container } = await mount(AMONG_TEXT, 'docInlineImage', false)
+    const { tipped, container } = await mount(AMONG_TEXT, 'docInlineImage')
     for (const tip of ['ribbonRemoveBgTip', 'ribbonCropTip', 'ribbonReplacePictureTip'] as const) {
       expect(tipped(tip), tip).not.toBeNull()
       expect(tipped(tip)!.disabled, tip).toBe(false)
