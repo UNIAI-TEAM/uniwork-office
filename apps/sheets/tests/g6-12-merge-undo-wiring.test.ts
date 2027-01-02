@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AiChatMessage } from '../src/renderer/ai/AiChatPanel'
 import { createMergeSkill, mergePathsWithUndo } from '../src/renderer/ai/merge-skill'
 import type { MergeSourcesResult } from '../src/renderer/merge-workbooks'
-import { mergeSourcesIntoCurrent } from '../src/renderer/merge-workbooks'
+import { mergeAttachedWorkbooks, mergeSourcesIntoCurrent } from '../src/renderer/merge-workbooks'
 import { undoStackDepth } from '../src/renderer/undo-carry'
 
 const att = { path: '/tmp/a.xlsx', name: 'a.xlsx', ext: 'xlsx', sizeBytes: 10 }
@@ -103,5 +103,29 @@ describe('the merge reads its undo depth from the unit it started on', () => {
     )
     // u1 held 2 entries before and after: 0 steps (a read of the active u2 would say 3)
     expect(result.undoSteps).toBe(0)
+  })
+
+  it('nothing is imported into a workbook opened while the files were read', async () => {
+    const closeWorkbook = vi.fn(async () => undefined)
+    vi.stubGlobal('window', {
+      desktopApi: { openWorkbooksForMerge: async () => [{ sessionId: 'm1' }], closeWorkbook },
+    })
+    try {
+      const active = vi.fn(() => 'u2')
+      const merged = mergeAttachedWorkbooks(
+        {
+          runtime: runtimeWith({ u2: [] }, active),
+          lazyWorkbookRef: { current: null },
+          setMessage: () => {},
+          left: () => true,
+        },
+        ['C:/m.xlsx'],
+      )
+      await expect(merged).rejects.toThrow()
+      expect(active).not.toHaveBeenCalled()
+      expect(closeWorkbook).toHaveBeenCalledWith('m1')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -1,3 +1,4 @@
+import type { ChatWrite } from './chat-writes'
 import {
   MindPlusGlyph,
   AiWorkGroup,
@@ -34,8 +35,9 @@ import {
   uniworkErrorForEntry,
   useChatRunQueue,
   useDropOnAccountChange,
-  useUniworkDisclosureAck,
+  UniworkDisclosureShort,
   useUniworkSendGate,
+  type UniworkNotice,
   type UniworkSendGate,
 } from '@genoffice/ui'
 import {
@@ -132,8 +134,8 @@ export interface AiChatMessage {
   readonly errorKey?: string | undefined
   /** the run failed and this user message was rolled back out of the model context */
   readonly undelivered?: boolean | undefined
-  /** this user message was written to the project-store chat log (Retry re-persists when it wasn't) */
-  readonly persisted?: boolean | undefined
+  /** the write of this user message to the project-store chat log (Retry re-persists when it never went out) */
+  readonly persisted?: ChatWrite | undefined
   /** Set when this message reflects an auto-applied plan; renders an inline [Undo] button. */
   readonly autoApplied?: { readonly opCount: number; readonly undoSteps: number } | undefined
   /** where this run wrote and how many cells with data it overwrote (shown with the applied line, before Save) */
@@ -205,10 +207,13 @@ export function AiChatPanel({
   onCollapse,
   clarify = null,
   askUniBindingKey,
+  notice,
 }: {
   readonly isOpen: boolean
   /** names the open file: attached skills are dropped when it changes, a save to UniWork included */
   readonly askUniBindingKey?: string
+  /** the window's Mind notice: what the card says and whether Send is held */
+  readonly notice: UniworkNotice<UniworkCloudStatusSnapshot>
   /** true suppresses even the collapsed rail (the "show the AI sidebar" setting is off) */
   readonly hideRail?: boolean
   /** the workbook has cells with content — empty workbooks get "build me a sheet" copy instead */
@@ -288,11 +293,13 @@ export function AiChatPanel({
     enabled: platform() !== 'web',
     scopeKey: askUniBindingKey,
     canSend: () => !aiBusy && !uniworkGate.refuse(),
+    permit: () => uniworkGate.permit(),
   })
   const composerBusy = aiBusy || skillAttachments.preparing
   /** messages queued while a reply runs; the pump re-sends them through onSend on settle */
   const msgQueue = useChatRunQueue<readonly AttachmentMeta[]>({
     busy: composerBusy,
+    gate: uniworkGate,
     submit: (text, atts) => {
       // held until the user acknowledges the UniWork disclosure, as Send is
       if (uniworkGate.isBlocked()) return false
@@ -421,38 +428,17 @@ export function AiChatPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
   }
 
-  const [cloudSnapshot, setCloudSnapshot] = useState<UniworkCloudStatusSnapshot | null>(null)
+  const cloudSnapshot = notice.status
   const [composerAnnouncement, setComposerAnnouncement] = useState('')
-  useEffect(() => {
-    const bridge = readUniworkCloudStatus()
-    if (!bridge) return
-    let cancelled = false
-    void bridge
-      .get()
-      .then((snap) => {
-        if (!cancelled) setCloudSnapshot(snap)
-      })
-      .catch(() => {})
-    const off = bridge.onChange?.((snap) => {
-      if (!cancelled) setCloudSnapshot(snap)
-    })
-    return () => {
-      cancelled = true
-      off?.()
-    }
-  }, [])
   const composerNoteState = composerNoteFor({
     uniworkSelected: true,
     cloudState: cloudSnapshot?.state ?? null,
     signedOut: cloudSnapshot ? !cloudSnapshot.signedIn : undefined,
   })
-  // the gate must not depend on the composer being mounted (collapsed rail): read the ack key here
-  const { acked: uniworkDisclosureAcked } = useUniworkDisclosureAck({
-    account: cloudSnapshot?.accountId ?? '',
-    org: cloudSnapshot?.orgId ?? '',
-    document: 'local',
-  })
-  uniworkGate.setPanelBlocked(!uniworkDisclosureAcked)
+  // the gate must not depend on the composer being mounted (collapsed rail)
+  uniworkGate.setPanelBlocked(notice.blocked, notice.subject)
+  /** what is on screen may be sent again */
+  const canRetry = !aiBusy && !uniworkGate.conversation.elsewhere()
   // a refusal while collapsed expands the panel; once open it announces and focuses the disclosure
   uniworkGate.setPanelOpen(isOpen, onExpand)
   useEffect(() => {
@@ -743,7 +729,7 @@ export function AiChatPanel({
                   {entry.undelivered && (
                     <div className="ai-msg-undelivered">
                       {t('aiUndelivered')}
-                      {!aiBusy && (
+                      {canRetry && (
                         <button
                           className="ai-retry-btn"
                           onClick={() => {
@@ -788,7 +774,7 @@ export function AiChatPanel({
                     chip={chip}
                     lang={lang}
                     onRetry={
-                      isLast && !aiBusy && asked
+                      isLast && canRetry && asked
                         ? () => {
                             if (uniworkGate.refuse()) return
                             if (asked.instruction === undefined)
@@ -926,6 +912,7 @@ export function AiChatPanel({
             onSubmit={(answers, qa) => clarify.onSubmit(answers, qa)}
             onSkip={clarify.onSkip}
           />
+          <UniworkDisclosureShort {...notice.disclosure} lang={lang} />
         </div>
       )}
       {/* the composer stays mounted (draft, attachments) while the card holds the run */}
@@ -1072,15 +1059,7 @@ export function AiChatPanel({
             onAnnounce: setComposerAnnouncement,
             onSendBlockedChange: uniworkGate.onSendBlockedChange,
             registerBlockedHandler: uniworkGate.registerBlockedHandler,
-            disclosure: {
-              orgName: cloudSnapshot?.orgName ?? undefined,
-              ackKey: {
-                account: cloudSnapshot?.accountId ?? '',
-                org: cloudSnapshot?.orgId ?? '',
-                document: 'local',
-              },
-              variant: 'local',
-            },
+            disclosure: notice.disclosure,
           }}
           plus={
             <>
@@ -1115,9 +1094,10 @@ export function AiChatPanel({
           onChange={onPromptChange}
           onSend={send}
           onStop={() => {
+            // first: a message it gives back takes its skills along
+            onStop()
             skillAttachments.cancel()
             msgQueue.hold()
-            onStop()
             inputRef.current?.focus()
           }}
           onPasteFiles={onPasteFiles}

@@ -4612,6 +4612,12 @@ export class UniworkDocsService {
     return this.store.classify(path).kind !== 'plain'
   }
 
+  /** the organization of the account's document at this path, the one a UniWork AI turn goes to */
+  docOrg(path: string): { orgId: string } | null {
+    const doc = this.store.lookup(path)
+    return doc && this.owns(doc) ? { orgId: doc.binding.orgId } : null
+  }
+
   /**
    * Local ownership, which never depends on the session being live: with a
    * session the copy must be its account's on the active deployment; without

@@ -8,7 +8,9 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type MutableRefObject,
 } from 'react'
+import type { UniworkCloudStatusSnapshot } from '@genoffice/electron-utils/uniwork-cloud-status'
 import {
   Dropdown,
   SHAPE_GALLERY_GROUPS,
@@ -26,6 +28,14 @@ import {
   stepOnGrid,
   type StepDirection,
   type AiTokenUsageView,
+  belowDraft,
+  handedQuestions,
+  useHandedFor,
+  useHandedQuestion,
+  useUniworkNotice,
+  type HandedDocument,
+  type HandedQuestions,
+  type UniworkSendGate,
 } from '@genoffice/ui'
 
 import {
@@ -290,6 +300,12 @@ interface ExcelShellProps {
   readonly openingWorkbook: boolean
   /// Names the open file for the AI panel: its path and whether it is a UniWork document.
   readonly askUniBindingKey?: string
+  /** the workbook the window shows: a held question never goes to another one */
+  /** App's, so that it can ask the panel's permit again as a run starts */
+  readonly sendGate?: UniworkSendGate
+  readonly handedDocument?: HandedDocument
+  /** App's line of handed-over questions; without one the shell keeps its own */
+  readonly handed?: MutableRefObject<HandedQuestions<NonNullable<ExcelShellProps['aiPreset']>>>
   readonly prompt: string
   readonly preview: ChangePlan | null
   readonly selectionFormat: SelectionFormat | null
@@ -315,6 +331,8 @@ interface ExcelShellProps {
   /** Send the composer text, or the given instruction when provided (Retry also
    *  resends that message's original attachments and passes the failed bubble's
    *  chat index so the send replaces it in place) */
+  /** the AI settings are not read yet: a question that is to run waits for them */
+  readonly aiSettingsReading?: boolean
   readonly aiPreset?: {
     text: string
     nonce: number
@@ -650,6 +668,7 @@ export function ExcelShell({
   onClosePrint,
   onPromptChange,
   aiPreset = null,
+  aiSettingsReading = false,
   onSend: onSendRaw,
   onStop,
   onNewChat,
@@ -666,6 +685,9 @@ export function ExcelShell({
   onIsCellEditing,
   openingWorkbook,
   askUniBindingKey,
+  handedDocument,
+  handed,
+  sendGate,
   statusMessage,
   cellMode = 'ready',
   emptyCsvNotice,
@@ -769,7 +791,8 @@ export function ExcelShell({
   onAiPanelOpenRef.current = onAiPanelOpen
   // every AI entry of the shell (panel Send, retry, presets, ribbon runs, the selection ask) goes
   // through this one gate; the AI panel feeds it the UniWork disclosure state
-  const uniworkSendGate = useUniworkSendGate()
+  const ownSendGate = useUniworkSendGate()
+  const uniworkSendGate = sendGate ?? ownSendGate
   const onSend: typeof onSendRaw = (
     instruction,
     attachments,
@@ -786,31 +809,38 @@ export function ExcelShell({
   useEffect(() => {
     if (isCopilotOpen) onAiPanelOpenRef.current?.()
   }, [isCopilotOpen])
-  // one question per preset; one that arrives while the workbook opens runs once it has opened
-  const presetNonceRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!aiPreset?.text || openingWorkbook || presetNonceRef.current === aiPreset.nonce) return
-    setIsCopilotOpen(true)
-    if (aiPreset.autoRun === false) {
-      presetNonceRef.current = aiPreset.nonce
-      onPromptChange(aiPreset.text)
-      return
-    }
-    const timer = window.setTimeout(() => {
-      presetNonceRef.current = aiPreset.nonce
-      const toComposer = () => onPromptChange(aiPreset.text)
+  // a question handed to the window: held while the notice does not know yet, a workbook opens, or
+  // the AI settings a run needs are still read
+  const ownLine = useRef(handedQuestions<NonNullable<ExcelShellProps['aiPreset']>>())
+  const line = handed ?? ownLine
+  // a file dialog, and its cancel, is a pause: the window still shows the same workbook
+  useHandedFor(line, handedDocument ?? {})
+  // read once here, for the held questions and for the panel with its gate
+  const notice = useUniworkNotice<UniworkCloudStatusSnapshot>(window.desktopApi, askUniBindingKey)
+  const promptRef = useRef(prompt)
+  promptRef.current = prompt
+  useHandedQuestion({
+    question: aiPreset?.text ? aiPreset : null,
+    store: line,
+    notice,
+    ready: (first) => !openingWorkbook && !(aiSettingsReading && first.autoRun !== false),
+    // the panel opens first and tells the gate where it stands
+    delayMs: (first) => (first.autoRun === false ? 0 : 120),
+    arrived: () => setIsCopilotOpen(true),
+    take: (preset, { held, mayRun }) => {
+      const toComposer = () =>
+        onPromptChange(
+          held || preset.autoRun !== false
+            ? belowDraft(promptRef.current, preset.text)
+            : preset.text,
+        )
       // the text goes out word for word (a host job is recognised by it, UNI-2264). One that
       // cannot run now (settings unread, busy, no model yet, the UniWork AI disclosure not
       // acknowledged) waits in the composer
-      const take = () => {
-        if (onSend(aiPreset.text, undefined, undefined, aiPreset.displayText) !== true) toComposer()
-      }
-      // a host job runs on UniWork AI, the one provider
-      take()
-    }, 120)
-    return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aiPreset?.nonce, openingWorkbook])
+      if (preset.autoRun === false || !mayRun) toComposer()
+      else if (onSend(preset.text, undefined, undefined, preset.displayText) !== true) toComposer()
+    },
+  })
   // the "show the AI sidebar" setting off hides the copilot rail (soft hide):
   // an explicit AI action (ribbon run, toggle) still opens the panel, and
   // closing it returns to hidden — no dead affordances, no invisible runs
@@ -1309,6 +1339,7 @@ export function ExcelShell({
           <AiChatPanel
             isOpen={isCopilotOpen}
             {...(askUniBindingKey !== undefined ? { askUniBindingKey } : {})}
+            notice={notice}
             hideRail={!aiSidebarEnabled}
             hasContent={sheetHasContent}
             chat={chat}
@@ -1393,7 +1424,9 @@ export function ExcelShell({
               onDismiss={onAiSelectionAskDismiss}
               onSend={(instruction) => {
                 setIsCopilotOpen(true)
-                onSend(instruction)
+                // refused: the small box closes, and the words wait in the panel's
+                if (onSend(instruction) !== true)
+                  onPromptChange(belowDraft(promptRef.current, instruction))
               }}
             />
           )}

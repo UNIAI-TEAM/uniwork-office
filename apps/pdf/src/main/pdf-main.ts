@@ -3,6 +3,7 @@ import {
   setUniworkUserSaveHook,
   uniworkCommentAuthor,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkMayRewriteInPlace,
@@ -1846,7 +1847,11 @@ function registerPdfIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       return { bound: false, readOnly: false }
     }
-    return { bound: uniworkIsBound(path), readOnly: uniworkIsReadOnly(path) }
+    return {
+      bound: uniworkIsBound(path),
+      readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
+    }
   })
 
   ipcMain.handle(PDF_CHANNELS.uniworkReadOnlySave, (e, path: unknown) => {

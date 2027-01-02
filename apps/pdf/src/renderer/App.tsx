@@ -288,6 +288,8 @@ import {
   isCommandKey,
   isWriteRefused,
   SAVE_REFUSED_LABELS,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -724,14 +726,15 @@ export default function App() {
    * One-shot prompt pushed by the ribbon AI buttons or the web host's job (`ai.start`); the panel
    * auto-runs it (docs preset pattern) once the document is ready. displayText = the bubble's words
    */
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
     displayText?: string
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
+  }>()
+  useHandedFor(aiHanded, { path: filePath })
   // another account signed in over this tab: the panel starts over, and what this window holds
   // for the first one goes with it
   const accountCut = useAccountCut(() => {
@@ -2235,9 +2238,9 @@ export default function App() {
         setStatus('empty')
         return
       }
-      await openPath(path)
-      const preset = await window.pdfApi.consumeAiPreset()
-      if (preset?.text) {
+      // asked before the open: a file or person that changes while it loads does not get it
+      void window.pdfApi.consumeAiPreset().then((preset) => {
+        if (!preset?.text) return
         setAiCollapsed(false)
         setAiPreset({
           text: preset.text,
@@ -2246,14 +2249,15 @@ export default function App() {
           ...(preset.displayText ? { displayText: preset.displayText } : {}),
           ...(platform() === 'web' ? { uniworkOnly: true } : {}),
         })
-      }
+      })
+      await openPath(path)
     })()
-  }, [openPath])
+  }, [openPath, setAiPreset])
 
   useEffect(() => window.pdfApi.onReloadRequest?.((path) => void openPath(path)), [openPath])
 
-  // subscribed in the same commit as the boot read above, which consumes only after the open:
-  // a preset in between is never lost. The panel takes it once the document is ready
+  // subscribed in the same commit as the boot read above: a preset in between is never lost. The
+  // panel takes it once the document is ready
   useEffect(() => {
     return window.pdfApi.onAiPreset?.((preset) => {
       if (!preset?.text) return
@@ -2266,7 +2270,7 @@ export default function App() {
         ...(platform() === 'web' ? { uniworkOnly: true } : {}),
       })
     })
-  }, [])
+  }, [setAiPreset])
 
   /** UniWork document state of the open file (bound working copy / view only); all false for local files */
   const uniwork = usePdfUniworkState(window.pdfApi as PdfUniworkSeam, filePath)
@@ -11126,6 +11130,7 @@ export default function App() {
               api={aiApi}
               filePath={filePath}
               preset={status === 'ready' ? aiPreset : null}
+              handed={aiHanded}
               open={!aiDock.collapsed}
               onExpand={aiDock.open}
               onCollapse={aiDock.collapse}

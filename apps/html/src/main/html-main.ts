@@ -7,6 +7,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkPeekLocked,
   uniworkIsReadOnly,
@@ -1194,6 +1195,7 @@ function registerHtmlIpc(): void {
     return {
       bound: uniworkIsBound(path),
       readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
       // a query, not a refused action: it must not raise the shell's view-only hint
       ...(uniworkPeekLocked(path) ? { locked: true } : {}),
     }

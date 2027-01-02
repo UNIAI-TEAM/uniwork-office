@@ -15,6 +15,8 @@ import {
   useAccountCut,
   isWriteRefused,
   SAVE_REFUSED_LABELS,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -196,7 +198,8 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('htmlapp.showAi'))
   // the sidebar switch is a soft hide; it closes the panel when it turns off
   const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
-  const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<AiPreset>()
+  useHandedFor(aiHanded, { path })
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const [askMode, setAskMode] = useState<AskMode | null>(null)
   /** a request typed and not sent, given back to the next Ask AI box */
@@ -368,7 +371,7 @@ export default function App() {
     }
     void window.htmlApi.consumeAiPreset?.().then(take)
     return window.htmlApi.onAiPreset?.(take)
-  }, [aiEnabled])
+  }, [aiEnabled, setAiPreset])
   // both previews (the web bundle's preview.html and the desktop html-preview:// document) block
   // fetch/XHR and nested frames, so a page using them gets one note
   const previewLimited = useMemo(() => usesBlockedPreviewFeatures(text), [text])
@@ -2144,6 +2147,7 @@ export default function App() {
               deps={aiDeps}
               filePath={path}
               preset={aiPreset}
+              handed={aiHanded}
               editQueue={editQueue}
               onQueueEditInstruction={queueUpdate}
               onQueueRemove={queueRemove}

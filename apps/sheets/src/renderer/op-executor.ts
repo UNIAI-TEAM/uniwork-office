@@ -138,6 +138,8 @@ export interface OpExecutorContext {
   visualContext: () => VisualActionContext
   pivotContext: () => PivotActionContext
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
+  /** another workbook was opened since: nothing more is written */
+  left?: () => boolean
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -158,6 +160,9 @@ interface OpRun {
   /// intermediate commit points of multi-step handlers): a throw before any
   /// call really is "unchanged".
   readonly markApplied: () => void
+  /// Asked after an op's own await, before it goes on: throws when another
+  /// workbook was opened meanwhile.
+  readonly ifStillHere: () => void
   readonly userFacing: boolean
 }
 
@@ -385,6 +390,9 @@ async function applyChangePlanNow(
       if (!found) throw new Error(`Unknown sheet: ${id}`)
       return found
     }
+    const ifStillHere = () => {
+      if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
+    }
     const runPlan = async (plan: ChangePlan) => {
       const plannedOps = opsOf(plan)
       // Range operations execute before cellChanges so structural inserts
@@ -415,6 +423,7 @@ async function applyChangePlanNow(
         markApplied: () => {
           anyApplied = true
         },
+        ifStillHere,
         userFacing: options.userFacing ?? false,
       }
       // Checked for the whole batch BEFORE anything applies — a mid-loop
@@ -425,7 +434,11 @@ async function applyChangePlanNow(
       ) {
         throw new Error(t('appWorkbookStructureLocked'))
       }
-      for (const op of plannedOps) await executeOp(op, run)
+      for (const op of plannedOps) {
+        ifStillHere()
+        await executeOp(op, run)
+      }
+      ifStillHere()
       setPendingEdits(journalSize(state.editJournal))
       // Grow each target worksheet inside the undo batch before any cellChanges
       // or formatChanges getRange call so writes past the initial 1000×26 grid
@@ -478,6 +491,7 @@ async function applyChangePlanNow(
           )
         }
       }
+      ifStillHere()
       for (const change of plan.cellChanges) {
         const range = sheetById(change.sheetId).getRange(change.address)
         if (change.after.formula) range.setFormula(change.after.formula)
@@ -1163,6 +1177,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             setMessage,
           )
         : null
+    run.ifStillHere()
     if (directSource) {
       for (let row = 0; row < directSource.length; row += 1) {
         const rowIn = directSource[row]
@@ -1300,6 +1315,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         }
       }
     }
+    run.ifStillHere()
     // Copied formulas need real neighbor values at the target to
     // compute against; value-only copies load just the target columns.
     const copyWritesFormulas =
@@ -1558,6 +1574,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       // Sorting only moves plain values; formulas are rejected above.
       { neighborColumns: false },
     )
+    run.ifStillHere()
     const dataRows = sortCells.slice(headerRows)
     const order = computeSortedRowOrder(
       dataRows.map((row) => row.map((cell) => cell.v)),
@@ -1650,10 +1667,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       })
     }
   } else {
-    ctx.chartEditRef.current(
-      op.chartPath,
-      await buildAiChartEdit(ctx.visualContext(), state, workbook, op),
-    )
+    const edit = await buildAiChartEdit(ctx.visualContext(), state, workbook, op)
+    run.ifStillHere()
+    ctx.chartEditRef.current(op.chartPath, edit)
   }
   run.markApplied()
 }

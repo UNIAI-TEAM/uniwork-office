@@ -12,6 +12,7 @@ export const ar = {
   // S8 disclosure
   aiUniworkDisclosure:
     'يقرأ Mind ما هو مفتوح في هذا المستند، بما في ذلك التغييرات غير المحفوظة، ويرسله إلى UniWork ومزوّد النموذج للإجابة. يستخدم كل تشغيل أرصدة الذكاء الاصطناعي الخاصة بـ {org}. لا يحفظ Mind نيابةً عنك أبدًا: راجع ثم اضغط حفظ.',
+  aiUniworkItsOrg: 'مؤسسة المستند',
   aiUniworkDisclosureLabel: 'ما يتلقاه Mind',
   aiUniworkDisclosureShort: 'يرسل المحتوى المفتوح (بما فيه غير المحفوظ) إلى UniWork · أرصدة {org}',
   aiUniworkLocalFile:

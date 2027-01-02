@@ -1153,7 +1153,14 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
 const VIEW_ONLY_NOTE =
   '\n\nNote: this deck is a view-only document. Do not edit, add, delete or regenerate any slide; only read it, search, and answer questions. If the user asks for a change, say the deck is view-only and nothing was changed.'
 
-export function createSlidesSkill(access: DeckAccess): AgentSkill {
+/**
+ * `conversation` answers what the tools remember of the conversation on screen; a new one answers a
+ * new object. A call keeps the object it started with, and once that is not the one on screen any
+ * more, its progress is shown to nobody.
+ */
+export function createSlidesSkill(access: DeckAccess, conversation?: () => SkillState): AgentSkill {
+  const alone = newSkillState()
+  const remembered = conversation ?? (() => alone)
   // The HTML pipeline was already used in this conversation → later calls without an explicit mode default to append.
   /**
    * Every label withheld anywhere in the deck, in first-seen order.
@@ -1169,8 +1176,6 @@ export function createSlidesSkill(access: DeckAccess): AgentSkill {
     return [...seen]
   }
 
-  // Safety net for when the AI ignores the "pass all pages at once" constraint: separate calls no longer overwrite each other (P0-1).
-  const state: SkillState = {}
   return {
     id: 'slides',
     // live like tools: the off-note overrides the prose that still mentions the hidden tools
@@ -1199,16 +1204,26 @@ export function createSlidesSkill(access: DeckAccess): AgentSkill {
       // one buildContext per loop.run: the image URLs of the previous request stop being on record
       access.imageUrls?.beginRun()
       const outline = `<deck outline>\n${buildDeckOutline(access.getSlides(), access.getCurrent(), access.getSelectedIds())}\n</deck outline>`
-      const progress = buildProgressNote(state)
+      const progress = buildProgressNote(remembered())
       return progress ? `${outline}\n${progress}` : outline
     },
-    executeTool: (call, signal) => executeTool(access, call, state, signal),
+    executeTool: (call, signal) => {
+      const state = remembered()
+      const report = access.onProgress
+      const own: DeckAccess = report
+        ? { ...access, onProgress: (event) => void (remembered() === state && report(event)) }
+        : access
+      return executeTool(own, call, state, signal)
+    },
   }
 }
 
-interface SkillState {
+/** what the tools remember of one conversation */
+export interface SkillState {
   /** Media analyses of this conversation by request, so a long one is paged without analyzing again */
   mediaAnalyses?: Map<string, string>
+  /** a later generate_deck appends by default: separate calls do not overwrite each other (P0-1) */
+  htmlGenerated: boolean
   /** A web_search ran in this conversation — unlocks dataSource:'search' in the figure gate */
   webSearched?: boolean
   /** Number of pages most recently planned by plan_deck, used by the progress checklist to remind the AI to finish */
@@ -1222,6 +1237,8 @@ interface SkillState {
   /** Topic of the most recent generate_deck (used by save_style_template) */
   lastTopic?: string
 }
+
+export const newSkillState = (): SkillState => ({ htmlGenerated: false })
 
 /**
  * Build the generation progress checklist text — injected to the AI each turn via buildContext
@@ -1851,10 +1868,12 @@ async function executeTool(
         images: regenImages,
         canvasW: 1280,
         canvasH: 720,
+        ...(signal ? { signal } : {}),
       }
       const runRegen = async (gen: NonNullable<DeckAccess['generatePageLocal']>) => {
         for (let attempt = 0; attempt < 2 && !marker; attempt++) {
           if (attempt > 0 && backoff > 0) await new Promise((r) => setTimeout(r, backoff))
+          if (signal?.aborted) return
           const res = await gen(regenArgs)
           if (res.ok && res.marker) {
             marker = res.marker
@@ -1871,6 +1890,13 @@ async function executeTool(
       } else {
         await runRegen(access.generatePageLocal!)
       }
+      // the person may have edited the page since Stop or New chat
+      if (signal?.aborted)
+        return {
+          output: 'The user stopped. The page was not modified.',
+          mutated: false,
+          summary: t('aiErrStopped'),
+        }
       if (!marker)
         return fail(
           t('aiFailRegen'),
@@ -2456,6 +2482,7 @@ async function executeTool(
           if (cancelled()) break
           let marker = markerByIndex[idx]
           if (!marker && !cloudActive && !runLimited) marker = await genOne(pages[idx]!, idx + 1)
+          if (cancelled()) break
           if (!marker) {
             pageProgressItems[idx] = {
               ...pageProgressItems[idx]!,

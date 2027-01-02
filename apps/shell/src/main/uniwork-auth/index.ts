@@ -18,6 +18,7 @@ import {
   setUniworkCloudTransport,
   uniworkChatTransport,
   uniworkConversations,
+  UNIWORK_CLOUD_SIGNED_OUT,
 } from '@genoffice/ai-provider'
 import { safeExternalUrl } from '@genoffice/electron-utils'
 import type { UniworkCloudStatusSnapshot } from '@genoffice/electron-utils/uniwork-cloud-status'
@@ -306,11 +307,14 @@ function cloudAccountView(): CloudAccountView {
  */
 export function currentUniworkCloudStatusSnapshot(): UniworkCloudStatusSnapshot | null {
   if (!cloud || !cloud.hasCompletedRead()) return null
-  const cloudStatus = cloud.status()
   const accountStatus = manager?.status()
+  // nothing can be asked without an organization: the editors are told what a signed-out window is
+  // told, also while the cloud has not been read again
+  const withoutOrg = Boolean(accountStatus?.loggedIn && !accountStatus.org)
+  const cloudStatus = withoutOrg ? UNIWORK_CLOUD_SIGNED_OUT : cloud.status()
   const identity = manager?.sessionIdentity() ?? null
   const signedIn = Boolean(accountStatus?.loggedIn && cloudStatus.state !== 'signed-out')
-  const reason = cloud.unavailableReason()
+  const reason = withoutOrg ? null : cloud.unavailableReason()
   const cloudUnavailable = cloudStatus.state === 'unavailable' && reason === 'cloud_unavailable'
   const accountId = signedIn
     ? (accountStatus?.profile?.accountId ?? identity?.accountId ?? null)
@@ -673,7 +677,10 @@ export function registerAccountIpc(
     openAccountSettings: () => openShellAccountSettings(),
     signIn: async () => {
       const current = uniworkAccount()
-      if (current.status().state === 'not-configured' || !current.deploymentProfile()) {
+      const status = current.status()
+      // already signed in, without an organization: it is chosen, or read again, in the settings
+      const withoutOrg = status.loggedIn && !status.org
+      if (status.state === 'not-configured' || withoutOrg || !current.deploymentProfile()) {
         openShellAccountSettings()
         return
       }
