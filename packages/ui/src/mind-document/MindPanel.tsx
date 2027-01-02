@@ -371,7 +371,13 @@ const STATE_TITLE = {
   off: 'offTitle',
   update: 'updateTitle',
   failed: 'failed',
-} as const satisfies Record<Exclude<MindPhase, 'ready'>, string>
+} as const satisfies Record<Exclude<MindPhase, 'ready' | 'signedout'>, string>
+
+/** the app's own sign-in; only its panel can be signed out */
+const signIn = (): void =>
+  void (
+    window as unknown as { uniworkCloudStatus?: { signIn?(): unknown } }
+  ).uniworkCloudStatus?.signIn?.()
 
 function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactElement {
   const { session } = props
@@ -392,15 +398,22 @@ function Body(props: MindPanelProps & { onStatus(text: string): void }): ReactEl
     phase === 'off' ? words('offBody') : phase === 'update' ? words('updateBody') : undefined
   return (
     <>
-      <MindState
-        title={words(STATE_TITLE[phase])}
-        body={why}
-        action={
-          phase === 'failed' ? (
-            <MindButton onClick={session.reopen}>{words('retry')}</MindButton>
-          ) : undefined
-        }
-      />
+      {phase === 'signedout' ? (
+        <MindState
+          title={aiUniworkText(lang, 'aiUniworkFooterSignIn')}
+          action={<MindButton onClick={signIn}>{aiUniworkText(lang, 'acctSignIn')}</MindButton>}
+        />
+      ) : (
+        <MindState
+          title={words(STATE_TITLE[phase])}
+          body={why}
+          action={
+            phase === 'failed' ? (
+              <MindButton onClick={session.reopen}>{words('retry')}</MindButton>
+            ) : undefined
+          }
+        />
+      )}
       {session.queue.queued.length > 0 ? (
         <div className="mind-doc-foot">
           <Queue session={session} locked />

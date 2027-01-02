@@ -44,8 +44,8 @@ import {
   type MindWork,
 } from './use-mind-stream'
 
-/** `update`: this server cannot run the document Mind */
-export type MindPhase = 'loading' | 'ready' | 'failed' | 'off' | 'gone' | 'update'
+/** `update`: this server cannot run the document Mind; `signedout`: the app has no session */
+export type MindPhase = 'loading' | 'ready' | 'failed' | 'off' | 'gone' | 'update' | 'signedout'
 
 export interface MindSessionOptions<S> {
   /** null when the server has no document Mind (`mindPath`) */
@@ -78,8 +78,10 @@ const OFF_CODES: Record<string, true> = { mind_disabled: true, ai_disabled: true
 const GONE_CODES: Record<string, true> = { forbidden: true, not_found: true }
 
 /** the state a refusal puts the whole panel in, or null for one that only fails a turn */
-function phaseOf(code: string | null): 'off' | 'gone' | null {
+function phaseOf(code: string | null): 'off' | 'gone' | 'update' | 'signedout' | null {
   if (!code) return null
+  if (code === 'update_required') return 'update'
+  if (code === 'signed_out') return 'signedout'
   if (OFF_CODES[code]) return 'off'
   return GONE_CODES[code] ? 'gone' : null
 }
