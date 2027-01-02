@@ -335,8 +335,6 @@ export function currentUniworkCloudStatusSnapshot(): UniworkCloudStatusSnapshot 
     accountId,
     orgId,
     orgName,
-    // the list could not be read, or a choice is pending: an organization may still come
-    ...(withoutOrg && accountStatus?.needsOrgChoice ? { unsettled: true } : {}),
   }
 }
 

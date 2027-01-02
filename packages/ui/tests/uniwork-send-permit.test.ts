@@ -17,11 +17,10 @@ describe('a permission to send', () => {
     expect(permitThen({})).toBe('same')
   })
 
-  it('ends with another organization, another file or a sign-out', () => {
+  it('ends with another organization or another file', () => {
     expect(permitThen({ org: 'org-2' })).toBe('changed')
     expect(permitThen({ path: '/b.file' })).toBe('changed')
     expect(permitThen({ path: '' })).toBe('changed')
-    expect(permitThen({ account: '', org: '' })).toBe('changed')
   })
 
   it('is another person’s when another account signed in', () => {
@@ -34,12 +33,11 @@ describe('a permission to send', () => {
     expect(permitThen({ org: '' })).toBe('same')
   })
 
-  it('waits while it is unsettled, and is then for what was known before', () => {
+  it('waits while nobody is known, and is then for what was known before', () => {
     const gate = createUniworkSendGate()
-    const unsettled = { account: '', org: '', path: given.path, unsettled: true }
     gate.setPanelBlocked(false, given)
     const before = gate.permit()
-    gate.setPanelBlocked(true, unsettled)
+    gate.setPanelBlocked(true, { ...given, account: '', org: '' })
     const meanwhile = gate.permit()
     expect([before(), meanwhile()]).toEqual(['unsettled', 'unsettled'])
     gate.setPanelBlocked(false, given)

@@ -5,7 +5,7 @@ import { act } from 'react'
 import { expect, it, vi } from 'vitest'
 import { setUniworkAiAvailable } from '@genoffice/ai-provider'
 import { ack, clearUniworkAcks } from '@genoffice/ui'
-import { finishAgentRun } from './fake-agent-loop'
+import { agentFiles, finishAgentRun } from './fake-agent-loop'
 
 interface Status {
   state: 'ready' | 'signed-out'
@@ -13,7 +13,6 @@ interface Status {
   accountId: string | null
   orgId: string | null
   orgName: string
-  unsettled?: boolean
 }
 
 /** the shell, whose answer about the open file comes when the test says so */
@@ -29,6 +28,10 @@ export function heldWorld() {
   let reads: Array<() => void> | null = []
   /** what a panel reads between Send and the run, held while not null */
   let beforeRun: Array<() => void> | null = null
+  const preRun = <T>(value: T): Promise<T> =>
+    beforeRun
+      ? new Promise<T>((resolve) => beforeRun!.push(() => resolve(value)))
+      : Promise.resolve(value)
   setUniworkAiAvailable(true)
   const push = async (next: Partial<Status>) => {
     status = { ...status, ...next }
@@ -61,38 +64,34 @@ export function heldWorld() {
       beforeRun = []
     },
     /** an app's test answers one of its pre-run reads through this */
-    preRun<T>(value: T): Promise<T> {
-      return beforeRun
-        ? new Promise<T>((resolve) => beforeRun!.push(() => resolve(value)))
-        : Promise.resolve(value)
-    },
+    preRun,
     async releaseRun() {
       const waiting = beforeRun ?? []
       beforeRun = null
       await act(async () => waiting.forEach((read) => read()))
       await heldSettle()
     },
+    /** the preload's answers about attached files; the picture is read before the run */
+    files: {
+      pickAttachments: async () => ({
+        accepted: [{ name: 'a.png', path: '/in/a.png', ext: 'png', sizeBytes: 1 }],
+        rejected: [],
+      }),
+      readAttachmentImage: () => preRun({ ok: true, base64: 'AA==', mime: 'image/png' }),
+    },
     organization: (orgId: string) => push({ orgId }),
     /** the shell cannot name the signed-in person for a moment, then can again */
     identityUnread: () => push({ accountId: null, orgId: null }),
     identityRead: () => push({ accountId: 'acct-1', orgId: 'org-1' }),
-    /** signed in, but the organizations cannot be read or one is still to be chosen */
-    unsettled: () =>
-      push({
-        state: 'signed-out',
-        signedIn: false,
-        accountId: null,
-        orgId: null,
-        unsettled: true,
-      }),
-    settled: (accountId = 'acct-1', orgId = 'org-1') =>
-      push({ state: 'ready', signedIn: true, accountId, orgId, unsettled: false }),
+    /** signed out, or the organizations cannot be read, or one is still to be chosen */
+    signOut: () => push({ state: 'signed-out', signedIn: false, accountId: null, orgId: null }),
+    signIn: (accountId = 'acct-1', orgId = 'org-1') =>
+      push({ state: 'ready', signedIn: true, accountId, orgId }),
     /** another account signs in, with no time passing */
     switchAccount() {
       status = { ...status, accountId: 'acct-2' }
       act(() => statusListeners.forEach((handler) => handler(status)))
     },
-    signOut: () => push({ signedIn: false, accountId: null, orgId: null, unsettled: false }),
     /** the person has confirmed in these organizations */
     confirm(...orgs: string[]) {
       act(() => {
@@ -132,7 +131,14 @@ export interface HeldEditor {
 export function heldQuestionScenarios(
   mount: (world: ReturnType<typeof heldWorld>) => Promise<HeldEditor>,
   /** false for an editor whose run starts outside what its test mounts */
-  { startsRuns = true }: { startsRuns?: boolean } = {},
+  {
+    startsRuns = true,
+    attaches = false,
+  }: {
+    startsRuns?: boolean
+    /** the editor takes files, and its test answers with `world.files` */
+    attaches?: boolean
+  } = {},
 ): void {
   const on = async (
     scenario: (editor: HeldEditor, world: ReturnType<typeof heldWorld>) => Promise<void>,
@@ -170,57 +176,68 @@ export function heldQuestionScenarios(
       nothingHappens(editor)
     }))
 
-  it('goes for good when the organization changes meanwhile', () =>
+  const intoTheBox = (editor: HeldEditor) => {
+    expect(editor.runs(), 'nothing is sent').toEqual([])
+    expect(editor.box(), 'it waits in the box').toBe('question one')
+  }
+
+  it('goes into the box when the organization changes meanwhile', () =>
     on(async (editor, world) => {
       await editor.fire('question one')
       await world.organization('org-2')
-      await world.answer()
       nothingHappens(editor)
+      await world.answer()
+      intoTheBox(editor)
     }))
 
-  it('goes for good when the person signs out meanwhile', () =>
-    on(async (editor, world) => {
-      await editor.fire('question one')
-      await world.signOut()
-      await world.answer()
-      nothingHappens(editor)
-    }))
-
-  it('waits while the organization is unsettled, and goes on with the same one', () =>
-    on(async (editor, world) => {
-      await editor.fire('question one')
-      await world.unsettled()
-      await world.answer()
-      nothingHappens(editor)
-      await world.settled()
-      expect(editor.runs()).toEqual(['question one'])
-      expect(editor.box()).toBe('')
-    }))
-
-  it.each([
-    ['another organization', 'acct-1', 'org-2'],
-    ['another account', 'acct-2', 'org-1'],
-  ])('goes for good when an unsettled organization becomes %s', (_case, account, org) =>
-    on(async (editor, world) => {
-      await editor.fire('question one')
-      await world.unsettled()
-      await world.answer()
-      await world.settled(account, org)
-      nothingHappens(editor)
-    }),
-  )
-
-  it('goes for good when an unsettled account signs out', () =>
-    on(async (editor, world) => {
-      await editor.fire('question one')
-      await world.unsettled()
+  // a sign-out is also what the shell tells while the list cannot be read, a choice is pending, or
+  // the cloud is read again after it
+  const handedAround = async (
+    editor: HeldEditor,
+    world: ReturnType<typeof heldWorld>,
+    when: 'before' | 'after',
+  ) => {
+    if (when === 'after') {
       await world.answer()
       await world.signOut()
-      await world.settled()
-      nothingHappens(editor)
-    }))
+    }
+    await editor.fire('question one')
+    if (when === 'before') {
+      await world.signOut()
+      await world.answer()
+    }
+    nothingHappens(editor)
+  }
 
-  if (startsRuns) queuedMessageScenarios(mount)
+  for (const when of ['before', 'after'] as const) {
+    it(`handed over ${when} a sign-out: waits, and runs for the same account and organization`, () =>
+      on(async (editor, world) => {
+        await handedAround(editor, world, when)
+        // the organization is chosen again, and its cloud is not read yet
+        await world.signOut()
+        await world.signIn()
+        expect(editor.runs()).toEqual(['question one'])
+        expect(editor.box()).toBe('')
+      }))
+
+    it(`handed over ${when} a sign-out: goes into the box in another organization`, () =>
+      on(async (editor, world) => {
+        await handedAround(editor, world, when)
+        await world.signIn('acct-1', 'org-2')
+        intoTheBox(editor)
+      }))
+
+    it(`handed over ${when} a sign-out: goes for good with another account`, () =>
+      on(async (editor, world) => {
+        await handedAround(editor, world, when)
+        await world.signIn('acct-2', 'org-1')
+        nothingHappens(editor)
+        await world.signIn()
+        nothingHappens(editor)
+      }))
+  }
+
+  if (startsRuns) queuedMessageScenarios(mount, { attaches })
 
   it.runIf(startsRuns)(
     'does not start when the organization changes between Send and the run',
@@ -293,6 +310,7 @@ export function queuedMessageScenarios(
   mount: (
     world: ReturnType<typeof heldWorld>,
   ) => Promise<Pick<HeldEditor, 'fire' | 'runs' | 'box' | 'unmount'>>,
+  { attaches = false }: { attaches?: boolean } = {},
 ): void {
   const strip = () => document.querySelector('.ai-queue-strip')
   const held = () => strip()?.getAttribute('data-paused') === 'true'
@@ -302,9 +320,22 @@ export function queuedMessageScenarios(
     await act(async () => button!.click())
     await heldSettle(120)
   }
+  /** writes in the box and presses Enter: sent, or queued while an answer runs */
+  const enter = async (text: string) => {
+    const box = document.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
+    await typeInto(box, text)
+    await act(async () => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+  }
+  const attach = async () => {
+    await press('.ai-plus-btn, .ai-attach-btn')
+    if (!document.querySelector('.ai-attachment-thumb-remove')) await press('[role="menuitem"]')
+  }
   const on = async (
     confirmed: string[],
     scenario: (runs: () => string[], world: ReturnType<typeof heldWorld>) => Promise<void>,
+    before = async () => {},
   ) => {
     const world = heldWorld()
     world.confirm(...confirmed)
@@ -313,11 +344,8 @@ export function queuedMessageScenarios(
     try {
       await editor.fire('question one')
       expect(editor.runs()).toEqual(['question one'])
-      const box = document.querySelector<HTMLTextAreaElement>('textarea.ai-input')!
-      await typeInto(box, 'follow-up')
-      await act(async () => {
-        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      })
+      await before()
+      await enter('follow-up')
       expect(strip()?.textContent).toContain('follow-up')
       await scenario(editor.runs, world)
     } finally {
@@ -342,6 +370,52 @@ export function queuedMessageScenarios(
       expect(strip()).toBeNull()
     }))
 
+  it.runIf(attaches)('the file of a queued message goes with that message, and with no other', () =>
+    on(
+      ['org-1', 'org-2'],
+      async (runs, world) => {
+        await world.organization('org-2')
+        await answered()
+        await enter('another one')
+        await heldSettle()
+        expect(runs()).toEqual(['question one', 'another one'])
+        expect(agentFiles[1]).not.toContain('a.png')
+        await answered()
+        await press('.ai-queue-pause')
+        expect(runs()).toEqual(['question one', 'another one', 'follow-up'])
+        expect(agentFiles[2]).toContain('a.png')
+      },
+      attach,
+    ),
+  )
+
+  it.runIf(attaches)(
+    'a file given back with its message, and removed, is not read later',
+    async () => {
+      const world = heldWorld()
+      world.confirm()
+      await world.answer()
+      const editor = await mount(world)
+      try {
+        await attach()
+        world.holdRun()
+        await enter('with a file')
+        await world.organization('org-2')
+        await world.releaseRun()
+        expect(editor.runs()).toEqual([])
+        expect(editor.box()).toBe('with a file')
+        await press('.ai-attachment-thumb-remove')
+        await enter('without it')
+        await heldSettle()
+        expect(editor.runs()).toEqual(['without it'])
+        expect(agentFiles[0]).not.toContain('a.png')
+      } finally {
+        editor.unmount()
+        world.dispose()
+      }
+    },
+  )
+
   it('confirming in the other organization releases no message queued before', () =>
     on(['org-1'], async (runs, world) => {
       await world.organization('org-2')
@@ -352,12 +426,12 @@ export function queuedMessageScenarios(
       expect(strip()?.textContent).toContain('follow-up')
     }))
 
-  it('a queued message goes out by itself where it was written, also after an unsettled moment', () =>
+  it('a queued message goes out by itself where it was written, also after a moment signed out', () =>
     on(['org-1'], async (runs, world) => {
-      await world.unsettled()
+      await world.signOut()
       await answered()
       expect(runs()).toEqual(['question one'])
-      await world.settled()
+      await world.signIn()
       await heldSettle(120)
       expect(runs()).toEqual(['question one', 'follow-up'])
     }))
@@ -397,10 +471,14 @@ export async function untilShown(shown: () => boolean): Promise<void> {
 }
 
 /** an answer the test gives when it says so */
-export function held<T>(): { promise: Promise<T>; give: (value: T) => void } {
+export function held<T>() {
   let give!: (value: T) => void
-  const promise = new Promise<T>((resolve) => (give = resolve))
-  return { promise, give }
+  let fail!: (error: Error) => void
+  const promise = new Promise<T>((resolve, reject) => {
+    give = resolve
+    fail = reject
+  })
+  return { promise, give, fail }
 }
 
 /** one editor as it boots, with the question the shell queued for its window */

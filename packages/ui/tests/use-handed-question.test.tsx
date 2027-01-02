@@ -41,7 +41,7 @@ function mountWindow() {
       question: props.preset,
       store: props.line,
       notice,
-      take: (preset) => taken.push(preset.text),
+      take: (preset, { mayRun }) => taken.push(mayRun ? preset.text : `box: ${preset.text}`),
     })
     return null
   }
@@ -124,6 +124,47 @@ describe('the line of handed-over questions', () => {
     await shown.show(true, { path, instance: 1 })
     expect(shown.taken).toEqual(taken)
     shown.unmount()
+  })
+
+  it.each([
+    ['saved under its path', { path: '/a', instance: 1 }, { path: '/a', instance: 2 }, ['one']],
+    ['a new one saved', { instance: 1 }, { path: '/a', instance: 1 }, ['one']],
+    ['another new one', { instance: 1 }, { instance: 2 }, []],
+    ['a new one after a file', { path: '/a', instance: 1 }, { instance: 2 }, []],
+  ])('knows the document again: %s', async (_case, was, now, taken) => {
+    const shown = mountWindow()
+    await shown.show(false, was)
+    await shown.hand({ text: 'one', nonce: 1 })
+    await shown.show(true, now)
+    expect(shown.taken).toEqual(taken)
+    shown.unmount()
+  })
+
+  it('goes into the box when nobody comes back in ten seconds', async () => {
+    let tell!: (status: object) => void
+    const signedIn = { signedIn: true, accountId: 'acct-1', orgId: 'org-1' }
+    vi.stubGlobal('uniworkCloudStatus', {
+      get: async () => signedIn,
+      onChange: (handler: typeof tell) => {
+        tell = handler
+        return () => {}
+      },
+    })
+    const shown = mountWindow()
+    await shown.show(true)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => tell({ signedIn: false, accountId: null, orgId: null }))
+      await shown.hand({ text: 'one', nonce: 1 })
+      await act(async () => vi.advanceTimersByTimeAsync(9_900))
+      expect(shown.taken).toEqual([])
+      await act(async () => vi.advanceTimersByTimeAsync(200))
+      expect(shown.taken).toEqual(['box: one'])
+    } finally {
+      vi.useRealTimers()
+      shown.unmount()
+      vi.stubGlobal('uniworkCloudStatus', undefined)
+    }
   })
 
   it('empties with the preset', async () => {

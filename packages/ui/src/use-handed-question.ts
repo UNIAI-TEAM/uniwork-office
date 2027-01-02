@@ -1,9 +1,14 @@
 // A question handed to an editor (the Mind page, a web host's job, a ribbon run), one rule for the
 // six. The window puts it into a line the moment it gets it, with the file and the person of that
-// moment. What was not known may become known; anything that becomes something else discards it, so
-// it never reaches another file or another person. The Mind panel only says when it is run.
+// moment. Another file or another account discards it. Anything else that changed, or is not known
+// (signed out, another organization), only keeps it from running by itself: it ends in the box.
+// The Mind panel only says when it is run.
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { UniworkNotice, UniworkNoticeStatus } from './ai-uniwork-composer/notice'
+import {
+  UNIWORK_NOTICE_WAIT_MS,
+  type UniworkNotice,
+  type UniworkNoticeStatus,
+} from './ai-uniwork-composer/notice'
 import { useUniworkCloudStatus } from './use-uniwork-cloud-status'
 
 /** the document the window shows; a field is absent while it is not known */
@@ -13,11 +18,11 @@ export interface HandedDocument {
   readonly instance?: string | number | null | undefined
 }
 
-/** what a question was handed over for */
+/** what a question was handed over for; a field is absent while it is not read yet */
 interface HandedFor {
   readonly path?: string | undefined
   readonly instance?: string | number | undefined
-  readonly signedIn?: boolean | undefined
+  /** the last one known; '' when there was none */
   readonly account?: string | undefined
   readonly org?: string | undefined
 }
@@ -26,6 +31,8 @@ interface HandedFor {
 export interface HandedQuestions<Q> {
   /** the file and the person the window shows */
   now: HandedFor
+  /** the account or its organization is not known at the moment */
+  away: boolean
   /** the same question is never put in twice; its number may start again */
   seen: WeakSet<object>
   queue: Array<{ question: Q; held: boolean; for: HandedFor }>
@@ -33,6 +40,7 @@ export interface HandedQuestions<Q> {
 
 export const handedQuestions = <Q>(): HandedQuestions<Q> => ({
   now: {},
+  away: false,
   seen: new WeakSet(),
   queue: [],
 })
@@ -63,27 +71,13 @@ export function handedForPath<Q>(line: HandedQuestions<Q>, question: Q, path: st
 export const belowDraft = (draft: string, text: string): string =>
   draft.trim() ? `${draft}\n\n${text}` : text
 
-const FIELDS = ['path', 'instance', 'signedIn', 'account', 'org'] as const
-
-/** something the question was handed over for is now something else */
-const moved = (was: HandedFor, now: HandedFor): boolean => {
+/** the window shows another file; its number counts only where a path is missing */
+const otherFile = (was: HandedFor, now: HandedFor): boolean => {
+  if (was.path && now.path) return was.path !== now.path
   const shows = now.path !== undefined || now.instance !== undefined
-  return FIELDS.some((field) => {
-    if (was[field] === undefined) return false
-    // the document the window shows, once it shows one, is always its own; who is signed in may be
-    // unread for a while
-    const isDocument = field === 'path' || field === 'instance'
-    return (isDocument ? shows : now[field] !== undefined) && now[field] !== was[field]
-  })
+  const had = was.path !== undefined || was.instance !== undefined
+  return shows && had && was.instance !== now.instance
 }
-
-const learnt = (was: HandedFor, now: HandedFor): HandedFor => ({
-  path: was.path ?? now.path,
-  instance: was.instance ?? now.instance,
-  signedIn: was.signedIn ?? now.signedIn,
-  account: was.account ?? now.account,
-  org: was.org ?? now.org,
-})
 
 /**
  * The window's preset and the line behind it: `hand` takes the place of the state's setter.
@@ -105,7 +99,7 @@ export function useHandedLine<Q extends object>(): [
 }
 
 /**
- * Where the window says which file it shows: what was handed over for another file or person goes.
+ * Where the window says which file it shows: what was handed over for another file or account goes.
  * Called while rendering, so that no panel takes from a line that is behind what the window shows.
  */
 export function useHandedFor<Q>(
@@ -113,26 +107,33 @@ export function useHandedFor<Q>(
   document: HandedDocument,
 ): void {
   const status = useUniworkCloudStatus<UniworkNoticeStatus>()
-  const named = status?.identityUnavailable !== true
-  // which organization is being read or chosen again: nobody signed out
-  const settled = status?.unsettled !== true
+  const held = line.current
+  const last = held.now
+  const account = status ? status.accountId || last.account || '' : last.account
   const now: HandedFor = {
     path: document.path || undefined,
     instance: document.instance ?? undefined,
-    signedIn: settled ? status?.signedIn : undefined,
-    account: (named && status?.accountId) || undefined,
-    org: (named && status?.orgId) || undefined,
+    account,
+    org: status ? status.orgId || (account === last.account && last.org) || '' : last.org,
   }
-  const held = line.current
   held.now = now
-  held.queue = held.queue.filter((entry) => !moved(entry.for, now))
-  for (const entry of held.queue) entry.for = learnt(entry.for, now)
+  held.away = !!status && !status.identityUnavailable && !(status.accountId && status.orgId)
+  held.queue = held.queue.filter(
+    ({ for: was }) => !otherFile(was, now) && !(was.account && was.account !== account),
+  )
+  for (const entry of held.queue)
+    entry.for = {
+      path: now.path ?? entry.for.path,
+      instance: now.instance ?? entry.for.instance,
+      account: entry.for.account ?? now.account,
+      org: entry.for.org ?? now.org,
+    }
 }
 
 export interface HandedTake {
   /** it waited: in the box it goes below a draft */
   readonly held: boolean
-  /** false: something never became known, so it may only go into the box */
+  /** false: who or where is not known, or not what it was handed over for: only into the box */
   readonly mayRun: boolean
 }
 
@@ -166,10 +167,19 @@ export function useHandedQuestion<Q extends object>({
   const takeRef = useRef(take)
   takeRef.current = take
   const first = (store ?? own).current.queue[0]?.question ?? question
+  // signed out, or no organization, where there was one: it may come back, but not for good
+  const { away } = (store ?? own).current
+  const [gaveUp, setGaveUp] = useState(false)
+  useEffect(() => {
+    setGaveUp(false)
+    if (!away) return undefined
+    const timer = setTimeout(() => setGaveUp(true), UNIWORK_NOTICE_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [away])
   const waiting =
     !(typeof ready === 'function' ? !first || ready(first) : ready) ||
     notice.disclosure.waiting ||
-    notice.subject.unsettled === true
+    (away && !gaveUp && !!(store ?? own).current.queue[0]?.for.account)
   const known = useRef(notice.known)
   known.current = notice.known
   /** the first in line, and its time */
@@ -196,7 +206,13 @@ export function useHandedQuestion<Q extends object>({
       // discarded meanwhile: the next one has its own time
       if (line.queue[0] === next) {
         line.queue.shift()
-        takeRef.current(next.question, { held: next.held, mayRun: !next.held || known.current })
+        const { account, org } = next.for
+        const mayRun =
+          (!next.held || known.current) &&
+          !(line.away && account) &&
+          account === line.now.account &&
+          org === line.now.org
+        takeRef.current(next.question, { held: next.held || !mayRun, mayRun })
       }
       if (line.queue.length > 0) setTurn((n) => n + 1)
     }

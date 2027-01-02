@@ -2,10 +2,10 @@ import { useState } from 'react'
 import type { UniworkSubject } from './notice'
 
 /**
- * What became of what a permission was given for: `changed` (organization, file, signed out) gives
- * the text back to the box, `stranger` (another account) gives nothing back to anybody.
- * `unsettled`: the account's organization is being read or chosen again; nothing starts, and what
- * can wait waits
+ * What became of what a permission was given for: `changed` (organization, file) gives the text back
+ * to the box, `stranger` (another account) gives nothing back to anybody. `unsettled`: no account is
+ * known where there was one (signed out, its organization chosen again); nothing starts, and what can
+ * wait waits
  */
 export type UniworkPermit = 'same' | 'changed' | 'stranger' | 'unsettled'
 
@@ -67,7 +67,9 @@ export interface UniworkSendGate {
 export function createUniworkSendGate(): UniworkSendGate {
   let composerBlocked = false
   let panelBlocked = false
+  /** the last account known, with its organization */
   let shown: UniworkSubject | undefined
+  let away = false
   let carried: (() => UniworkPermit) | undefined
   let handler: (() => void) | null = null
   let panelOpen = true
@@ -79,8 +81,9 @@ export function createUniworkSendGate(): UniworkSendGate {
     },
     setPanelBlocked: (next, subject) => {
       panelBlocked = next
-      // unsettled: a permit taken meanwhile is for whom and what was shown before
-      shown = subject?.unsettled && shown ? { ...shown, unsettled: true } : subject
+      away = !!subject && !subject.account && !!shown?.account
+      // a permit taken meanwhile is for whom and what was shown before
+      if (!away) shown = subject
       // acknowledged before the panel opened: nothing left to announce
       if (!next && !composerBlocked) pendingRefusal = false
     },
@@ -97,9 +100,9 @@ export function createUniworkSendGate(): UniworkSendGate {
       const given = shown
       return () => {
         if (!given || !shown) return 'same'
-        if (shown.unsettled) return 'unsettled'
+        if (away) return 'unsettled'
         const { account, org, path } = shown
-        if (given.account && account !== given.account) return account ? 'stranger' : 'changed'
+        if (given.account && account !== given.account) return 'stranger'
         // an organization is empty while it is asked again, which is not another one
         if (given.org && org && org !== given.org) return 'changed'
         return given.path && path !== given.path ? 'changed' : 'same'

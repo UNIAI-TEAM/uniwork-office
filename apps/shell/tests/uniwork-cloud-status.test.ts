@@ -227,10 +227,10 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
 
   // nothing can be asked without an organization, and the notice treats it as signed out
   it.each([
-    ['belongs to no organization', {}, undefined],
-    ['could not read the list', { needsOrgChoice: true, orgsError: 'offline' }, true],
-    ['has yet to choose', { needsOrgChoice: true }, true],
-  ])('an account that %s: nothing is sent and nothing stored', async (_case, over, unsettled) => {
+    ['belongs to no organization', {}],
+    ['could not read the list', { needsOrgChoice: true, orgsError: 'offline' }],
+    ['has yet to choose', { needsOrgChoice: true }],
+  ])('an account that %s: nothing is sent and nothing stored', async (_case, over) => {
     vi.spyOn(uniworkAccount(), 'status').mockReturnValue({
       loggedIn: true,
       state: 'signed-in',
@@ -241,8 +241,6 @@ describe('shell account + cloud status integration (RB1-1, RB1-4, RB1-8, RB1-9)'
     await uniworkCloud().refresh()
     const snapshot = currentUniworkCloudStatusSnapshot()!
     expect(snapshot).toMatchObject({ signedIn: false, accountId: null, orgId: null })
-    // the editors keep what waits for the organization, unless there is none to come
-    expect(snapshot.unsettled).toBe(unsettled)
     const asked = resolveUniworkAiScope(1, {
       describe: () => ({ kind: 'docs' }),
       binding: () => null,

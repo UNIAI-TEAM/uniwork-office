@@ -24,8 +24,6 @@ export interface UniworkNoticeStatus {
   readonly orgId?: string | null | undefined
   readonly orgName?: string | null | undefined
   readonly identityUnavailable?: boolean | undefined
-  /** signed in, but which organization is being read or chosen again */
-  readonly unsettled?: boolean | undefined
 }
 
 export interface UniworkNoticeFacts {
@@ -77,7 +75,6 @@ export interface UniworkSubject {
   readonly account: string
   readonly org: string
   readonly path: string
-  readonly unsettled?: boolean | undefined
 }
 
 export interface UniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStatus> {
@@ -91,7 +88,7 @@ export interface UniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeStat
   }
   readonly known: boolean
   readonly subject: UniworkSubject
-  /** Send is held: still waiting, unsettled, or not confirmed */
+  /** Send is held: still waiting, or not confirmed */
   readonly blocked: boolean
   /** there is a card to confirm */
   readonly needsAck: boolean
@@ -130,13 +127,12 @@ export function useUniworkNotice<S extends UniworkNoticeStatus = UniworkNoticeSt
     waitedTooLong: gaveUpFor === subject,
   })
   const { acked } = useUniworkDisclosureAck(ackKey)
-  const unsettled = status?.unsettled === true
   return {
     status: snapshot,
     disclosure: { ackKey, variant, orgName, waiting },
     known,
-    subject: { account: ackKey.account, org: ackKey.org, path: path ?? '', unsettled },
-    blocked: waiting || unsettled || !acked,
+    subject: { account: ackKey.account, org: ackKey.org, path: path ?? '' },
+    blocked: waiting || !acked,
     needsAck: !waiting && !acked,
   }
 }

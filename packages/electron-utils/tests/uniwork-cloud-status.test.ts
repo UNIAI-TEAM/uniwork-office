@@ -79,12 +79,6 @@ describe('uniwork-cloud-status bridge', () => {
     ).toEqual({ search: true, generate: false })
     expect(ready?.imageTools).toBeUndefined()
 
-    expect(ready).not.toHaveProperty('unsettled')
-    expect(
-      parseUniworkCloudStatusSnapshot({ state: 'signed-out', signedIn: false, unsettled: true })
-        ?.unsettled,
-    ).toBe(true)
-
     const missingUsed = parseUniworkCloudStatusSnapshot({
       state: 'ready',
       signedIn: true,
