@@ -33,8 +33,8 @@ const typingInPanel = (target: Element | null): boolean =>
 
 /** a menu command that may not run now; the person is told why */
 export function refusedWhileHeld(command: CommandId): boolean {
-  if (!held || /^(save|export-|print$|copy$|view-|zoom-|open|presenter-view$)/.test(command))
-    return false
+  // no show is started during a turn: ink kept at its end would be an edit of the deck
+  if (!held || /^(save|export-|print$|copy$|view-|zoom-|open)/.test(command)) return false
   // the panel's own fields take the clipboard from the menu too
   if (/^(cut|paste)/.test(command) && typingInPanel(document.activeElement)) return false
   held()
@@ -43,10 +43,11 @@ export function refusedWhileHeld(command: CommandId): boolean {
 
 /**
  * Resolves once nothing the person began has still to be written: a drag let go, a modal dialog
- * closed. What that writes is then in the history before Mind's step.
+ * closed, a show left and its ink kept or not. What that writes is then in the history before
+ * Mind's step.
  */
 export async function whenPersonDone(): Promise<void> {
-  while (pressed || document.querySelector('.modal-backdrop'))
+  while (pressed || document.querySelector(`.modal-backdrop, ${SHOW}`))
     await new Promise((resolve) => setTimeout(resolve, 50))
 }
 
@@ -96,13 +97,24 @@ function judgeKey(event: KeyboardEvent, target: Element | null): Verdict {
 function judge(event: Event): Verdict {
   const target = event.target instanceof Element ? event.target : null
   if (event instanceof KeyboardEvent) return judgeKey(event, target)
-  if (target?.closest(`.ai-dock, .status-bar, .modal-backdrop, ${SHOW}`)) return 'pass'
+  if (target?.closest(`.ai-dock, .modal-backdrop, ${SHOW}`)) return 'pass'
+  if (target?.closest('.status-bar') && !target.closest('.status-play-btn')) return 'pass'
   // picking a slide to look at: nothing of the thumbnail's own buttons
   const picking =
     /^(pointerdown|mousedown|click)$/.test(event.type) &&
     !!target?.closest('.thumb') &&
     !target.closest('button')
   return picking ? 'pass' : 'refuse'
+}
+
+/**
+ * A field of the deck's that is given the focus (Tab reaches the notes) is left again: what an
+ * input method composes there is not stopped by refusing its events.
+ */
+function leaveDeckField(event: Event): void {
+  const target = event.target instanceof HTMLElement ? event.target : null
+  if (!held || !target?.matches(TEXT_FIELD)) return
+  if (!target.closest(`.ai-dock, .modal-backdrop, ${SHOW}`)) target.blur()
 }
 
 function hear(event: Event): void {
@@ -123,5 +135,6 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointercancel', release, true)
   window.addEventListener('blur', release)
   window.addEventListener('pointermove', (e) => void (pressed &&= e.buttons !== 0), true)
+  window.addEventListener('focusin', leaveDeckField, true)
   for (const type of EVENTS) window.addEventListener(type, hear, { capture: true, passive: false })
 }

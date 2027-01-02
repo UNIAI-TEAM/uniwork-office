@@ -37,6 +37,8 @@ export async function insertModel3dFile(ctx: ActionCtx): Promise<void> {
   } finally {
     view?.dispose()
   }
+  // a turn of Mind's may have begun while the model was read
+  if (refusedEdit()) return
   const r = await window.slidesApi.addModel3d({
     slideIndex: ctx.current,
     bytes: picked.bytes,

@@ -66,6 +66,40 @@ describe('the deck while a turn of Mind works', () => {
     expect(told).not.toHaveBeenCalled()
   })
 
+  it('leaves a field of the deck again as soon as it is given the focus', () => {
+    const notes = element('<textarea class="notes"></textarea>', '.notes') as HTMLTextAreaElement
+    const box = element('<div class="ai-dock"><textarea class="own"></textarea></div>', '.own')
+    hold()
+
+    notes.focus()
+    expect(document.activeElement).not.toBe(notes)
+    ;(box as HTMLTextAreaElement).focus()
+    expect(document.activeElement).toBe(box)
+  })
+
+  it('starts no show during a turn, and lets one already on be used and left', () => {
+    const play = element(
+      '<footer class="status-bar"><button class="status-play-btn"></button></footer>',
+      '.status-play-btn',
+    )
+    hold()
+
+    expect(click(play)).toBe(false)
+    expect(refusedWhileHeld('presenter-view')).toBe(true)
+  })
+
+  it('waits for a show to be left before its turn begins', async () => {
+    const done = vi.fn()
+    const show = element('<div class="slideshow"></div>', '.slideshow')
+    const waiting = whenPersonDone().then(done)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(done).not.toHaveBeenCalled()
+
+    show.remove()
+    await waiting
+    expect(done).toHaveBeenCalled()
+  })
+
   it('takes the menu’s clipboard into a field of the panel, and nowhere else', () => {
     const box = element('<div class="ai-dock"><textarea></textarea></div>', 'textarea')
     hold()
