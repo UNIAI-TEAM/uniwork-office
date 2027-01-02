@@ -25,6 +25,10 @@ describe('PDF dialog styles', () => {
     expect(selectors(read('styles.css'))).not.toContain(selector)
   })
 
+  it('scrolls a dialog body only down, so a short window adds no sideways bar', () => {
+    expect(read('dialogs.css')).toMatch(/\.modal\.dlg > \.dlg-body\s*\{\s*overflow-x: hidden;/)
+  })
+
   it('lets a field error wrap at the smallest window (720px)', () => {
     const width = /@media \(max-width: (\d+)px\)\s*\{\s*\.modal\.dlg \.pdf-field-error/.exec(
       read('dialogs.css'),
