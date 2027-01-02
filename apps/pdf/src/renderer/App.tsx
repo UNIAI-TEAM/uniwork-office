@@ -863,6 +863,11 @@ export default function App() {
   const redactionsRef = useRef(redactions)
   redactionsRef.current = redactions
   const aiRedactionsRef = useRef<LocalRedaction[]>([])
+  /** what `contentRevision` last saw, and how many other states of the file it has seen */
+  const aiRevisionRef = useRef({
+    count: 0,
+    seen: null as { edits: EditSnapshot; marks: LocalRedaction[] } | null,
+  })
   /** the marks the person cleared: no undo or redo step puts one of them back */
   const clearedRedactionsRef = useRef(new Set<string>())
   /** when each Mind turn ended: autosave waits a while for the one whose step is the latest */
@@ -1904,6 +1909,9 @@ export default function App() {
         })
       }
       source.adopted = loaded
+      // a save writes what was on screen, so its reload is no change; any other read of it is
+      if (!saved) aiRevisionRef.current.count++
+      aiRevisionRef.current.seen = null
       docSourceRef.current = {
         doc: loaded,
         origin,
@@ -2990,6 +2998,18 @@ export default function App() {
     metadata: metadataRef.current,
     aiRedactions: aiRedactionsRef.current,
   })
+
+  /** another value after every change of the file on screen: what a waiting Mind card was made from */
+  const contentRevision = (): string => {
+    const state = aiRevisionRef.current
+    const now = { edits: snapshot(), marks: redactionsRef.current }
+    const same =
+      !state.seen ||
+      (sameEditSnapshot(state.seen.edits, now.edits) && state.seen.marks === now.marks)
+    if (!same) state.count++
+    state.seen = now
+    return String(state.count)
+  }
 
   const pushUndo = (coalesceKey?: string) => {
     if (coalesceKey && coalesceKeyRef.current === coalesceKey) return
@@ -8513,6 +8533,7 @@ export default function App() {
     regionImage: () => aiSelection?.region?.image ?? null,
     selectionReady: () => regionReadyRef.current,
     regionReading: () => !!aiSelection?.region?.reading,
+    contentRevision,
     pendingSummary: aiPendingSummary,
     annotationSummary: aiAnnotationSummary,
     annotationsOn: async (origIdx) => {

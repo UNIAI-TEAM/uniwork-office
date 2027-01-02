@@ -188,6 +188,9 @@ export interface PdfAiDeps {
   textInserts(): LocalTextInsert[]
   /** a region the person marked is still being read: its words are not there yet */
   regionReading?(): boolean
+  /** another value after every change of the file on screen, a save's own rewrite aside: a Mind
+   *  card waiting for a press goes by it */
+  contentRevision?(): string
   textEdits?(): LocalTextEdit[]
   /** OCR-aware like searchIndex, without reading the other pages */
   pageEntry?(origIdx: number): Promise<PageEntry | undefined> | null

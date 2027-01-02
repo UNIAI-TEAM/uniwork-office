@@ -3,7 +3,13 @@
  * App's undo history as the way back. A turn is one run of that history, so everything it changed
  * is one step of the undo key, and hand edits are paused from its first moment to its last.
  */
-import type { AgentSkill, MindEditorPort, MindUndoKeys } from '@genoffice/agent-core'
+import type {
+  AgentSkill,
+  AgentToolCall,
+  MindChange,
+  MindEditorPort,
+  MindUndoKeys,
+} from '@genoffice/agent-core'
 import type { EditHistory, RunUndoState } from './edit-history'
 import { FILE_LEVEL_TOOLS } from './pdf-skill'
 
@@ -27,6 +33,10 @@ export interface PdfMindHost {
   history: PdfMindHistory
   /** resolves once a region the person marked has been read */
   ready(): Promise<void>
+  /** what `call` is about to do, in the person's words; touches nothing */
+  describe(call: AgentToolCall): MindChange[]
+  /** another value after every change of the file, whoever made it */
+  revision(): string
   /** a turn begins, with the person's words: the document is the turn's until `runEnded` */
   runStarted(question: string): void
   runEnded(mutated: boolean): void
@@ -169,6 +179,8 @@ export function createPdfMindPort(skill: AgentSkill, host: () => PdfMindHost): P
       host().runStarted(question)
     },
     ready: () => host().ready(),
+    describe: (call) => host().describe(call),
+    revision: () => host().revision(),
     runEnded({ mutated }) {
       const ended = turn
       turn = null

@@ -73,7 +73,7 @@ HTMLCanvasElement.prototype.getContext = () => null
 window.matchMedia ??= () =>
   ({ matches: false, addEventListener() {}, removeEventListener() {} }) as never
 
-type Call = { id: string; name: string; input: Record<string, unknown> }
+type Call = { id: string; name: string; input: Record<string, unknown>; needs_person?: boolean }
 const ADD_A_PAGE: Call = { id: 'a', name: 'insert_blank_page', input: { after_page: 1 } }
 const LONG = { timeout: 10_000, interval: 100 }
 
@@ -304,6 +304,77 @@ it('does not put a file back over the one opened while its rewrite was being rea
   })
 
   expect(app.button('Clear marks')).toBeTruthy()
+}, 60_000)
+
+/** an edit the server holds for a press, as it does every one in "ask" */
+const held = (id: string, after: number): Call => ({
+  id,
+  name: 'insert_blank_page',
+  input: { after_page: after },
+  needs_person: true,
+})
+
+/** one turn that waits at its card; answers with what the model was told once `answer` was done */
+async function atTheCard(answer: (app: Awaited<ReturnType<typeof openApp>>) => Promise<void>) {
+  let reread!: (path: string) => void
+  const onReloadRequest = (handler: typeof reread) => {
+    reread = handler
+    return () => {}
+  }
+  const app = await openApp({ onReloadRequest })
+  await app.ask([held('a', 1), held('b', 2)])
+  await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
+  expect(app.text()).toContain('Add content: page 2')
+  expect(app.text()).toContain('Add content: page 3')
+  expect(app.dirty.at(-1)).toBe(false)
+  await answer({ ...app, reread: () => act(async () => reread('/docs/a.pdf')) } as never)
+  await vi.waitFor(() => expect(app.server.sent).toHaveLength(1), LONG)
+  return { app, results: app.server.sent[0]!.results.map((r) => r.content) }
+}
+
+it('edits nothing before the press, and every edit of the card after it', async () => {
+  const { app, results } = await atTheCard(async (app) => {
+    await act(async () => app.button('Change')!.click())
+  })
+
+  // the second still runs: what the first changed is not the person's change
+  expect(results.filter((r) => r.startsWith('Inserted'))).toHaveLength(2)
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
+}, 60_000)
+
+it('edits nothing when the person says no', async () => {
+  const { app, results } = await atTheCard(async (app) => {
+    await act(async () => app.button('Don’t')!.click())
+  })
+
+  expect(results.join()).toMatch(/did not agree/)
+  expect(app.dirty.at(-1)).toBe(false)
+}, 60_000)
+
+it('keeps the card good across a save of the person’s own', async () => {
+  const app = await openApp()
+  await app.ask([ADD_A_PAGE])
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(true), LONG)
+  await app.ask([held('b', 1)])
+  await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
+  await app.press('s')
+  await vi.waitFor(() => expect(app.save).toHaveBeenCalledTimes(1), LONG)
+  await vi.waitFor(() => expect(app.dirty.at(-1)).toBe(false), LONG)
+  await act(async () => app.button('Change')!.click())
+
+  await vi.waitFor(() => expect(app.server.sent).toHaveLength(2), LONG)
+  expect(app.server.sent[1]!.results[0]!.content).toMatch(/^Inserted/)
+}, 60_000)
+
+it('edits nothing when the file was read again while the card waited', async () => {
+  const { app, results } = await atTheCard(async (app) => {
+    await (app as typeof app & { reread(): Promise<void> }).reread()
+    await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
+    await act(async () => app.button('Change')!.click())
+  })
+
+  expect(results.join()).toMatch(/file changed/)
+  expect(app.dirty.at(-1)).toBe(false)
 }, 60_000)
 
 it('flips a picture of the page in the turn’s one step', async () => {

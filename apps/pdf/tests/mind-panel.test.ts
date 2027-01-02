@@ -138,7 +138,8 @@ async function mount(calls: Call[] = [], readOnly = false, extra: Record<string,
   const a = app(extra)
   // a turn with no tool is answered at once
   const first = calls.length ? { frames: [clientTools(1, 1, calls)] } : answer('Xong.')
-  const { host, view } = fakeHost({}, [first])
+  // "auto": an edit runs without a card; the card of "ask" has tests of its own
+  const { host, view } = fakeHost({ mode: { mode: 'auto', ceiling: 'auto' } }, [first])
   host.routes.segments[1] = [answer('Xong.')]
   await act(async () =>
     root!.render(

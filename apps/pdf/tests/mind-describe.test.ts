@@ -1,0 +1,54 @@
+// UNI-3062: what the card of "ask" says before a PDF edit. A deletion is said as one, in a batch
+// too, and a place is a page as the person counts them on screen.
+import { describe, expect, it } from 'vitest'
+import { describeEdit, type DescribeEditDeps } from '../src/renderer/ai/describe-edit'
+import { strings } from '../src/renderer/i18n/strings'
+import { createI18n } from '@genoffice/i18n'
+
+const translate = createI18n(strings)
+const deps: DescribeEditDeps = {
+  lang: 'en',
+  t: (key, params) => translate('en', key, params),
+  pageCount: () => 4,
+  // the third page was dragged to the front
+  pageOrder: () => [2, 0, 1, 3],
+  textInserts: () => [{ id: 't1', input: { pageIndex: 1 } }],
+}
+const said = (name: string, input: Record<string, unknown>): string[] =>
+  describeEdit({ id: 'c', name, input }, deps).map((line) => line.where)
+
+describe('the card of a PDF edit', () => {
+  it('names every deletion of a batch beside what else it does', () => {
+    const ops = [
+      { op: 'rotatePages', pages: [1, 2], dir: 90 },
+      { op: 'deletePage', page: 3 },
+      { op: 'removeMarkup', id: 'm1' },
+    ]
+
+    expect(said('apply_ops', { ops })).toEqual([
+      'Edit content: pages 2-3',
+      'Delete content: page 1',
+      'Delete content',
+    ])
+  })
+
+  it('counts pages as they stand on screen', () => {
+    expect(said('markup_text', { page: 3, text: 'x', type: 'highlight' })).toEqual([
+      'Change formatting: page 1',
+    ])
+    expect(said('delete_inserted_text', { id: 't1' })).toEqual(['Delete content: page 3'])
+    expect(said('extract_pages', { pages: '1-2' })).toEqual(['Create a new file: pages 2-3'])
+  })
+
+  it('says as a deletion what only takes something away', () => {
+    expect(said('edit_text', { page: 1, old_text: 'a', new_text: '' })).toEqual([
+      'Delete content: page 2',
+    ])
+    expect(said('set_watermark', { text: '' })).toEqual(['Delete content: the whole document'])
+    expect(said('set_header_footer', {})).toEqual(['Delete content: the whole document'])
+  })
+
+  it('has a line for a tool it does not know', () => {
+    expect(said('something_new', {})).toEqual(['Edit content'])
+  })
+})

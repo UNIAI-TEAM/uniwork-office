@@ -550,6 +550,9 @@ export const strings = {
       '未保存的修改将先保存到 {name}。将写入的文件：{file}。Ctrl+Z 无法撤销此步骤。',
     aiFileOpInPlaceWarning:
       '未保存的修改将先保存到 {name}。之后可用 Ctrl+Z 撤销页面更改，但无法撤销那次保存。',
+    aiMindOnPage: '{what}：第 {page} 页',
+    aiMindOnPages: '{what}：第 {page} 页',
+    aiMindWholeDocument: '{what}：整个文档',
     aiFileOpConfirm: '确认',
     aiFileOpNewFile: '结果将写入新文件并在新标签页打开；当前文档保留全部页面。',
     aiFileOpPickFolder:
@@ -1047,6 +1050,9 @@ export const strings = {
       'Unsaved edits are saved into {name} first. File written: {file}. Ctrl+Z does not take this back.',
     aiFileOpInPlaceWarning:
       'Unsaved edits are saved into {name} first. Ctrl+Z can take back the page change afterwards, not that save.',
+    aiMindOnPage: '{what}: page {page}',
+    aiMindOnPages: '{what}: pages {page}',
+    aiMindWholeDocument: '{what}: the whole document',
     aiFileOpConfirm: 'Confirm',
     aiFileOpNewFile:
       'The result is written to a new file and opened in a new tab; the current document keeps its pages.',
@@ -1554,6 +1560,9 @@ export const strings = {
       'A mentetlen módosítások először ide mentődnek: {name}. A kiírt fájl: {file}. Ezt a lépést a Ctrl+Z nem vonja vissza.',
     aiFileOpInPlaceWarning:
       'A mentetlen módosítások először ide mentődnek: {name}. A Ctrl+Z utána visszavonhatja az oldalak módosítását, a mentést nem.',
+    aiMindOnPage: '{what}: {page}. oldal',
+    aiMindOnPages: '{what}: {page}. oldal',
+    aiMindWholeDocument: '{what}: a teljes dokumentum',
     aiFileOpConfirm: 'Megerősítés',
     aiFileOpNewFile:
       'Az eredmény új fájlba íródik, és új lapon nyílik meg; az aktuális dokumentum megtartja az oldalait.',
@@ -2062,6 +2071,9 @@ export const strings = {
       'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Tệp được ghi: {file}. Ctrl+Z không lấy lại được bước này.',
     aiFileOpInPlaceWarning:
       'Chỉnh sửa chưa lưu sẽ được lưu vào {name} trước. Sau đó Ctrl+Z lấy lại được thay đổi trang, không lấy lại được lần lưu đó.',
+    aiMindOnPage: '{what}: trang {page}',
+    aiMindOnPages: '{what}: trang {page}',
+    aiMindWholeDocument: '{what}: cả tài liệu',
     aiFileOpConfirm: 'Xác nhận',
     aiFileOpNewFile:
       'Kết quả được ghi vào một tệp mới và mở trong tab mới; tài liệu hiện tại vẫn giữ nguyên các trang.',
@@ -2568,6 +2580,9 @@ export const strings = {
       '未保存の編集は先に {name} に保存されます。書き込まれるファイル: {file}。この操作は Ctrl+Z で元に戻せません。',
     aiFileOpInPlaceWarning:
       '未保存の編集は先に {name} に保存されます。ページの変更は後で Ctrl+Z で元に戻せますが、その保存は戻せません。',
+    aiMindOnPage: '{what}：{page} ページ',
+    aiMindOnPages: '{what}：{page} ページ',
+    aiMindWholeDocument: '{what}：文書全体',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile:
       '結果は新しいファイルに書き出され、新しいタブで開きます。現在の文書のページはそのまま残ります。',
@@ -3071,6 +3086,9 @@ export const strings = {
       '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 기록되는 파일: {file}. 이 단계는 Ctrl+Z로 되돌릴 수 없습니다.',
     aiFileOpInPlaceWarning:
       '저장되지 않은 편집은 먼저 {name}에 저장됩니다. 이후 Ctrl+Z로 페이지 변경은 되돌릴 수 있지만 그 저장은 되돌릴 수 없습니다.',
+    aiMindOnPage: '{what}: {page}쪽',
+    aiMindOnPages: '{what}: {page}쪽',
+    aiMindWholeDocument: '{what}: 문서 전체',
     aiFileOpConfirm: '확인',
     aiFileOpNewFile:
       '결과는 새 파일로 저장되어 새 탭에서 열립니다. 현재 문서의 페이지는 그대로 유지됩니다.',
@@ -3582,6 +3600,9 @@ export const strings = {
       'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Fichier écrit : {file}. Ctrl+Z n’annule pas cette étape.',
     aiFileOpInPlaceWarning:
       'Les modifications non enregistrées sont d’abord enregistrées dans {name}. Ctrl+Z peut ensuite annuler le changement de page, pas cet enregistrement.',
+    aiMindOnPage: '{what} : page {page}',
+    aiMindOnPages: '{what} : pages {page}',
+    aiMindWholeDocument: '{what} : tout le document',
     aiFileOpConfirm: 'Confirmer',
     aiFileOpNewFile:
       'Le résultat est écrit dans un nouveau fichier ouvert dans un nouvel onglet ; le document actuel conserve ses pages.',
@@ -4099,6 +4120,9 @@ export const strings = {
       'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Geschriebene Datei: {file}. Strg+Z nimmt diesen Schritt nicht zurück.',
     aiFileOpInPlaceWarning:
       'Ungespeicherte Änderungen werden zuerst in {name} gespeichert. Strg+Z kann danach die Seitenänderung zurücknehmen, nicht aber dieses Speichern.',
+    aiMindOnPage: '{what}: Seite {page}',
+    aiMindOnPages: '{what}: Seiten {page}',
+    aiMindWholeDocument: '{what}: das ganze Dokument',
     aiFileOpConfirm: 'Bestätigen',
     aiFileOpNewFile:
       'Das Ergebnis wird in eine neue Datei geschrieben und in einem neuen Tab geöffnet; das aktuelle Dokument behält seine Seiten.',
@@ -4613,6 +4637,9 @@ export const strings = {
       'Los cambios sin guardar se guardan primero en {name}. Archivo escrito: {file}. Ctrl+Z no deshace este paso.',
     aiFileOpInPlaceWarning:
       'Los cambios sin guardar se guardan primero en {name}. Después Ctrl+Z puede deshacer el cambio de página, no ese guardado.',
+    aiMindOnPage: '{what}: página {page}',
+    aiMindOnPages: '{what}: páginas {page}',
+    aiMindWholeDocument: '{what}: todo el documento',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'El resultado se escribe en un archivo nuevo que se abre en una pestaña nueva; el documento actual conserva sus páginas.',
@@ -5119,6 +5146,9 @@ export const strings = {
       'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน ไฟล์ที่เขียน: {file} กด Ctrl+Z เพื่อย้อนขั้นตอนนี้ไม่ได้',
     aiFileOpInPlaceWarning:
       'การแก้ไขที่ยังไม่บันทึกจะถูกบันทึกลงใน {name} ก่อน หลังจากนั้น Ctrl+Z ย้อนการเปลี่ยนหน้าได้ แต่ย้อนการบันทึกนั้นไม่ได้',
+    aiMindOnPage: '{what}: หน้า {page}',
+    aiMindOnPages: '{what}: หน้า {page}',
+    aiMindWholeDocument: '{what}: ทั้งเอกสาร',
     aiFileOpConfirm: 'ยืนยัน',
     aiFileOpNewFile:
       'ผลลัพธ์จะถูกเขียนเป็นไฟล์ใหม่และเปิดในแท็บใหม่ เอกสารปัจจุบันยังคงหน้าทั้งหมดไว้',
@@ -5625,6 +5655,9 @@ export const strings = {
       'Perubahan yang belum disimpan disimpan dulu ke {name}. Berkas yang ditulis: {file}. Ctrl+Z tidak membatalkan langkah ini.',
     aiFileOpInPlaceWarning:
       'Perubahan yang belum disimpan disimpan dulu ke {name}. Setelah itu Ctrl+Z bisa membatalkan perubahan halaman, bukan penyimpanan tersebut.',
+    aiMindOnPage: '{what}: halaman {page}',
+    aiMindOnPages: '{what}: halaman {page}',
+    aiMindWholeDocument: '{what}: seluruh dokumen',
     aiFileOpConfirm: 'Konfirmasi',
     aiFileOpNewFile:
       'Hasilnya ditulis ke berkas baru dan dibuka di tab baru; dokumen saat ini tetap mempertahankan halamannya.',
@@ -6135,6 +6168,9 @@ export const strings = {
       'Несохранённые изменения сначала сохраняются в {name}. Записываемый файл: {file}. Ctrl+Z не отменяет этот шаг.',
     aiFileOpInPlaceWarning:
       'Несохранённые изменения сначала сохраняются в {name}. Потом Ctrl+Z может отменить изменение страниц, но не это сохранение.',
+    aiMindOnPage: '{what}: страница {page}',
+    aiMindOnPages: '{what}: страницы {page}',
+    aiMindWholeDocument: '{what}: весь документ',
     aiFileOpConfirm: 'Подтвердить',
     aiFileOpNewFile:
       'Результат записывается в новый файл и открывается в новой вкладке; текущий документ сохраняет свои страницы.',
@@ -6639,6 +6675,9 @@ export const strings = {
       'تُحفظ التعديلات غير المحفوظة أولاً في {name}. الملف المكتوب: {file}. لا يمكن لـ Ctrl+Z التراجع عن هذه الخطوة.',
     aiFileOpInPlaceWarning:
       'تُحفظ التعديلات غير المحفوظة أولاً في {name}. يمكن لـ Ctrl+Z بعد ذلك التراجع عن تغيير الصفحات، لا عن ذلك الحفظ.',
+    aiMindOnPage: '{what}: الصفحة {page}',
+    aiMindOnPages: '{what}: الصفحات {page}',
+    aiMindWholeDocument: '{what}: المستند كله',
     aiFileOpConfirm: 'تأكيد',
     aiFileOpNewFile:
       'تُكتب النتيجة في ملف جديد ويُفتح في علامة تبويب جديدة؛ ويحتفظ المستند الحالي بصفحاته.',
@@ -7146,6 +7185,9 @@ export const strings = {
       'As alterações não salvas são salvas primeiro em {name}. Arquivo gravado: {file}. Ctrl+Z não desfaz esta etapa.',
     aiFileOpInPlaceWarning:
       'As alterações não salvas são salvas primeiro em {name}. Depois, Ctrl+Z pode desfazer a mudança de página, não esse salvamento.',
+    aiMindOnPage: '{what}: página {page}',
+    aiMindOnPages: '{what}: páginas {page}',
+    aiMindWholeDocument: '{what}: o documento inteiro',
     aiFileOpConfirm: 'Confirmar',
     aiFileOpNewFile:
       'O resultado é gravado em um novo arquivo e aberto em uma nova aba; o documento atual mantém suas páginas.',
@@ -7662,6 +7704,9 @@ export const strings = {
       'Le modifiche non salvate vengono prima salvate in {name}. File scritto: {file}. Ctrl+Z non annulla questo passaggio.',
     aiFileOpInPlaceWarning:
       'Le modifiche non salvate vengono prima salvate in {name}. Dopo, Ctrl+Z può annullare la modifica delle pagine, non quel salvataggio.',
+    aiMindOnPage: '{what}: pagina {page}',
+    aiMindOnPages: '{what}: pagine {page}',
+    aiMindWholeDocument: '{what}: l’intero documento',
     aiFileOpConfirm: 'Conferma',
     aiFileOpNewFile:
       'Il risultato viene scritto in un nuovo file aperto in una nuova scheda; il documento attuale conserva le sue pagine.',
@@ -8173,6 +8218,9 @@ export const strings = {
       'Niezapisane zmiany zostaną najpierw zapisane w {name}. Zapisywany plik: {file}. Ctrl+Z nie cofa tego kroku.',
     aiFileOpInPlaceWarning:
       'Niezapisane zmiany zostaną najpierw zapisane w {name}. Potem Ctrl+Z może cofnąć zmianę stron, ale nie ten zapis.',
+    aiMindOnPage: '{what}: strona {page}',
+    aiMindOnPages: '{what}: strony {page}',
+    aiMindWholeDocument: '{what}: cały dokument',
     aiFileOpConfirm: 'Potwierdź',
     aiFileOpNewFile:
       'Wynik zostanie zapisany w nowym pliku i otwarty w nowej karcie; bieżący dokument zachowa swoje strony.',
@@ -8682,6 +8730,9 @@ export const strings = {
       'Neuložené úpravy se nejprve uloží do {name}. Zapisovaný soubor: {file}. Ctrl+Z tento krok nevrátí.',
     aiFileOpInPlaceWarning:
       'Neuložené úpravy se nejprve uloží do {name}. Ctrl+Z pak může vrátit změnu stránek, ale ne toto uložení.',
+    aiMindOnPage: '{what}: strana {page}',
+    aiMindOnPages: '{what}: strany {page}',
+    aiMindWholeDocument: '{what}: celý dokument',
     aiFileOpConfirm: 'Potvrdit',
     aiFileOpNewFile:
       'Výsledek se zapíše do nového souboru a otevře na nové kartě; aktuální dokument si své stránky ponechá.',
@@ -9193,6 +9244,9 @@ export const strings = {
       'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Geschreven bestand: {file}. Ctrl+Z draait deze stap niet terug.',
     aiFileOpInPlaceWarning:
       'Niet-opgeslagen wijzigingen worden eerst opgeslagen in {name}. Daarna kan Ctrl+Z de paginawijziging terugdraaien, niet dat opslaan.',
+    aiMindOnPage: '{what}: pagina {page}',
+    aiMindOnPages: '{what}: pagina’s {page}',
+    aiMindWholeDocument: '{what}: het hele document',
     aiFileOpConfirm: 'Bevestigen',
     aiFileOpNewFile:
       "Het resultaat wordt naar een nieuw bestand geschreven en in een nieuw tabblad geopend; het huidige document behoudt zijn pagina's.",
@@ -9703,6 +9757,9 @@ export const strings = {
       'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Fail yang ditulis: {file}. Ctrl+Z tidak membuat asal langkah ini.',
     aiFileOpInPlaceWarning:
       'Perubahan yang belum disimpan akan disimpan dahulu ke {name}. Selepas itu Ctrl+Z boleh membuat asal perubahan halaman, bukan simpanan itu.',
+    aiMindOnPage: '{what}: halaman {page}',
+    aiMindOnPages: '{what}: halaman {page}',
+    aiMindWholeDocument: '{what}: seluruh dokumen',
     aiFileOpConfirm: 'Sahkan',
     aiFileOpNewFile:
       'Hasilnya ditulis ke fail baharu dan dibuka dalam tab baharu; dokumen semasa mengekalkan halamannya.',
@@ -10201,6 +10258,9 @@ export const strings = {
       'שינויים שלא נשמרו יישמרו קודם ב-{name}. הקובץ שנכתב: {file}. Ctrl+Z לא מבטל את השלב הזה.',
     aiFileOpInPlaceWarning:
       'שינויים שלא נשמרו יישמרו קודם ב-{name}. אחר כך Ctrl+Z יכול לבטל את שינוי העמודים, אבל לא את השמירה הזו.',
+    aiMindOnPage: '{what}: עמוד {page}',
+    aiMindOnPages: '{what}: עמודים {page}',
+    aiMindWholeDocument: '{what}: כל המסמך',
     aiFileOpConfirm: 'אישור',
     aiFileOpNewFile: 'התוצאה נכתבת לקובץ חדש ונפתחת בכרטיסייה חדשה; המסמך הנוכחי שומר על עמודיו.',
     aiFileOpPickFolder:
@@ -10701,6 +10761,9 @@ export const strings = {
       'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। लिखी जाने वाली फ़ाइल: {file}। Ctrl+Z इस चरण को पूर्ववत नहीं करता।',
     aiFileOpInPlaceWarning:
       'असहेजे गए बदलाव पहले {name} में सहेजे जाते हैं। उसके बाद Ctrl+Z पृष्ठ का बदलाव पूर्ववत कर सकता है, वह सहेजना नहीं।',
+    aiMindOnPage: '{what}: पृष्ठ {page}',
+    aiMindOnPages: '{what}: पृष्ठ {page}',
+    aiMindWholeDocument: '{what}: पूरा दस्तावेज़',
     aiFileOpConfirm: 'पुष्टि करें',
     aiFileOpNewFile:
       'परिणाम एक नई फ़ाइल में लिखा जाएगा और नए टैब में खुलेगा; वर्तमान दस्तावेज़ के पृष्ठ यथावत रहेंगे।',
@@ -11195,6 +11258,9 @@ export const strings = {
       '未儲存的修改會先儲存到 {name}。將寫入的檔案：{file}。Ctrl+Z 無法復原此步驟。',
     aiFileOpInPlaceWarning:
       '未儲存的修改會先儲存到 {name}。之後可用 Ctrl+Z 復原頁面變更，但無法復原那次儲存。',
+    aiMindOnPage: '{what}：第 {page} 頁',
+    aiMindOnPages: '{what}：第 {page} 頁',
+    aiMindWholeDocument: '{what}：整份文件',
     aiFileOpConfirm: '確認',
     aiFileOpNewFile: '結果將寫入新檔案並在新分頁開啟；目前文件保留全部頁面。',
     aiFileOpPickFolder:
