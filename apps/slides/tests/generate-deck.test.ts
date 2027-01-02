@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   createSlidesSkill,
+  newSkillState,
   MAX_APPROX_PAGES,
   type DeckAccess,
 } from '../src/renderer/ai/slides-skill'
@@ -274,6 +275,39 @@ describe('generate_deck local page generation (cloud/gsk unavailable)', () => {
     expect(res.output).toContain('3/3')
     expect(landOrder[2]).toContain('insert@1:')
     expect(landOrder[2]).toContain('PAGE2')
+  })
+
+  it('a page made again in the retry round is not written after Stop', async () => {
+    const { access, localPageCalls, landOrder } = makeAccess({
+      cloudEnabled: false,
+      failAttempts: { 2: 2 },
+    })
+    const stop = new AbortController()
+    const write = access.generatePageLocal!
+    access.generatePageLocal = async (args) => {
+      const page = await write(args)
+      if (localPageCalls.length === 5) stop.abort()
+      return page
+    }
+    await createSlidesSkill(access).executeTool(deckCall(3), stop.signal)
+    expect(localPageCalls).toHaveLength(5)
+    expect(landOrder).toHaveLength(2)
+  })
+
+  it('what it reports after its conversation ended goes nowhere', async () => {
+    const { access } = makeAccess({ cloudEnabled: false })
+    let conversation = newSkillState()
+    const reported: string[] = []
+    access.onProgress = (event) => void reported.push(event.stage)
+    const write = access.generatePageLocal!
+    access.generatePageLocal = async (args) => {
+      conversation = newSkillState()
+      reported.length = 0
+      return write(args)
+    }
+    await createSlidesSkill(access, () => conversation).executeTool(deckCall(3))
+    expect(reported).toEqual([])
+    expect(conversation).toEqual(newSkillState())
   })
 
   it("local image download failures surface in the tool output with the page's number", async () => {

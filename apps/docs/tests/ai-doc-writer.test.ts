@@ -264,7 +264,7 @@ describe('AiPanel document writer', () => {
     Element.prototype.scrollTo ??= () => {}
     const container = document.createElement('div')
     const root = createRoot(container)
-    ackUniworkDisclosureInFile('local')
+    ackUniworkDisclosureInFile()
     try {
       await act(async () => {
         root.render(

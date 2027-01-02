@@ -76,6 +76,11 @@ export interface UniworkCloudStatusSnapshot {
   orgId?: string | null
   /** Selected organization display name (interpolated into `aiUniworkDisclosure` `{org}`). */
   orgName?: string | null
+  /**
+   * The host knows it cannot name the account and the organization (a web frame its server tells
+   * neither): no confirmation can be kept, and there is nothing to wait for.
+   */
+  identityUnavailable?: boolean
 }
 
 /** what a preload exposes to its renderer as window.uniworkCloudStatus */
@@ -160,5 +165,6 @@ export function parseUniworkCloudStatusSnapshot(
     accountId,
     orgId,
     orgName,
+    ...(r.identityUnavailable === true ? { identityUnavailable: true } : {}),
   }
 }

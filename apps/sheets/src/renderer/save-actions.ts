@@ -740,6 +740,7 @@ export async function handleSave(
     // message (and are asked again next time instead of being remembered).
     if (!confirmedCsvSaves.has(csvPath)) {
       const choice = await window.desktopApi.confirmCsvSave()
+      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       if (choice === 'cancel') {
         ctx.setMessage(t('appSaveCanceled'))
         return { ok: false }
@@ -899,7 +900,10 @@ export async function handleSave(
       slicerState: hasShifts ? null : slicerState,
       externalLinkOps,
     })
-    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+    if (ctx.lazyWorkbookRef.current !== state) {
+      if (!result.canceled) closeSaved(result.file)
+      return { ok: false }
+    }
     if (result.canceled) {
       if (result.csvSaveAsPath !== undefined) {
         // The user picked CSV in the Save As dialog: no xlsx was written —
@@ -988,7 +992,10 @@ export async function handleSave(
         // link ops rode with the first phase; a second phase carries none
         externalLinkOps: null,
       })
-      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+      if (ctx.lazyWorkbookRef.current !== state) {
+        closeSaved(second.canceled ? result.file : second.file)
+        return { ok: false }
+      }
       if (second.canceled) {
         ctx.stashViewRestore(viewAtSave)
         if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, result.file))) {
@@ -1006,7 +1013,12 @@ export async function handleSave(
       if (!quiet) showToast(saved)
       return { ok: true, ...(second.file.path !== undefined ? { path: second.file.path } : {}) }
     } catch (error: unknown) {
-      if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+      if (ctx.lazyWorkbookRef.current !== state) {
+        // a reopen that threw may have put this very session in place already
+        if (ctx.lazyWorkbookRef.current?.file.sessionId !== result.file.sessionId)
+          closeSaved(result.file)
+        return { ok: false }
+      }
       ctx.stashViewRestore(viewAtSave)
       if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, result.file))) {
         return { ok: false }
@@ -1028,6 +1040,12 @@ export async function handleSave(
     if (!quiet) showToast(failed, 'error')
     return { ok: false, error: message || failed }
   }
+}
+
+/// Another workbook was opened during the save: nobody else knows the session
+/// that main opened over the saved file.
+export function closeSaved(file: WorkbookFile): void {
+  void window.desktopApi.closeWorkbook(file.sessionId).catch(() => undefined)
 }
 
 /// Cells edited while the save IPC was in flight were not in the request;

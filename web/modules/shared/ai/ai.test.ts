@@ -1343,8 +1343,12 @@ describe('UniWork AI on the web (G6-05)', () => {
       expect(await bridge!.get()).toMatchObject(status)
       expect(pushed.at(-1)).toMatchObject(status)
       off()
-      // no account or organization: the panels keep their own disclosure identity
-      expect(await bridge!.get()).not.toHaveProperty('accountId', expect.any(String))
+      // this session names neither: nothing to keep a confirmation under, and nothing to wait for
+      expect(await bridge!.get()).toMatchObject({
+        accountId: null,
+        orgId: null,
+        identityUnavailable: true,
+      })
     })
 
     it('a listener subscribed before the first GET cloud hears the credits on its first call', async () => {
@@ -1625,59 +1629,72 @@ describe('UniWork AI on the web (G6-05)', () => {
       ).toBe('aiErrUnavailable')
     })
 
-    it('exposes uniworkIdentity from session and GET cloud org_id / org_name, and falls back orgName to UniWork instead of raw documentId (RF1-17)', async () => {
-      const { fetch } = recorder(() =>
-        jsonResponse(200, {
-          ...CLOUD,
-          org_id: 'org-cloud-1',
-          org_name: 'UniWork Org',
-        }),
-      )
+    /** the identity the panels read off the window bridge, for the Mind notice */
+    async function frameIdentity(
+      session: Record<string, unknown>,
+      cloud: Record<string, unknown> = {},
+    ): Promise<unknown> {
+      const { fetch } = recorder(() => jsonResponse(200, { ...CLOUD, ...cloud }))
       const ai = createWebAi({
         port: {
           whenInitialized: async () => ({
             documentId: 'doc-42',
             workspaceId: 'ws-1',
             apiBase: 'https://app.test/api/v1',
-            capabilities: { ai: true, uniworkAi: true, webSearch: true },
-            user: { id: 'user-7', displayName: 'Alice' },
+            capabilities: { uniworkAi: true },
+            ...session,
           }),
           ...tokens(),
         },
-        capabilities: { ai: true, uniworkAi: true, webSearch: true },
+        capabilities: { ai: true, uniworkAi: true },
         fetch,
         origin: ORIGIN,
       })
       await ai.state(true)
-      expect(ai.uniworkIdentity()).toEqual({
-        account: 'user-7',
-        org: 'org-cloud-1',
-        orgName: 'UniWork Org',
-        document: 'doc-42',
-      })
+      return windowCloudStatus()!.get()
+    }
 
-      // UniWork-only frame without cloud tools does not fetch GET /cloud; orgName must not fall back to raw documentId
-      const uniworkOnly = createWebAi({
-        port: {
-          whenInitialized: async () => ({
-            documentId: 'doc-raw-uuid-99',
-            apiBase: 'https://app.test/api/v1',
-            capabilities: { ai: false, uniworkAi: true },
-            user: { id: 'user-9', displayName: 'Bob' },
-          }),
-          ...tokens(),
-        },
-        capabilities: { ai: false, uniworkAi: true },
-        fetch,
-        origin: ORIGIN,
+    it('names the account and the organization once the server does', async () => {
+      const named = { org_id: 'org-1', org_name: 'Org One' }
+      expect(
+        await frameIdentity({ user: { id: 'user-7', displayName: 'Alice' } }, named),
+      ).toMatchObject({ accountId: 'user-7', orgId: 'org-1', orgName: 'Org One' })
+      // no user in the session: the recovery scope holds the user id
+      const recovery = { scope: 'user-8:doc-42' }
+      expect(await frameIdentity({ recovery }, named)).toMatchObject({
+        accountId: 'user-8',
+        orgId: 'org-1',
       })
-      await uniworkOnly.active()
-      expect(uniworkOnly.uniworkIdentity()).toEqual({
-        account: 'user-9',
-        org: 'doc-raw-uuid-99',
-        orgName: 'UniWork',
-        document: 'doc-raw-uuid-99',
-      })
+    })
+
+    // protocol README: the user is the part before the LAST colon
+    it.each([
+      ['team:alice:d1', 'team:alice'],
+      ['team:bob:d2', 'team:bob'],
+    ])('reads the whole user id out of the scope %s', async (scope, account) => {
+      expect(
+        await frameIdentity({ recovery: { scope } }, { org_id: 'org-1', org_name: 'Org One' }),
+      ).toMatchObject({ accountId: account, orgId: 'org-1' })
+    })
+
+    it.each(['loose', 'team:alice:', 'team:alice: ', ':d1', ' :d1'])(
+      'takes no account from a scope that does not fit: %s',
+      async (scope) => {
+        expect(await frameIdentity({ recovery: { scope } }, { org_id: 'org-1' })).toMatchObject({
+          accountId: null,
+          identityUnavailable: true,
+        })
+      },
+    )
+
+    it('never stands a name, a workspace or a document in for the account or the organization', async () => {
+      const unnamed = { accountId: null, orgId: null, identityUnavailable: true }
+      expect(await frameIdentity({ user: { id: 'user-9', displayName: 'Bob' } })).toMatchObject(
+        unnamed,
+      )
+      expect(
+        await frameIdentity({ user: { displayName: 'Bob' } }, { org_id: 'org-1' }),
+      ).toMatchObject(unnamed)
     })
   })
 })

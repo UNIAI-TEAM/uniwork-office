@@ -13,6 +13,7 @@ export const nl = {
   // S8 disclosure
   aiUniworkDisclosure:
     'Mind leest wat er in dit document geopend is, inclusief niet-opgeslagen wijzigingen, en stuurt het naar UniWork en de modelprovider om te antwoorden. Elke run gebruikt AI-credits van {org}. Mind slaat nooit voor je op: controleer en druk dan op Opslaan.',
+  aiUniworkItsOrg: 'de organisatie van dit document',
   aiUniworkDisclosureLabel: 'Wat Mind ontvangt',
   aiUniworkDisclosureShort:
     'Stuurt geopende inhoud (ook niet-opgeslagen) naar UniWork · credits van {org}',
