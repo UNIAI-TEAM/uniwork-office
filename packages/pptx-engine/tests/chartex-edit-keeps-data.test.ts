@@ -94,3 +94,35 @@ describe('a chartEx layout that reads one series', () => {
     expect(editChartElement(after, 0, chartOf(after).id, { kind: 'waterfall' })).toBe(false)
   })
 })
+
+const pointColor = (xml: string) =>
+  xml.replace(
+    '</cx:txData></cx:tx>',
+    '</cx:txData></cx:tx><cx:dataPt idx="1"><cx:spPr><a:solidFill><a:srgbClr val="FF0000"/>' +
+      '</a:solidFill></cx:spPr></cx:dataPt>',
+  )
+
+describe.each(['treemap', 'sunburst', 'waterfall', 'funnel'] as const)(
+  'a %s with a point colour set by the file',
+  (kind) => {
+    it.each([
+      ['new data', { categories: CATEGORIES, series: ONE }],
+      ['a colour scheme', { colorScheme: ['#00FF00'] }],
+      ['another type', { kind: kind === 'treemap' ? 'sunburst' : 'treemap' }],
+      ['a point colour', { pointColors: { 0: { 0: '#0000FF' } } }],
+    ] as const)('refuses %s, which would drop it', async (_what, patch) => {
+      const opened = await reshaped(await deck(kind), pointColor)
+      const before = await savedPart(opened)
+      expect(before).toContain('<a:srgbClr val="FF0000"/>')
+      const id = chartOf(opened).id
+      expect(editChartElement(opened, 0, id, structuredClone(patch) as never)).toBe(false)
+      expect(await savedPart(opened)).toBe(before)
+    })
+
+    it('is renamed with the colour kept', async () => {
+      const opened = await reshaped(await deck(kind), pointColor)
+      expect(editChartElement(opened, 0, chartOf(opened).id, { title: 'Renamed' })).toBe(true)
+      expect(await savedPart(opened)).toContain('<a:srgbClr val="FF0000"/>')
+    })
+  },
+)
