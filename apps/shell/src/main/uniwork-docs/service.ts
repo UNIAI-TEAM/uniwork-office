@@ -209,6 +209,7 @@ import {
   type ParkedStore,
 } from '../uniwork-sync/queue/parked'
 import { SIGN_OUT_RECEIPT_WAIT_MS } from '../uniwork-sync/queue/limits'
+import { SWITCH_WAIT_MS, waitLimit } from './wait-limit'
 import {
   QueueDispatcher,
   type QueueCapabilityRead,
@@ -544,6 +545,8 @@ export interface UniworkDocsServiceDeps {
   /** SIZE-F1: overrides `documents.limits` (`GET /api/v1/config`); a test seam */
   limits?: () => Promise<DocumentLimits> | DocumentLimits
   sleep?(ms: number): Promise<void>
+  /** how long a switch waits for the account that left; SWITCH_WAIT_MS without it */
+  switchWaitMs?: number
   now?(): number
   /**
    * SAVE-01 r2 (S01-R1-1): how long a first save waits for the editor's own
@@ -3590,6 +3593,12 @@ export class UniworkDocsService {
     // d5-1: an account switch is already effective, so a refused park cannot
     // abort it; an explicit sign-out keeps the folder and aborts instead
     const switching = options?.switch === true
+    // A disk or a store that hangs holds up a sign-out, which can be called off.
+    // A switch has happened: after the limit the next account gets its window, and
+    // what could not be parked stays in the folder of its owner (`lateKeys`).
+    const switchWait = switching ? (this.deps.switchWaitMs ?? SWITCH_WAIT_MS) : null
+    const limit = waitLimit(switchWait)
+    const lateKeys = new Set<string>()
     const scopeToken = `${target.deploymentId}/${target.accountId}`
     const keystoreLocked = this.storeLocked()
     // d7-2/d1-3: what the plan of THIS scope just counted as RAM-only is not
@@ -3613,7 +3622,7 @@ export class UniworkDocsService {
     if (this.queuePass) savingPromises.push(this.queuePass.catch(() => undefined))
     let hasInFlightRecord = false
     const open = !keystoreLocked
-      ? await this.openStoreOf(target)
+      ? ((await limit.within(this.openStoreOf(target))) ?? ({ kind: 'no_session' } as const))
       : ({ kind: 'keystore_locked' } as const)
     const intents =
       open.kind === 'ok' ? createIntentStore(open.records(INTENT_STORE_REGISTRATION.name)) : null
@@ -3628,12 +3637,14 @@ export class UniworkDocsService {
         savingPromises.push(this.coordinator.settled(path).catch(() => undefined))
       }
       if (intents) {
-        const stored = await intents.read(key, {
-          orgId: binding.orgId,
-          workspaceId: binding.workspaceId,
-          baseVersion: binding.baseVersion,
-          length: 0,
-        })
+        const stored = await limit.within(
+          intents.read(key, {
+            orgId: binding.orgId,
+            workspaceId: binding.workspaceId,
+            baseVersion: binding.baseVersion,
+            length: 0,
+          }),
+        )
         if (
           stored &&
           (stored.intent.state === 'validating' ||
@@ -3648,14 +3659,14 @@ export class UniworkDocsService {
     if (savingPromises.length > 0 || hasInFlightRecord) {
       onWaiting?.()
       this.deps.pushSignOutProgress?.({ phase: 'waiting' })
-      if (savingPromises.length > 0) {
-        await Promise.race([Promise.all(savingPromises), this.sleepMs(SIGN_OUT_RECEIPT_WAIT_MS)])
-      } else {
-        await this.sleepMs(SIGN_OUT_RECEIPT_WAIT_MS)
-      }
+      const receipt = this.sleepMs(SIGN_OUT_RECEIPT_WAIT_MS)
+      // a limit of its own: an upload that takes long says nothing of the store
+      await waitLimit(switchWait).within(
+        savingPromises.length > 0 ? Promise.race([Promise.all(savingPromises), receipt]) : receipt,
+      )
     }
     if (this.pendingApplyRecords.size > 0) {
-      await Promise.all(this.pendingApplyRecords.keys())
+      await limit.within(Promise.all(this.pendingApplyRecords.keys()))
     }
 
     // Mark the queue session dead so any late HTTP response writes nothing.
@@ -3675,12 +3686,14 @@ export class UniworkDocsService {
         const binding = await this.store.readDir(dir)
         if (!binding) continue
         const key = basename(dir)
-        const stored = await intents.read(key, {
-          orgId: binding.orgId,
-          workspaceId: binding.workspaceId,
-          baseVersion: binding.baseVersion,
-          length: 0,
-        })
+        const stored = await limit.within(
+          intents.read(key, {
+            orgId: binding.orgId,
+            workspaceId: binding.workspaceId,
+            baseVersion: binding.baseVersion,
+            length: 0,
+          }),
+        )
         if (
           stored &&
           (stored.intent.state === 'validating' ||
@@ -3693,7 +3706,7 @@ export class UniworkDocsService {
             reconcileSince: stored.intent.reconcileSince ?? now,
             updatedAt: now,
           }
-          await intents.put(key, reconciled, stored.payload)
+          await limit.within(intents.put(key, reconciled, stored.payload))
         }
       }
     }
@@ -3710,27 +3723,36 @@ export class UniworkDocsService {
     const captureFailedKeys = new Set<string>()
     const lostKeys = new Set<string>()
     let parked: ParkedStore | null = null
-    if (!keystoreLocked && open.kind === 'ok' && intents) {
-      const store = createParkedStore(open.records(PARKED_STORE_REGISTRATION.name))
+    if (!keystoreLocked && (open.kind === 'ok' || limit.passed)) {
+      const store =
+        open.kind === 'ok' ? createParkedStore(open.records(PARKED_STORE_REGISTRATION.name)) : null
       parked = store
       const parkBytes = async (
         key: string,
         binding: Binding,
         bytes: Uint8Array,
       ): Promise<boolean> => {
+        const dirty: Binding = {
+          ...binding,
+          state: 'dirty',
+          minStoreLevel: APP_STORE_LEVEL,
+          minAppVersion: this.buildVersion(),
+        }
         try {
-          const res = await store.park({
-            documentKey: key,
-            binding: {
-              ...binding,
-              state: 'dirty',
-              minStoreLevel: APP_STORE_LEVEL,
-              minAppVersion: this.buildVersion(),
-            },
-            bytes,
-            parkedAt: this.nowIso(),
-          })
-          return res === 'ok'
+          const res =
+            store && !limit.passed
+              ? await limit.within(
+                  store.park({ documentKey: key, binding: dirty, bytes, parkedAt: this.nowIso() }),
+                )
+              : undefined
+          if (res !== undefined) return res === 'ok'
+          // not refused, only late: nothing of it is lost while its folder stays
+          lateKeys.add(key)
+          await this.store.write(
+            this.store.dirFor(target.deploymentId, target.accountId, key),
+            dirty,
+          )
+          return true
         } catch {
           return false
         }
@@ -3849,13 +3871,17 @@ export class UniworkDocsService {
           continue
         }
         if (!diskBytes || diskHash === null) continue
-        const stored = await intents.read(key, {
-          orgId: binding.orgId,
-          workspaceId: binding.workspaceId,
-          baseVersion: binding.baseVersion,
-          length: diskBytes.byteLength,
-        })
-        const hasActiveIntent = stored !== null && !isTerminalQueueState(stored.intent.state)
+        const stored = await limit.within(
+          intents
+            ? intents.read(key, {
+                orgId: binding.orgId,
+                workspaceId: binding.workspaceId,
+                baseVersion: binding.baseVersion,
+                length: diskBytes.byteLength,
+              })
+            : Promise.resolve(null),
+        )
+        const hasActiveIntent = !!stored && !isTerminalQueueState(stored.intent.state)
         const needsPark =
           diskHash !== binding.baseChecksum ||
           KEEP_LOCAL_STATES.has(binding.state) ||
@@ -3882,7 +3908,7 @@ export class UniworkDocsService {
     // folders still go below: every dirty or keep-local copy is lost and is
     // counted, so the notice tells it. A locked keychain of the live session is
     // already counted by the plan as RAM-only content.
-    if (switching && !parked && !keystoreLocked) {
+    if (switching && !parked && !keystoreLocked && !limit.passed) {
       for (const dir of dirs) {
         if (this.store.newerStoreIn(dir)) continue
         const binding = await this.store.readDir(dir)
@@ -3928,7 +3954,7 @@ export class UniworkDocsService {
     const deletedPaths = new Set<string>()
     const originalsTargets = new Map<string, { path: string; baseChecksum?: string }>()
     for (const dir of scopeWorkingCopyDirs(this.store.root, target)) {
-      if (this.store.newerStoreIn(dir) || parkFailedDirs.has(dir)) {
+      if (this.store.newerStoreIn(dir) || parkFailedDirs.has(dir) || lateKeys.has(basename(dir))) {
         keptDirs.add(dir)
         continue
       }
@@ -3944,7 +3970,9 @@ export class UniworkDocsService {
     // be-8: recovery copies of a path whose folder is already gone have no
     // folder left to walk; the parked records and the owner's still-open paths
     // are the only names that can still find them
-    for (const path of await this.sweepRecoveryPaths(target, parked)) {
+    for (const path of (await limit.within(this.sweepRecoveryPaths(target, parked))) ?? []) {
+      // a kept folder keeps its recovery copy: that may be the newest of it
+      if (lateKeys.has(basename(dirname(path)))) continue
       deletedPaths.add(path)
       if (!originalsTargets.has(path)) originalsTargets.set(path, { path })
     }
@@ -4000,10 +4028,15 @@ export class UniworkDocsService {
     this.coordinator.resetSessionWarnings()
 
     // Step 6: lock the encrypted store for this scope
-    await this.deps.syncStore?.lock({
-      deploymentId: target.deploymentId,
-      accountId: target.accountId,
-    })
+    // (locked from the call on; what it waits for are the writes under way)
+    await limit.within(
+      Promise.resolve(
+        this.deps.syncStore?.lock({
+          deploymentId: target.deploymentId,
+          accountId: target.accountId,
+        }),
+      ),
+    )
     this.syncOpen = null
     this.storeOpenKind = 'unknown'
     const captureFailed = [...captureFailedKeys]

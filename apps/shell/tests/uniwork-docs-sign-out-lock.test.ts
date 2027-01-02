@@ -146,6 +146,7 @@ function setup(
     closeNow?: boolean
     /** runs while a write of the sync store has its temp file and not yet its record */
     storeWriting?: (tempFile: string) => Promise<void>
+    switchWaitMs?: number
   } = {},
 ) {
   const statuses: UniworkDocStatus[] = []
@@ -279,6 +280,7 @@ function setup(
     applyProfile: () => ({ ok: true, profile }),
     ui,
     sleep,
+    ...(opts.switchWaitMs === undefined ? {} : { switchWaitMs: opts.switchWaitMs }),
     now: () => 1_700_000_000_000,
   })
 
@@ -899,6 +901,112 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
     }
     expect(await writing).toEqual({ kind: 'interrupted' })
     expect(await locking).toEqual({ ok: true, captureFailed: [] })
+  })
+
+  describe('a switch while the disk hangs on a write of the store', () => {
+    const OTHER = '01J8X4DOCSHEET0000000000'
+    const LIMIT = 300
+
+    /** acc_1 types in one document and has unsaved bytes in another; then acc_2 is signed in */
+    async function switchOver(hangs: (tempFile: string) => boolean) {
+      const typed = seedWorkingCopy({ state: 'saved' })
+      const waiting = seedWorkingCopy({
+        docId: OTHER,
+        name: 'Budget.xlsx',
+        format: 'xlsx',
+        bytes: 'cells not sent yet',
+        baseBytes: 's1',
+      })
+      const clean = seedWorkingCopy({ docId: '01J8X4DOCCLEAN0000000000', state: 'saved' })
+      const ctx = setup({
+        openPaths: [typed, waiting, clean],
+        closeNow: true,
+        switchWaitMs: LIMIT,
+        storeWriting: (file) => (hangs(file) ? new Promise(() => {}) : Promise.resolve()),
+        requestModuleSave: (path) => {
+          writeFileSync(path, 'typed just before the switch')
+          return true
+        },
+      })
+      ctx.service.noteEditorDirty(typed, true)
+      const noticeSwitchLoss = vi.fn()
+      const boundary = new AccountBoundary({
+        root: join(dir, 'uniwork-documents'),
+        openPaths: () => [...ctx.openSet],
+        closeDocument: async () => false,
+        confirmClose: async () => true,
+        closeNow: (p) => ctx.openSet.delete(p),
+        aiHistoryPaths: () => [],
+        forgetAiHistory: () => undefined,
+        forgetLocks: () => undefined,
+        closeConflictPrompt: () => undefined,
+        planSignOut: (owner) => ctx.service.signOutPlan(owner),
+        noticeSwitchLoss,
+        lockSession: async (owner, onWaiting, options) => {
+          const res = await ctx.service.lockSession(owner, onWaiting, options)
+          return { ok: res.ok, lost: res.lost?.length ?? 0 }
+        },
+      })
+      await boundary.enforce(ownerA)
+      ctx.setAccount('acc_2')
+      ctx.service.noteSessionIdentity()
+      const over = boundary.enforce({ deploymentId: 'default', accountId: 'acc_2' })
+      const ended = await Promise.race([
+        over.then(() => 'switched'),
+        new Promise((resolve) => setTimeout(() => resolve('still waiting'), LIMIT + 3_000)),
+      ])
+      return { ctx, typed, waiting, clean, ended, noticeSwitchLoss }
+    }
+
+    it('the next account sees none of its tabs, and nothing of it is lost', async () => {
+      const over = await switchOver(() => true)
+      expect(over.ended).toBe('switched')
+      expect([...over.ctx.openSet]).toEqual([])
+      // in the folders of their owner, as unsaved work
+      expect(readFileSync(over.typed, 'utf8')).toBe('typed just before the switch')
+      expect(readFileSync(over.waiting, 'utf8')).toBe('cells not sent yet')
+      for (const id of [DOC, OTHER]) {
+        const binding = JSON.parse(readFileSync(join(docDir(id), BINDING_FILE), 'utf8'))
+        expect(JSON.stringify(binding)).toContain('dirty')
+      }
+      expect(existsSync(over.clean)).toBe(false)
+      expect(over.noticeSwitchLoss).not.toHaveBeenCalled()
+      // acc_2 cannot open them, and acc_1 can, back again
+      expect(over.ctx.service.refuseLockedPath(over.typed)).toBe(true)
+      over.ctx.setAccount('acc_1')
+      void over.ctx.service.restoreParked(ownerA)
+      expect(over.ctx.service.refuseLockedPath(over.typed)).toBe(false)
+    })
+
+    it('an upload that takes longer than the limit keeps nothing from being parked', async () => {
+      const path = seedWorkingCopy({ bytes: 'not sent yet', baseBytes: 's1' })
+      const ctx = setup({
+        openPaths: [path],
+        closeNow: true,
+        switchWaitMs: LIMIT,
+        sleep: () => new Promise(() => {}),
+      })
+      const service = ctx.service as unknown as { queuePass: Promise<void> | null }
+      service.queuePass = new Promise(() => {})
+      await ctx.service.lockSession(ownerA, undefined, { switch: true })
+      expect(ctx.openSet.has(path)).toBe(false)
+      expect(existsSync(docDir())).toBe(false)
+      const reopen = await ctx.layer.open(ownerA)
+      if (reopen.kind !== 'ok') throw new Error(reopen.kind)
+      const parked = createParkedStore(reopen.store.records(PARKED_STORE_REGISTRATION.name))
+      expect(await parked.list()).toEqual([DOC])
+    })
+
+    it('a document that was parked before the disk hung leaves no folder', async () => {
+      let writes = 0
+      const over = await switchOver(
+        (file) => file.includes(PARKED_STORE_REGISTRATION.name) && ++writes > 1,
+      )
+      expect(over.ended).toBe('switched')
+      expect([...over.ctx.openSet]).toEqual([])
+      expect([over.typed, over.waiting].filter((path) => existsSync(path))).toHaveLength(1)
+      expect(over.noticeSwitchLoss).not.toHaveBeenCalled()
+    })
   })
 
   it('5b. in-flight commit that answers within the 30s bound settles committed before lock', async () => {

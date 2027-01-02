@@ -122,6 +122,7 @@ import { scopeWorkingCopyDirs } from './binding-store'
 import { tUniworkDocs } from './strings'
 import { createTreeChangedCoalescer } from './tree-changed'
 import { registerFirstSaveOpenAck } from './first-save-open'
+import { SWITCH_WAIT_MS, waitLimit } from './wait-limit'
 import type { CloudConvertOutcome, CloudLegacyConvertInput } from './legacy-cloud-open'
 import { createFirstSaveNameBroker, registerFirstSaveNameAnswer } from './first-save-name'
 import { UNIWORK_SYNC_CENTER_CHANNELS } from '../../shared/sync-center'
@@ -1605,10 +1606,13 @@ export function createUniworkDocs(ipcMain: IpcMain, wiring: UniworkDocsWiring): 
         // switch, beside the locked sync scope (their own layer, not parked
         // data); an aborted lock keeps them, as it keeps the working copies
         if (res.ok && owner) {
-          await libraryLayerFor().lockAndWipe({
-            deploymentId: owner.deploymentId,
-            accountId: owner.accountId,
-          })
+          // locked from the call on: a switch does not wait for a download that hangs on the disk
+          await waitLimit(options?.switch === true ? SWITCH_WAIT_MS : null).within(
+            libraryLayerFor().lockAndWipe({
+              deploymentId: owner.deploymentId,
+              accountId: owner.accountId,
+            }),
+          )
         }
         return { ok: res.ok, lost: res.lost?.length ?? 0 }
       } finally {
