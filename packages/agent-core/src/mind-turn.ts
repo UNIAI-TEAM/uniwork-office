@@ -29,6 +29,7 @@ import {
   type MindTurnStarted,
   type MindUsage,
 } from './mind-types'
+import { MindPictures } from './mind-pictures'
 import { PRESENT_PLAN, pressDeadline, runCalls } from './mind-tools'
 import type { AgentTokenUsage } from './types'
 
@@ -412,6 +413,7 @@ export class MindTurn<TSnapshot = unknown> {
     const { routes, events } = this.options
     const { editor } = run
     const { signal } = run.abort
+    const pictures = new MindPictures((imageId) => routes.image(imageId))
     let segment = first
     for (;;) {
       const end = await this.follow(run, turnId, segment)
@@ -444,7 +446,7 @@ export class MindTurn<TSnapshot = unknown> {
           const holds = (): boolean =>
             !signal.aborted && claim === this.claim && this.ledger.mayRun(turnId, end.step)
           results = await runCalls(
-            { editor, events, signal, effects: run, review, deadline, stillHere, holds },
+            { editor, events, signal, pictures, effects: run, review, deadline, stillHere, holds },
             end.calls,
           )
           if (!results) return

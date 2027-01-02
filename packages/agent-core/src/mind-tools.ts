@@ -16,6 +16,7 @@ import {
   type MindPlanStep,
   type MindReview,
 } from './mind-port'
+import { PICTURE_UNAVAILABLE, type MindPictures } from './mind-pictures'
 import { fitResults, type MindToolCall, type MindToolResult, type MindToolSpec } from './mind-types'
 import type { AgentToolCall, ToolExecution } from './types'
 
@@ -77,6 +78,8 @@ export interface MindToolRun<TSnapshot> {
   editor: MindEditorPort<TSnapshot>
   events: AgentLoopEvents<TSnapshot> | undefined
   signal: AbortSignal
+  /** the bytes of the pictures the turn made, for the tools that put them in the file */
+  pictures: MindPictures
   /** written as tools run: what the run has changed, and whether one is still running */
   effects: {
     mutated: boolean
@@ -134,10 +137,17 @@ export async function runCalls<TSnapshot>(
   if (new Set(calls.map((c) => c.id)).size < calls.length) {
     throw new MindRouteError('bad_response')
   }
+  // every picture is in its place before a card is drawn or a tool runs
+  const filled = await fillPictures(run, calls)
+  if (!filled) return null
+  const { unavailable } = filled
   // the calls one card covers: every edit of the step that waits for the person
-  const held = heldCalls(run, calls)
+  const held = heldCalls(
+    run,
+    filled.calls.filter((c) => !unavailable.has(c.id)),
+  )
   let card: Card | null = null
-  for (const call of calls) {
+  for (const call of filled.calls) {
     if (run.signal.aborted) return null
     if (call.name === PRESENT_PLAN.function.name && run.review && run.editor.preview) {
       const answer = await askPlan(run, call)
@@ -162,7 +172,7 @@ export async function runCalls<TSnapshot>(
         continue
       }
     }
-    const execution = await runCall(run, call, ready && card)
+    const execution = await runCall(run, call, ready && card, unavailable.has(call.id))
     if (!execution) return null
     // what this step changed itself does not make the card fall
     if (card && execution.mutated) card.revision = run.editor.revision!()
@@ -170,6 +180,27 @@ export async function runCalls<TSnapshot>(
     add(call, execution.output, execution.isError)
   }
   return fitResults(results)
+}
+
+/** the calls as the editor runs them, or null once the run is over */
+async function fillPictures<TSnapshot>(
+  run: MindToolRun<TSnapshot>,
+  calls: MindToolCall[],
+): Promise<{ calls: MindToolCall[]; unavailable: Set<string> } | null> {
+  const unavailable = new Set<string>()
+  const out: MindToolCall[] = []
+  for (const call of calls) {
+    // a plan is read by a person, and changes nothing
+    if (call.name === PRESENT_PLAN.function.name || !run.pictures.names(call.input)) {
+      out.push(call)
+      continue
+    }
+    const filled = await orAborted(run.pictures.fill(call.input), run.signal)
+    if (filled === undefined || run.signal.aborted) return null
+    if (!filled) unavailable.add(call.id)
+    out.push(filled ? { ...call, input: filled.input } : call)
+  }
+  return { calls: out, unavailable }
 }
 
 /** the arguments as the editor takes them, or why they cannot be */
@@ -224,13 +255,21 @@ async function look<TSnapshot>(
     for (const call of calls) {
       const lines = await run.editor.preview!(call)
       if (lines.length === 0) return null
-      changes.push([call.id, lines])
+      changes.push([call.id, lines.map((line) => shownLine(run.pictures, line))])
     }
     return { changes, revision }
   } catch (err) {
     console.warn('[mind-tools] preview failed', err)
-    if (err instanceof Error) why?.(err.message)
+    if (err instanceof Error) why?.(run.pictures.strip(err.message))
     return null
+  }
+}
+
+function shownLine(pictures: MindPictures, line: MindChange): MindChange {
+  return {
+    where: pictures.strip(line.where),
+    ...(line.before === undefined ? {} : { before: pictures.strip(line.before) }),
+    ...(line.after === undefined ? {} : { after: pictures.strip(line.after) }),
   }
 }
 
@@ -330,6 +369,8 @@ async function runCall<TSnapshot>(
   call: MindToolCall,
   /** the card the person agreed to, for an edit that needed it */
   card: Card | undefined | null,
+  /** it names a picture that cannot be had */
+  pictureless: boolean,
 ): Promise<ToolExecution | null> {
   const { editor, events, signal, effects } = run
   const refuse = (output: string): ToolExecution => {
@@ -339,14 +380,17 @@ async function runCall<TSnapshot>(
   }
   const ready = checked(run, call)
   if ('refusal' in ready) return refuse(ready.refusal)
+  if (pictureless) return refuse(PICTURE_UNAVAILABLE)
   if (call.needs_person && !card) {
     return refuse(
       "This step needs the person's approval, which this panel cannot ask for; it was not run.",
     )
   }
   const toolCall = ready.call
+  /** as the panel hears of it: a picture by its address, never by its bytes */
+  const told: AgentToolCall = { ...toolCall, input: run.pictures.stripInput(toolCall.input) }
   const snapshot = effects.mutated ? undefined : editor.captureSnapshot?.()
-  events?.onToolStart?.(toolCall, snapshot)
+  events?.onToolStart?.(told, snapshot)
   // after the snapshot, which may take its time: the write is next
   if (card) {
     card.refusal = fallen(run, card)
@@ -367,17 +411,22 @@ async function runCall<TSnapshot>(
   }
   if (!execution || signal.aborted) {
     events?.onToolExecuted?.({
-      call: toolCall,
+      call: told,
       execution: { output: TOOL_ABORTED_OUTPUT, isError: true, summary: call.name },
     })
     return null
+  }
+  execution = {
+    ...execution,
+    output: run.pictures.strip(execution.output),
+    summary: run.pictures.strip(execution.summary),
   }
   effects.toolCutOff = false
   if (lines && execution.isError && !execution.mutated) effects.left.set(call.id, lines)
   const firstChange = !!execution.mutated && !effects.mutated
   if (execution.mutated) effects.mutated = true
   events?.onToolExecuted?.({
-    call: toolCall,
+    call: told,
     execution,
     snapshotBefore: firstChange ? snapshot : undefined,
   })

@@ -1,6 +1,7 @@
 import { MindRouteError, type MindRoutes } from '../src/mind-port'
 import type {
   MindFrame,
+  MindPicture,
   MindToolResult,
   MindTurnStartRequest,
   MindTurnStarted,
@@ -62,6 +63,15 @@ export class FakeMindServer implements MindRoutes {
   segment = 0
   /** as the server: a request key seen before names its turn, with the epoch it was opened at */
   private readonly opened = new Map<string, { turn_id: string; epoch: number }>()
+  /** the ids asked for, and what every one of them answers: null as a picture that is gone */
+  pictures: string[] = []
+  picture: MindPicture | null = { mime: 'image/png', data: 'iVBORw0KGgo=' }
+
+  async image(imageId: string): Promise<MindPicture> {
+    this.pictures.push(imageId)
+    if (!this.picture) throw new MindRouteError('not_found')
+    return this.picture
+  }
 
   constructor(...segments: Follow[][]) {
     this.segments = segments
