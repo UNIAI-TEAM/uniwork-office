@@ -223,6 +223,36 @@ describe('uniwork sync store layer', () => {
         expect(await readValue(await openRecords(layer), 'k')).toEqual(Buffer.from('one'))
       }
     })
+
+    it('a lock between the end of its read and the question leaves the record', async () => {
+      let onRead: (() => void) | undefined
+      const layer = makeLayer({
+        fs: {
+          readFile: async (path) => {
+            const bytes = readFileSync(path)
+            onRead?.()
+            return bytes
+          },
+        },
+      })
+      const records = await openRecords(layer)
+      await records.write('k', Buffer.from('one'))
+      const asked = is('one')
+      let locked: Promise<void> | undefined
+      // the first microtask runs before the read goes on, the second one right after it
+      onRead = () => {
+        onRead = undefined
+        queueMicrotask(() =>
+          queueMicrotask(() => {
+            locked = layer.lock(SCOPE)
+          }),
+        )
+      }
+      expect(await records.delete('k', asked)).toEqual({ kind: 'interrupted' })
+      await locked
+      expect(asked).not.toHaveBeenCalled()
+      expect(await readValue(await openRecords(layer), 'k')).toEqual(Buffer.from('one'))
+    })
   })
 
   it('opens as keystore_locked or keyring_unavailable when the keyring is not usable', async () => {

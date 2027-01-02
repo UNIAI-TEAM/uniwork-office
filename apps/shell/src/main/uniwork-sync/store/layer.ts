@@ -430,7 +430,8 @@ export function createStoreLayer(options: StoreLayerOptions): StoreLayer {
           if (!live()) return { kind: 'interrupted' }
           if (onlyIf) {
             const held = await read(key)
-            if (held.kind === 'interrupted') return held
+            // a lock may have landed since the read's own check: its files stay
+            if (!live()) return { kind: 'interrupted' }
             if (held.kind !== 'ok' || !onlyIf(held.value)) return { kind: 'ok' }
           }
           try {
