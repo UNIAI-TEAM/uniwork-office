@@ -3279,6 +3279,13 @@ div.tiptap-mathematics-render {
   color: var(--text);
 }
 
+/* the shared dialogs' focus ring, in place of the browser's orange one */
+.redact-dialog-input:focus {
+  outline: none;
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--dlg-input-focus);
+}
+
 .redact-dialog-row {
   display: flex;
   justify-content: flex-end;

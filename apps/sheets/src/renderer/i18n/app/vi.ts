@@ -13,10 +13,10 @@ export const vi = {
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
   redactDialogDesc:
-    'Nội dung đã chọn vẫn còn trong tài liệu và tệp; mô hình chỉ thấy nhãn thay thế bên dưới. Đặt tên để mô hình biết nó đại diện cho điều gì.',
+    'Nội dung đã chọn vẫn còn trong tài liệu và tệp; Mind chỉ thấy tên thay thế bên dưới. Đặt tên để Mind biết phần ẩn là gì.',
   redactDialogScope:
     'Điều này chỉ áp dụng cho Mind trong ứng dụng này. CLI, các công cụ MCP và bản xuất chạy nền đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
-  redactDialogPlaceholder: 'Tên nhãn thay thế, ví dụ: số điện thoại khách hàng',
+  redactDialogPlaceholder: 'Tên thay thế, ví dụ: số điện thoại khách hàng',
   redactCancel: 'Hủy',
   redactInsert: 'Ẩn',
   redactEnable: 'Nhấp chuột phải vào phần đã chọn để ẩn khỏi Mind.',

@@ -140,7 +140,7 @@ export const REDACT_LABELS: Record<Lang, RedactLabels> = {
     defaultName: 'Nội dung ẩn',
     selection: 'Vùng chọn',
     selectionNote: 'Chỉ bạn thấy phần này; Mind thì không.',
-    name: 'Tên placeholder',
+    name: 'Tên thay thế',
   },
   hu: {
     defaultName: 'Rejtett tartalom',
