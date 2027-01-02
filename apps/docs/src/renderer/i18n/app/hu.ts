@@ -807,4 +807,5 @@ export const hu = {
   appAutoCrop: 'Automatikus körülvágás',
   appCropMenu: 'Körülvágás',
   appFormatPicture: 'Kép formázása…',
+  appGroupMenu: 'Csoportosítás',
 } satisfies Record<keyof typeof zh, string>

@@ -795,4 +795,5 @@ export const vi = {
   appAutoCrop: 'Tự động cắt xén',
   appCropMenu: 'Cắt xén',
   appFormatPicture: 'Định dạng ảnh…',
+  appGroupMenu: 'Nhóm',
 } satisfies Record<keyof typeof zh, string>

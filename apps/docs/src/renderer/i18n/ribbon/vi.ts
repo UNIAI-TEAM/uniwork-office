@@ -1208,4 +1208,5 @@ export const vi = {
   ribbonTfxTextOutline: 'Viền ngoài văn bản',
   ribbonWrapStyle: 'Kiểu ngắt dòng',
   ribbonAutoCropNothing: 'Hình ảnh không có viền để cắt',
+  ribbonArrangeUngroup: 'Rã nhóm',
 } satisfies Record<keyof typeof zh, string>

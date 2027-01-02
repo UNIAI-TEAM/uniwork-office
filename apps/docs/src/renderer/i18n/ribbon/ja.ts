@@ -1196,4 +1196,5 @@ export const ja = {
   ribbonTfxTextOutline: '文字の輪郭',
   ribbonWrapStyle: '折り返しの種類',
   ribbonAutoCropNothing: '画像にはトリミングできる余白がありません',
+  ribbonArrangeUngroup: 'グループ解除',
 } satisfies Record<keyof typeof zh, string>

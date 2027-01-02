@@ -1193,4 +1193,5 @@ export const cs = {
   ribbonTfxTextOutline: 'Obrys textu',
   ribbonWrapStyle: 'Styl obtékání',
   ribbonAutoCropNothing: 'Obrázek nemá žádný okraj k oříznutí',
+  ribbonArrangeUngroup: 'Oddělit',
 } satisfies Record<keyof typeof zh, string>

@@ -784,4 +784,5 @@ export const ar = {
   appAutoCrop: 'اقتصاص تلقائي',
   appCropMenu: 'اقتصاص',
   appFormatPicture: 'تنسيق الصورة…',
+  appGroupMenu: 'تجميع',
 } satisfies Record<keyof typeof zh, string>

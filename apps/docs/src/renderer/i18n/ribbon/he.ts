@@ -1164,4 +1164,5 @@ export const he = {
   ribbonTfxTextOutline: 'קו מתאר לטקסט',
   ribbonWrapStyle: 'סגנון גלישה',
   ribbonAutoCropNothing: 'לתמונה אין שוליים לחיתוך',
+  ribbonArrangeUngroup: 'פירוק קבוצה',
 } satisfies Record<keyof typeof zh, string>

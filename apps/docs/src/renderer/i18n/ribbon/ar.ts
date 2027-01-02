@@ -1176,4 +1176,5 @@ export const ar = {
   ribbonTfxTextOutline: 'المخطط التفصيلي للنص',
   ribbonWrapStyle: 'نمط الالتفاف',
   ribbonAutoCropNothing: 'لا يوجد في الصورة حد يمكن اقتصاصه',
+  ribbonArrangeUngroup: 'فك التجميع',
 } satisfies Record<keyof typeof zh, string>

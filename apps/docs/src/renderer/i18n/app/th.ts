@@ -791,4 +791,5 @@ export const th = {
   appAutoCrop: 'ครอบตัดอัตโนมัติ',
   appCropMenu: 'ครอบตัด',
   appFormatPicture: 'จัดรูปแบบรูปภาพ…',
+  appGroupMenu: 'จัดกลุ่ม',
 } satisfies Record<keyof typeof zh, string>

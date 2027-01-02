@@ -1153,4 +1153,5 @@ export const zhTW = {
   ribbonTfxTextOutline: '文字外框',
   ribbonWrapStyle: '文繞圖方式',
   ribbonAutoCropNothing: '圖片沒有可裁剪的邊緣',
+  ribbonArrangeUngroup: '取消群組',
 } satisfies Record<keyof typeof zh, string>

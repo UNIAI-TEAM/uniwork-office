@@ -1198,4 +1198,5 @@ export const it = {
   ribbonTfxTextOutline: 'Contorno testo',
   ribbonWrapStyle: 'Stile disposizione testo',
   ribbonAutoCropNothing: "L'immagine non ha bordi da ritagliare",
+  ribbonArrangeUngroup: 'Separa',
 } satisfies Record<keyof typeof zh, string>

@@ -68,6 +68,8 @@ import {
   type ImageEffects,
   type ImageWrap,
   type NewChart,
+  type DrawingGroup,
+  type GroupMember,
   type NewImage,
   type ParaFormat,
   type PropChangeInfo,
@@ -119,6 +121,7 @@ import {
   parseTextEffectAttr,
 } from './text-effects'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
+import type { GroupMemberSource } from './object-multi-select'
 import { textEditedInPlace, type RunIdentity } from './text-in-place'
 import { REDACT_BDR } from './redaction'
 import { holdsDeclaredWidth, resolveTableWidth } from './table-geometry'
@@ -144,7 +147,7 @@ export {
   type TableWidthBudget,
 } from '../table-layout'
 import type { PictureLayer } from './image-rotation'
-import { tableFloatSideRoom } from './anchor-geometry'
+import { EMU_PER_PX, tableFloatSideRoom } from './anchor-geometry'
 import { frameTextSide } from './para-frame'
 import { pictureVectorAltOf, pictureVectorAttr, pictureVectorOf } from './picture-vectors'
 
@@ -2206,6 +2209,10 @@ export interface SavePlan {
   totalOriginal: number
   /** cell pictures inserted by the editor, for SaveOptions.newPictures */
   newPictures: Record<string, NewPictureBytes>
+  /** objects grouped in the editor: each group's drawings save as one, by saveBlocks index */
+  groups: DrawingGroup[]
+  /** blocks that stand for drawings of the paragraph before them, by saveBlocks index */
+  carried: number[]
   /** the trailing sectPr's tracked change was accepted / rejected in the editor */
   trailingSectPrChange?: 'accept' | 'reject'
 }
@@ -2464,6 +2471,41 @@ export function pmDocToSavePlan(
 
   /** blocks that are their original's own XML with text edited: its content-control shell is still on them */
   const textInPlace = new WeakSet<SaveBlock>()
+  const groupMembers = new Map<string, GroupMember[]>()
+  const carried: number[] = []
+  const groupNoted = new Set<PmNode>()
+  /** the node's drawings that belong to a group (or are carried), as the block about to be pushed holds them */
+  const noteGroupedDrawings = (node: PmNode, at: number) => {
+    if (groupNoted.has(node)) return
+    groupNoted.add(node)
+    const member = (attrs: PmNode['attrs'], drawing: number) => {
+      const id = attrs?.groupId as string | null | undefined
+      const box = attrs?.groupBox as { x: number; y: number; w: number; h: number } | null
+      if (!id || !box) return
+      const list = groupMembers.get(id) ?? []
+      list.push({
+        block: at,
+        drawing,
+        xEmu: Math.round(box.x * EMU_PER_PX),
+        yEmu: Math.round(box.y * EMU_PER_PX),
+        widthEmu: Math.round(box.w * EMU_PER_PX),
+        heightEmu: Math.round(box.h * EMU_PER_PX),
+      })
+      groupMembers.set(id, list)
+    }
+    if (node.type === 'docProtected') {
+      member(node.attrs, 0)
+      if (node.attrs?.carried) carried.push(at)
+      return
+    }
+    // a paragraph's floating pictures are its anchored drawings, in run order
+    let drawing = 0
+    for (const child of node.content ?? []) {
+      if (child.type !== 'docInlineImage' || !child.attrs?.wrap || child.attrs?.rule) continue
+      member(child.attrs, drawing++)
+    }
+  }
+
   const recordSdtEmit = (node: PmNode, sb: SaveBlock, at: number) => {
     const idx = validDocxIndex(node.attrs, expectedEpoch)
     if (idx === null) return
@@ -2599,6 +2641,7 @@ export function pmDocToSavePlan(
     } | null
     const pushBlock = (block: SaveBlock) => {
       recordSdtEmit(node, block, saveBlocks.length)
+      noteGroupedDrawings(node, saveBlocks.length)
       saveBlocks.push(revision ? { ...block, revision } : block)
     }
     if (node.type === 'docTable') {
@@ -2655,17 +2698,18 @@ export function pmDocToSavePlan(
     }
     if (node.type === 'docProtected') {
       const idx = validDocxIndex(node.attrs, expectedEpoch)
+      const member = memberOriginal(node)
       const fromFile = idx !== null && originalByIndex.has(idx) && !usedIndexes.has(idx)
       const copied =
-        !fromFile && idx !== null
+        !member && !fromFile && idx !== null
           ? pictureCopySource(
               node,
               originalByIndex.get(idx),
               COPY_DOCPR_ID_BASE + saveBlocks.length,
             )
           : null
-      if (fromFile || copied) {
-        const fromFileBlock = copied ?? originalByIndex.get(idx!)!
+      if (member || fromFile || copied) {
+        const fromFileBlock = member ?? copied ?? originalByIndex.get(idx!)!
         // Apply the equation edit to the paragraph after accepting its tracked insertion.
         const editedBase =
           fromFileBlock.blockRevision && !revision && fromFileBlock.originalXml
@@ -2915,10 +2959,19 @@ export function pmDocToSavePlan(
                 : node.attrs?.imageZOrder != null
                   ? Number(node.attrs.imageZOrder)
                   : undefined
+            // a shape moved from where it is drawn keeps the frame those offsets measure from
+            const frame = node.attrs?.imageOffsetFrame as {
+              h: 'page' | 'margin' | 'column'
+              v: 'page' | 'margin' | 'paragraph'
+            } | null
             xml = applyImageWrap(
               xml,
               wrap,
-              { x: textboxOffsetX!, y: textboxOffsetY! },
+              {
+                x: textboxOffsetX!,
+                y: textboxOffsetY!,
+                ...(frame ? { relH: frame.h, relV: frame.v } : {}),
+              },
               undefined,
               rank,
             )
@@ -2953,7 +3006,13 @@ export function pmDocToSavePlan(
             kind: 'xml',
             xml: applyImageZOrder(stepBase, original.imageZOrder),
           })
-        } else if (copied || editedBase != null || resolvedBase != null || seqRenumber != null) {
+        } else if (
+          member ||
+          copied ||
+          editedBase != null ||
+          resolvedBase != null ||
+          seqRenumber != null
+        ) {
           changedCount++
           pushBlock({ kind: 'xml', xml: stepBase! })
         } else {
@@ -3307,6 +3366,11 @@ export function pmDocToSavePlan(
     chartPatches,
     saveBlockIndexByDocx,
     newPictures: Object.fromEntries(newPictures),
+    // a group needs two members that are still in the document
+    groups: Array.from(groupMembers.values())
+      .filter((members) => members.length > 1)
+      .map((members) => ({ members })),
+    carried,
     changedCount,
     deletedCount,
     totalOriginal: originalByIndex.size,
@@ -3485,6 +3549,68 @@ function blockWrapDistOf(attrs: Record<string, unknown> | undefined): AnchorWrap
     bottomEmu: side('imageWrapDistBottomEmu'),
     leftEmu: side('imageWrapDistLeftEmu'),
     rightEmu: side('imageWrapDistRightEmu'),
+  }
+}
+
+/**
+ * A save reads the file back, where the children of a group taken apart are
+ * drawings of one paragraph, hence one node. `next` (the file as read) with
+ * them kept as the separate nodes `prev` (the editor) had; where the two do
+ * not line up, `next` as read.
+ */
+export function keepGroupMembersApart(prev: PmNode, next: PmNode): PmNode {
+  const before = prev.content ?? []
+  const after = next.content ?? []
+  if (!before.some((node) => node.attrs?.carried)) return next
+  if (before.filter((node) => !node.attrs?.carried).length !== after.length) return next
+  const boxCount = (node: PmNode): number =>
+    (node.attrs?.textboxes as unknown[] | null | undefined)?.length ?? 0
+  const content: PmNode[] = []
+  let at = 0
+  for (let i = 0; i < before.length; i++) {
+    if (before[i].attrs?.carried) return next
+    const read = after[at++]
+    let end = i + 1
+    while (end < before.length && before[end].attrs?.carried) end++
+    const members = before.slice(i, end)
+    const same =
+      members.length > 1 &&
+      !!before[i].attrs?.member &&
+      read.type === 'docProtected' &&
+      boxCount(read) === members.reduce((sum, node) => sum + boxCount(node), 0)
+    if (same) {
+      const [host, ...carried] = members
+      content.push(
+        {
+          ...host,
+          attrs: {
+            ...host.attrs,
+            docxIndex: read.attrs?.docxIndex,
+            ...(read.attrs && 'docxEpoch' in read.attrs ? { docxEpoch: read.attrs.docxEpoch } : {}),
+          },
+        },
+        ...carried,
+      )
+    } else {
+      content.push(read)
+    }
+    i = end - 1
+  }
+  return { ...next, content }
+}
+
+/** A child of a group taken apart as a block of the file: its edits are told from, and patched into, its own paragraph. */
+function memberOriginal(node: PmNode): Block | null {
+  const member = node.attrs?.member as GroupMemberSource | null | undefined
+  if (!member) return null
+  return {
+    id: 'group-member',
+    type: 'passthrough',
+    docxIndex: null,
+    originalXml: member.xml,
+    textboxes: member.boxes,
+    imageOffsetXEmu: member.xEmu,
+    imageOffsetYEmu: member.yEmu,
   }
 }
 

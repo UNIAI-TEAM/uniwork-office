@@ -814,4 +814,5 @@ export const nl = {
   appAutoCrop: 'Automatisch bijsnijden',
   appCropMenu: 'Bijsnijden',
   appFormatPicture: 'Afbeelding opmaken…',
+  appGroupMenu: 'Groeperen',
 } satisfies Record<keyof typeof zh, string>

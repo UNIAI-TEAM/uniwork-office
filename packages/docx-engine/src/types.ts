@@ -2683,6 +2683,8 @@ export interface TextboxDisplay {
   flipV?: boolean
   /** a child of a wpg group: the group's one anchor places it together with its siblings */
   grouped?: boolean
+  /** the way down to the box from that group: which child it descends from, group by group */
+  groupPath?: number[]
 }
 
 /** Final body content decided by the editor at save time. */

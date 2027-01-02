@@ -1195,4 +1195,5 @@ export const ko = {
   ribbonTfxTextOutline: '텍스트 윤곽선',
   ribbonWrapStyle: '줄 바꿈 스타일',
   ribbonAutoCropNothing: '그림에 자를 테두리가 없습니다',
+  ribbonArrangeUngroup: '그룹 해제',
 } satisfies Record<keyof typeof zh, string>

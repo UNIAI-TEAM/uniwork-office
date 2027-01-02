@@ -1184,4 +1184,5 @@ export const id = {
   ribbonTfxTextOutline: 'Kerangka Teks',
   ribbonWrapStyle: 'Gaya Pembungkusan',
   ribbonAutoCropNothing: 'Gambar tidak memiliki tepi untuk dipangkas',
+  ribbonArrangeUngroup: 'Pisahkan Grup',
 } satisfies Record<keyof typeof zh, string>

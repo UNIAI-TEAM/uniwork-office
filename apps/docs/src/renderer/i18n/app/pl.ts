@@ -807,4 +807,5 @@ export const pl = {
   appAutoCrop: 'Przytnij automatycznie',
   appCropMenu: 'Przytnij',
   appFormatPicture: 'Formatuj obraz…',
+  appGroupMenu: 'Grupuj',
 } satisfies Record<keyof typeof zh, string>

@@ -781,4 +781,5 @@ export const he = {
   appAutoCrop: 'חיתוך אוטומטי',
   appCropMenu: 'חיתוך',
   appFormatPicture: 'עיצוב תמונה…',
+  appGroupMenu: 'קיבוץ',
 } satisfies Record<keyof typeof zh, string>

@@ -1187,4 +1187,5 @@ export const ru = {
   ribbonTfxTextOutline: 'Контур текста',
   ribbonWrapStyle: 'Стиль обтекания',
   ribbonAutoCropNothing: 'У рисунка нет полей для обрезки',
+  ribbonArrangeUngroup: 'Разгруппировать',
 } satisfies Record<keyof typeof zh, string>

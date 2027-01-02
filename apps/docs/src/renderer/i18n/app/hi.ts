@@ -799,4 +799,5 @@ export const hi = {
   appAutoCrop: 'स्वतः क्रॉप',
   appCropMenu: 'क्रॉप करें',
   appFormatPicture: 'चित्र स्वरूपित करें…',
+  appGroupMenu: 'समूहीकृत करें',
 } satisfies Record<keyof typeof zh, string>

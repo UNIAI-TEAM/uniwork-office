@@ -797,4 +797,5 @@ export const en = {
   appAutoCrop: 'Auto Crop',
   appCropMenu: 'Crop',
   appFormatPicture: 'Format Picture…',
+  appGroupMenu: 'Group',
 } satisfies Record<keyof typeof zh, string>

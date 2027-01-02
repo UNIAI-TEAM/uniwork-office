@@ -1174,4 +1174,5 @@ export const zh = {
   ribbonTfxTextOutline: '文本轮廓',
   ribbonWrapStyle: '环绕方式',
   ribbonAutoCropNothing: '图片没有可裁剪的边缘',
+  ribbonArrangeUngroup: '取消组合',
 }

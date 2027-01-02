@@ -800,4 +800,5 @@ export const cs = {
   appAutoCrop: 'Automaticky oříznout',
   appCropMenu: 'Oříznout',
   appFormatPicture: 'Formát obrázku…',
+  appGroupMenu: 'Seskupit',
 } satisfies Record<keyof typeof zh, string>

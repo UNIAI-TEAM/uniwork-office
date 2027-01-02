@@ -1190,4 +1190,5 @@ export const nl = {
   ribbonTfxTextOutline: 'Tekstcontour',
   ribbonWrapStyle: 'Terugloopstijl',
   ribbonAutoCropNothing: 'De afbeelding heeft geen rand om bij te snijden',
+  ribbonArrangeUngroup: 'Groep opheffen',
 } satisfies Record<keyof typeof zh, string>

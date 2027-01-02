@@ -808,4 +808,5 @@ export const it = {
   appAutoCrop: 'Ritaglio automatico',
   appCropMenu: 'Ritaglia',
   appFormatPicture: 'Formato immagine…',
+  appGroupMenu: 'Raggruppa',
 } satisfies Record<keyof typeof zh, string>

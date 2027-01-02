@@ -806,4 +806,5 @@ export const ru = {
   appAutoCrop: 'Автообрезка',
   appCropMenu: 'Обрезка',
   appFormatPicture: 'Формат рисунка…',
+  appGroupMenu: 'Группировать',
 } satisfies Record<keyof typeof zh, string>

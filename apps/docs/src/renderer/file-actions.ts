@@ -17,6 +17,7 @@ import {
 import { flushSync } from 'react-dom'
 import { createDocument, type Editor } from '@tiptap/core'
 import { rebaseSavedContent } from './editor/saved-content'
+import { refreshGroupBoxes } from './editor/object-group'
 import { keepLayoutOnAnchorRebase } from './editor/pagination-gaps'
 import { history } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
@@ -100,6 +101,7 @@ import {
   allocateAnchorEpoch,
   anchorEpochOf,
   blocksToPmDoc,
+  keepGroupMembersApart,
   pmDocOptions,
   pmDocToSavePlan,
   setAnchorEpoch,
@@ -1147,6 +1149,8 @@ export async function buildDocBytes(
   if (docGeneration !== generation) return null
   const { doc, editor } = ctx
   if (!doc || !editor) return null
+  // a group saves its members where they show now
+  if (!pmOverride) refreshGroupBoxes(editor)
   const pmJson = pmOverride ?? (editor.getJSON() as PmNode)
   const plan = pmDocToSavePlan(pmJson, doc.parsed.blocks)
   // chart data edits patch the chart's own zip part, not the body XML
@@ -1242,6 +1246,8 @@ export async function buildDocBytes(
     },
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
+    groups: plan.groups.length > 0 ? plan.groups : undefined,
+    carried: plan.carried.length > 0 ? plan.carried : undefined,
     trailingSectPrChange: plan.trailingSectPrChange,
     section: ctx.sectionDirty && ctx.section ? ctx.section : undefined,
     sectionStartType: ctx.trailingStartType ?? undefined,
@@ -1929,10 +1935,13 @@ async function saveOnce(
     const blocksShrank = visibleCount(reparsed.blocks) < visibleCount(doc.parsed.blocks)
     const rebasedPm = carryAiMarks(
       editor.state.doc,
-      blocksToPmDoc(reparsed.blocks, readSections(reparsed), {
-        ...pmDocOptions(reparsed),
-        anchorEpoch: previousEpoch,
-      }),
+      keepGroupMembersApart(
+        editor.getJSON() as PmNode,
+        blocksToPmDoc(reparsed.blocks, readSections(reparsed), {
+          ...pmDocOptions(reparsed),
+          anchorEpoch: previousEpoch,
+        }),
+      ),
     )
     const toDoc = (json: PmNode) =>
       createDocument(

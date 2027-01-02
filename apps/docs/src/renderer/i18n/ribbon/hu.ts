@@ -1217,4 +1217,5 @@ export const hu = {
   ribbonTfxTextOutline: 'Szövegkörvonal',
   ribbonWrapStyle: 'Tördelés stílusa',
   ribbonAutoCropNothing: 'A képnek nincs levágható széle',
+  ribbonArrangeUngroup: 'Csoport szétbontása',
 } satisfies Record<keyof typeof zh, string>

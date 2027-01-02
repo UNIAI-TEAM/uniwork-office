@@ -9,6 +9,7 @@ import {
   type PictureHyperlink,
 } from './picture-hyperlink'
 import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
+import { maxDrawingId, regroupDrawings, type DrawingGroup } from './group-drawings'
 import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
@@ -682,6 +683,14 @@ export interface SaveOptions {
    * passing [] removes all our ink. undefined = keep whatever is in the file.
    */
   inks?: NewInkImage[]
+  /**
+   * Drawings to save as one group each. A member's `block` indexes the body
+   * blocks passed in; a group whose members cannot be merged is left as
+   * separate drawings.
+   */
+  groups?: DrawingGroup[]
+  /** blocks that stand for drawings of the paragraph before them: saved inside that paragraph */
+  carried?: number[]
   /** full bibliography source list; regenerates the b:Sources customXml part */
   sources?: SourceInfo[]
   /** theme font pair; patches (or creates) word/theme/theme1.xml */
@@ -959,6 +968,8 @@ export async function saveDocx(
     options.titlePg === undefined &&
     (options.sectionHf === undefined || options.sectionHf.length === 0) &&
     (options.sectionHfUnlink === undefined || options.sectionHfUnlink.length === 0) &&
+    (options.groups === undefined || options.groups.length === 0) &&
+    (options.carried === undefined || options.carried.length === 0) &&
     options.numbering === undefined &&
     options.defaultFonts === undefined &&
     (options.styleUpserts === undefined || options.styleUpserts.length === 0) &&
@@ -2403,6 +2414,17 @@ export async function saveDocx(
   if (hasContentControls) {
     const rebuilt = placed.filter((p) => !p.keptBytes)
     restoreLostInlineControls(parts, rebuilt, elements, documentXml)
+  }
+  if (options.groups?.length || options.carried?.length) {
+    const lead = detachedOpaque.length
+    const at = <T extends { block: number }>(item: T): T => ({ ...item, block: item.block + lead })
+    const regrouped = regroupDrawings(
+      parts,
+      (options.groups ?? []).map((group) => ({ members: group.members.map(at) })),
+      (options.carried ?? []).map((block) => block + lead),
+      Math.max(maxDrawingId(documentXml), maxDrawingId(parts.join(''))) + 1,
+    )
+    parts.splice(0, parts.length, ...regrouped)
   }
   const withSectionEdits = (sectPr: string, docxIndex: number): string => {
     let xml = sectPr

@@ -1166,4 +1166,5 @@ export const th = {
   ribbonTfxTextOutline: 'เส้นกรอบข้อความ',
   ribbonWrapStyle: 'ลักษณะการตัดข้อความ',
   ribbonAutoCropNothing: 'รูปภาพไม่มีขอบให้ครอบตัด',
+  ribbonArrangeUngroup: 'ยกเลิกการจัดกลุ่ม',
 } satisfies Record<keyof typeof zh, string>

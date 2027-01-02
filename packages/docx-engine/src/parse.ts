@@ -4059,6 +4059,7 @@ function extractTextboxes(
           align === 'center' ? Math.round((colWEmu - extentCx) / 2) : Math.round(colWEmu - extentCx)
       }
     }
+    const groupPath: number[] = []
     const pushShape = (
       shape: XNode,
       ctm: GroupCtm | null,
@@ -4078,6 +4079,7 @@ function extractTextboxes(
         // grouped shapes place absolutely at their mapped offset like Word
         box.floating = true
         box.grouped = true
+        if (groupPath.length > 0) box.groupPath = [...groupPath]
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
         if (inlineExtentWidthPx > 0) box.inlineExtentWidthPx = inlineExtentWidthPx
       }
@@ -4125,6 +4127,7 @@ function extractTextboxes(
         if (Number.isFinite(y)) box.offsetYEmu = Math.round(ctm.ty + y * ctm.sy)
         box.floating = true
         box.grouped = true
+        if (groupPath.length > 0) box.groupPath = [...groupPath]
         if (inlineExtentPx > 0) box.inlineExtentPx = inlineExtentPx
         if (inlineExtentWidthPx > 0) box.inlineExtentWidthPx = inlineExtentWidthPx
       }
@@ -4150,12 +4153,19 @@ function extractTextboxes(
               findChild(findChild(node, 'wpg:grpSpPr') ?? {}, 'a:solidFill'),
               ctx.themeColors,
             ) ?? groupFill
-          walkShapes(
-            childrenOf(node),
-            composeGroupCtm(node, ctm ?? IDENTITY_CTM) ?? ctm,
-            fill,
-            nested,
-          )
+          const inner = composeGroupCtm(node, ctm ?? IDENTITY_CTM) ?? ctm
+          if (inner && !nested) {
+            // each box remembers the way down to it: the child it descends from, group by group
+            let index = 0
+            for (const child of childrenOf(node)) {
+              const member = ['wps:wsp', 'pic:pic', 'wpg:grpSp'].includes(nameOf(child) ?? '')
+              if (member) groupPath.push(index++)
+              walkShapes([child], inner, fill, nested)
+              if (member) groupPath.pop()
+            }
+          } else {
+            walkShapes(childrenOf(node), inner, fill, nested)
+          }
         } else {
           walkShapes(childrenOf(node), ctm, groupFill, nested || name === 'wps:wsp')
         }

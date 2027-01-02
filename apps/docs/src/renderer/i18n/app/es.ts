@@ -811,4 +811,5 @@ export const es = {
   appAutoCrop: 'Recorte automático',
   appCropMenu: 'Recortar',
   appFormatPicture: 'Formato de imagen…',
+  appGroupMenu: 'Agrupar',
 } satisfies Record<keyof typeof zh, string>

@@ -776,4 +776,5 @@ export const zhTW = {
   appAutoCrop: '自動裁剪',
   appCropMenu: '裁剪',
   appFormatPicture: '設定圖片格式…',
+  appGroupMenu: '群組',
 } satisfies Record<keyof typeof zh, string>

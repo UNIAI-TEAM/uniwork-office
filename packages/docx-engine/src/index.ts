@@ -489,3 +489,15 @@ export {
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
 export { hfLineSlots } from './hf-source'
+export {
+  groupAnchoredDrawings,
+  maxDrawingId,
+  regroupDrawings,
+  splitGroupParagraph,
+  ungroupAnchoredDrawing,
+  type DrawingGroup,
+  type GroupMember,
+  type SplitGroupParagraph,
+  type GroupCorner,
+  type UngroupedMember,
+} from './group-drawings'

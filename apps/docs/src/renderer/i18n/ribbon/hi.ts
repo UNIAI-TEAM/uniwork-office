@@ -1181,4 +1181,5 @@ export const hi = {
   ribbonTfxTextOutline: 'पाठ रूपरेखा',
   ribbonWrapStyle: 'लपेटने की शैली',
   ribbonAutoCropNothing: 'चित्र में काटने के लिए कोई किनारा नहीं है',
+  ribbonArrangeUngroup: 'समूह हटाएँ',
 } satisfies Record<keyof typeof zh, string>

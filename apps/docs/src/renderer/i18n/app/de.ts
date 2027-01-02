@@ -820,4 +820,5 @@ export const de = {
   appAutoCrop: 'Automatisch zuschneiden',
   appCropMenu: 'Zuschneiden',
   appFormatPicture: 'Grafik formatieren…',
+  appGroupMenu: 'Gruppieren',
 } satisfies Record<keyof typeof zh, string>

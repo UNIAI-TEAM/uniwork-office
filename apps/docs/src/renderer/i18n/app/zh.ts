@@ -805,4 +805,5 @@ export const zh = {
   appAutoCrop: '自动裁剪',
   appCropMenu: '裁剪',
   appFormatPicture: '设置图片格式…',
+  appGroupMenu: '组合',
 }

@@ -821,4 +821,5 @@ export const fr = {
   appAutoCrop: 'Rognage automatique',
   appCropMenu: 'Rogner',
   appFormatPicture: 'Format de l’image…',
+  appGroupMenu: 'Grouper',
 } satisfies Record<keyof typeof zh, string>

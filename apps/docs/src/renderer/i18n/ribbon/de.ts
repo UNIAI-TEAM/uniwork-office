@@ -1194,4 +1194,5 @@ export const de = {
   ribbonTfxTextOutline: 'Textkontur',
   ribbonWrapStyle: 'Umbruchart',
   ribbonAutoCropNothing: 'Das Bild hat keinen Rand zum Zuschneiden',
+  ribbonArrangeUngroup: 'Gruppierung aufheben',
 } satisfies Record<keyof typeof zh, string>

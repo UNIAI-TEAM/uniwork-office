@@ -828,4 +828,5 @@ export const ja = {
   appAutoCrop: '自動トリミング',
   appCropMenu: 'トリミング',
   appFormatPicture: '図の書式設定…',
+  appGroupMenu: 'グループ化',
 } satisfies Record<keyof typeof zh, string>

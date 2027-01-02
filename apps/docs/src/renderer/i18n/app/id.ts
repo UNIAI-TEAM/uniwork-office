@@ -803,4 +803,5 @@ export const id = {
   appAutoCrop: 'Pangkas Otomatis',
   appCropMenu: 'Pangkas',
   appFormatPicture: 'Format Gambar…',
+  appGroupMenu: 'Kelompokkan',
 } satisfies Record<keyof typeof zh, string>

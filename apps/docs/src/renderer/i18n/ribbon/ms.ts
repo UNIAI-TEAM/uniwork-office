@@ -1185,4 +1185,5 @@ export const ms = {
   ribbonTfxTextOutline: 'Rangka Teks',
   ribbonWrapStyle: 'Gaya Balutan',
   ribbonAutoCropNothing: 'Gambar tiada sempadan untuk dipangkas',
+  ribbonArrangeUngroup: 'Nyahkumpulan',
 } satisfies Record<keyof typeof zh, string>

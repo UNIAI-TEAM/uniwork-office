@@ -820,4 +820,5 @@ export const ko = {
   appAutoCrop: '자동 자르기',
   appCropMenu: '자르기',
   appFormatPicture: '그림 서식…',
+  appGroupMenu: '그룹',
 } satisfies Record<keyof typeof zh, string>

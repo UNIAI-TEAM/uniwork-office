@@ -1187,4 +1187,5 @@ export const pl = {
   ribbonTfxTextOutline: 'Kontur tekstu',
   ribbonWrapStyle: 'Styl zawijania',
   ribbonAutoCropNothing: 'Obraz nie ma obramowania do przycięcia',
+  ribbonArrangeUngroup: 'Rozgrupuj',
 } satisfies Record<keyof typeof zh, string>

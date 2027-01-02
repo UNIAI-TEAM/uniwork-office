@@ -4,6 +4,7 @@ import {
   displayHfReferences,
   hasHfReferences,
 } from './editor/field-context'
+import { setGroupFileBlocks } from './editor/object-group'
 import { updateStoryNumbering } from './editor/story-fields'
 import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteCutOf, noteLines } from './note-columns'
 import { NotePageSettle } from './note-page-settle'
@@ -1224,6 +1225,8 @@ export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
   const { lang } = useI18n()
   const [doc, setDoc] = useState<DocState | null>(null)
+  const fileBlocks = doc?.parsed.blocks ?? EMPTY_BLOCKS
+  useEffect(() => setGroupFileBlocks(fileBlocks), [fileBlocks])
   /** a phased open is still streaming the document tail: editor stays read-only */
   const [docLoading, setDocLoading] = useState(false)
   /** true until the pending-open / new-blank boot checks settle; the start screen stays hidden meanwhile */

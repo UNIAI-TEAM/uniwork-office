@@ -806,4 +806,5 @@ export const ms = {
   appAutoCrop: 'Pangkas Automatik',
   appCropMenu: 'Pangkas',
   appFormatPicture: 'Format Gambar…',
+  appGroupMenu: 'Kumpulkan',
 } satisfies Record<keyof typeof zh, string>
