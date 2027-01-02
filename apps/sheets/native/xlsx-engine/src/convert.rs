@@ -415,13 +415,14 @@ fn write_converted_workbook<R: Read + Seek>(
 
 /// Whether every cell the source leaves unlocked is unlocked in the converted
 /// sheet. A cell without a style of its own is locked there, so the default
-/// XF must be locked, and an unlocked column must be one `cols_xml` writes.
+/// XF must be locked, and an unlocked column must be one `cols_xml` writes:
+/// one with a COLINFO of the same span.
 fn locks_carried(sheet: &XlsSheetBinary, styles: &XlsStyles) -> bool {
     let locked = |ixfe: u16| styles.xfs.get(usize::from(ixfe)).map(|xf| xf.locked);
     locked(default_xf(styles)) == Some(true)
         && sheet.col_styles.iter().all(|(first, last, ixfe)| {
             locked(*ixfe) != Some(false)
-                || (*last < 100
+                || (first <= last
                     && sheet
                         .col_infos
                         .iter()
@@ -544,34 +545,42 @@ fn merges_xml(merges: &[Dimensions]) -> String {
 /// `<cols>` from the sheet's COLINFO entries. LibreOffice echoes the sheet's
 /// default width as one span covering every column; a span that wide is the
 /// default, not a custom width, and goes back out only through the anchor
-/// arithmetic.
+/// arithmetic — unless it leaves its columns unlocked, which only their style
+/// says.
 fn cols_xml(sheet: &XlsSheetBinary, styles: &XlsStyles) -> String {
-    let custom: Vec<_> = sheet
+    let entries: String = sheet
         .col_infos
         .iter()
-        .filter(|(first, last, _)| *first <= *last && *first < 16384 && *last < CUSTOM_COLUMN_LIMIT)
-        .collect();
-    if custom.is_empty() {
-        return String::new();
-    }
-    let entries: String = custom
-        .iter()
-        .map(|(first, last, width)| {
-            let style = sheet
+        .filter(|(first, last, _)| *first <= *last && *first < 16384)
+        .filter_map(|(first, last, width)| {
+            let ixfe = sheet
                 .col_styles
                 .iter()
                 .find(|(f, l, _)| f == first && l == last)
-                .and_then(|(_, _, ixfe)| styles.cell_style(*ixfe))
+                .map(|(_, _, ixfe)| *ixfe);
+            let wide = *last >= CUSTOM_COLUMN_LIMIT;
+            let unlocked = ixfe
+                .and_then(|ixfe| styles.xfs.get(usize::from(ixfe)))
+                .is_some_and(|xf| !xf.locked);
+            if wide && !unlocked {
+                return None;
+            }
+            let style = ixfe
+                .and_then(|ixfe| styles.cell_style(ixfe))
                 .map(|s| format!(r#" style="{s}""#))
                 .unwrap_or_default();
-            format!(
-                r#"<col min="{}" max="{}" width="{:.2}" customWidth="1"{style}/>"#,
+            let custom = if wide { "" } else { r#" customWidth="1""# };
+            Some(format!(
+                r#"<col min="{}" max="{}" width="{:.2}"{custom}{style}/>"#,
                 first + 1,
                 (*last).min(16383) + 1,
                 f64::from(*width) / 256.0,
-            )
+            ))
         })
         .collect();
+    if entries.is_empty() {
+        return String::new();
+    }
     format!("<cols>{entries}</cols>")
 }
 
@@ -1825,9 +1834,15 @@ mod tests {
 
         assert!(carried(&sheet_with(0x0001, &[])));
         assert!(carried(&sheet_with(0x0001, &colinfo(1, 1, 2))));
-        // every column unlocked: the span is the sheet default and is not written
-        assert!(!carried(&sheet_with(0x0001, &colinfo(0, 255, 2))));
+        // every column unlocked: written for its style, the width is the default
+        assert!(carried(&sheet_with(0x0001, &colinfo(0, 255, 2))));
         assert!(!carried(&sheet_with(0x0000, &[])));
+        // an unlocked column past the custom-width limit (CW) keeps its style
+        let wide = sheet_with(0x0001, &colinfo(100, 100, 2));
+        assert!(carried(&wide));
+        let cols = cols_xml(&wide.sheets[0], &wide.styles);
+        assert!(cols.contains(r#"<col min="101" max="101""#), "{cols}");
+        assert!(cols.contains(" style="), "{cols}");
     }
 
     #[test]

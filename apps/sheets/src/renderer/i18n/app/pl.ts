@@ -1652,6 +1652,8 @@ export const pl = {
   appCtxFloatCellPicture: 'Konwertuj na obraz swobodny',
   appCellPictureFloatFailed:
     'Nie udało się przekonwertować tego obrazu w komórce na obraz swobodny.',
+  appCutCellPicture:
+    'Nie można wyciąć komórki z obrazem. Najpierw przekonwertuj obraz na swobodny.',
   appSpellChange: 'Zmień',
   appSpellSuggestions: 'Sugestie',
   appSpellChangeTo: 'Zmień na',

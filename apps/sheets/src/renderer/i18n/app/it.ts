@@ -1672,6 +1672,8 @@ export const it = {
   appCtxFloatCellPicture: 'Converti in immagine mobile',
   appCellPictureFloatFailed:
     "Impossibile convertire questa immagine nella cella in un'immagine mobile.",
+  appCutCellPicture:
+    "Impossibile tagliare una cella con un'immagine. Converti prima l'immagine in un'immagine mobile.",
   appSpellChange: 'Cambia',
   appSpellSuggestions: 'Suggerimenti',
   appSpellChangeTo: 'Cambia in',

@@ -1692,6 +1692,8 @@ export const de = {
   appCtxFloatCellPicture: 'In schwebendes Bild umwandeln',
   appCellPictureFloatFailed:
     'Das Bild in der Zelle konnte nicht in ein schwebendes Bild umgewandelt werden.',
+  appCutCellPicture:
+    'Eine Zelle mit einem Bild kann nicht ausgeschnitten werden. Wandeln Sie das Bild zuerst in ein schwebendes Bild um.',
   appSpellChange: 'Ändern',
   appSpellSuggestions: 'Vorschläge',
   appSpellChangeTo: 'Ändern in',

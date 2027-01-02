@@ -1703,6 +1703,8 @@ export const fr = {
   appObjectNotOpened: 'Cet objet ne peut pas être ouvert ici',
   appCtxFloatCellPicture: 'Convertir en image flottante',
   appCellPictureFloatFailed: 'Impossible de convertir cette image de cellule en image flottante.',
+  appCutCellPicture:
+    'Impossible de couper une cellule contenant une image. Convertissez d’abord l’image en image flottante.',
   appSpellChange: 'Remplacer',
   appSpellSuggestions: 'Suggestions',
   appSpellChangeTo: 'Remplacer par',

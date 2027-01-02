@@ -1628,6 +1628,8 @@ export const ms = {
   appObjectNotOpened: 'Objek ini tidak boleh dibuka di sini',
   appCtxFloatCellPicture: 'Tukar kepada imej terapung',
   appCellPictureFloatFailed: 'Tidak dapat menukar imej sel ini kepada imej terapung.',
+  appCutCellPicture:
+    'Sel yang mengandungi imej tidak boleh dipotong. Tukar imej itu kepada imej terapung dahulu.',
   appSpellChange: 'Tukar',
   appSpellSuggestions: 'Cadangan',
   appSpellChangeTo: 'Tukar kepada',

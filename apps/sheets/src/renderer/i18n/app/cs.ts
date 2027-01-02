@@ -1629,6 +1629,7 @@ export const cs = {
   appObjectNotOpened: 'Tento objekt zde nelze otevřít',
   appCtxFloatCellPicture: 'Převést na plovoucí obrázek',
   appCellPictureFloatFailed: 'Tento obrázek v buňce se nepodařilo převést na plovoucí obrázek.',
+  appCutCellPicture: 'Buňku s obrázkem nelze vyjmout. Nejdřív obrázek převeďte na plovoucí.',
   appSpellChange: 'Změnit',
   appSpellSuggestions: 'Návrhy',
   appSpellChangeTo: 'Změnit na',

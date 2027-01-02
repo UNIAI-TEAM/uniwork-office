@@ -1447,7 +1447,11 @@ export async function writeWorkbook(
   }
   // Style-only edits (and the other value-free payloads) cannot make a
   // formula cache stale; do not start the engine for them.
-  const changesCellValues = edits.some((e) => e.writeValue) || structuralOps.length > 0
+  const changesCellValues =
+    edits.some((e) => e.writeValue) ||
+    structuralOps.length > 0 ||
+    // a picture placed in a cell takes the place of its value
+    gateway.cellImageAdditions.length > 0
   if (!changesCellValues) return { ...base, cachedValues: true }
   if (!xlsxSidecarPath()) {
     // Without the engine a value-only edit cannot refresh formula caches.

@@ -1620,6 +1620,7 @@ export const vi = {
   appObjectNotOpened: 'Không thể mở đối tượng này ở đây',
   appCtxFloatCellPicture: 'Chuyển thành ảnh nổi',
   appCellPictureFloatFailed: 'Không thể chuyển ảnh trong ô này thành ảnh nổi.',
+  appCutCellPicture: 'Không thể cắt ô có ảnh. Hãy chuyển ảnh thành ảnh nổi trước.',
   appSpellChange: 'Đổi',
   appSpellSuggestions: 'Gợi ý',
   appSpellChangeTo: 'Đổi thành',

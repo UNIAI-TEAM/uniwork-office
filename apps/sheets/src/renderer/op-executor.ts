@@ -180,8 +180,9 @@ export interface ApplyPlanOptions {
   verifyBeforeApply?: () => ApplyOutcome | null
   /** Plans that can only be built once the ones before them have applied (a
    * sheet they write to is added there); they apply in the same undo step.
-   * `ops` are theirs as far as known ahead: what does not depend on the
-   * workbook is checked on them before anything applies. */
+   * `ops` are the whole batch as far as known ahead, the first plan's among
+   * them: what does not depend on the workbook is checked on it before
+   * anything applies. */
   then?: { ops: readonly WorkbookOperation[]; plans: ReadonlyArray<() => ChangePlan> }
   /** Status-bar text on success; null keeps the status bar as is. */
   successMessage?: string | null
@@ -420,7 +421,7 @@ async function applyChangePlanNow(
       }
     }
   }
-  const known = [...opsOf(plan), ...(options.then?.ops ?? [])]
+  const known = options.then?.ops.length ? [...options.then.ops] : opsOf(plan)
   if (
     known.some((op) => op.op === 'move_range') &&
     (known.length !== 1 ||

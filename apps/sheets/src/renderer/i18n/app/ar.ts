@@ -1578,6 +1578,7 @@ export const ar = {
   appObjectNotOpened: 'لا يمكن فتح هذا الكائن هنا',
   appCtxFloatCellPicture: 'تحويل إلى صورة عائمة',
   appCellPictureFloatFailed: 'تعذّر تحويل صورة الخلية هذه إلى صورة عائمة.',
+  appCutCellPicture: 'لا يمكن قص خلية تحتوي على صورة. حوّل الصورة إلى صورة عائمة أولًا.',
   appSpellChange: 'تغيير',
   appSpellSuggestions: 'الاقتراحات',
   appSpellChangeTo: 'تغيير إلى',
