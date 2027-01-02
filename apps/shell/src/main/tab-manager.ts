@@ -65,6 +65,7 @@ import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
 import { noteIsDirty, notePageOf, requestNoteClose } from './uninote/view'
 import { clampDiscussionPanelWidth } from '@genoffice/electron-utils/comments-ipc'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
+import { mayLeaveMindRun } from './mind-run-close'
 import { matchShellKey, shortcutPlatform, isWorkKey } from './shell-shortcuts'
 import {
   DEFAULT_IDLE_MS,
@@ -1314,6 +1315,16 @@ export class TabManager {
                     ? [() => noteIsDirty(webContents.id), requestNoteClose]
                     : [() => false, null]
     this.closingIds.add(id)
+    // a Present view edits nothing
+    if (!tab.present && isAiRunning(webContents.id)) {
+      // the question is about what is on screen
+      if (this.activeId !== id) this.activateTab(id)
+      const leave = await mayLeaveMindRun(webContents.id, this.shellWindow).catch(() => false)
+      if (!leave || !this.tabs.includes(tab)) {
+        this.closingIds.delete(id)
+        return !this.tabs.includes(tab)
+      }
+    }
     // UNI-3062: any answer that says unsaved, now or later in this close, is work on the document
     const noted = (answer: boolean) => {
       if (answer) this.workListener?.(webContents)

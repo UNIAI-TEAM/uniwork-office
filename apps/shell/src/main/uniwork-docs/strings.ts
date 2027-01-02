@@ -29,6 +29,9 @@ const en = {
   closeSave: 'Save to UniWork',
   closeAnyway: 'Close anyway',
   closeCancel: 'Cancel',
+  mindRunMessage: 'Mind is still working in this document.',
+  mindRunDetail: 'Closing stops it. What it has changed so far stays in the document.',
+  mindRunClose: 'Stop and close',
   closeResolve: 'Resolve…',
   closeConflictDetail:
     'This document changed in UniWork after you opened it. Resolve it to save your version, or close and keep it on this computer.',
@@ -90,6 +93,9 @@ const vi = {
   closeSave: 'Lưu lên UniWork',
   closeAnyway: 'Vẫn đóng',
   closeCancel: 'Hủy',
+  mindRunMessage: 'Mind đang làm việc trong tài liệu này.',
+  mindRunDetail: 'Đóng thì Mind dừng. Những gì đã sửa vẫn còn trong tài liệu.',
+  mindRunClose: 'Dừng và đóng',
   closeResolve: 'Giải quyết…',
   closeConflictDetail:
     'Tài liệu đã thay đổi trên UniWork sau khi bạn mở. Hãy giải quyết để lưu phiên bản của bạn, hoặc đóng và giữ nó trên máy này.',
@@ -149,6 +155,9 @@ const hu = {
   closeSave: 'Mentés a UniWorkbe',
   closeAnyway: 'Bezárás így is',
   closeCancel: 'Mégse',
+  mindRunMessage: 'A Mind még dolgozik ebben a dokumentumban.',
+  mindRunDetail: 'Bezáráskor leáll. Az eddigi módosításai a dokumentumban maradnak.',
+  mindRunClose: 'Leállítás és bezárás',
   closeResolve: 'Ütközés feloldása…',
   closeConflictDetail:
     'A dokumentum a megnyitás óta megváltozott a UniWorkben. Oldja fel az ütközést a saját verziója mentéséhez, vagy zárja be a dokumentumot, és őrizze meg a saját példányát ezen a számítógépen.',

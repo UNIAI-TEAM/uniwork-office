@@ -85,7 +85,13 @@ function makeFakeView(): FakeView {
   }
 }
 
-vi.mock('electron', () => ({ BrowserWindow: class {} }))
+const showMessageBox = vi.fn((_win: unknown, _options: unknown) => Promise.resolve({ response: 0 }))
+vi.mock('electron', () => ({
+  BrowserWindow: class {},
+  dialog: {
+    showMessageBox: (win: unknown, options: unknown) => showMessageBox(win, options),
+  },
+}))
 
 const noteIsDirty = vi.fn((_wcId: number) => false)
 const requestNoteClose = vi.fn(() => Promise.resolve(true))
@@ -2522,6 +2528,19 @@ describe('closing a document this run made blank (UNI-3062)', () => {
     await close(id)
     expect(discard).not.toHaveBeenCalled()
     expect(blanks.has('d1')).toBe(false)
+  })
+
+  it('asks once while Mind edits, and keeps the tab on cancel', async () => {
+    const { id, wc } = opened()
+    noteAiRun(wc as never, { state: 'running' })
+    showMessageBox.mockClear()
+    showMessageBox.mockResolvedValueOnce({ response: 1 })
+    await Promise.all([manager.closeTab(id), manager.closeTab(id)])
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
+    expect(open(id)).toBe(true)
+    await close(id)
+    expect(showMessageBox).toHaveBeenCalledTimes(2)
+    expect(open(id)).toBe(false)
   })
 
   it('takes one of two closes at once', async () => {

@@ -27,6 +27,7 @@ import { htmlIsDirty, requestHtmlClose } from '../../../html/src/main/html-main'
 import { noteIsDirty, requestNoteClose } from './uninote/view'
 import { blankRetiredPage } from './retire-page'
 import { aiEpochOf, clearAiRun, isAiRunning, type EditorState } from './ai-run-registry'
+import { mayLeaveMindRun } from './mind-run-close'
 import { canonicalPath } from './tab-manager'
 import { notePathsDropped } from './uniwork-docs/close-guard'
 import { confirmDocumentClose } from './window-close-guard'
@@ -399,6 +400,7 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
  *  true when the window may close (same helpers as the tab close path) */
 function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
   rec.closing ??= (async () =>
+    (await mayLeaveMindRun(rec.view.webContents.id, rec.window)) &&
     confirmDocumentClose(
       {
         path: () => rec.filePath,
