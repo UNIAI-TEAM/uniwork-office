@@ -237,6 +237,15 @@ describe('the sheet as the Mind sees it', () => {
     expect([...between.undone, ...after.undone]).toEqual([])
   })
 
+  it('names no key once the person typed between two writes of a turn', async () => {
+    const s = sheet()
+    const point = s.port.captureSnapshot!()
+    await s.apply()
+    s.type()
+    await s.apply()
+    expect(s.port.undoKeys!(point)).toBeUndefined()
+  })
+
   it('takes back nothing when the stack no longer keeps all of a turn', async () => {
     const s = sheet()
     const point = s.port.captureSnapshot!()
@@ -258,6 +267,8 @@ describe('the sheet as the Mind sees it', () => {
     expect(s.port.undoable!(point)).toBe(true)
     await s.call({ mutated: true })
 
+    // nor is the workbook's key named for it
+    expect(s.port.undoKeys!(point)).toBeUndefined()
     expect(s.port.undoable!(point)).toBe(false)
     await expect(s.port.undo!(point)).rejects.toThrow()
     expect(s.undone).toEqual([])

@@ -87,6 +87,18 @@ export function createSheetsMindPort(
     runEnded: ({ mutated }) => host().runEnded(mutated),
     captureSnapshot: () => writes.length,
     undoable,
+    undoKeys(point) {
+      const owed = owedSince(point)
+      // a change without a proven undo entry is more than the key takes back
+      if (owed.length === 0 || owed.includes(null)) return undefined
+      const steps = host()
+        .undoSteps()
+        .map((step) => ids.get(step))
+      const start = steps.indexOf(owed[0]!)
+      // all of the turn's steps still there, with nothing of anyone else's between them
+      if (start < 0 || !owed.every((id, i) => steps[start + i] === id)) return undefined
+      return { place: 'sheet', laterFirst: start + owed.length < steps.length }
+    },
     async undo(point) {
       if (!undoable(point)) throw new Error('the undo stack does not end with this turn')
       await host().undo(owedSince(point).length)

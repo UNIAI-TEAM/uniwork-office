@@ -956,6 +956,42 @@ describe('UNI-3062: undo of a Mind turn', () => {
     expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
   })
 
+  it('names the workbook’s Ctrl+Z only as far as it takes a turn back whole', async () => {
+    const m = mind()
+    const on = { sheetId: SHEET_ID }
+    const look = () => ({
+      value: m.cell('A1'),
+      formula: m.worksheet.getRange('B1').getFormula(),
+      bold: m.worksheet.getRange('A1').getCellStyleData()?.bl ?? 0,
+      second: m.cell('C1'),
+    })
+    const before = look()
+    const point = m.port.captureSnapshot!()
+    await m.run(
+      { op: 'set_cell', ...on, address: 'A1', value: 1 },
+      { op: 'set_formula', ...on, address: 'B1', formula: '=A1+1' },
+      { op: 'format_range', ...on, range: 'A1', format: { bold: true } },
+    )
+    await m.write('C1', 2)
+    const after = look()
+    expect(after).not.toEqual(before)
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+
+    m.worksheet.getRange('D1').setValue('typed since')
+    await vi.waitFor(() =>
+      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true }),
+    )
+    await m.univerAPI.undo()
+    expect(look()).toEqual(after)
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false })
+
+    // one press for each of the two writes
+    await m.univerAPI.undo()
+    await m.univerAPI.undo()
+    expect(look()).toEqual(before)
+    expect(m.port.undoKeys!(point)).toBeUndefined()
+  })
+
   it('a readback that throws leaves the turn changed, with no undo and its first point', async () => {
     const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
     const point = m.port.captureSnapshot!()
