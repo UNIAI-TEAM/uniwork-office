@@ -1,0 +1,337 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import JSZip from 'jszip'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { parseFileToText, type ParseFileOptions } from '../src/parse'
+
+const SECRET = 'SECRET-4711'
+let dir = ''
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'hidden-text-'))
+})
+afterAll(() => rm(dir, { recursive: true, force: true }))
+
+async function read(
+  name: string,
+  content: string | Record<string, string>,
+  opts?: ParseFileOptions,
+): Promise<string> {
+  let data: string | Uint8Array
+  if (typeof content === 'string') data = content
+  else {
+    const zip = new JSZip()
+    for (const [path, text] of Object.entries(content)) zip.file(path, text)
+    data = await zip.generateAsync({ type: 'uint8array' })
+  }
+  const path = join(dir, name)
+  await writeFile(path, data)
+  const parsed = await parseFileToText(path, opts)
+  expect(parsed.ok).toBe(true)
+  return parsed.text!
+}
+
+/** what the model reads; the person's own search still finds the words */
+async function visible(name: string, content: string | Record<string, string>): Promise<string> {
+  expect(await read(name, content, { includeHidden: true })).toContain(SECRET)
+  const text = await read(name, content)
+  expect(text).not.toContain(SECRET)
+  return text
+}
+
+describe('xlsx', () => {
+  const SOLID = '<patternFill patternType="solid"><fgColor rgb="ffe8e1f5"/></patternFill>'
+  const OTHER = '<patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill>'
+  const styles = (fill: string, more = ''): string =>
+    `<styleSheet><fills><fill><patternFill patternType="none"/></fill><fill>${fill}</fill><fill>${OTHER}</fill></fills>` +
+    `<cellXfs><xf fillId="0"/><xf fillId="1"/><xf fillId="2"/></cellXfs>${more}</styleSheet>`
+  const text = (ref: string, value: string, style = ''): string =>
+    `<c r="${ref}" ${style} t="inlineStr"><is><t>${value}</t></is></c>`
+  const row = (style = ''): string =>
+    `<row r="3">${text('A3', SECRET, style)}${text('B3', 'open')}</row>`
+  const book = (rows: string, more: Record<string, string> = {}, cols = '', names = '') => ({
+    'xl/workbook.xml': `<workbook xmlns:r="r"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>${names}</workbook>`,
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': `<worksheet>${cols}<sheetData>${rows}</sheetData></worksheet>`,
+    ...more,
+  })
+  const part = (label = 'client'): Record<string, string> => ({
+    'xl/gxRedactions.json': JSON.stringify({
+      version: 1,
+      sheets: [
+        {
+          name: 'Data',
+          marks: [
+            { startRow: 2, endRow: 2, startColumn: 0, endColumn: 0, label, previousFill: null },
+          ],
+        },
+      ],
+    }),
+  })
+  const NAMES =
+    '<definedNames><definedName name="_gxRedaction_1" hidden="1">"{""v"":1,""sheet"":0,""from"":[2,0],""to"":[2,0],""label"":""client""}"</definedName></definedNames>'
+
+  it.each(['book.xlsx', 'book.xlsm', 'book.xls'])('reads the marks of %s', async (name) => {
+    expect(await visible(name, book(row(), part()))).toBe('# Data\n{{client}} | open')
+  })
+
+  it('reads the marks from the names when the part is gone', async () => {
+    expect(await visible('book.xlsx', book(row(), {}, '', NAMES))).toBe('# Data\n{{client}} | open')
+  })
+
+  const THEME = (accent: string): Record<string, string> => ({
+    'xl/theme/theme1.xml':
+      '<a:theme><a:themeElements><a:clrScheme>' +
+      ['dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5']
+        .concat('accent6', 'hlink', 'folHlink')
+        .map((slot) => `<a:${slot}><a:srgbClr val="${accent}"/></a:${slot}>`)
+        .join('') +
+      '</a:clrScheme></a:themeElements></a:theme>',
+  })
+  it.each([
+    ['plain', styles(SOLID), {}],
+    [
+      'background only',
+      styles('<patternFill patternType="solid"><bgColor rgb="FFE8E1F5"/></patternFill>'),
+      {},
+    ],
+    [
+      'theme',
+      styles('<patternFill patternType="solid"><fgColor theme="4"/></patternFill>'),
+      THEME('E8E1F5'),
+    ],
+    [
+      'theme with a tint',
+      styles('<patternFill patternType="solid"><fgColor theme="4" tint="0.5"/></patternFill>'),
+      THEME('D1C3EB'),
+    ],
+    [
+      'own palette',
+      styles(
+        '<patternFill patternType="solid"><fgColor indexed="1"/></patternFill>',
+        '<colors><indexedColors><rgbColor rgb="00000000"/><rgbColor rgb="00E8E1F5"/></indexedColors></colors>',
+      ),
+      {},
+    ],
+    [
+      'pattern',
+      styles(
+        '<patternFill patternType="gray125"><fgColor rgb="FFE8E1F5"/><bgColor rgb="FFE8E1F5"/></patternFill>',
+      ),
+      {},
+    ],
+  ])('takes the colour for a mark: %s', async (_name, xml, more) => {
+    const text = await visible('book.xlsx', book(row('s="1"'), { 'xl/styles.xml': xml, ...more }))
+    expect(text).toBe('# Data\n{{private}} | open')
+  })
+
+  it('takes the colour of a row or a column unless the cell has its own', async () => {
+    const xml = { 'xl/styles.xml': styles(SOLID) }
+    const inRow = `<row r="3" s="1" customFormat="1">${text('A3', SECRET)}${text('B3', 'open', 's="2"')}</row>`
+    expect(await visible('book.xlsx', book(inRow, xml))).toBe('# Data\n{{private}} | open')
+    const cols = '<cols><col min="1" max="1" style="1"/></cols>'
+    expect(await visible('book.xlsx', book(row(), xml, cols))).toBe('# Data\n{{private}} | open')
+  })
+
+  it.each([
+    ['part', { 'xl/gxRedactions.json': '{"version":1,"sheets":[{' }, ''],
+    ['names', {}, NAMES.replace('""v"":1', '""v"":')],
+    ['styles', { 'xl/styles.xml': '<styleSheet><fills><fill>' }, ''],
+  ])('withholds every cell when the %s cannot be read', async (_name, more, names) => {
+    expect(await visible('book.xlsx', book(row(), more, '', names))).toBe(
+      '# Data\n{{private}} | {{private}}',
+    )
+  })
+
+  it('withholds the formula of a cell without a stored value', async () => {
+    const formula = `<row r="3"><c r="A3"><f>"${SECRET}"&amp;B3</f></c>${text('B3', 'open')}</row>`
+    expect(await visible('book.xlsx', book(formula, part()))).toBe('# Data\n{{client}} | open')
+  })
+
+  it('knows the marks and the columns of a sheet it cuts short', async () => {
+    const rows = Array.from(
+      { length: 400 },
+      (_, i) => `<row r="${i + 1}">${text(`A${i + 1}`, SECRET)}${text(`B${i + 1}`, 'open')}</row>`,
+    ).join('')
+    const cols = '<cols><col min="1" max="1" style="1"/></cols>'
+    const cut = await read(
+      'book.xlsx',
+      book(rows, { ...part(), 'xl/styles.xml': styles(SOLID) }, cols),
+      { maxChars: 300 },
+    )
+    expect(cut).toContain('{{client}} | open')
+    expect(cut).toContain('{{private}} | open')
+    expect(cut).not.toContain(SECRET)
+  })
+})
+
+describe('docx', () => {
+  const MARK = '<w:rPr><w:b/><go:redact w:label="client"/></w:rPr>'
+  const hidden = (content: string): string => `<w:r>${MARK}${content}</w:r>`
+  const say = (text: string): string => `<w:r><w:t>${text}</w:t></w:r>`
+  const doc = (body: string): Record<string, string> => ({
+    'word/document.xml': `<w:document><w:body><w:p>${body}</w:p></w:body></w:document>`,
+  })
+
+  it('gives one marker for the runs of a span, with what they hold besides text', async () => {
+    const span =
+      hidden(`<w:t>${SECRET}</w:t><w:tab/>`) +
+      hidden('<w:sym w:font="Wingdings" w:char="0041"/><w:br/>') +
+      hidden('<w:t>more</w:t>')
+    expect(await visible('a.docx', doc(say('To ') + span + say(' now')))).toBe('To {{client}} now')
+  })
+
+  it('keeps two spans apart, and calls one without a label private', async () => {
+    const other = `<w:r><w:rPr><go:redact/></w:rPr><w:t>${SECRET}</w:t></w:r>`
+    expect(await visible('a.docx', doc(hidden('<w:t>x</w:t>') + other + say('.')))).toBe(
+      '{{client}}{{private}}.',
+    )
+  })
+
+  it('does not take the border of a hidden run for its mark', async () => {
+    const border = '<w:r><w:rPr><w:bdr w:val="single"/></w:rPr><w:t>open</w:t></w:r>'
+    expect(await read('a.docx', doc(border))).toBe('open')
+  })
+
+  it('withholds a text box inside a hidden run', async () => {
+    const box = `<w:pict><w:txbxContent><w:p>${say(SECRET)}</w:p></w:txbxContent></w:pict>`
+    expect(await visible('a.docx', doc(say('open') + hidden(box)))).toContain('{{client}}')
+  })
+
+  it.each(['footnote', 'endnote'])('withholds in a %s', async (kind) => {
+    const text = await visible('a.docx', {
+      ...doc(say('Body')),
+      [`word/${kind}s.xml`]: `<w:${kind}s><w:${kind} w:id="2"><w:p>${say('See ')}${hidden(`<w:t>${SECRET}</w:t>`)}</w:p></w:${kind}></w:${kind}s>`,
+    })
+    expect(text).toContain('See {{client}}')
+  })
+})
+
+describe('pptx', () => {
+  const MARK =
+    '<a:extLst><a:ext uri="{9F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D}"><go:redact label="client"/></a:ext></a:extLst>'
+  const run = (text: string, mark = ''): string =>
+    `<a:r><a:rPr lang="en-US">${mark}</a:rPr><a:t>${text}</a:t></a:r>`
+  const shape = (body: string, mark = ''): string =>
+    `<p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:spPr>${mark}</p:spPr><p:txBody><a:p>${body}</a:p></p:txBody></p:sp>`
+  const deck = (shapes: string, notes = ''): Record<string, string> => ({
+    'ppt/slides/slide1.xml': `<p:sld><p:cSld><p:spTree>${shapes}</p:spTree></p:cSld></p:sld>`,
+    'ppt/slides/_rels/slide1.xml.rels':
+      '<Relationships><Relationship Id="n" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="/notes.xml"/></Relationships>',
+    'notes.xml': `<p:notes><p:cSld><p:spTree>${notes}</p:spTree></p:cSld></p:notes>`,
+  })
+
+  it('gives one marker for the runs of a span', async () => {
+    const body = run('To ') + run(SECRET, MARK) + run(' more', MARK) + run(' now')
+    expect(await visible('a.pptx', deck(shape(body)))).toBe('## Slide 1\nTo {{client}} now')
+  })
+
+  it('withholds all of a hidden element', async () => {
+    const shapes = shape(run(SECRET), MARK) + shape(run('open'))
+    expect(await visible('a.pptx', deck(shapes))).toBe('## Slide 1\n{{client}}\nopen')
+  })
+
+  it('withholds in the notes', async () => {
+    const notes = shape(run('Say ') + run(SECRET, MARK)) + shape(run(SECRET), MARK)
+    expect(await visible('a.pptx', deck(shape(run('open')), notes))).toBe(
+      '## Slide 1\nopen\n### Notes\nSay {{client}}\n{{client}}',
+    )
+  })
+
+  it('reads the alternative that has the mark', async () => {
+    const shapes = `<mc:AlternateContent><mc:Choice>${shape(run(SECRET, MARK))}</mc:Choice><mc:Fallback>${shape(run(SECRET))}</mc:Fallback></mc:AlternateContent>`
+    expect(await visible('a.pptx', deck(shapes))).toBe('## Slide 1\n{{client}}')
+  })
+})
+
+describe('markdown', () => {
+  const open = '<span class="redact-span" data-redaction="" data-label="client">'
+
+  it.each(['a.md', 'a.markdown'])('withholds a span in %s', async (name) => {
+    expect(
+      await visible(name, `# T\n\nTo ${open}**${SECRET}** x</span> now <span>y</span>\n`),
+    ).toBe('# T\n\nTo {{client}} now <span>y</span>\n')
+  })
+
+  it.each([
+    ['a span inside', `${open}<span>a</span> ${SECRET}</span> now`, '{{client}} now'],
+    ['a closing tag in code', `${open}a \`</span>\` ${SECRET}</span> now`, '{{client}} now'],
+    ['no label', `<SPAN title=">" data-redaction>${SECRET}</SPAN > now`, '{{private}} now'],
+    ['no closing tag', `a ${open}b\n\n${SECRET}`, 'a {{client}}'],
+    [
+      'an open tag without an end',
+      `a <span data-label="x data-redaction>${SECRET}`,
+      'a {{private}}',
+    ],
+  ])('with %s', async (_name, source, text) => {
+    expect(await visible('a.md', source)).toBe(text)
+  })
+
+  it('leaves a file without marks as it is', async () => {
+    expect(await read('a.md', 'a <span title="data-redaction">b</span>')).toBe(
+      'a <span title="data-redaction">b</span>',
+    )
+  })
+})
+
+describe('html', () => {
+  it.each([
+    [
+      'element',
+      `<p data-gx-redact="client">${SECRET}<b>x</b></p><p>y</p>`,
+      '<p data-gx-redact="client">{{client}}</p><p>y</p>',
+    ],
+    [
+      'attribute',
+      `<meta content="${SECRET}" data-gx-redact-content="key"><p>y</p>`,
+      '<meta content="{{key}}" data-gx-redact-content="key"><p>y</p>',
+    ],
+    [
+      'script literal',
+      `<script>const k = /*gx:redact:key*/"${SECRET}"; go()</script>`,
+      '<script>const k = /*gx:redact:key*/"{{key}}"; go()</script>',
+    ],
+    [
+      'list item without an end tag',
+      `<ul><li data-gx-redact="a">${SECRET}<li>y</ul>`,
+      '<ul><li data-gx-redact="a">{{a}}<li>y</ul>',
+    ],
+  ])('withholds: %s', async (_name, source, text) => {
+    expect(await visible('a.html', source)).toBe(text)
+    expect(await visible('a.htm', source)).toBe(text)
+  })
+
+  it.each([
+    [
+      'no end tag',
+      `<i>a</i><div data-gx-redact="client">b<p>${SECRET}</p>`,
+      '<i>a</i><div data-gx-redact="client">{{client}}',
+    ],
+    [
+      'ended by another element',
+      `<p data-gx-redact="a">b<div>${SECRET}</div></p>`,
+      '<p data-gx-redact="a">{{a}}',
+    ],
+    ['no value', `<i>a</i><p data-gx-redact>${SECRET}</p>`, '<i>a</i>{{private}}'],
+    ['upper case', `<i>a</i><p DATA-GX-REDACT="a">${SECRET}</p>`, '<i>a</i>{{private}}'],
+    [
+      'a start tag cut off',
+      `<i>a</i><p title="${SECRET}" data-gx-redact-title="a`,
+      '<i>a</i>{{private}}',
+    ],
+    [
+      'the attribute in another case',
+      `<i>a</i><p TITLE="${SECRET}" data-gx-redact-title="a">b</p>`,
+      '<i>a</i>{{private}}',
+    ],
+    ['a script value cut off', `<script>a(/*gx:redact:key*/"${SECRET}`, '<script>{{private}}'],
+    [
+      'a template literal with parts',
+      `<script>a(/*gx:redact:key*/\`\${\`b\`}${SECRET}\`)</script>`,
+      '<script>',
+    ],
+  ])('withholds the rest of the file with %s', async (_name, source, text) => {
+    expect(await visible('a.html', source)).toContain(text)
+  })
+})

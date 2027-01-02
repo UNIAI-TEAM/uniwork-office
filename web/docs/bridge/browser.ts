@@ -564,7 +564,8 @@ const browser = {
       return { ok: false, error: `${name}: .${ext} text extraction is not available on the web` }
     }
     try {
-      const text = await file.text()
+      const { withholdInText } = await import('@genoffice/file-parse/hidden-markup')
+      const text = withholdInText(ext, await file.text())
       const start = Math.max(0, Math.floor(offset) || 0)
       const size = Math.min(Math.max(1, Math.floor(maxChars) || 1), READ_MAX_CHARS)
       return {

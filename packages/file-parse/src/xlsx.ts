@@ -18,6 +18,8 @@ import {
   type DateFormatParts,
 } from './xlsx-dates'
 import { decodeXlsxEscapes } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
+import { readHiddenCells } from './xlsx-hidden'
+import type { HiddenTextOptions } from './hidden-text'
 
 /** unwrap a fast-xml-parser text node (plain value, or { '#text': ... } when it carried attributes) */
 function textOf(node: unknown): string {
@@ -271,7 +273,7 @@ function joinRowCells(slots: readonly string[][]): string {
   return out.join(' | ')
 }
 
-export interface XlsxTextOptions {
+export interface XlsxTextOptions extends HiddenTextOptions {
   /// Sheet XML past this many extracted characters is not even parsed: the DOM
   /// of a 100k-row sheet costs ~1 GB of heap for text nobody keeps (genoffice#2011).
   maxChars?: number
@@ -349,6 +351,12 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
     }
   }
 
+  const nameOf = (sheet: Record<string, unknown>): string =>
+    decodeXlsxEscapes(String(sheet['@_name'] ?? ''))
+  const hiddenIn = opts.includeHidden
+    ? null
+    : await readHiddenCells(zip, workbookXml, stylesPath, sheets.map(nameOf))
+
   const sections: string[] = []
   let sheetsWithData = 0
   let imageOnlySheets = 0
@@ -361,10 +369,12 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
     const sheetXml =
       maxChars === Infinity ? raw.text : clipSheetXml(raw.text, budget, raw.truncated)
     const worksheet = parser.parse(sheetXml) as Record<string, any>
-    const lines: string[] = [`# ${decodeXlsxEscapes(String(sheet['@_name'] ?? ''))}`]
+    const lines: string[] = [`# ${nameOf(sheet)}`]
     let sheetChars = lines[0].length
     const rows = asArray(worksheet.worksheet?.sheetData?.row) as Array<Record<string, unknown>>
     let hasData = false
+    const hidden = hiddenIn?.(nameOf(sheet), worksheet.worksheet)
+    let rowIndex = -1
     const sharedFormulas: SharedFormulas = new Map()
     for (const row of rows) {
       for (const cell of asArray(row.c as Cell | Cell[])) recordSharedFormula(cell, sharedFormulas)
@@ -372,8 +382,9 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
     for (const row of rows) {
       // Sparse by column; a slot holds several values only when refs collide.
       const slots: string[][] = []
+      rowIndex = Number(row['@_r'] ?? rowIndex + 2) - 1
       for (const cell of asArray(row.c as Cell | Cell[])) {
-        const text = cellText(cell, shared, dateStyles, date1904, sharedFormulas)
+        let text = cellText(cell, shared, dateStyles, date1904, sharedFormulas)
         const ref = cell['@_r']
         // A malformed ref (no leading column letters) yields -1; append in
         // document order instead of writing slots[-1] which would drop text.
@@ -381,6 +392,16 @@ export async function xlsxToText(bytes: Uint8Array, opts: XlsxTextOptions = {}):
         // empty cells would OOM on a hostile file.
         const col = ref ? columnIndex(ref) : slots.length
         const target = col >= 0 && col < MAX_XLSX_COLS ? col : slots.length
+        if (text && hidden) {
+          // a ref may name another row than the one it is in, or no place at all
+          const at = ref ? Number(/\d+$/.exec(ref)?.[0] ?? rowIndex + 1) - 1 : rowIndex
+          const column = ref && col < 0 ? -1 : target
+          const rowStyle = /^(1|true)$/.test(String(row['@_customFormat'])) ? row['@_s'] : undefined
+          text =
+            hidden.marker(at, column, cell['@_s'], rowStyle) ??
+            hidden.marker(rowIndex, column, cell['@_s'], rowStyle) ??
+            text
+        }
         // A ref landing on a slot an earlier ref-less, malformed or duplicate
         // cell took would drop that value silently: keep it right after the
         // claimant instead (push here, read back in reverse when joining).

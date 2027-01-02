@@ -6,7 +6,10 @@
   "type": "module",
   "description": "shared attachment parsing: PDF, Office and plain-text formats to text; images flagged for multimodal input",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hidden-in-package": "./src/hidden-in-package.ts",
+    "./hidden-markup": "./src/hidden-markup.ts",
+    "./xlsx-hidden": "./src/xlsx-hidden.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -14,11 +17,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@genoffice/agent-core": "*",
     "@genoffice/docx-engine": "*",
+    "@genoffice/pptx-engine": "*",
     "@genoffice/xlsx-gateway": "*",
     "cfb": "^1.2.2",
     "fast-xml-parser": "^5.12.0",
     "jszip": "^3.10.1",
+    "parse5": "^8.0.1",
     "pdfjs-dist": "^6.2.108",
     "ppt-to-text": "^1.0.1",
     "word-extractor": "^1.0.4"

@@ -61,6 +61,13 @@ describe('attachments', () => {
     expect(read).toMatchObject({ ok: true, text: 'world', totalChars: 11, offset: 6 })
   })
 
+  it('reads a file with hidden words as the model may see it', async () => {
+    const path = browser.getPathForFile(
+      new File(['To <span data-redaction="" data-label="client">SECRET</span>'], 'notes.md'),
+    )
+    expect(await browser.readAttachment(path, 0, 100)).toMatchObject({ text: 'To {{client}}' })
+  })
+
   it('rejects non-text extraction and non-image pastes', async () => {
     const pdf = browser.getPathForFile(new File(['%PDF'], 'a.pdf'))
     expect((await browser.readAttachment(pdf, 0, 10)).ok).toBe(false)

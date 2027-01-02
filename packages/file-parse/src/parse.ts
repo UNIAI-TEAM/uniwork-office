@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
+import { withholdInText } from './hidden-markup'
+import type { HiddenTextOptions } from './hidden-text'
 import { docToText } from './doc'
 import { docxToText } from './docx'
 import { pdfToText } from './pdf'
@@ -89,12 +91,15 @@ function sniffBinary(bytes: Buffer): BinaryKind {
   return 'unknown'
 }
 
-export interface ParseFileOptions {
+export interface ParseFileOptions extends HiddenTextOptions {
   /// Character budget for extractors that can stop early (xlsx and docx today).
   maxChars?: number
 }
 
-/** parse an attachment into plain text (or flag it as image / unsupported) */
+/**
+ * parse an attachment into plain text (or flag it as image / unsupported).
+ * Words hidden from the model come as `{{label}}` unless `includeHidden` asks for them.
+ */
 export async function parseFileToText(
   filePath: string,
   opts: ParseFileOptions = {},
@@ -113,7 +118,7 @@ export async function parseFileToText(
             'Unsupported text encoding: BOM-declared UTF-32 cannot be decoded (UTF-8 and UTF-16 are supported)',
         }
       }
-      return { ok: true, kind: 'text', text }
+      return { ok: true, kind: 'text', text: opts.includeHidden ? text : withholdInText(ext, text) }
     }
     const bytes = await readFile(filePath)
     const sniffed = sniffBinary(bytes)
@@ -158,7 +163,7 @@ export async function parseFileToText(
       case 'ppt':
         return { ok: true, kind: 'text', text: await pptToText(bytes) }
       case 'pptx':
-        return { ok: true, kind: 'text', text: await pptxToText(bytes) }
+        return { ok: true, kind: 'text', text: await pptxToText(bytes, opts) }
       case 'xls':
         return {
           ok: true,
