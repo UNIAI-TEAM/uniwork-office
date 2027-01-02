@@ -18,6 +18,8 @@ export function convertSource(ctx: Sel): string | null {
   if (!id || !found || found.groupId) return null
   const node = found.node
   if ((node.type !== 'text' && node.type !== 'shape') || node.line || node.locked) return null
+  // a diagram cannot keep words hidden from Mind
+  if (node.text?.lines.some((l) => l.runs.some((r) => r.redact))) return null
   return typing || node.text?.lines.some((l) => l.runs.some((r) => r.text.trim())) ? id : null
 }
 
