@@ -323,6 +323,10 @@ export const hu = {
   appSparklineOutsideGrid: 'Az értékgörbe célcellái a munkalap rácsán kívül esnek.',
   appSparklinesInserted:
     'A kijelöléstől jobbra lévő oszlopba {count} értékgörbe került. Mentés a fájlba: {saveKeys}.',
+  appSaveLateUnsaved:
+    'A fájl elkészült, de a mentés közben végzett módosítások még nincsenek benne. Mentse újra.',
+  appSaveLateStranded:
+    'A mentés közben sorok vagy oszlopok változtak, ezért nem írhatók az új táblázatokkal együtt. Vonja vissza a módosítást, mentsen, majd végezze el újra.',
   appSaveHeldStranded:
     'A kimutatások/táblázatok nem menthetők új munkalapokkal és sor-/oszlopmódosításokkal együtt — először mentsd a szerkezetet, majd add hozzá a kimutatásokat/táblázatokat.',
   appSaveSecondCanceled:

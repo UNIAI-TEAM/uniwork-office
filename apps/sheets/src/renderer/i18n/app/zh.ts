@@ -286,6 +286,9 @@ export const zh = {
   appSparklineNoSpace: '选区右侧没有放迷你图的空间。',
   appSparklineOutsideGrid: '迷你图的目标单元格超出工作表网格。',
   appSparklinesInserted: '已插入 {count} 个迷你图（选区右侧列），{saveKeys} 保存进文件。',
+  appSaveLateUnsaved: '文件已写入，但保存期间所做的更改尚未包含在内。请再次保存。',
+  appSaveLateStranded:
+    '保存期间行或列发生了更改，无法与新的表格或数据透视表一起写入。请撤消该更改，保存后再重新操作。',
   appSaveHeldStranded:
     '透视表/表格与新建工作表 + 行列变更没法一次保存——先保存一次结构，再添加透视表/表格。',
   appSaveSecondCanceled: '第二段保存被取消——结构已保存，透视表/表格/命名区域还未写入。',

@@ -338,6 +338,10 @@ export const de = {
   appSparklineOutsideGrid: 'Die Zielzellen der Sparklines liegen außerhalb des Tabellenrasters.',
   appSparklinesInserted:
     '{count} Sparkline(s) in der Spalte rechts neben der Auswahl eingefügt — {saveKeys} speichert in die Datei.',
+  appSaveLateUnsaved:
+    'Die Datei wurde geschrieben, enthält aber die Änderungen während des Speicherns noch nicht. Speichern Sie erneut.',
+  appSaveLateStranded:
+    'Zeilen oder Spalten wurden während des Speicherns geändert und können nicht zusammen mit den neuen Tabellen geschrieben werden. Machen Sie die Änderung rückgängig, speichern Sie und führen Sie sie erneut aus.',
   appSaveHeldStranded:
     'PivotTables/Tabellen können nicht zusammen mit neuen Blättern plus Zeilen-/Spaltenänderungen gespeichert werden — speichern Sie zuerst die Struktur und fügen Sie sie dann hinzu.',
   appSaveSecondCanceled:

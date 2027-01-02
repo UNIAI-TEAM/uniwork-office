@@ -1360,9 +1360,72 @@ function hostWindowFor(wc: WebContents): BrowserWindow | undefined {
   return sheetsShellWindow && !sheetsShellWindow.isDestroyed() ? sheetsShellWindow : undefined
 }
 
+/**
+ * A Save opened the file it wrote beside the session it saved. The renderer goes on
+ * with one of them and closes the other, which ends the Save: UniWork hears of it
+ * then, once, however many writes it took.
+ */
+interface HeldSave {
+  readonly kept: string
+  readonly next: string
+  readonly origin: ReturnType<typeof uniworkRequestOrigin> | undefined
+  /** the path UniWork is told of */
+  readonly notify: string | undefined
+  /** another write of the same Save is running or about to */
+  waits: boolean
+}
+
+function endHeldSave(entry: SheetsTabSession): void {
+  const notify = entry.heldSave?.notify
+  delete entry.heldSave
+  if (notify !== undefined) notifyUniworkUserSave(notify)
+}
+
+/** The session wrote this file itself: its digest is no outside change. */
+async function knowWrittenFile(
+  entry: SheetsTabSession,
+  sessionId: string,
+  path: string,
+): Promise<void> {
+  const session = entry.sessions.get(sessionId)
+  if (session?.path !== path) return
+  const sha256 = await sha256File(path).catch(() => undefined)
+  if (sha256 !== undefined && entry.sessions.get(sessionId) === session)
+    entry.sessions.set(sessionId, { ...session, sha256 })
+}
+
+/**
+ * The kept session is the same workbook still, now saved as the file of `nextId`:
+ * only what it reads and saves from is its own.
+ */
+function adoptSavedFile(
+  entry: SheetsTabSession,
+  keptId: string,
+  nextId: string,
+  sharesTempDir: boolean,
+): void {
+  const kept = entry.sessions.get(keptId)
+  const next = entry.sessions.get(nextId)
+  if (next === undefined) return
+  const importTempDir = kept?.importTempDir
+  const tempDir = importTempDir === undefined ? {} : { importTempDir }
+  if (sharesTempDir) entry.sessions.set(nextId, { ...next, ...tempDir })
+  if (kept === undefined) return
+  const { snapshotPath, sheetNames, automaticRecoveryDisabled } = kept
+  entry.sessions.set(keptId, {
+    ...next,
+    snapshotPath,
+    sheetNames,
+    automaticRecoveryDisabled,
+    ...tempDir,
+  })
+}
+
 interface SheetsTabSession {
   /** its unsaved work was given up and the tab is closed: no recovery copy may be written any more */
   workDropped?: boolean
+  /** a Save whose workbook is not settled yet: what was open, and the file it wrote */
+  heldSave?: HeldSave | undefined
   /** the would-be path of the new workbook that a quiet save is swapping: it has no session meanwhile */
   swappingNew?: string
   readonly webContents: WebContents
@@ -1530,6 +1593,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
       // Free pending chunked-save uploads with the tab (the sweep timer's
       // closure would otherwise keep them reachable until the idle expiry).
       entry.saveTransfers.dispose()
+      endHeldSave(entry)
       void closeAllSessions(entry)
     }
     if (activeSheetsWebContents === webContents) activeSheetsWebContents = null
@@ -3775,8 +3839,14 @@ export function registerSheetsIpc(): void {
     const mcpSave = request.targetPath !== undefined
     // resolved once: the save is judged twice below, and is reported at the end
     const requestOrigin = uniworkRequestOrigin(request)
-    const saveOrigin =
-      request.mode === 'save' && !mcpSave
+    // a following write of a Save that is not settled yet is judged as its first was
+    const held = [entry.heldSave?.kept, entry.heldSave?.next].includes(request.sessionId)
+      ? entry.heldSave
+      : undefined
+    if (held === undefined) endHeldSave(entry)
+    const saveOrigin = held
+      ? held.origin
+      : request.mode === 'save' && !mcpSave
         ? uniworkResolveCapture(
             requestOrigin,
             documentPath ?? (request.inPlace === true ? session.path : null),
@@ -3921,6 +3991,10 @@ export function registerSheetsIpc(): void {
     if (csvInPlace && request.csvContent === undefined) {
       throw new Error('Cannot save the CSV without its serialized content.')
     }
+    const holdsSession = request.keepSession !== undefined && request.keepSession !== false
+    const keptId = held?.kept ?? request.sessionId
+    // the workbook may be closed while this runs: the Save has not ended yet
+    if (held) held.waits = true
     const mutation =
       request.targetPath !== undefined && request.overwrite !== true
         ? await writeExclusiveWorkbook(client, session, request, targetPath)
@@ -3931,10 +4005,8 @@ export function registerSheetsIpc(): void {
       // guard digest first, so a failed CSV write-back below leaves a
       // retryable session instead of stranding the next Save on
       // errDiskChanged against its own write.
-      const savedSha = await sha256File(session.path).catch(() => undefined)
-      if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
-        entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
-      }
+      await knowWrittenFile(entry, keptId, targetPath)
+      if (keptId !== request.sessionId) await knowWrittenFile(entry, request.sessionId, targetPath)
       // UTF-8 BOM so Excel decodes the reopened file correctly.
       await atomicWriteFile(
         session.csvSourcePath,
@@ -3981,29 +4053,37 @@ export function registerSheetsIpc(): void {
     const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
     if (quietUnsavedNew && session.suggestSaveAs !== undefined)
       entry.swappingNew = session.suggestSaveAs
-    let file: WorkbookFile | null
-    try {
-      entry.sessions.delete(request.sessionId)
+    // A CSV in-place save keeps saving into the temp copy, and a quiet save of
+    // an unsaved new workbook just wrote its backing file — the directory
+    // must survive the session swap.
+    const keepsTempDir = csvInPlace || quietUnsavedNew
+    const release = async (sessionId: string | undefined): Promise<void> => {
+      const released = sessionId === undefined ? undefined : entry.sessions.get(sessionId)
+      if (sessionId === undefined || (released === undefined && holdsSession)) return
+      entry.sessions.delete(sessionId)
       await cleanupSessionResources({
         tempRoot: app.getPath('temp'),
-        snapshotPath: session.snapshotPath,
-        // A CSV in-place save keeps saving into the temp copy, and a quiet save of
-        // an unsaved new workbook just wrote its backing file — the directory
-        // must survive the session swap.
-        importTempDir: csvInPlace || quietUnsavedNew ? undefined : session.importTempDir,
-        closeSidecar: () => client.close(request.sessionId),
+        snapshotPath: (released ?? session).snapshotPath,
+        importTempDir: keepsTempDir ? undefined : (released ?? session).importTempDir,
+        closeSidecar: () => client.close(sessionId),
       })
+    }
+    // a failed open removes the directory it was given; the kept session still needs it
+    const importTempDir = holdsSession ? undefined : session.importTempDir
+    let file: WorkbookFile | null = null
+    try {
+      if (!holdsSession) await release(request.sessionId)
       file = await openWorkbookSession(client, targetPath, entry.sessions, {
         ...(csvInPlace
           ? {
               csvImport: true,
               csvSourcePath: session.csvSourcePath,
-              importTempDir: session.importTempDir,
+              importTempDir,
             }
           : quietUnsavedNew
             ? {
                 suggestSaveAs: session.suggestSaveAs,
-                importTempDir: session.importTempDir,
+                importTempDir,
                 unsavedNew: true,
                 unsavedWork: true,
               }
@@ -4013,12 +4093,35 @@ export function registerSheetsIpc(): void {
     } finally {
       // the new session holds the name again; after a failed swap a copy stays and is offered
       delete entry.swappingNew
+      // the file is written all the same: the next save of the kept session is no outside change
+      if (holdsSession && file === null) await knowWrittenFile(entry, keptId, targetPath)
     }
     // G5-04g: the save gate above already refused a locked target, so this is
     // unreachable in practice; a null here means the session could not be
     // swapped over the bytes we just wrote.
     if (file === null) throw new Error('the saved workbook could not be reopened')
-    if (entry.displayedSessionId === request.sessionId) entry.displayedSessionId = file.sessionId
+    // told here, or once the renderer has settled which of the two sessions goes on
+    const report = (path: string | undefined): void => {
+      const notify = held ? held.notify : path
+      if (!holdsSession || sheetsTabs.get(event.sender.id) !== entry) {
+        if (notify !== undefined) notifyUniworkUserSave(notify)
+        return
+      }
+      entry.heldSave = {
+        kept: keptId,
+        next: file!.sessionId,
+        origin: saveOrigin,
+        notify,
+        waits: request.keepSession === 'more',
+      }
+    }
+    if (holdsSession) {
+      await release(held?.next)
+      adoptSavedFile(entry, keptId, file.sessionId, keepsTempDir)
+    } else if (entry.displayedSessionId === request.sessionId) {
+      entry.displayedSessionId = file.sessionId
+    }
+    const sessionKept = holdsSession ? { sessionKept: true as const } : {}
     // the swap retargets the tab: a Save As renames the file the picker
     // matches links against
     if (!uniworkSamePath(sessionDocumentPath(session), targetPath)) entry.pickedLinkSources.clear()
@@ -4027,8 +4130,8 @@ export function registerSheetsIpc(): void {
       await copyToNewWorkbookRecovery(entry, session, targetPath)
       // the flush the UniWork first save is waiting on: the session has no document
       // path yet, so the gate above never reports it - report the explicit Save here
-      if (request.inPlace === true && saveOrigin !== 'capture') notifyUniworkUserSave(session.path)
-      return { canceled: false, file, touchedEntries: mutation.touchedEntries }
+      report(request.inPlace === true && saveOrigin !== 'capture' ? session.path : undefined)
+      return { canceled: false, file, ...sessionKept, touchedEntries: mutation.touchedEntries }
     }
     // Notify shell (if running) so it can update the tab title and record the
     // saved path in recent files (mirrors the open hook; covers Save As + first
@@ -4048,8 +4151,8 @@ export function registerSheetsIpc(): void {
     // persisted, so the original's recovery copy must not re-offer it.
     if (session.restoreTarget !== undefined) clearWorkbookRecovery(session.restoreTarget)
     // An explicit Save wrote the file this document already was: tell the shell.
-    if (uniworkDecision.fireHook) notifyUniworkUserSave(userTargetPath)
-    return { canceled: false, file, touchedEntries: mutation.touchedEntries }
+    report(uniworkDecision.fireHook ? userTargetPath : undefined)
+    return { canceled: false, file, ...sessionKept, touchedEntries: mutation.touchedEntries }
   })
 
   // Chunked upload for edit sets too large to inline in one save request:
@@ -4127,14 +4230,26 @@ export function registerSheetsIpc(): void {
     entry.saveTransfers.discardSession(validatedSessionId)
     const session = entry.sessions.get(validatedSessionId)
     if (!entry.sessions.delete(validatedSessionId)) return
-    if (entry.displayedSessionId === validatedSessionId) entry.displayedSessionId = null
+    // one of the two sessions of a Save: what they share stays with the other
+    const held = entry.heldSave
+    const isNext = held?.next === validatedSessionId
+    const otherId = isNext ? held?.kept : held?.kept === validatedSessionId ? held.next : undefined
+    const other = otherId === undefined ? undefined : entry.sessions.get(otherId)
+    if (entry.displayedSessionId === validatedSessionId)
+      entry.displayedSessionId = other === undefined ? null : otherId!
+    if (isNext || (otherId !== undefined && !held?.waits)) endHeldSave(entry)
     if (session === undefined) return
-    if (session.unsavedNew && session.suggestSaveAs !== undefined)
+    if (
+      session.unsavedNew &&
+      session.suggestSaveAs !== undefined &&
+      other?.suggestSaveAs !== session.suggestSaveAs
+    )
       forgetUnsavedNewRecovery(session.suggestSaveAs)
     await cleanupSessionResources({
       tempRoot: app.getPath('temp'),
       snapshotPath: session.snapshotPath,
-      importTempDir: session.importTempDir,
+      importTempDir:
+        other?.importTempDir === session.importTempDir ? undefined : session.importTempDir,
       closeSidecar: () => entry.client.close(validatedSessionId),
     })
   })

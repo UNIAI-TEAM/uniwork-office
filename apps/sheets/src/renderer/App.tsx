@@ -1340,6 +1340,8 @@ export function App({
   /// In-session slicers (persisted on save through the gateway's slicer
   /// parts; restored from the file after each open — see restoreSlicerPanels).
   const [slicers, setSlicers] = useState<readonly SlicerUiState[]>([])
+  const slicersRef = useRef(slicers)
+  slicersRef.current = slicers
   const [watchOpen, setWatchOpen] = useState(false)
   /// Data ▸ Filter echo: the active sheet carries an auto-filter (Excel shows
   /// the Filter button pressed while it does).
@@ -1582,6 +1584,7 @@ export function App({
   /// Latest MCP bridge handlers (assigned each render; see the install below).
   const mcpSheetHandlersRef = useRef<McpSheetHandlers | null>(null)
   const closeSaveRef = useRef<() => Promise<void>>(() => Promise.resolve())
+  const appliesRunningRef = useRef(0)
   const commitActiveEditor = useCallback(async (): Promise<boolean> => {
     return commitActiveCellEditor(cellEditorInPlace(univerRef.current)).catch(() => false)
   }, [])
@@ -1793,6 +1796,7 @@ export function App({
         // untouched panels keep their parts byte-identical (raw-copied), and
         // a file without slicers never gains any.
         if (!slicersDirtyRef.current) return null
+        const slicers = slicersRef.current
         if (slicers.length === 0 && removedSlicerPartsRef.current.length === 0) {
           return null
         }
@@ -1815,6 +1819,15 @@ export function App({
         }
       },
       externalLinkOps: () => pendingExternalLinkOpsRef.current,
+      untilIdle: async () => {
+        const left = workbookLeft()
+        for (let waited = 0; waited < 10_000 && !left(); waited += 100) {
+          if (!isCellEditing() && appliesRunningRef.current === 0) return true
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        return left()
+      },
+      keepWorkbook: setWorkbookFile,
       stashViewRestore: (view) => {
         viewRestoreRef.current = view
       },
@@ -5897,7 +5910,7 @@ export function App({
       )
     }
     let verified: ApplyOutcome | null = null
-    const outcome = await applyChangePlan(
+    const outcome = await applyPlan(
       stored.plan,
       {
         ...opExecutorContext(runtime, workbook, state),
@@ -5942,6 +5955,14 @@ export function App({
     return outcome
   }
 
+  /** A save does not replace the workbook under changes that are half applied. */
+  const applyPlan: typeof applyChangePlan = (...args) => {
+    appliesRunningRef.current += 1
+    return applyChangePlan(...args).finally(() => {
+      appliesRunningRef.current -= 1
+    })
+  }
+
   /** Ribbon/dialog edits run the same executor as AI proposals (op-executor.ts). */
   function runUiOps(
     ops: readonly WorkbookOperation[],
@@ -5974,7 +5995,7 @@ export function App({
       return Promise.resolve({ ok: false, reason })
     }
     const ctx = { ...opExecutorContext(runtime, workbook, state), ...(left ? { left } : {}) }
-    return applyChangePlan(plan, ctx, {
+    return applyPlan(plan, ctx, {
       userFacing: true,
       ...(successMessage === undefined ? {} : { successMessage }),
       then: { ops: batch, plans: plans.slice(1) },
@@ -6626,11 +6647,13 @@ export function App({
 
   async function openLazyWorkbook(
     opened: WorkbookFile,
-    opts?: { continueChat?: boolean; onInitialRangeLoaded?: () => void },
+    opts?: Parameters<SaveContext['openLazyWorkbook']>[1],
   ): Promise<boolean> {
     const left = workbookLeft()
-    if (!(await commitActiveEditor())) return false
+    // a save that can wait for the cell being typed in does not end the typing
+    if (!opts?.mayReplace && !(await commitActiveEditor())) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
+    if (opts?.mayReplace && !(await opts.mayReplace())) return false
     // the reopen after a save is for the workbook that was saved, not for the one opened since
     if (opts?.continueChat && left()) {
       closeSaved(opened)
@@ -7331,6 +7354,7 @@ export function App({
     }
     // An AutoSave leaves the journal of a new workbook empty, but the work is
     // only saved once Save As has given it a file.
+    await saveGateRef.current.run(async () => {}) // what a running save writes is no longer unsaved
     const hasUnsavedWork = () => {
       const state = lazyWorkbookRef.current
       return (

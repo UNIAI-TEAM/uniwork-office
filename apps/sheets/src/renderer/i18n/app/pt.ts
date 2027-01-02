@@ -338,6 +338,10 @@ export const pt = {
     'As células de destino dos minigráficos ficam fora da grade da planilha.',
   appSparklinesInserted:
     '{count} minigráfico(s) inserido(s) na coluna à direita da seleção — {saveKeys} salva no arquivo.',
+  appSaveLateUnsaved:
+    'O arquivo foi gravado, mas as alterações feitas durante o salvamento ainda não estão nele. Salve novamente.',
+  appSaveLateStranded:
+    'Linhas ou colunas mudaram durante o salvamento e não podem ser gravadas junto com as novas tabelas. Desfaça essa alteração, salve e faça-a novamente.',
   appSaveHeldStranded:
     'Tabelas Dinâmicas/tabelas não podem ser salvas junto com novas planilhas e alterações de linhas/colunas — salve a estrutura primeiro e depois adicione as Tabelas Dinâmicas/tabelas.',
   appSaveSecondCanceled:

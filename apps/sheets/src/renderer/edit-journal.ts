@@ -297,7 +297,8 @@ export interface EditJournal {
   >
   /// Set by a save that wrote the journal to the file but kept this session
   /// (and so the journal) alive; see JournalFlush.
-  readonly flushed: { mark: JournalFlush | null }
+  /** `written`: the file holds a write of this journal, whether or not it still is the same. */
+  readonly flushed: { mark: JournalFlush | null; written?: boolean }
 }
 
 /// The journal as a background save wrote it while the workbook stayed open.
@@ -3554,10 +3555,33 @@ export function carryLateJournalCells(
 }
 
 /// What is still unsaved: 0 once a background save has written the journal
-/// exactly as it stands (see JournalFlush), the write count otherwise.
+/// exactly as it stands (see JournalFlush), the write count otherwise. An edit
+/// taken back after it was written is unsaved too, though nothing is left of it.
 export function journalSize(journal: EditJournal): number {
   const total = journalWriteCount(journal)
-  return journalMatchesFlush(journal, total) ? 0 : total
+  if (journalMatchesFlush(journal, total)) return 0
+  return journal.flushed.written ? Math.max(total, 1) : total
+}
+
+/// Whether a save wrote this journal and it has changed since.
+export function journalDiffersFromFile(journal: EditJournal): boolean {
+  return journal.flushed.written === true && journalSize(journal) > 0
+}
+
+/// Whether a save would write other cells than it did at `snapshot`, one taken
+/// back included. Entries are replaced, never changed, so most compare by identity.
+export function journalCellsChanged(journal: EditJournal, snapshot: JournalCellSnapshot): boolean {
+  const sheetIds = new Set([...journal.cells.keys(), ...snapshot.cells.keys()])
+  for (const sheetId of sheetIds) {
+    const now = journal.cells.get(sheetId)
+    const before = snapshot.cells.get(sheetId)
+    if ((now?.size ?? 0) !== (before?.size ?? 0)) return true
+    for (const [key, entry] of now ?? []) {
+      const was = before?.get(key)
+      if (was !== entry && JSON.stringify(was) !== JSON.stringify(entry)) return true
+    }
+  }
+  return false
 }
 
 /// Whether the session changed the workbook at all, saved since or not.
@@ -3579,8 +3603,11 @@ export function captureJournalFlush(journal: EditJournal): JournalFlush | null {
   }
 }
 
-export function commitJournalFlush(journal: EditJournal, flush: JournalFlush): void {
+/// null: written, but by a save whose workbook is not the one that stays open,
+/// so the journal counts as unsaved until another save.
+export function commitJournalFlush(journal: EditJournal, flush: JournalFlush | null): void {
   journal.flushed.mark = flush
+  journal.flushed.written = true
 }
 
 function journalMatchesFlush(journal: EditJournal, size: number): boolean {

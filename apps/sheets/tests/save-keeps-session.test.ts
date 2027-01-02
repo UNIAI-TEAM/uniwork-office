@@ -199,7 +199,7 @@ describe('handleSave with keepSession', () => {
     saveWorkbookEdits.mockResolvedValue({ canceled: true })
     await handleSave(ctx, 'save', false, undefined, undefined, 'keep')
     expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ mode: 'save-as', edits: [] })
-    expect(saveWorkbookEdits.mock.calls[0]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: 'beside' })
     await expect(autoSave(ctx)).resolves.toMatchObject({ ok: false, reason: 'no-edits' })
     expect(saveWorkbookEdits).toHaveBeenCalledTimes(1)
   })
@@ -228,7 +228,7 @@ describe('handleSave with keepSession', () => {
     expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: true })
     recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v: 'more' } } })
     await autoSave({ ...ctx, redactionStates: () => marks, redactionsPending: () => true })
-    expect(saveWorkbookEdits.mock.calls[1]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[1]?.[0]).toMatchObject({ keepSession: 'beside' })
   })
 
   it('a save with more than cell edits goes through the reopen', async () => {
@@ -241,7 +241,7 @@ describe('handleSave with keepSession', () => {
       file: { sessionId: '22222222-2222-4222-8222-222222222222', sha256: 'b' },
     })
     await autoSave(ctx)
-    expect(saveWorkbookEdits.mock.calls[0]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: 'beside' })
     expect(openLazyWorkbook).toHaveBeenCalledTimes(1)
   })
 
@@ -267,7 +267,7 @@ describe('handleSave with keepSession', () => {
       file: { sessionId: '22222222-2222-4222-8222-222222222222', sha256: 'b' },
     })
     await handleSave(ctx, 'save')
-    expect(saveWorkbookEdits.mock.calls[0]?.[0]).not.toHaveProperty('keepSession')
+    expect(saveWorkbookEdits.mock.calls[0]?.[0]).toMatchObject({ keepSession: 'beside' })
     expect(openLazyWorkbook).toHaveBeenCalledTimes(1)
   })
 })

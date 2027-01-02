@@ -151,7 +151,7 @@ beforeAll(() => {
 })
 afterAll(() => vi.unstubAllGlobals())
 beforeEach(() => {
-  agentRuns.length = 0
+  agentRuns.length = agentFiles.length = agentHistory.length = 0
 })
 
 // the whole App settles after every step
@@ -824,7 +824,7 @@ describe('a run of Sheets when another workbook is opened', () => {
     }))
 
   /** saves of sessions in order; the first one answers when `first` does */
-  const slowSave = () => {
+  const slowSave = (kept: object = {}) => {
     const first = held<object>()
     const asked: string[] = []
     const closed: string[] = []
@@ -838,7 +838,7 @@ describe('a run of Sheets when another workbook is opened', () => {
       closeWorkbook: async (sessionId: string) => void closed.push(sessionId),
     }
     const give = async () => {
-      await act(async () => first.give({ canceled: false, file: file('s3', 'a.xlsx') }))
+      await act(async () => first.give({ canceled: false, ...kept, file: file('s3', 'a.xlsx') }))
       await heldSettle()
     }
     return { asked, closed, api, give }
@@ -868,6 +868,62 @@ describe('a run of Sheets when another workbook is opened', () => {
       await at.act('save')
       await give()
       expect(asked).toEqual(['s1', 's3'])
+    }))
+
+  it('a saved workbook is not replaced while a change of Mind is half applied', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      const { closed, api, give } = slowSave({ sessionKept: true })
+      const at = await saving(world, two(), { ...chats, s3: 'chat-a' }, {}, api)
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await at.act('save')
+        await give()
+        expect(closed, 'both are open').toEqual([])
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle(150)
+        expect(closed, 'the written file goes on').toEqual(['s1'])
+      } finally {
+        plans.apply = null
+      }
+    }))
+
+  it('closing asks for the save that runs, and not for another one', () =>
+    on(async (world) => {
+      const { asked, api, give } = slowSave({ sessionKept: true })
+      const reported = vi.fn()
+      let close = () => {}
+      const at = await saving(
+        world,
+        two(),
+        { ...chats, s3: 'chat-a' },
+        {},
+        {
+          ...api,
+          onCloseSaveRequest: (handler: () => void) => {
+            close = handler
+            return () => {}
+          },
+          reportCloseSaveResult: reported,
+        },
+      )
+      await at.act('open')
+      await at.act('save')
+      await act(async () => close())
+      await heldSettle()
+      expect(reported).not.toHaveBeenCalled()
+      await give()
+      await heldSettle(150)
+      expect(reported.mock.calls).toEqual([[true]])
+      expect(asked).toEqual(['s1'])
     }))
 
   it.each([

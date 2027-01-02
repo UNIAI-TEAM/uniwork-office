@@ -320,6 +320,10 @@ export const ms = {
   appSparklineOutsideGrid: 'Sel sasaran garis percikan berada di luar grid lembaran kerja.',
   appSparklinesInserted:
     '{count} garis percikan diselitkan dalam lajur di sebelah kanan pilihan — {saveKeys} menyimpan ke fail.',
+  appSaveLateUnsaved:
+    'Fail telah ditulis, tetapi perubahan semasa penyimpanan belum ada di dalamnya. Simpan sekali lagi.',
+  appSaveLateStranded:
+    'Baris atau lajur berubah semasa penyimpanan, jadi tidak dapat ditulis bersama jadual baharu. Buat asal perubahan itu, simpan, kemudian lakukannya semula.',
   appSaveHeldStranded:
     'Jadual Pangsi/jadual tidak boleh disimpan bersama helaian baharu serta perubahan baris/lajur — simpan struktur dahulu, kemudian tambah Jadual Pangsi/jadual.',
   appSaveSecondCanceled:

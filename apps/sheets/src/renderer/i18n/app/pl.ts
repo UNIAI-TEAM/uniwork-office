@@ -331,6 +331,10 @@ export const pl = {
   appSparklineOutsideGrid: 'Komórki docelowe wykresów przebiegu w czasie leżą poza siatką arkusza.',
   appSparklinesInserted:
     'Wstawiono {count} wykres(y) przebiegu w czasie w kolumnie na prawo od zaznaczenia — {saveKeys} zapisuje do pliku.',
+  appSaveLateUnsaved:
+    'Plik został zapisany, ale zmian wprowadzonych podczas zapisywania jeszcze w nim nie ma. Zapisz ponownie.',
+  appSaveLateStranded:
+    'Wiersze lub kolumny zmieniły się podczas zapisywania i nie można ich zapisać razem z nowymi tabelami. Cofnij tę zmianę, zapisz i wprowadź ją ponownie.',
   appSaveHeldStranded:
     'Tabel przestawnych/tabel nie można zapisać razem z nowymi arkuszami i zmianami wierszy/kolumn — najpierw zapisz strukturę, a potem dodaj tabele przestawne/tabele.',
   appSaveSecondCanceled:

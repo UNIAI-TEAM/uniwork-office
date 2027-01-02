@@ -2413,9 +2413,12 @@ const workbookSavePayloadSchema = z
     /// save: write the backing file in place (no Save As) and report it as the
     /// user's Save. Only an unsaved-new session honours it.
     inPlace: z.boolean().optional(),
-    /// The periodic AutoSave asks to write the file and leave the session
-    /// open; the main process honors it for a plain in-place save only.
-    keepSession: z.boolean().optional(),
+    /// Leave the open session as it is. `true`: nothing is opened over the
+    /// written file; the main process honors it for a plain in-place save only.
+    /// 'beside': the written file is opened beside the session, and the renderer
+    /// closes the one of the two it does not go on with. 'more': the same, and
+    /// another write of this Save follows on the opened one.
+    keepSession: z.union([z.boolean(), z.enum(['beside', 'more'])]).optional(),
     /// Name offered by the Save As dialog in place of the file's own. A stem
     /// the model proposed for a document the reader named by hand: it prefills
     /// the dialog rather than replacing it, so the reader still chooses where
@@ -2714,6 +2717,8 @@ export const workbookSaveResultSchema = z.union([
     .object({
       canceled: z.literal(false),
       file: workbookFileSchema,
+      /// The session that was saved is still open beside the one of `file`.
+      sessionKept: z.literal(true).optional(),
       touchedEntries: z.array(z.string()).max(MAX_SAVE_EDITS),
     })
     .strict(),

@@ -332,6 +332,10 @@ export const nl = {
   appSparklineOutsideGrid: 'De doelcellen van de sparklines vallen buiten het werkbladraster.',
   appSparklinesInserted:
     '{count} sparkline(s) ingevoegd in de kolom rechts van de selectie — {saveKeys} slaat op in het bestand.',
+  appSaveLateUnsaved:
+    'Het bestand is geschreven, maar wijzigingen tijdens het opslaan staan er nog niet in. Sla opnieuw op.',
+  appSaveLateStranded:
+    'Rijen of kolommen zijn tijdens het opslaan gewijzigd en kunnen niet samen met de nieuwe tabellen worden geschreven. Maak die wijziging ongedaan, sla op en voer ze opnieuw uit.',
   appSaveHeldStranded:
     'Draaitabellen/tabellen kunnen niet samen met nieuwe werkbladen plus rij-/kolomwijzigingen worden opgeslagen — sla eerst de structuur op en voeg daarna de draaitabellen/tabellen toe.',
   appSaveSecondCanceled:

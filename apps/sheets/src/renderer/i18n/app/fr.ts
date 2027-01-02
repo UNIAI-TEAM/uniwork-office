@@ -350,6 +350,10 @@ export const fr = {
   appSparklineOutsideGrid: 'Les cellules hôtes des sparklines sortent de la grille de la feuille.',
   appSparklinesInserted:
     '{count} graphique(s) sparkline inséré(s) dans la colonne à droite de la sélection — {saveKeys} enregistre dans le fichier.',
+  appSaveLateUnsaved:
+    'Le fichier a été écrit, mais les modifications faites pendant l’enregistrement n’y sont pas encore. Enregistrez à nouveau.',
+  appSaveLateStranded:
+    'Des lignes ou des colonnes ont changé pendant l’enregistrement et ne peuvent pas être écrites avec les nouveaux tableaux. Annulez ce changement, enregistrez, puis refaites-le.',
   appSaveHeldStranded:
     "Les tableaux croisés dynamiques/tableaux ne peuvent pas être enregistrés en même temps que de nouvelles feuilles plus des modifications de lignes/colonnes — enregistrez d'abord la structure, puis ajoutez-les.",
   appSaveSecondCanceled:

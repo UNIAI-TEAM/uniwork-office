@@ -316,6 +316,10 @@ export const vi = {
   appSparklineOutsideGrid: 'Các ô đích của biểu đồ mini nằm ngoài lưới trang tính.',
   appSparklinesInserted:
     'Đã chèn {count} biểu đồ mini ở cột bên phải vùng chọn — {saveKeys} để lưu vào tệp.',
+  appSaveLateUnsaved:
+    'Tệp đã được ghi, nhưng những thay đổi trong lúc lưu chưa có trong đó. Hãy lưu lại lần nữa.',
+  appSaveLateStranded:
+    'Hàng hoặc cột đã thay đổi trong lúc lưu nên không thể ghi cùng bảng hoặc PivotTable mới. Hãy hoàn tác thay đổi đó, lưu, rồi làm lại.',
   appSaveHeldStranded:
     'Không thể lưu PivotTable/bảng cùng lúc với các trang tính mới và thay đổi hàng/cột — hãy lưu cấu trúc trước, sau đó thêm PivotTable/bảng.',
   appSaveSecondCanceled:

@@ -337,6 +337,10 @@ export const es = {
     'Las celdas de destino de los minigráficos quedan fuera de la cuadrícula de la hoja.',
   appSparklinesInserted:
     'Se insertaron {count} minigráfico(s) en la columna a la derecha de la selección — {saveKeys} guarda en el archivo.',
+  appSaveLateUnsaved:
+    'El archivo se ha escrito, pero los cambios hechos durante el guardado aún no están en él. Guarde de nuevo.',
+  appSaveLateStranded:
+    'Las filas o columnas cambiaron durante el guardado y no se pueden escribir junto con las tablas nuevas. Deshaga ese cambio, guarde y vuelva a hacerlo.',
   appSaveHeldStranded:
     'Las tablas dinámicas/tablas no se pueden guardar junto con hojas nuevas más cambios de filas/columnas — guarde primero la estructura y luego agréguelas.',
   appSaveSecondCanceled:

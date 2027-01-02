@@ -341,6 +341,10 @@ export const it = {
     'Le celle di destinazione dei grafici sparkline sono fuori dalla griglia del foglio.',
   appSparklinesInserted:
     '{count} grafico/i sparkline inserito/i nella colonna a destra della selezione — {saveKeys} salva nel file.',
+  appSaveLateUnsaved:
+    'Il file è stato scritto, ma le modifiche fatte durante il salvataggio non sono ancora incluse. Salva di nuovo.',
+  appSaveLateStranded:
+    'Righe o colonne sono cambiate durante il salvataggio e non possono essere scritte insieme alle nuove tabelle. Annulla la modifica, salva e ripetila.',
   appSaveHeldStranded:
     'Le tabelle pivot/tabelle non possono essere salvate insieme a nuovi fogli e a modifiche di righe/colonne — salva prima la struttura, poi aggiungi le tabelle pivot/tabelle.',
   appSaveSecondCanceled:

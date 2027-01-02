@@ -319,6 +319,10 @@ export const cs = {
   appSparklineOutsideGrid: 'Cílové buňky minigrafů leží mimo mřížku listu.',
   appSparklinesInserted:
     'Vloženo {count} minigrafů do sloupce vpravo od výběru — {saveKeys} uloží do souboru.',
+  appSaveLateUnsaved:
+    'Soubor byl zapsán, ale změny provedené během ukládání v něm ještě nejsou. Uložte znovu.',
+  appSaveLateStranded:
+    'Řádky nebo sloupce se během ukládání změnily a nelze je zapsat společně s novými tabulkami. Vraťte tuto změnu zpět, uložte a proveďte ji znovu.',
   appSaveHeldStranded:
     'Kontingenční tabulky/tabulky nelze uložit společně s novými listy a změnami řádků/sloupců — nejprve uložte strukturu a pak přidejte kontingenční tabulky/tabulky.',
   appSaveSecondCanceled:

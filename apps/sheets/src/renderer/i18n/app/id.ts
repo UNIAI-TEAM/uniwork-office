@@ -319,6 +319,10 @@ export const id = {
   appSparklineOutsideGrid: 'Sel tujuan grafik mini berada di luar kisi lembar kerja.',
   appSparklinesInserted:
     '{count} grafik mini disisipkan di kolom sebelah kanan pilihan — {saveKeys} menyimpan ke file.',
+  appSaveLateUnsaved:
+    'File sudah ditulis, tetapi perubahan selama penyimpanan belum ada di dalamnya. Simpan lagi.',
+  appSaveLateStranded:
+    'Baris atau kolom berubah selama penyimpanan sehingga tidak dapat ditulis bersama tabel baru. Urungkan perubahan itu, simpan, lalu lakukan lagi.',
   appSaveHeldStranded:
     'PivotTable/tabel tidak dapat disimpan bersama lembar baru plus perubahan baris/kolom — simpan strukturnya dahulu, lalu tambahkan PivotTable/tabel.',
   appSaveSecondCanceled:
