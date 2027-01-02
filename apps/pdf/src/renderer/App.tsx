@@ -6247,8 +6247,9 @@ export default function App() {
             ...(lateNoteEdits.length > 0 ? { noteEdits: lateNoteEdits } : {}),
           }
         : editsPayload(draftEdits, noteFlush)
-    // a redaction applied again to its own copy writes in place
-    if (targetPath === filePath && (await sourceReplaced())) {
+    // every target is built from the bytes at the source path: a copy would put these edits on
+    // the file that took its place
+    if (await sourceReplaced()) {
       opFailed(t('saveSourceChanged'))
       return false
     }

@@ -591,8 +591,7 @@ export const strings = {
     redactSaveAsHint:
       '涂黑尚未应用。请点击“应用涂黑”将标记应用到工作副本；普通保存不会应用这些标记。',
     redactSaveFirst: '请先保存其他待处理的修改，再应用涂黑。',
-    saveSourceChanged:
-      '文件已在此窗口之外被更改，因此没有覆盖保存。请使用“另存为”把你的修改保留在副本中。',
+    saveSourceChanged: '文件已在此窗口之外被更改，因此没有保存任何内容。',
     redactStructureBlocked: '请先应用或取消待处理涂黑标记，再更改页面结构。',
     editText: '编辑文字',
     editTextHint: '点击页面文字直接修改',
@@ -1091,8 +1090,7 @@ export const strings = {
     redactSaveAsHint:
       'Redactions were not applied. Click Apply redactions to apply these marks to the working copy; Normal Save never applies these marks.',
     redactSaveFirst: 'Save other pending changes before applying redactions.',
-    saveSourceChanged:
-      'The file was changed outside this window, so it was not saved over. Use Save As to keep your edits in a copy.',
+    saveSourceChanged: 'The file was changed outside this window, so nothing was saved.',
     redactStructureBlocked: 'Apply or clear pending redactions before changing page structure.',
     editText: 'Edit text',
     editTextHint: 'Click text on the page to change it',
@@ -1600,8 +1598,7 @@ export const strings = {
     redactSaveAsHint:
       'A kitakarások még nincsenek alkalmazva. Ha a jelöléseket alkalmazni szeretnéd a munkamásolaton, kattints a Kitakarások alkalmazása gombra; a normál mentés soha nem alkalmazza őket.',
     redactSaveFirst: 'Mentsd el a többi függőben lévő módosítást a kitakarások alkalmazása előtt.',
-    saveSourceChanged:
-      'A fájlt ezen az ablakon kívül módosították, ezért nem írtuk felül. A szerkesztéseidet a Mentés másként paranccsal mentheted egy másolatba.',
+    saveSourceChanged: 'A fájlt ezen az ablakon kívül módosították, ezért semmit sem mentettünk.',
     redactStructureBlocked:
       'Az oldal szerkezetének módosítása előtt alkalmazd vagy töröld a függőben lévő kitakarásokat.',
     editText: 'Szöveg szerkesztése',
@@ -2110,8 +2107,7 @@ export const strings = {
     redactSaveAsHint:
       'Các thao tác che nội dung chưa được áp dụng. Nhấp vào Áp dụng che nội dung để áp dụng các đánh dấu này vào bản sao đang làm việc; Lưu thông thường sẽ không bao giờ áp dụng các đánh dấu này.',
     redactSaveFirst: 'Lưu các thay đổi đang chờ khác trước khi áp dụng che nội dung.',
-    saveSourceChanged:
-      'Tệp đã bị thay đổi bên ngoài cửa sổ này nên không được lưu đè. Hãy dùng Lưu dưới dạng để giữ các chỉnh sửa trong một bản sao.',
+    saveSourceChanged: 'Tệp đã bị thay đổi bên ngoài cửa sổ này nên chưa có gì được lưu.',
     redactStructureBlocked:
       'Áp dụng hoặc xóa các đánh dấu che nội dung đang chờ trước khi thay đổi cấu trúc trang.',
     editText: 'Chỉnh sửa văn bản',
@@ -2618,8 +2614,7 @@ export const strings = {
     redactSaveAsHint:
       '墨消しは適用されていません。「墨消しを適用」をクリックすると作業用コピーにこれらのマークが適用されます。通常の保存ではこれらのマークは適用されません。',
     redactSaveFirst: '墨消しを適用する前に、他の未保存の変更を保存してください。',
-    saveSourceChanged:
-      'ファイルがこのウィンドウの外で変更されたため、上書き保存しませんでした。「名前を付けて保存」で編集内容をコピーに残してください。',
+    saveSourceChanged: 'ファイルがこのウィンドウの外で変更されたため、何も保存しませんでした。',
     redactStructureBlocked:
       'ページ構成を変更する前に、保留中の墨消しを適用またはクリアしてください。',
     editText: 'テキスト編集',
@@ -3123,8 +3118,7 @@ export const strings = {
     redactSaveAsHint:
       '마스킹이 적용되지 않았습니다. "마스킹 적용"을 클릭하면 이 표시가 작업 복사본에 적용됩니다. 일반 저장은 이 표시를 적용하지 않습니다.',
     redactSaveFirst: '마스킹을 적용하기 전에 다른 변경 사항을 먼저 저장하세요.',
-    saveSourceChanged:
-      '파일이 이 창 밖에서 변경되어 덮어쓰지 않았습니다. 다른 이름으로 저장을 사용해 편집 내용을 사본에 보관하세요.',
+    saveSourceChanged: '파일이 이 창 밖에서 변경되어 아무것도 저장하지 않았습니다.',
     redactStructureBlocked: '페이지 구조를 변경하기 전에 대기 중인 마스킹을 적용하거나 지우세요.',
     editText: '텍스트 편집',
     editTextHint: '페이지의 텍스트를 클릭하여 수정',
@@ -3638,7 +3632,7 @@ export const strings = {
     redactSaveFirst:
       "Enregistrez les autres modifications en attente avant d'appliquer le caviardage.",
     saveSourceChanged:
-      'Le fichier a été modifié en dehors de cette fenêtre : il n’a pas été écrasé. Utilisez Enregistrer sous pour conserver vos modifications dans une copie.',
+      'Le fichier a été modifié en dehors de cette fenêtre : rien n’a été enregistré.',
     redactStructureBlocked:
       'Appliquez ou effacez les caviardages en attente avant de modifier la structure des pages.',
     editText: 'Modifier le texte',
@@ -4157,7 +4151,7 @@ export const strings = {
     redactSaveFirst:
       'Speichern Sie andere ausstehende Änderungen, bevor Sie Schwärzungen anwenden.',
     saveSourceChanged:
-      'Die Datei wurde außerhalb dieses Fensters geändert und deshalb nicht überschrieben. Mit „Speichern unter“ behalten Sie Ihre Änderungen in einer Kopie.',
+      'Die Datei wurde außerhalb dieses Fensters geändert, deshalb wurde nichts gespeichert.',
     redactStructureBlocked:
       'Wenden Sie ausstehende Schwärzungen an oder löschen Sie sie, bevor Sie die Seitenstruktur ändern.',
     editText: 'Text bearbeiten',
@@ -4671,8 +4665,7 @@ export const strings = {
     redactSaveAsHint:
       'La censura no se aplicó. Haz clic en Aplicar censura para aplicar estas marcas a la copia de trabajo; el guardado normal nunca aplica estas marcas.',
     redactSaveFirst: 'Guarda los demás cambios pendientes antes de aplicar la censura.',
-    saveSourceChanged:
-      'El archivo se cambió fuera de esta ventana, por lo que no se sobrescribió. Use Guardar como para conservar sus ediciones en una copia.',
+    saveSourceChanged: 'El archivo se cambió fuera de esta ventana, por lo que no se guardó nada.',
     redactStructureBlocked:
       'Aplica o borra las censuras pendientes antes de cambiar la estructura de páginas.',
     editText: 'Editar texto',
@@ -5179,8 +5172,7 @@ export const strings = {
     redactSaveAsHint:
       'ยังไม่ได้ใช้การปิดทับ คลิก "ใช้การปิดทับ" เพื่อใช้เครื่องหมายเหล่านี้กับสำเนาที่ใช้งานอยู่ การบันทึกปกติจะไม่ใช้เครื่องหมายเหล่านี้',
     redactSaveFirst: 'บันทึกการเปลี่ยนแปลงอื่นที่รอดำเนินการก่อนใช้การปิดทับ',
-    saveSourceChanged:
-      'ไฟล์ถูกเปลี่ยนจากนอกหน้าต่างนี้ จึงไม่ได้บันทึกทับ ใช้ “บันทึกเป็น” เพื่อเก็บการแก้ไขของคุณไว้ในสำเนา',
+    saveSourceChanged: 'ไฟล์ถูกเปลี่ยนจากนอกหน้าต่างนี้ จึงไม่ได้บันทึกสิ่งใด',
     redactStructureBlocked: 'ใช้หรือล้างการปิดทับที่รอดำเนินการก่อนเปลี่ยนโครงสร้างหน้า',
     editText: 'แก้ไขข้อความ',
     editTextHint: 'คลิกข้อความบนหน้าเพื่อแก้ไข',
@@ -5687,8 +5679,7 @@ export const strings = {
     redactSaveAsHint:
       'Redaksi belum diterapkan. Klik Terapkan redaksi untuk menerapkan tanda ini ke salinan kerja; Simpan biasa tidak pernah menerapkan tanda ini.',
     redactSaveFirst: 'Simpan perubahan tertunda lainnya sebelum menerapkan redaksi.',
-    saveSourceChanged:
-      'File diubah di luar jendela ini, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan editan Anda dalam salinan.',
+    saveSourceChanged: 'File diubah di luar jendela ini, jadi tidak ada yang disimpan.',
     redactStructureBlocked:
       'Terapkan atau hapus redaksi tertunda sebelum mengubah struktur halaman.',
     editText: 'Edit teks',
@@ -6199,8 +6190,7 @@ export const strings = {
     redactSaveAsHint:
       'Затемнение не применено. Нажмите «Применить затемнение», чтобы применить эти отметки к рабочей копии; обычное сохранение никогда не применяет эти отметки.',
     redactSaveFirst: 'Сохраните другие несохранённые изменения перед применением затемнения.',
-    saveSourceChanged:
-      'Файл изменён вне этого окна, поэтому он не был перезаписан. Используйте «Сохранить как», чтобы сохранить правки в копии.',
+    saveSourceChanged: 'Файл изменён вне этого окна, поэтому ничего не сохранено.',
     redactStructureBlocked:
       'Примените или снимите ожидающие отметки затемнения перед изменением структуры страниц.',
     editText: 'Изменить текст',
@@ -6705,8 +6695,7 @@ export const strings = {
     redactSaveAsHint:
       'لم يُطبَّق التنقيح. انقر "تطبيق التنقيح" لتطبيق هذه العلامات على نسخة العمل؛ الحفظ العادي لا يطبّق هذه العلامات أبدًا.',
     redactSaveFirst: 'احفظ التغييرات المعلقة الأخرى قبل تطبيق التنقيح.',
-    saveSourceChanged:
-      'تم تغيير الملف من خارج هذه النافذة، لذلك لم يتم الحفظ فوقه. استخدم «حفظ باسم» للاحتفاظ بتعديلاتك في نسخة.',
+    saveSourceChanged: 'تم تغيير الملف من خارج هذه النافذة، لذلك لم يتم حفظ أي شيء.',
     redactStructureBlocked: 'طبّق التنقيحات المعلقة أو امسحها قبل تغيير بنية الصفحات.',
     editText: 'تحرير النص',
     editTextHint: 'انقر على النص في الصفحة لتعديله',
@@ -7214,8 +7203,7 @@ export const strings = {
     redactSaveAsHint:
       'A censura não foi aplicada. Clique em Aplicar censura para aplicar essas marcações à cópia de trabalho; o salvamento normal nunca aplica essas marcações.',
     redactSaveFirst: 'Salve as outras alterações pendentes antes de aplicar a censura.',
-    saveSourceChanged:
-      'O arquivo foi alterado fora desta janela, por isso não foi sobrescrito. Use Salvar como para manter suas edições em uma cópia.',
+    saveSourceChanged: 'O arquivo foi alterado fora desta janela, por isso nada foi salvo.',
     redactStructureBlocked:
       'Aplique ou limpe as censuras pendentes antes de alterar a estrutura das páginas.',
     editText: 'Editar texto',
@@ -7733,7 +7721,7 @@ export const strings = {
       'Gli oscuramenti non sono stati applicati. Fai clic su Applica oscuramenti per applicare questi contrassegni alla copia di lavoro; il salvataggio normale non applica mai questi contrassegni.',
     redactSaveFirst: 'Salva le altre modifiche in sospeso prima di applicare gli oscuramenti.',
     saveSourceChanged:
-      'Il file è stato modificato al di fuori di questa finestra, quindi non è stato sovrascritto. Usa Salva con nome per conservare le modifiche in una copia.',
+      'Il file è stato modificato al di fuori di questa finestra, quindi non è stato salvato nulla.',
     redactStructureBlocked:
       'Applica o cancella gli oscuramenti in sospeso prima di modificare la struttura delle pagine.',
     editText: 'Modifica testo',
@@ -8245,8 +8233,7 @@ export const strings = {
     redactSaveAsHint:
       'Zaczernienia nie zostały zastosowane. Kliknij „Zastosuj zaczernienia”, aby zastosować te oznaczenia do kopii roboczej; zwykły zapis nigdy nie stosuje tych oznaczeń.',
     redactSaveFirst: 'Zapisz pozostałe oczekujące zmiany przed zastosowaniem zaczernień.',
-    saveSourceChanged:
-      'Plik został zmieniony poza tym oknem, dlatego nie został nadpisany. Użyj polecenia Zapisz jako, aby zachować zmiany w kopii.',
+    saveSourceChanged: 'Plik został zmieniony poza tym oknem, dlatego nic nie zapisano.',
     redactStructureBlocked:
       'Zastosuj lub wyczyść oczekujące zaczernienia przed zmianą struktury stron.',
     editText: 'Edytuj tekst',
@@ -8756,8 +8743,7 @@ export const strings = {
     redactSaveAsHint:
       'Začernění nebylo použito. Klikněte na Použít začernění a značky se použijí na pracovní kopii; běžné uložení tyto značky nikdy nepoužije.',
     redactSaveFirst: 'Před použitím začernění uložte ostatní čekající změny.',
-    saveSourceChanged:
-      'Soubor byl změněn mimo toto okno, proto nebyl přepsán. Pomocí Uložit jako uchováte své úpravy v kopii.',
+    saveSourceChanged: 'Soubor byl změněn mimo toto okno, proto nebylo nic uloženo.',
     redactStructureBlocked:
       'Před změnou struktury stránek použijte nebo vymažte čekající začernění.',
     editText: 'Upravit text',
@@ -9270,7 +9256,7 @@ export const strings = {
       'Het zwart maken is niet toegepast. Klik op Zwart maken toepassen om deze markeringen op de werkkopie toe te passen; gewoon opslaan past deze markeringen nooit toe.',
     redactSaveFirst: 'Sla andere openstaande wijzigingen op voordat u zwart maken toepast.',
     saveSourceChanged:
-      'Het bestand is buiten dit venster gewijzigd en is daarom niet overschreven. Gebruik Opslaan als om uw bewerkingen in een kopie te bewaren.',
+      'Het bestand is buiten dit venster gewijzigd, daarom is er niets opgeslagen.',
     redactStructureBlocked:
       'Pas openstaande markeringen toe of wis ze voordat u de paginastructuur wijzigt.',
     editText: 'Tekst bewerken',
@@ -9781,8 +9767,7 @@ export const strings = {
     redactSaveAsHint:
       'Redaksi belum digunakan. Klik Gunakan redaksi untuk menggunakan tanda ini pada salinan kerja; simpan biasa tidak akan menggunakan tanda ini.',
     redactSaveFirst: 'Simpan perubahan lain yang belum selesai sebelum menggunakan redaksi.',
-    saveSourceChanged:
-      'Fail telah diubah di luar tetingkap ini, jadi ia tidak ditulis ganti. Gunakan Simpan Sebagai untuk menyimpan suntingan anda dalam salinan.',
+    saveSourceChanged: 'Fail telah diubah di luar tetingkap ini, jadi tiada apa-apa disimpan.',
     redactStructureBlocked:
       'Gunakan atau kosongkan redaksi yang belum selesai sebelum mengubah struktur halaman.',
     editText: 'Edit teks',
@@ -10280,8 +10265,7 @@ export const strings = {
     redactSaveAsHint:
       'ההשחרות לא הוחלו. לחצו על "החלת השחרות" כדי להחיל סימונים אלה על עותק העבודה; שמירה רגילה לעולם אינה מחילה סימונים אלה.',
     redactSaveFirst: 'שמרו שינויים ממתינים אחרים לפני החלת ההשחרות.',
-    saveSourceChanged:
-      'הקובץ שונה מחוץ לחלון הזה, ולכן לא נשמר מעליו. השתמשו ב"שמירה בשם" כדי לשמור את העריכות בעותק.',
+    saveSourceChanged: 'הקובץ שונה מחוץ לחלון הזה, ולכן לא נשמר דבר.',
     redactStructureBlocked: 'החילו או נקו השחרות ממתינות לפני שינוי מבנה העמודים.',
     editText: 'עריכת טקסט',
     editTextHint: 'לחצו על טקסט בעמוד כדי לשנות אותו',
@@ -10783,8 +10767,7 @@ export const strings = {
     redactSaveAsHint:
       'कालापन लागू नहीं हुआ। इन चिह्नों को कार्यशील प्रति पर लागू करने के लिए "कालापन लागू करें" पर क्लिक करें; सामान्य सहेजना इन चिह्नों को कभी लागू नहीं करता।',
     redactSaveFirst: 'कालापन लागू करने से पहले अन्य लंबित परिवर्तन सहेजें।',
-    saveSourceChanged:
-      'फ़ाइल इस विंडो के बाहर बदली गई थी, इसलिए उस पर सहेजा नहीं गया। अपने संपादन एक प्रति में रखने के लिए "इस रूप में सहेजें" का उपयोग करें।',
+    saveSourceChanged: 'फ़ाइल इस विंडो के बाहर बदली गई थी, इसलिए कुछ भी सहेजा नहीं गया।',
     redactStructureBlocked: 'पृष्ठ संरचना बदलने से पहले लंबित कालापन लागू करें या हटाएँ।',
     editText: 'टेक्स्ट संपादित करें',
     editTextHint: 'बदलने के लिए पृष्ठ पर टेक्स्ट क्लिक करें',
@@ -11278,8 +11261,7 @@ export const strings = {
     redactSaveAsHint:
       '塗黑尚未套用。請點擊「套用塗黑」將標記套用到工作副本；一般儲存不會套用這些標記。',
     redactSaveFirst: '請先儲存其他待處理的變更，再套用塗黑。',
-    saveSourceChanged:
-      '檔案已在此視窗之外被變更，因此沒有覆寫儲存。請使用「另存新檔」將你的編輯保留在副本中。',
+    saveSourceChanged: '檔案已在此視窗之外被變更，因此沒有儲存任何內容。',
     redactStructureBlocked: '請先套用或清除待處理的塗黑標記，再變更頁面結構。',
     editText: '編輯文字',
     editTextHint: '點擊頁面文字直接修改',
