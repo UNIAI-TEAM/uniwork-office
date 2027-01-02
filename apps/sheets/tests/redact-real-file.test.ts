@@ -91,6 +91,11 @@ import { installRedactionPlaces } from '../src/renderer/redact-places'
 import { showSelection } from '../src/renderer/redact-show'
 import { RedactionMarks } from '../src/renderer/redaction-marks'
 import { handleSave, type SaveContext } from '../src/renderer/save-actions'
+import {
+  captureUndoCarry,
+  consumePendingUndoCarry,
+  stashUndoCarry,
+} from '../src/renderer/undo-carry'
 import type { UniverRuntime } from '../src/renderer/univer-state'
 import type { WorkbookFile, WorkbookRedactionsResult } from '../src/shared/desktop-api'
 import { IPC_CHANNELS } from '../src/shared/ipc-channels'
@@ -101,6 +106,7 @@ const MARK = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0, label: 'pho
 const HIDDEN: SheetRedactionState[] = [{ sheetName: 'Data', marks: [MARK] }]
 
 const grids: Univer[] = []
+const unitOf = (file: WorkbookFile) => `file-${file.sha256}`
 beforeEach(async () => void (place.dir = await mkdtemp(join(tmpdir(), 'sheets-redact-file-'))))
 afterEach(async () => {
   grids.splice(0).forEach((univer) => univer.dispose())
@@ -177,7 +183,7 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
     const univerAPI = FUniver.newAPI(univer)
     const editJournal = createEditJournal()
     univerAPI.createWorkbook({
-      id: 'book',
+      id: unitOf(file),
       sheetOrder: file.sheets.map(({ id }) => id),
       sheets: Object.fromEntries(
         file.sheets.map(({ id, name }) => [id, { id, name, rowCount: 20, columnCount: 9 }]),
@@ -210,7 +216,7 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
           })
         marks.rebuild()
       })
-    univer.__getInjector().get(IUniverInstanceService).focusUnit('book')
+    univer.__getInjector().get(IUniverInstanceService).focusUnit(unitOf(file))
     // the save asks the injector for the running calculation, and there is none here
     univerRef.current = { univerAPI } as never
     installRedactionPlaces({ univer, univerAPI } as never, marks, () => {})
@@ -236,8 +242,11 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
     setMessage: () => {},
     stashViewRestore: () => {},
     openLazyWorkbook: async (file: WorkbookFile) => {
+      const carry = captureUndoCarry(runtime(), file.sha256)
       show(file, true)
       await marks.ready()
+      stashUndoCarry(carry)
+      consumePendingUndoCarry(runtime(), unitOf(file))
       return true
     },
     redactionStates: () => marks.forSave(),
@@ -262,7 +271,10 @@ async function openApp(path: string, { reads = true, gate = true } = {}) {
     sheet: (name: string) =>
       univerRef.current.univerAPI.getActiveWorkbook()!.getSheetBySheetId(idOf(name))!,
     run: (id: string, params: object) =>
-      univerRef.current.univerAPI.executeCommand(id, { unitId: 'book', ...params }),
+      univerRef.current.univerAPI.executeCommand(id, {
+        unitId: unitOf(open.current.file),
+        ...params,
+      }),
     idOf,
     /** "Show to Mind again" on rows of column A. */
     show: ({ startRow, endRow }: { startRow: number; endRow: number }) => {
@@ -495,6 +507,44 @@ describe('a file that points at other cells than the hidden ones', () => {
 
     expect(a.show({ startRow: 4, endRow: 4 })).toBe('shown')
     expect([4, 5].map(a.label)).toEqual([null, label])
+  })
+
+  it('shown, saved, undone and redone in the reopened file: the right cells stay hidden', async () => {
+    const path = await fileWithMarks({ states: SLID, filled: [] })
+    const a = await openApp(path)
+    a.sheet('Data').getRange('A5:A6').setBackgroundColor('#E8E1F5')
+    a.hide({ startRow: 4, endRow: 5 })
+    const RIGHT = [{ sheetName: 'Data', marks: [{ ...MARK, startRow: 4, endRow: 5 }] }]
+    /** What is in the file, with the cells that have the fill of a hidden one. */
+    const saved = async () => {
+      expect(await a.save()).toMatchObject({ ok: true })
+      const zip = await JSZip.loadAsync(await readFile(path))
+      const [sheet, styles] = await Promise.all(
+        ['worksheets/sheet1', 'styles'].map((part) => zip.file(`xl/${part}.xml`)!.async('string')),
+      )
+      const fills = [...styles!.matchAll(/<fill\/>|<fill>.*?<\/fill>/gs)].map(([fill]) => fill)
+      const formats = [...styles!.split('<cellXfs')[1]!.matchAll(/<xf\b[^>]*>/g)].map(
+        ([format]) => /fillId="(\d+)"/.exec(format)?.[1],
+      )
+      const filled = ['A4', 'A5', 'A6'].filter((cell) => {
+        const style = new RegExp(`<c r="${cell}" s="(\\d+)"`).exec(sheet!)?.[1]
+        return style && fills[Number(formats[Number(style)])]?.includes('E8E1F5')
+      })
+      return { ...(await inFile(path)), filled }
+    }
+    const hidden = () => [a.closed(), ...[3, 4, 5].map(a.label)]
+    const SAVED = { sign: false, record: RIGHT, names: RIGHT, filled: ['A5', 'A6'] }
+
+    expect(a.show(A4A5)).toBe('places')
+    expect(await saved()).toMatchObject(SAVED)
+    expect(hidden()).toEqual([false, null, 'phone', 'phone'])
+    await a.run('univer.command.undo', {})
+    expect(a.closed()).toBe(true)
+    await a.run('univer.command.redo', {})
+    expect(hidden()).toEqual([false, null, 'phone', 'phone'])
+    a.sheet('Data').getRange('B8').setValue(4711)
+    expect(await saved()).toMatchObject(SAVED)
+    expect((await readAgain(path)).marks).toMatchObject(RIGHT)
   })
 
   it('cells hidden anew are in the record once the file is open again', async () => {

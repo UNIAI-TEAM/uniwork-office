@@ -1,7 +1,7 @@
 /**
- * The grid's right-click item that withholds the selected cells from the AI.
+ * The grid's right-click items that withhold the selected cells from the AI, or show them again.
  *
- * The cell context menu belongs to Univer, not to this app, so the item is
+ * The cell context menu belongs to Univer, not to this app, so they are
  * contributed through `IMenuManagerService.mergeMenu` — the sanctioned
  * extension point — rather than by replacing the menu. That keeps every
  * built-in item (insert rows, sort, clear formatting…) working untouched, and
@@ -9,13 +9,10 @@
  * its own LocaleService at render, so the item follows a language switch for
  * free and is worded exactly like its neighbours.
  *
- * The gesture is one item doing both jobs, as in slides: marking a fresh
- * selection asks what it stands for, and a selection that is already withheld
- * offers to stop withholding it. The command only reports the selection —
- * deciding what to do with it belongs to the app, which owns the dialog.
- *
- * A second item is there only while the file is not sure which cells are hidden:
- * then any selection can be shown again, and hiding must stay possible too.
+ * Each item does what it says and never the opposite: a selection gets "hide" or
+ * "show", and both only while the file is not sure which cells are hidden. The
+ * app says which (`itemsFor`), each time the menu opens. The commands only report
+ * the selection — deciding what to do with it belongs to the app.
  */
 import { CommandType, ICommandService, UniverInstanceType, toDisposable } from '@univerjs/core'
 import {
@@ -26,7 +23,7 @@ import {
   getMenuHiddenObservable,
   type IMenuButtonItem,
 } from '@univerjs/ui'
-import { defer, of } from 'rxjs'
+import { combineLatest, defer, map, of } from 'rxjs'
 
 import type { UniverRuntime } from './univer-state'
 import { cap } from './capabilities'
@@ -44,36 +41,62 @@ export interface SelectionRequest {
   readonly isSingleCell: boolean
 }
 
+/** Which of the items the menu has. */
+export interface RedactItems {
+  readonly hide: boolean
+  readonly show: boolean
+}
+
 export function installRedactMenu(
   runtime: UniverRuntime,
   onRequest: (selection: SelectionRequest) => void,
-  onShow: (selection: SelectionRequest) => void = () => {},
-  placesUnknown: () => boolean = () => false,
+  onShow: (selection: SelectionRequest) => void,
+  itemsFor: (selection: SelectionRequest) => RedactItems,
 ) {
   if (!cap('ai')) return toDisposable(() => {})
   const injector = runtime.univer.__getInjector()
   const commandService = injector.get(ICommandService)
+
+  /**
+   * The selected cells. Null when the click landed outside the grid (a header,
+   * the formula bar): there is nothing to withhold, and no target to guess.
+   */
+  const selected = (): SelectionRequest | null => {
+    const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    const range = worksheet?.getActiveRange()?.getRange()
+    if (!worksheet || !range) return null
+    return {
+      sheetId: worksheet.getSheetId(),
+      startRow: range.startRow,
+      endRow: range.endRow,
+      startColumn: range.startColumn,
+      endColumn: range.endColumn,
+      isSingleCell: range.startRow === range.endRow && range.startColumn === range.endColumn,
+    }
+  }
+  /**
+   * Univer subscribes each time the menu opens, several times at once. Looking at
+   * a whole column of a big sheet takes a while, so they share one answer.
+   */
+  let answer: RedactItems | null = null
+  const without = (item: keyof RedactItems) =>
+    defer(() => {
+      if (!answer) {
+        const selection = selected()
+        answer = selection ? itemsFor(selection) : { hide: true, show: false }
+        queueMicrotask(() => (answer = null))
+      }
+      return of(!answer[item])
+    })
 
   const report = (id: string, tell: (selection: SelectionRequest) => void) => ({
     id,
     type: CommandType.COMMAND,
     handler: () => {
       if (!cap('ai')) return false
-      const workbook = runtime.univerAPI.getActiveWorkbook()
-      const worksheet = workbook?.getActiveSheet()
-      // No active range means the click landed outside the grid (a header, the
-      // formula bar); there is nothing to withhold, so the item does nothing
-      // rather than guessing a target.
-      const range = worksheet?.getActiveRange()?.getRange()
-      if (!worksheet || !range) return false
-      tell({
-        sheetId: worksheet.getSheetId(),
-        startRow: range.startRow,
-        endRow: range.endRow,
-        startColumn: range.startColumn,
-        endColumn: range.endColumn,
-        isSingleCell: range.startRow === range.endRow && range.startColumn === range.endColumn,
-      })
+      const selection = selected()
+      if (!selection) return false
+      tell(selection)
       return true
     },
   })
@@ -91,7 +114,10 @@ export function installRedactMenu(
             id: HIDE_SELECTION_COMMAND_ID,
             type: MenuItemType.BUTTON,
             title: 'sheets-ui.rightClick.hideSelectionFromAi',
-            hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
+            hidden$: combineLatest([
+              getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
+              without('hide'),
+            ]).pipe(map((reasons) => reasons.some(Boolean))),
           }),
         },
         [SHOW_SELECTION_COMMAND_ID]: {
@@ -100,8 +126,7 @@ export function installRedactMenu(
             id: SHOW_SELECTION_COMMAND_ID,
             type: MenuItemType.BUTTON,
             title: 'sheets-ui.rightClick.showSelectionToAi',
-            // asked each time the menu opens
-            hidden$: defer(() => of(!placesUnknown())),
+            hidden$: without('show'),
           }),
         },
       },
