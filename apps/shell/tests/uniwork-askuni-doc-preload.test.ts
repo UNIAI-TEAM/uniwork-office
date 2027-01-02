@@ -47,7 +47,13 @@ function install(reply: unknown) {
 describe('installUniworkAskUniDocBridge', () => {
   it('exposes window.uniworkAskUniDoc with exactly the contract methods', () => {
     const { exposed, bridge } = install(null)
-    expect(Object.keys(exposed)).toEqual(['uniworkAskUniDoc'])
+    // UNI-3062: the document's Mind comes with it, for the same six editors
+    expect(Object.keys(exposed)).toEqual(['uniworkMindDoc', 'uniworkAskUniDoc'])
+    expect(Object.keys(exposed.uniworkMindDoc as object).sort()).toEqual([
+      'attach',
+      'request',
+      'stream',
+    ])
     expect(Object.keys(bridge).sort()).toEqual(
       [
         'askUniDocFeedbackClear',

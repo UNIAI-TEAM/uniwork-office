@@ -19,6 +19,7 @@ import { PDF_PASSWORD_CHANNELS } from '../src/shared/pdf-password-api'
 import { TABS_CHANNELS } from '../src/shared/tabs-api'
 import { UPDATE_CHANNELS } from '../src/shared/update-api'
 import { registerUniworkAskUni } from '../src/main/uniwork-askuni'
+import { MIND_DOC_CHANNELS } from '@genoffice/ai-provider/askuni'
 import { ASKUNI_CHANNELS, ASKUNI_DOC_CHANNELS, ASKUNI_V2_CHANNELS } from '../src/shared/askuni-api'
 import { SOURCE_VIEW_CHANNELS } from '../src/shared/source-view'
 import { UNIWORK_SYNC_CENTER_CHANNELS } from '../src/shared/sync-center'
@@ -413,6 +414,8 @@ const REGISTRAR_FILES: Record<string, string> = {
   'apps/shell/src/main/uniwork-docs/first-save-name.ts':
     'registerFirstSaveNameAnswer (in createUniworkDocs)',
   'apps/shell/src/main/uniwork-askuni/service.ts': 'registerAskUniIpc (in createUniworkDocs)',
+  'apps/shell/src/main/uniwork-askuni/mind-document-service.ts':
+    'registerMindDocumentIpc (in registerUniworkAskUni, in createUniworkDocs)',
   'apps/shell/src/main/uniwork-askuni/open-citation.ts':
     'registerAskUniOpenIpc (in createUniworkDocs)',
   'apps/shell/src/main/uniwork-askuni/stream-service.ts':
@@ -1399,6 +1402,12 @@ describe('policy of every uniwork* and home account channel constant', () => {
     })
   }
 
+  it('MIND_DOC_CHANNELS: editor', () => {
+    for (const channel of Object.values(MIND_DOC_CHANNELS)) {
+      expect(policyForChannel(channel), channel).toBe('editor')
+    }
+  })
+
   it('ASKUNI_DOC_CHANNELS: editor', () => {
     const values = Object.values(ASKUNI_DOC_CHANNELS)
     expect(values.length).toBeGreaterThan(0)
@@ -1710,9 +1719,10 @@ describe('registrars under the real guard', () => {
         ...Object.values(ASKUNI_CHANNELS),
         ...Object.values(ASKUNI_V2_CHANNELS).filter((c) => c !== ASKUNI_V2_CHANNELS.streamEvent),
         ...Object.values(ASKUNI_DOC_CHANNELS).filter((c) => c !== ASKUNI_DOC_CHANNELS.streamEvent),
+        ...Object.values(MIND_DOC_CHANNELS).filter((c) => c !== MIND_DOC_CHANNELS.event),
       ].sort(),
     )
-    expect(registered).toHaveLength(27)
+    expect(registered).toHaveLength(31)
   })
 })
 

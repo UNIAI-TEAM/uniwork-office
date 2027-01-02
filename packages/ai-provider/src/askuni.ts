@@ -4,6 +4,7 @@
 // family `uniwork:askuni-doc:*` with its preload installer. Pure TS: no
 // electron or React import (the installer gets its electron objects injected).
 
+import { installMindDocBridge } from './mind-doc'
 import {
   asAskUniProposals,
   asAskUniSteps,
@@ -780,13 +781,15 @@ export function createUniworkAskUniDocBridge(ipc: AskUniDocIpc): AskUniDocBridge
 
 /**
  * Called once from each editor preload with its electron objects (this
- * package imports no electron): exposes window.uniworkAskUniDoc.
+ * package imports no electron): exposes window.uniworkAskUniDoc, and the
+ * document's Mind (window.uniworkMindDoc).
  */
 export function installUniworkAskUniDocBridge(deps: {
   contextBridge: { exposeInMainWorld(key: string, api: unknown): void }
   ipcRenderer: AskUniDocIpc
 }): void {
   const { ipcRenderer } = deps
+  installMindDocBridge(deps)
   deps.contextBridge.exposeInMainWorld(
     ASKUNI_DOC_BRIDGE_KEY,
     createUniworkAskUniDocBridge({

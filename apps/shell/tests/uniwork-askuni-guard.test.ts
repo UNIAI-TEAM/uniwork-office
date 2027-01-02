@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { MIND_DOC_CHANNELS } from '@genoffice/ai-provider/askuni'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPC_SENDER_REFUSED, trustedUrlRules } from '../src/main/ipc-sender-guard'
@@ -81,6 +82,11 @@ const DOC_HANDLE_CHANNELS = Object.values(ASKUNI_DOC_CHANNELS).filter(
   (c) => c !== ASKUNI_DOC_CHANNELS.streamEvent,
 )
 
+/** the editors' document Mind, checked in uniwork-mind-document.test.ts */
+const MIND_HANDLE_CHANNELS = Object.values(MIND_DOC_CHANNELS).filter(
+  (c) => c !== MIND_DOC_CHANNELS.event,
+)
+
 const refused = (channel: string, event: unknown) =>
   expect(call(channel, event, {})).rejects.toThrow(IPC_SENDER_REFUSED)
 
@@ -94,7 +100,9 @@ afterEach(() => vi.unstubAllGlobals())
 describe('registration on the guarded ipc object', () => {
   it('registers the shell family and the editor family and nothing else', () => {
     registerUniworkAskUni(ipcMain, wiring())
-    expect([...handlers.keys()].sort()).toEqual([...SHELL_CHANNELS, ...DOC_HANDLE_CHANNELS].sort())
+    expect([...handlers.keys()].sort()).toEqual(
+      [...SHELL_CHANNELS, ...DOC_HANDLE_CHANNELS, ...MIND_HANDLE_CHANNELS].sort(),
+    )
     expect(SHELL_CHANNELS).toHaveLength(14)
     expect(DOC_HANDLE_CHANNELS).toHaveLength(6)
   })
