@@ -108,6 +108,7 @@ export const pt = {
   aiSidePartHeaderFooter: 'cabeçalho e rodapé',
   aiSidePartStyles: 'estilos',
   aiSidePartPageSetup: 'configuração da página',
+  aiSidePartNotes: 'notas de rodapé e de fim',
   aiSidePartWatermark: 'marca d’água',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} parágrafo(s) selecionado(s)',

@@ -100,6 +100,7 @@ export const zh = {
   aiSidePartHeaderFooter: '页眉和页脚',
   aiSidePartStyles: '样式',
   aiSidePartPageSetup: '页面设置',
+  aiSidePartNotes: '脚注和尾注',
   aiSidePartWatermark: '水印',
   aiSidePartSep: '、',
   aiScopeSelected: '已选中 {count} 段',

@@ -477,10 +477,13 @@ describe('mind document box', () => {
     expect(sent).toEqual(['cu.pdf', 'a'.repeat(255)])
   })
 
+  // the editor's control gives way first, the model picker next, the mode button last
   it.each([
-    ['words', { words: 300, mark: 250, wrap: 250 }],
-    ['mark', { words: 360, mark: 300, wrap: 250 }],
-    ['wrap', { words: 360, mark: 340, wrap: 300 }],
+    ['words', { words: 300, mark: 250, model: 250, mode: 250, wrap: 250 }],
+    ['mark', { words: 360, mark: 300, model: 250, mode: 250, wrap: 250 }],
+    ['model', { words: 360, mark: 340, model: 300, mode: 250, wrap: 250 }],
+    ['mode', { words: 360, mark: 340, model: 320, mode: 300, wrap: 250 }],
+    ['wrap', { words: 360, mark: 340, model: 320, mode: 310, wrap: 300 }],
   ])('fits the row of keys to its room: %s', async (fit, needed) => {
     const row = (el: HTMLElement): boolean => el.classList.contains('mind-box-row')
     const width = vi

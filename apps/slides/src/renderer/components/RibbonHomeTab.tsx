@@ -13,6 +13,7 @@ import {
   useScrollWindow,
 } from '@genoffice/ui'
 import { saveEditSelection } from '../TextEditOverlay'
+import { refusedEdit } from '../ai/mind-lock'
 import { armColorInput } from '../color-input'
 import { displayFontFamily } from '../konva-adapter'
 import { useSystemFontFamilies } from '../system-fonts'
@@ -262,7 +263,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
   }
   const pickBulletPicture = async () => {
     const picked = await window.slidesApi.pickPictureFile()
-    if (picked) onParagraphFormat({ bullet: 'blip', bulletImage: picked })
+    // picked while a turn of Mind's began: not into its step
+    if (picked && !refusedEdit()) onParagraphFormat({ bullet: 'blip', bulletImage: picked })
   }
   const draftKeys = (commit: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {

@@ -52,6 +52,10 @@ export const cs = {
   aiRegenerate: 'Vygenerovat znovu',
   aiScopeSelection: 'Vybráno prvků: {count}',
   aiScopeSlide: 'Snímek {n}',
+  aiScopeClearTitle: 'Zrušit rozsah výběru',
+  aiEditsPaused:
+    'Mind pracuje na tomto dokumentu. Vaše úpravy jsou pozastaveny; pro pokračování Mind zastavte.',
+  aiMindNoPictures: 'Mind zatím neumí číst obrázky přiložené k otázce.',
   aiAskBtn: 'Zeptat se Mind',
   aiAskTitle: 'Co by se mělo změnit u tohoto prvku ({label})?',
   aiAskTitleMulti: 'Co by se mělo změnit u těchto {count} prvků?',

@@ -73,6 +73,8 @@ const EARLIER_FAILED =
   'An earlier edit of the same approval failed, so this edit was not made. Say which edits were made and which were not.'
 const NOT_SHOWN =
   'The editor could not show what these edits would change, so nothing was changed. Read the file again.'
+const PLAN_STALE =
+  'The file changed while the person was shown this plan, so it was not approved. Read the file again and present the plan once more.'
 
 export interface MindToolRun<TSnapshot> {
   editor: MindEditorPort<TSnapshot>
@@ -319,8 +321,17 @@ async function askPlan<TSnapshot>(
   const steps = planSteps(call.input)
   if (!steps)
     return { output: 'The plan needs a list of steps with where and what.', isError: true }
-  const yes = await press(run, { kind: 'plan', steps })
+  // Where nothing is shown before an edit, the plan is all the person sees: it stands for the file
+  // as it was. An editor with a preview leaves its plan as it was.
+  const revision = run.editor.preview ? undefined : run.editor.revision()
+  const yes = await press(run, {
+    kind: 'plan',
+    steps,
+    ...(run.effects.fileChanged ? { fileChanged: true } : {}),
+  })
   if (yes === null) return null
+  run.effects.fileChanged = yes && revision !== undefined && run.editor.revision() !== revision
+  if (run.effects.fileChanged) return { output: PLAN_STALE, isError: true }
   return yes
     ? { output: 'The person approved this plan. Carry it out now, without asking again.' }
     : {

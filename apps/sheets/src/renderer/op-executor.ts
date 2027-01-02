@@ -150,6 +150,8 @@ export interface OpExecutorContext {
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
   /** another workbook was opened since: nothing more is written */
   left?: () => boolean
+  /** the workbook turned view-only since: nothing more is written */
+  locked?: () => boolean
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -319,23 +321,26 @@ export async function prefetchOpImages(
   return imageData
 }
 
-/** The batch waits for each chunk to load; only the chunk's own write is the batch's. */
-const applyRangeInLoadedChunks: typeof applyChunksAsLoaded = (
-  runtime,
-  lazyWorkbookRef,
-  worksheet,
-  bounds,
-  applyChunk,
-  setMessage,
-  options,
-) =>
+/**
+ * The batch waits for each chunk to load; only the chunk's own write is the batch's, and it is
+ * asked right before it whether anything may still be written.
+ */
+const applyRangeInLoadedChunks = (
+  ifStillHere: () => void,
+  ...[runtime, lazyWorkbookRef, worksheet, bounds, applyChunk, setMessage, options]: Parameters<
+    typeof applyChunksAsLoaded
+  >
+): ReturnType<typeof applyChunksAsLoaded> =>
   whileBatchWaits(
     applyChunksAsLoaded(
       runtime,
       lazyWorkbookRef,
       worksheet,
       bounds,
-      (chunk) => whileBatchWrites(() => applyChunk(chunk)),
+      (chunk) => {
+        ifStillHere()
+        return whileBatchWrites(() => applyChunk(chunk))
+      },
       setMessage,
       options,
     ),
@@ -499,6 +504,7 @@ async function applyChangePlanNow(
     }
     const ifStillHere = () => {
       if (ctx.left?.()) throw new Error(t('appApplyTxFailed'))
+      if (ctx.locked?.()) throw new Error(t('aiViewOnlyNotice'))
     }
     const runPlan = async (plan: ChangePlan) => {
       const plannedOps = opsOf(plan)
@@ -992,6 +998,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // journal records it; preloaded workbooks clear in one command.
     const targetSheet = sheetById(op.sheetId)
     await applyRangeInLoadedChunks(
+      run.ifStillHere,
       runtime,
       lazyWorkbookRef,
       targetSheet,
@@ -1215,6 +1222,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       return
     }
     await applyRangeInLoadedChunks(
+      run.ifStillHere,
       runtime,
       lazyWorkbookRef,
       targetSheet,
@@ -1320,6 +1328,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     }
     if (!directSource)
       await applyRangeInLoadedChunks(
+        run.ifStillHere,
         runtime,
         lazyWorkbookRef,
         sourceSheet,
@@ -1451,6 +1460,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       carriedFormulas.size > 0 ||
       (!filtered && sourceCells.some((row) => row?.some((cell) => cell.f !== null)))
     await applyRangeInLoadedChunks(
+      run.ifStillHere,
       runtime,
       lazyWorkbookRef,
       targetSheet,
@@ -1517,6 +1527,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // cells, including rich text, are never touched.
     const targetSheet = sheetById(op.sheetId)
     await applyRangeInLoadedChunks(
+      run.ifStillHere,
       runtime,
       lazyWorkbookRef,
       targetSheet,
@@ -1582,6 +1593,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // dialog (lazy-find.ts) so chunk replaces agree with per-cell ones.
     const trimSpaces = (s: string): string => s.replace(/^ +/g, '').replace(/ +$/g, '')
     await applyRangeInLoadedChunks(
+      run.ifStillHere,
       runtime,
       lazyWorkbookRef,
       targetSheet,
@@ -1659,6 +1671,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       Array.from({ length: sortWidth }, (): SortCell => ({ v: null, t: null, rich: false })),
     )
     await applyRangeInLoadedChunks(
+      run.ifStillHere,
       runtime,
       lazyWorkbookRef,
       targetSheet,
@@ -1715,6 +1728,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       .filter((entry) => entry.sourceIndex !== entry.target)
     if (movedRows.length > 0) {
       await applyRangeInLoadedChunks(
+        run.ifStillHere,
         runtime,
         lazyWorkbookRef,
         targetSheet,

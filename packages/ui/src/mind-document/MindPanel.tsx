@@ -245,6 +245,12 @@ function Composer({
           lang={lang}
           failed={session.modeFailed}
           onSave={session.saveMode}
+          words={{
+            title: mindText(lang, 'modeTitle'),
+            ask: mindText(lang, 'modeAsk'),
+            plan: mindText(lang, 'modePlan'),
+            auto: mindText(lang, 'modeAuto'),
+          }}
         />
       }
       label={mindText(lang, 'composerLabel')}

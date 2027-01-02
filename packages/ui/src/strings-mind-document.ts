@@ -52,7 +52,19 @@ export type MindStringKey = keyof (typeof mindDocumentStrings)['zh']
 
 const translate = createI18n(mindDocumentStrings)
 
-/** params fill {name}, {title} and {count} */
+/** params fill the names a string holds in braces */
 export function mindText(lang: Lang, key: MindStringKey, params?: Params): string {
   return translate(lang, key, params)
+}
+
+/** how much of the file's own words a card quotes */
+const EXCERPT = 60
+
+/** the file's words as a card quotes them: on one line, and cut at a word where they are long */
+export function mindExcerpt(text: string): string {
+  const chars = Array.from(text.replace(/\s+/g, ' ').trim())
+  if (chars.length <= EXCERPT) return chars.join('')
+  const head = chars.slice(0, EXCERPT).join('')
+  const space = head.lastIndexOf(' ')
+  return `${(space > EXCERPT / 2 ? head.slice(0, space) : head).trimEnd()}…`
 }

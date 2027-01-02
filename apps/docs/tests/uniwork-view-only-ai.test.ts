@@ -222,3 +222,42 @@ describe('view-only AI notice strings', () => {
     expect(missing).toEqual([])
   })
 })
+
+describe('a long write when the edit lock arrives', () => {
+  it('puts nothing into the document once it became view-only while writing', async () => {
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+    })
+    let readOnly = false
+    const skill = createDocsSkill(
+      () => editor,
+      () => ({ bullet: null, ordered: null }),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => ({
+        write: async () => {
+          readOnly = true
+          return { ok: true, html: '<p>Written after the lock</p>' }
+        },
+      }),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => readOnly,
+    )
+
+    const result = await skill.executeTool!({
+      id: 'w',
+      name: 'write_document',
+      input: { plan: 'one paragraph' },
+    })
+
+    expect(result.isError).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
+    editor.destroy()
+  })
+})

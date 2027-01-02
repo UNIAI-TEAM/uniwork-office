@@ -109,6 +109,7 @@ export const fr = {
   aiSidePartHeaderFooter: 'en-tête et pied de page',
   aiSidePartStyles: 'styles',
   aiSidePartPageSetup: 'mise en page',
+  aiSidePartNotes: 'notes de bas de page et de fin',
   aiSidePartWatermark: 'filigrane',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count} paragraphe(s) sélectionné(s)',

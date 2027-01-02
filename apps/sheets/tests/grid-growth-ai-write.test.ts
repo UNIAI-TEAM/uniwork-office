@@ -88,7 +88,7 @@ import {
 import { serverAnchorStore } from '../src/renderer/server-comments/anchor-store'
 import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
 import { beginUndoBatch, changeRunning, LEAVES_BEHIND } from '../src/renderer/undo-batch'
-import { undoStackItems } from '../src/renderer/undo-carry'
+import { redoStackItems, undoStackItems } from '../src/renderer/undo-carry'
 import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
 import type { VisualActionContext } from '../src/renderer/visual-actions'
 import {
@@ -99,6 +99,29 @@ import {
 import { buildStructureFixture } from './fixture-builder'
 
 const UNIT_ID = 'sgrid-w2-unit'
+/** set by a test that stands in for the loading of a streamed sheet's chunks */
+const streamed = vi.hoisted(() => ({
+  chunks: null as
+    | null
+    | ((
+        apply: (chunk: {
+          startRow: number
+          endRow: number
+          startColumn: number
+          endColumn: number
+        }) => void,
+        bounds: { startRow: number; endRow: number; startColumn: number; endColumn: number },
+      ) => Promise<void>),
+}))
+vi.mock('../src/renderer/univer-sync', async (original) => {
+  const real = await original<typeof import('../src/renderer/univer-sync')>()
+  return {
+    ...real,
+    applyRangeInLoadedChunks: (...args: Parameters<typeof real.applyRangeInLoadedChunks>) =>
+      streamed.chunks ? streamed.chunks(args[4], args[3]) : real.applyRangeInLoadedChunks(...args),
+  }
+})
+
 const SHEET_ID = 'sgrid-w2-sheet'
 const SHEET_NAME = 'Data'
 
@@ -443,6 +466,57 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
     expect(outcome.ok).toBe(false)
     expect(worksheet.getRange('B2:C3').isMerged()).toBe(true)
     expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
+  it('writes nothing once the edit lock arrived while the change waited', async () => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(1000, 26)
+    const proposed = proposeOnly([{ op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 1 }])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let locked = false
+    const outcome = await applyChangePlan(
+      proposed.plan,
+      { ...execCtx, locked: () => locked },
+      {
+        // the last check has passed: what follows may still wait for the file's cells
+        verifyBeforeApply: () => {
+          locked = true
+          return null
+        },
+      },
+    )
+
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
+  it.each([
+    ['the first chunk', 0, [1, 2]],
+    ['a later chunk', 1, [null, 2]],
+  ])('clears no more once the lock arrived while %s loaded', async (_, at, kept) => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(3000, 26)
+    worksheet.getRange('A1').setValue(1)
+    worksheet.getRange('A2000').setValue(2)
+    const proposed = proposeOnly([{ op: 'clear_range', sheetId: SHEET_ID, range: 'A1:A3000' }])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let locked = false
+    // a streamed sheet: each chunk is loaded, then written
+    streamed.chunks = async (apply, bounds) => {
+      for (const [i, startRow] of [0, 1500].entries()) {
+        await Promise.resolve()
+        if (i === at) locked = true
+        apply({ ...bounds, startRow, endRow: startRow + 1499 })
+      }
+    }
+
+    const outcome = await applyChangePlan(proposed.plan, { ...execCtx, locked: () => locked })
+    streamed.chunks = null
+
+    expect(outcome.ok).toBe(false)
+    expect([worksheet.getRange('A1').getValue(), worksheet.getRange('A2000').getValue()]).toEqual(
+      kept,
+    )
   })
 
   /** one op as the executor gets it */
@@ -874,6 +948,8 @@ describe('UNI-3062: undo of a Mind turn', () => {
       },
       () => ({
         undoSteps: () => undoStackItems(book.runtime),
+        redoSteps: () => redoStackItems(book.runtime),
+        watchHistory: () => () => {},
         undo: async (steps) => {
           for (let step = 0; step < steps; step += 1) await book.univerAPI.undo()
         },

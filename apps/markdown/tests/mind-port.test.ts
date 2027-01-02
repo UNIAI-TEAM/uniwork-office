@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { AgentSkill } from '@genoffice/agent-core'
 import { undoDepth } from '@tiptap/pm/history'
+import { mindText, type MindStringKey } from '@genoffice/ui'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { runOps, uiOp, type MdOp } from '../src/renderer/editor/ops'
 import { runHistoryOf, setRunFrontmatterSink } from '../src/renderer/editor/aiRunHistory'
@@ -12,6 +13,7 @@ import {
   type MarkdownMindHost,
   type MarkdownMindPort,
 } from '../src/renderer/ai/mind-port'
+import { getLang, t } from '../src/renderer/i18n/locale'
 
 const editors: Editor[] = []
 afterEach(() => {
@@ -362,5 +364,194 @@ describe('a Mind turn on a Markdown document', () => {
     expect(s.text()).toBe(before)
     s.editor.commands.redo()
     expect(s.text()).toBe(after)
+  })
+})
+
+const DOC = '# Plan\n\nalpha beta\n\n## Work\n\ncall them'
+
+const will = (key: MindStringKey, place = '') =>
+  place ? `${mindText(getLang(), key)}: ${place}` : mindText(getLang(), key)
+
+const said = async (s: Setup, name: string, input: Record<string, unknown>) =>
+  (await s.port.describe!({ id: 'c', name, input })).map((line) => line.where)
+const ops = (s: Setup, ...list: Array<Record<string, unknown>>) =>
+  said(s, 'apply_ops', { ops: list })
+
+describe('what the card of "ask" says of a Markdown edit', () => {
+  it('names the block by number, heading and words, and says what is deleted', async () => {
+    const s = setup(DOC)
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 3 } })).toEqual([
+      will('willDelete', '¶4 “Work” › “call them”'),
+    ])
+    expect(
+      await ops(
+        s,
+        { op: 'setStyle', target: { start: 1 }, style: 'bold' },
+        { op: 'replaceText', target: { start: 1 }, find: 'beta', replace: '' },
+        { op: 'replaceBlocks', target: { start: 2 }, markdown: '' },
+      ),
+    ).toEqual([
+      will('willFormat', '¶2 “Plan” › “alpha beta”'),
+      will('willDelete', '¶2 “Plan” › “alpha beta”'),
+      will('willDelete', '¶3 “Work”'),
+    ])
+  })
+
+  it('shows both ends of a range, and keeps two blocks alike apart', async () => {
+    const s = setup('One\n\nTwo\n\nThree\n\nOne')
+    expect(await ops(s, { op: 'deleteBlocks', target: { start: 0, end: 2 } })).toEqual([
+      will('willDelete', '¶1–3 “One” … “Three”'),
+    ])
+    s.editor.commands.setTextSelection({ from: 2, to: 12 })
+    expect(await ops(s, { op: 'deleteBlocks', target: 'selection' })).toEqual([
+      will('willDelete', '¶1–3 “One” … “Three”'),
+    ])
+    expect(
+      await ops(
+        s,
+        { op: 'deleteBlocks', target: { start: 0 } },
+        { op: 'deleteBlocks', target: { start: 3 } },
+      ),
+    ).toEqual([will('willDelete', '¶1 “One”'), will('willDelete', '¶4 “One”')])
+  })
+
+  it('takes one edit of a table in a call, and "selection" after no other op', async () => {
+    const s = setup('| a | b |\n| - | - |\n| c | d |\n| e | f |')
+    const row = (at: number) => ({
+      op: 'editTable',
+      target: { start: 0 },
+      action: 'deleteRow',
+      row: at,
+    })
+    await expect(ops(s, row(1), row(2))).rejects.toThrow(/one table once/)
+    await expect(
+      ops(
+        s,
+        { op: 'setStyle', target: { start: 0 }, style: 'bold' },
+        { op: 'insertContent', after: 'selection', markdown: 'x' },
+      ),
+    ).rejects.toThrow(/by index/)
+  })
+
+  it('tells two blocks apart that read alike', async () => {
+    const s = setup('Intro\n\n[Report](a.md)\n\n[Report](b.md)')
+    const drop = (id: string, start: number) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteBlocks', target: { start } }] },
+    })
+    s.port.runStarted?.({ question: 'q' })
+    await s.port.ready()
+    s.port.captureSnapshot!()
+    await s.port.describe!(drop('a', 0))
+    await s.port.describe!(drop('b', 1))
+    s.next = () => edit(s.editor, { op: 'deleteBlocks', target: { start: 0 } })
+    expect((await s.port.skill.executeTool(drop('a', 0), signal)).isError).toBeFalsy()
+    const ran = vi.fn()
+    s.next = ran
+    expect((await s.port.skill.executeTool(drop('b', 1), signal)).isError).toBe(true)
+    expect(ran).not.toHaveBeenCalled()
+    s.port.runEnded?.({ mutated: true })
+    await s.ended.at(-1)
+  })
+
+  it('takes "selection" only in a call of one op', async () => {
+    const s = setup(DOC)
+    await expect(
+      ops(
+        s,
+        { op: 'setStyle', target: { start: 1 }, style: 'bold' },
+        { op: 'deleteBlocks', target: 'selection' },
+      ),
+    ).rejects.toThrow(/by index/)
+  })
+
+  it('says which properties a rewrite of them loses', async () => {
+    const s = setup(DOC)
+    const write = (yaml: string) => ops(s, { op: 'setFrontmatter', yaml })
+    const label = t('fmProperties')
+    expect(await write('title: x')).toEqual([will('willAdd', label)])
+    s.setFm('---\ntitle: a\ntags: [b]\ndate: 2027-01-01\n---\n')
+    expect(await write('title: x')).toEqual([
+      will('willReplace', label),
+      will('willDelete', `${label} › tags, date`),
+    ])
+    expect(await write('')).toEqual([will('willDelete', label)])
+  })
+
+  it('tells the removal of a row, of a column and of a whole table apart', async () => {
+    const s = setup('| a | b |\n| - | - |\n| c | d |')
+    const act = async (action: string, row = 0, col = 0) =>
+      (await ops(s, { op: 'editTable', target: { start: 0 }, action, row, col }))[0]!
+    const place = (await act('deleteTable')).split(' › ')[0]!
+    expect(place.startsWith(`${will('willDelete')}: ¶1`)).toBe(true)
+    expect(await act('deleteTable')).toBe(`${place} › ${t('tableDeleteTable')}`)
+    expect(await act('deleteRow', 1)).toBe(`${place} › ${t('tableDeleteRow')} 2`)
+    expect(await act('deleteColumn', 0, 1)).toBe(`${place} › ${t('tableDeleteCol')} 2`)
+  })
+
+  it('has a line for every editing call, and touches nothing', async () => {
+    const s = setup(DOC)
+    const before = s.text()
+    expect(await said(s, 'write_document', { plan: 'x', replaceDocument: true })).toEqual([
+      will('willRewrite'),
+    ])
+    expect(await said(s, 'write_document', { plan: 'x', afterIndex: 1 })).toEqual([
+      will('willAdd', '↓ ¶2 “Plan” › “alpha beta”'),
+    ])
+    expect(await said(s, 'insert_image', { url: 'mind-image:1' })).toEqual([
+      will('willPicture', '↓ ¶4 “Work” › “call them”'),
+    ])
+    expect(await ops(s, { op: 'insertContent', after: -1, markdown: 'top' })).toEqual([
+      will('willAdd', '↑ ¶1 “Plan”'),
+    ])
+    expect(await ops(s, { op: 'moveBlocks', target: { start: 3 }, after: 0 })).toEqual([
+      will('willMove', '¶4 “Work” › “call them” → ↓ ¶1 “Plan”'),
+    ])
+    expect(await said(s, 'apply_ops', {})).toEqual([will('willEdit')])
+    expect(await said(s, 'another_tool', {})).toEqual([will('willEdit')])
+    expect(s.text()).toBe(before)
+  })
+
+  it('refuses a call of the step whose blocks an earlier one moved', async () => {
+    const s = setup('One\n\nTwo\n\nThree')
+    const drop = (id: string, start: number) => ({
+      id,
+      name: 'apply_ops',
+      input: { ops: [{ op: 'deleteBlocks', target: { start } }] },
+    })
+    const first = drop('a', 0)
+    const second = drop('b', 1)
+    s.port.runStarted?.({ question: 'q' })
+    await s.port.ready()
+    s.port.captureSnapshot!()
+    await s.port.describe!(first)
+    await s.port.describe!(second)
+    s.next = () => edit(s.editor, { op: 'deleteBlocks', target: { start: 0 } })
+    expect((await s.port.skill.executeTool(first, signal)).isError).toBeFalsy()
+    const ran = vi.fn()
+    s.next = ran
+    expect((await s.port.skill.executeTool(second, signal)).isError).toBe(true)
+    expect(ran).not.toHaveBeenCalled()
+    expect(s.text()).toBe('Two\n\nThree')
+    s.port.runEnded?.({ mutated: true })
+    await s.ended.at(-1)
+  })
+
+  it('has another revision after each change of the file, and none for a save', () => {
+    const s = setup('one\n\n![a](old.png)')
+    const seen = () => s.port.revision()
+    const first = seen()
+    expect(seen()).toBe(first)
+    s.rewrite('old.png', 'new.png')
+    expect(seen()).toBe(first)
+    rewriteOne(s)()
+    const edited = seen()
+    expect(edited).not.toBe(first)
+    s.setFm('---\ntitle: x\n---\n')
+    const named = seen()
+    expect(named).not.toBe(edited)
+    s.replaceDocument('one')
+    expect(seen()).not.toBe(named)
   })
 })
