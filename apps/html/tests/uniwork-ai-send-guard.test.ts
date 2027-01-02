@@ -72,6 +72,8 @@ function Owned(props: Record<string, unknown>) {
   } as never)
 }
 
+const PAGE = '<!doctype html>\n<html><body><h1>Quarterly</h1></body></html>'
+
 const flush = async (): Promise<void> => {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -136,7 +138,7 @@ describe('html panel send entry while UniWork AI cannot send', () => {
         },
       }),
     )
-    const text = '<!doctype html>\n<html><body><h1>Quarterly</h1></body></html>'
+    let text = PAGE
     const deps = {
       access: {
         getText: () => text,
@@ -162,6 +164,7 @@ describe('html panel send entry while UniWork AI cannot send', () => {
     let open = true
     const filePath = '/tmp/page.html'
     const expand = vi.fn()
+    let extra: Record<string, unknown> = {}
     const render = (nonce: number | null) =>
       act(() =>
         root!.render(
@@ -180,6 +183,7 @@ describe('html panel send entry while UniWork AI cannot send', () => {
               onCollapse: () => {},
               open,
               onExpand: expand,
+              ...extra,
               ...(nonce === null ? {} : { preset: { text: 'rewrite it', nonce } }),
             }),
           ),
@@ -193,6 +197,16 @@ describe('html panel send entry while UniWork AI cannot send', () => {
     await flush()
     return {
       expand,
+      /** more of what the App hands the panel */
+      give: async (props: Record<string, unknown>) => {
+        extra = props
+        render(null)
+        await flush()
+      },
+      /** the page changes before the panel is drawn again */
+      setText: (next: string) => {
+        text = next
+      },
       /** a fresh ribbon preset (a new nonce); `nextOpen` false fires it while the panel is collapsed */
       firePreset: async (nonce: number, nextOpen = true) => {
         open = nextOpen
@@ -637,6 +651,32 @@ describe('html panel send entry while UniWork AI cannot send', () => {
     expect(harness.runs[1]).not.toContain('one more thing')
     expect(container!.querySelector<HTMLTextAreaElement>('textarea.ai-input')!.value).toBe(
       'Draft and one more thing',
+    )
+  })
+
+  it('a queue whose elements are all gone posts nothing, keeps its entries and says why', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    const sid = [...buildParseMap(PAGE, 1, null).bySid.values()].find((e) => e.tag === 'h1')!.sid
+    const onQueueClear = vi.fn()
+    const onQueueConsume = vi.fn()
+    await panel.give({
+      editQueue: [{ qid: 'q1', sid, tag: 'h1', capturedText: 'Quarterly', instruction: 'shorter' }],
+      onQueueClear,
+      onQueueConsume,
+    })
+    const send = container!.querySelector<HTMLButtonElement>('.ai-queue-foot .ai-queue-send')!
+    expect(send.disabled).toBe(false)
+    panel.setText('<!doctype html>\n<html><body></body></html>')
+    act(() => send.click())
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(container!.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    expect(onQueueClear).not.toHaveBeenCalled()
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    expect(container!.querySelector('.ai-attach-notice')?.textContent).toBe(
+      'The target text was deleted',
     )
   })
 })

@@ -1257,8 +1257,9 @@ export const AiPanel = memo(function AiPanel({
     const entries = liveItems(
       resolveQueue(buildProjection(access.getText(), access.getMap()), access.getMap(), editQueue),
     )
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear()
+      showAttachNotice([t('aiQueueOrphan')])
       return
     }
     const started = send(

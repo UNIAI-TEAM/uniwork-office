@@ -587,4 +587,34 @@ describe('markdown panel send entry while UniWork AI cannot send', () => {
     expect(harness.runs).toHaveLength(1)
     expect(onQueueConsume).toHaveBeenCalledWith(['q1'])
   })
+
+  it('a queue whose passages are all gone posts nothing, keeps its entries and says why', async () => {
+    const panel = await mountThenPreset({ offered: true, acked: true })
+    act(() => harness.finishRun?.())
+    await flush()
+    act(() => addQueueAnchor(editor!, 'q1', 1, 6))
+    const onQueueClear = vi.fn()
+    const onQueueConsume = vi.fn()
+    await panel.give({
+      editQueue: [{ qid: 'q1', instruction: 'shorter', capturedText: 'Saved' }],
+      onQueueClear,
+      onQueueConsume,
+    })
+    const send = container!.querySelector<HTMLButtonElement>('.ai-queue-foot .ai-queue-send')!
+    expect(send.disabled).toBe(false)
+    // the passage goes before the panel is drawn again
+    act(() => {
+      editor!.view.dispatch(editor!.state.tr.delete(1, 6))
+      send.click()
+    })
+    await flush()
+    expect(harness.runs).toHaveLength(1)
+    expect(container!.querySelectorAll('.ai-msg-user')).toHaveLength(1)
+    expect(onQueueClear).not.toHaveBeenCalled()
+    expect(onQueueConsume).not.toHaveBeenCalled()
+    expect(container!.querySelector('.ai-attach-notice')?.textContent).toBe(
+      'The target text was deleted',
+    )
+    expect(send.disabled).toBe(true)
+  })
 })

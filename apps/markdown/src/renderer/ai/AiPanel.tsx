@@ -1220,14 +1220,17 @@ export function AiPanel({
     },
   }
 
+  const [queueNotice, setQueueNotice] = useState<string | null>(null)
   /** submit every still-anchored queued edit as one batch run */
   const sendQueue = (): void => {
     const loop = loopRef.current
     const current = depsRef.current.getEditor()
     if (!loop || loop.busy || editQueue.length === 0 || !current) return
     const entries = liveItems(resolveQueue(current, editQueue))
+    // nothing to run: nothing is posted, and the entries stay for the person to remove
     if (entries.length === 0) {
-      onQueueClear?.()
+      setQueueNotice(t('aiQueueOrphan'))
+      window.setTimeout(() => setQueueNotice(null), 5000)
       return
     }
     const instruction = buildQueueInstruction(entries)
@@ -1408,6 +1411,7 @@ export function AiPanel({
     leaveConversation(0)
     setBusy(false)
     setSaveOffer(null)
+    setQueueNotice(null)
     skillAttachments.clear()
   }
 
@@ -1803,6 +1807,7 @@ export function AiPanel({
             {t('aiRedoPictureLost')}
           </div>
         )}
+        {queueNotice && <div className="ai-attach-notice">{queueNotice}</div>}
         {skillAttachments.error && (
           <div className="ai-attach-notice" role="alert">
             {skillAttachments.error}
