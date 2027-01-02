@@ -33,7 +33,7 @@ import { isDocEmpty } from '../document/blank'
 import type { Brief } from '../document/brief'
 import { useI18n } from '../i18n/locale'
 import type { MindMark } from '../preview/mind-mark'
-import type { AiPreset, HtmlAiDeps } from './AiPanel'
+import { MODEL_BRIDGE, type AiPreset, type HtmlAiDeps } from './AiPanel'
 import {
   buildQueueInstruction,
   buildSelectionInstruction,
@@ -553,6 +553,7 @@ export function HtmlMindPanel(props: HtmlMindPanelProps): React.JSX.Element {
           session={session}
           documentName={props.documentName}
           editsDirectly={!readOnly}
+          modelBridge={MODEL_BRIDGE}
           headerExtra={
             <>
               <AiPanelSideButton

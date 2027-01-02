@@ -121,6 +121,7 @@ beforeEach(() => {
   ;(window as unknown as { htmlApi: unknown }).htmlApi = {
     getAiSettings: async () => ({ provider: 'uniwork', providers: {} }),
     mindRun,
+    onAiSettingsChanged: () => () => {},
   }
   ack({ account: 'a', org: 'o' })
   mindRun.mockClear()

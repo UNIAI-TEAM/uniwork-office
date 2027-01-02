@@ -312,7 +312,7 @@ export interface HtmlAiDeps {
 /** the model chip's "Details" (one function: the picker keys an effect on its identity) */
 const openDesktopModelSettings = () => window.htmlApi.openAiModelSettings().catch(() => {})
 
-const MODEL_BRIDGE: AiModelPickerBridge = {
+export const MODEL_BRIDGE: AiModelPickerBridge = {
   getSettings: () => window.htmlApi.getAiSettings(),
   onSettingsChanged: (handler) => window.htmlApi.onAiSettingsChanged(handler),
   // the chip's "Details" opens the desktop account settings; a web frame has none to open
