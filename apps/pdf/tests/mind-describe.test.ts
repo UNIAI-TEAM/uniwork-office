@@ -129,6 +129,9 @@ describe('the card of a PDF edit', () => {
     expect(said('edit_block', { page: 1, paragraph_text: 'Draft', new_text: '' })).toEqual([
       'Delete the whole paragraph containing “Draft”, page 2',
     ])
+    expect(said('move_text_block', { page: 1, paragraph_text: 'Draft', dx: 0, dy: 9 })).toEqual([
+      'Move the whole block of text containing “Draft”, page 2',
+    ])
     expect(
       said('insert_text', { page: 1, text: 'x', anchor_text: 'Name:', placement: 'above' }),
     ).toEqual(['Add content before “Name:”, page 2'])

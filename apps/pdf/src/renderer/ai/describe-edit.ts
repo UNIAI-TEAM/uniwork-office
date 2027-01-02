@@ -245,7 +245,7 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
 
   /** a line about the paragraph a fragment names; `key` is the kind it counts as */
   const paragraph = (
-    line: 'aiMindDeleteParagraph' | 'aiMindRewriteParagraph' | 'aiMindMoveParagraph',
+    line: 'aiMindDeleteParagraph' | 'aiMindRewriteParagraph' | 'aiMindMoveBlock',
     key: MindStringKey,
     plain: MindStringKey,
     input: Fields,
@@ -270,13 +270,14 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
               find: quote(input.old_text),
               replace: quote(replacementText(input.new_text)),
             })
-      // the fragment only finds the paragraph: the edit takes the whole of it, and the line says so
+      // the fragment only finds the text: the edit takes the whole of what it is in (one paragraph
+      // of it for a rewrite, the whole box for a move), and the line says so
       case 'edit_block':
         return emptied(input.new_text)
           ? paragraph('aiMindDeleteParagraph', 'willDeleteText', 'willDelete', input)
           : paragraph('aiMindRewriteParagraph', 'willReplaceText', 'willReplace', input)
       case 'move_text_block':
-        return paragraph('aiMindMoveParagraph', 'willMoveText', 'willMove', input)
+        return paragraph('aiMindMoveBlock', 'willMoveText', 'willMove', input)
       case 'insert_text':
       case 'add_form_mark': {
         const before = input.placement === 'above' || input.placement === 'left'
