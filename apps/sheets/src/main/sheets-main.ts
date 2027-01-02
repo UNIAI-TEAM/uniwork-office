@@ -27,8 +27,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { copyFile, mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { encryptedOpenProblem } from './encrypted-open'
 import { parseCopyEmfRequest } from '../shared/copy-emf-request'
 import { runCopyEmfHelper } from './copy-emf-helper'
+import { EMBEDDED_COPIES_DIR, openEmbeddedCopy } from './embedded-object'
+import { readEmbeddedFile } from './embedded-office-file'
 import { refreshCsvDigest } from './csv-digest'
 import { readWorkbookCalcSettings } from './workbook-calc-settings'
 import { ImportRegistry } from './import-registry'
@@ -38,13 +41,10 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import {
   app,
   BrowserWindow,
-  desktopCapturer,
   dialog,
   ipcMain,
   Menu,
-  screen,
   shell,
-  systemPreferences,
   webContents,
   WebContentsView,
 } from 'electron'
@@ -75,6 +75,9 @@ import {
   installContextMenu,
   installNavigationGuard,
   isHeadlessMode,
+  setHiddenExport,
+  listScreenSources,
+  captureScreenSource,
   printHtmlToPdf,
   safeExternalUrl,
   showOpenDialogWithMemory,
@@ -90,8 +93,8 @@ import {
   rendererUrl,
   observeStandaloneUserFiles,
   isHiddenExport,
-  setHiddenExport,
 } from '@genoffice/electron-utils'
+import { paintThemeSurfaceWhileLoading } from '@genoffice/electron-utils/view-background'
 import { answerUniworkAiFlagOff } from '@genoffice/electron-utils/uniwork-ai-flag'
 import { answerUniworkCloudStatusOff } from '@genoffice/electron-utils/uniwork-cloud-status'
 import {
@@ -167,6 +170,7 @@ import {
   externalLinkRevealRequestSchema,
   workbookMediaRequestSchema,
   workbookMediaResultSchema,
+  workbookOpenObjectRequestSchema,
   workbookPivotRequestSchema,
   workbookRedactionsRequestSchema,
   workbookRedactionsResultSchema,
@@ -196,6 +200,7 @@ import {
   workbookSlicerStateRequestSchema,
   workbookSlicerStateResultSchema,
   type WorkbookCreateDocumentResult,
+  type WorkbookOpenObjectResult,
   type WorkbookSaveRequest,
 } from '../shared/desktop-api'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
@@ -1161,6 +1166,18 @@ const tMain = createI18n({
 const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
   tMain(getUiLang(), key, params)
 
+const SUITE_OPENS = /\.(docx|docm|dotx|xlsx|xlsm|xltx|pptx|pptm|ppsx|potx)$/i
+
+// the sidecar hands out no part above this either
+const MAX_EMBEDDED_FILE_BYTES = 500 * 1024 * 1024
+
+const oleObjectInfoSchema = z.object({
+  source: z.enum(['embedded', 'linked', 'none']),
+  part: z.string().optional(),
+  path: z.string().optional(),
+  progId: z.string(),
+})
+
 interface SessionInfo {
   readonly path: string
   /// Byte-for-byte copy of the file as it was opened (in the OS temp dir).
@@ -1172,7 +1189,8 @@ interface SessionInfo {
   /// patched OOXML package with this password before replacing the source. For
   /// an imported .xls, the first save writes such a package.
   readonly password?: string
-  /// Digest of the snapshot (== the file at open time).
+  /// Digest of the file as this session last knew it: at open time, or as
+  /// written by a save that kept the session.
   readonly sha256: string
   readonly sheetNames: ReadonlyMap<string, string>
   readonly automaticRecoveryDisabled: boolean
@@ -1507,6 +1525,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
     pendingImports.cancel(webContents.id)
     const entry = sheetsTabs.get(webContents.id)
     sheetsTabs.delete(webContents.id)
+    recoveryToDropOnOpen.delete(webContents.id)
     if (entry) {
       // Free pending chunked-save uploads with the tab (the sweep timer's
       // closure would otherwise keep them reachable until the idle expiry).
@@ -1685,7 +1704,16 @@ export function setSheetsLegacyOpenHook(fn: ((path: string) => boolean) | null):
 
 /** forward an application-menu File command into the sheets renderer */
 export function sendSheetsMenuAction(
-  action: 'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo',
+  action:
+    | 'open'
+    | 'save'
+    | 'save-as'
+    | 'print'
+    | 'export-pdf'
+    | 'export-csv'
+    | 'undo'
+    | 'redo'
+    | 'select-all',
 ): void {
   activeSheetsWebContents?.send(IPC_CHANNELS.menuAction, action)
 }
@@ -1755,6 +1783,28 @@ export function pendingUnsavedNewRecoveries(): string[] {
   return live
 }
 
+/**
+ * A new workbook's recovery copy is only found again through the index, so the name is listed
+ * before the copy is written: a crash right after the write must not orphan it. A listed name
+ * with no copy is dropped by the next launch's read.
+ */
+async function writeNewWorkbookRecovery(
+  name: string,
+  target: string,
+  write: () => Promise<unknown>,
+): Promise<boolean> {
+  const listed = readUnsavedNewIndex().includes(name)
+  rememberUnsavedNewRecovery(name)
+  let kept = false
+  try {
+    kept = await writeRecoveryFile(name, target, write)
+    return kept
+  } finally {
+    if (!kept && !listed && !existsSync(target))
+      writeUnsavedNewIndex(readUnsavedNewIndex().filter((p) => p !== name))
+  }
+}
+
 /** the would-be name changed: the crash copy keyed on it follows (false = copy stays under the old key) */
 function retargetUnsavedNewRecovery(from: string, to: string): boolean {
   if (!pendingUnsavedNewRecoveryFor(from)) return true
@@ -1780,8 +1830,7 @@ async function copyToNewWorkbookRecovery(
   if (name === undefined || entry.workDropped) return
   try {
     const target = recoveryPathFor(name)
-    if (await writeRecoveryFile(name, target, () => copyFile(savedPath, target)))
-      rememberUnsavedNewRecovery(name)
+    await writeNewWorkbookRecovery(name, target, () => copyFile(savedPath, target))
   } catch (error) {
     console.warn('[sheets] recovery copy of an unsaved new workbook failed:', error)
   }
@@ -1959,7 +2008,8 @@ function startCaptureServer(): void {
         action === 'export-pdf' ||
         action === 'export-csv' ||
         action === 'undo' ||
-        action === 'redo'
+        action === 'redo' ||
+        action === 'select-all'
       ) {
         sendSheetsMenuAction(action)
         response.writeHead(200)
@@ -2147,6 +2197,7 @@ export function createSheetsView(
       backgroundThrottling: false,
     },
   })
+  paintThemeSurfaceWhileLoading(view)
   registerSheetsIpc()
   if (options.includeAiHandlers ?? true) registerSheetsAiIpc()
   registerSheetsSession(view.webContents, client)
@@ -2245,6 +2296,9 @@ function newWorkbooksWithWork(webContentsId: number): string[] {
       : [],
   )
 }
+
+/** Recovery copies File > Open was told not to save, by tab, kept until the picked workbook opens. */
+const recoveryToDropOnOpen = new Map<number, { picked: string; copies: string[] }>()
 
 /**
  * The work of a new workbook is given up (Don't Save, or an agent's discard):
@@ -2480,13 +2534,17 @@ export function registerSheetsIpc(): void {
   // shared with the other editor modules — last (identical) registration wins
   ipcMain.removeHandler('app:get-language')
   ipcMain.handle('app:get-language', () => getUiLang())
-  // Regional notation belongs to the UI; unattended exports stay canonical.
+  // number separators follow the OS region like Excel; a headless export is
+  // read by scripts, so it keeps canonical notation on every machine
   ipcMain.removeHandler('sheets:get-number-locale')
   ipcMain.handle(
     'sheets:get-number-locale',
     () =>
       process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
   )
+  // the same rule for month names, the long date and the default currency
+  ipcMain.removeHandler('sheets:is-headless-export')
+  ipcMain.handle('sheets:is-headless-export', () => isHeadlessMode())
 
   /** returns true once when shell opened this tab for a new blank workbook */
   ipcMain.handle('sheets:consume-new-blank', () => {
@@ -2582,8 +2640,15 @@ export function registerSheetsIpc(): void {
     if (uniworkRefusesOpen(path)) return null
     // The workbook replaces the open one, so ask about unsaved edits first. A
     // call with a password is the second one for the same file.
+    // Don't Save gives the open workbook up only once the picked one has
+    // replaced it: a cancelled password prompt or a failed open leaves it open.
+    const owner = event.sender.id
     if (!reopening && password === undefined) {
-      if (!(await requestSheetsClose(event.sender, dialogParent(event)))) return null
+      recoveryToDropOnOpen.delete(owner)
+      const dontSave = (): void => {
+        recoveryToDropOnOpen.set(owner, { picked: path, copies: newWorkbooksWithWork(owner) })
+      }
+      if (!(await requestSheetsClose(event.sender, dialogParent(event), dontSave))) return null
     }
     // Retry on a stalled open restarts this pick, not an earlier shell open
     if (picked) rememberOpenedWorkbook(event.sender, path)
@@ -2599,7 +2664,6 @@ export function registerSheetsIpc(): void {
     }
     // A delimited import can take a while on a big file, so the renderer
     // watches its progress and can cancel it.
-    const owner = event.sender.id
     // a superseded import may have left its bar standing; this open owns the
     // tab now, whether or not it will report anything itself
     const superseded = pendingImports.controllerFor(owner) !== undefined
@@ -2678,6 +2742,7 @@ export function registerSheetsIpc(): void {
         unsavedNew: prepared.unsavedNew,
         unsavedWork: prepared.unsavedWork,
         password,
+        progressive: true,
       })
     } catch (error) {
       await discardPreparedOpen(prepared)
@@ -2704,6 +2769,13 @@ export function registerSheetsIpc(): void {
         })
       }
       return null
+    }
+    // only the open that was asked about: a reopen after an engine crash, or
+    // another file, leaves the copies of a workbook that is still open
+    const dropped = recoveryToDropOnOpen.get(owner)
+    if (!reopening && dropped?.picked === path) {
+      dropped.copies.forEach(forgetUnsavedNewRecovery)
+      recoveryToDropOnOpen.delete(owner)
     }
     delete entry.pendingPasswordPath
     entry.pickedLinkSources.clear()
@@ -2742,10 +2814,15 @@ export function registerSheetsIpc(): void {
       .parse(input)
     if (sessionFor(event).pendingPasswordPath !== path)
       throw new Error('No password prompt for this file.')
-    if (!existsSync(path)) throw new Error('Workbook file not found.')
+    if (!existsSync(path)) return { failure: 'missing' as const }
     const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
-    return openSelectedWorkbook(event, path, password)
+    try {
+      return await openSelectedWorkbook(event, path, password)
+    } catch (error) {
+      console.warn('encrypted workbook did not open', error)
+      return encryptedOpenProblem(error)
+    }
   })
 
   ipcMain.handle(IPC_CHANNELS.updateWorkbookPassword, async (event, input: unknown) => {
@@ -2770,7 +2847,7 @@ export function registerSheetsIpc(): void {
 
     const currentSha = await hashIfPresent(session.path)
     if (currentSha !== undefined && currentSha !== session.sha256) {
-      throw new Error(tm('errDiskChanged'))
+      return { failure: 'changed-on-disk' as const }
     }
 
     const encryptedBytes = encryptOoxml(await readFile(session.snapshotPath), newPassword)
@@ -3293,6 +3370,56 @@ export function registerSheetsIpc(): void {
     return workbookMediaResultSchema.parse(result)
   })
 
+  ipcMain.handle(
+    IPC_CHANNELS.openEmbeddedObject,
+    async (event, input: unknown): Promise<WorkbookOpenObjectResult> => {
+      const entry = sessionFor(event)
+      const request = workbookOpenObjectRequestSchema.parse(input)
+      if (!entry.sessions.has(request.sessionId)) throw new Error('Unknown workbook session.')
+      const tempRoot = app.getPath('temp')
+      const staging = join(tempRoot, EMBEDDED_COPIES_DIR, randomUUID())
+      try {
+        await mkdir(staging, { recursive: true })
+        const held = oleObjectInfoSchema.parse(
+          await entry.client.oleObject({
+            sessionId: request.sessionId,
+            visualId: request.visualId,
+            outputDir: staging,
+          }),
+        )
+        if (held.source === 'linked') return 'linked'
+        if (held.source !== 'embedded' || !held.part || !held.path) return 'unreadable'
+        const file = readEmbeddedFile(
+          held.part,
+          held.progId,
+          await readFile(held.path),
+          MAX_EMBEDDED_FILE_BYTES,
+        )
+        if (!file) return 'unreadable'
+        const parent = hostWindowFor(event.sender)
+        return await openEmbeddedCopy(file, request.labels, {
+          tempRoot,
+          say: async (options) =>
+            (parent
+              ? await dialog.showMessageBox(parent, options)
+              : await dialog.showMessageBox(options)
+            ).response,
+          // asked only for what an app here takes: the router answers anything else with a dialog
+          openInSuite: (path) =>
+            SUITE_OPENS.test(path) &&
+            !isHeadlessMode() &&
+            runtime.openGeneratedPath?.(path) === true,
+          openWithSystem: (path) => shell.openPath(path),
+        })
+      } catch (error) {
+        console.warn('[sheets] Failed to open an embedded object:', error)
+        return 'failed'
+      } finally {
+        await rm(staging, { recursive: true, force: true }).catch(() => undefined)
+      }
+    },
+  )
+
   function sniffImageType(bytes: Buffer): 'image/png' | 'image/jpeg' | 'image/gif' | null {
     if (
       bytes.length >= 8 &&
@@ -3340,76 +3467,16 @@ export function registerSheetsIpc(): void {
 
   ipcMain.handle(IPC_CHANNELS.captureScreenSources, async (event) => {
     sessionFor(event)
-    // macOS gates desktopCapturer behind the Screen Recording permission and
-    // returns black frames instead of failing; surface a real denied state.
-    if (process.platform === 'darwin') {
-      const status = systemPreferences.getMediaAccessStatus('screen')
-      if (status !== 'granted' && status !== 'not-determined') {
-        return screenSourcesResultSchema.parse({ status: 'denied', sources: [] })
-      }
-    }
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: { width: 320, height: 200 },
-      fetchWindowIcons: false,
-    })
-    if (
-      process.platform === 'darwin' &&
-      systemPreferences.getMediaAccessStatus('screen') !== 'granted'
-    ) {
-      return screenSourcesResultSchema.parse({ status: 'denied', sources: [] })
-    }
-    const selfWindow = hostWindowFor(event.sender)
-    const selfId = selfWindow?.getMediaSourceId()
-    return screenSourcesResultSchema.parse({
-      status: 'ok',
-      sources: sources
-        .filter((source) => source.id !== selfId)
-        .map((source) => ({
-          id: source.id,
-          name: source.name,
-          kind: source.id.startsWith('screen') ? 'screen' : 'window',
-          thumbnail: source.thumbnail.isEmpty() ? '' : source.thumbnail.toDataURL(),
-        })),
-    })
+    return screenSourcesResultSchema.parse(
+      await listScreenSources(hostWindowFor(event.sender)?.getMediaSourceId()),
+    )
   })
 
   ipcMain.handle(IPC_CHANNELS.captureScreenSource, async (event, input: unknown) => {
     sessionFor(event)
     const request = screenCaptureRequestSchema.parse(input)
-    // desktopCapturer only ever returns thumbnails, so a full-res capture is
-    // a re-listing with the thumbnail sized to the largest physical display.
-    const displays = screen.getAllDisplays()
-    const captureSize = {
-      width: Math.min(
-        4096,
-        Math.max(1920, ...displays.map((d) => Math.ceil(d.size.width * d.scaleFactor))),
-      ),
-      height: Math.min(
-        4096,
-        Math.max(1080, ...displays.map((d) => Math.ceil(d.size.height * d.scaleFactor))),
-      ),
-    }
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: captureSize,
-      fetchWindowIcons: false,
-    })
-    const source = sources.find((candidate) => candidate.id === request.id)
-    if (!source || source.thumbnail.isEmpty()) return null
-    let image = source.thumbnail
-    let png = image.toPNG()
-    if (png.length > 20 * 1024 * 1024) {
-      image = image.resize({ width: Math.round(image.getSize().width / 2) })
-      png = image.toPNG()
-    }
-    const { width, height } = image.getSize()
-    return screenCaptureResultSchema.parse({
-      mediaType: 'image/png',
-      base64: png.toString('base64'),
-      width,
-      height,
-    })
+    const captured = await captureScreenSource(request.id)
+    return captured && screenCaptureResultSchema.parse(captured)
   })
 
   ipcMain.handle(IPC_CHANNELS.readPivotDefinition, async (event, input: unknown) => {
@@ -3875,6 +3942,40 @@ export function registerSheetsIpc(): void {
       )
     }
 
+    // An in-place save of cell edits leaves the session as it is: its save
+    // base is the snapshot, so the next save replays the same journal and the
+    // renderer has nothing to reload. An encrypted workbook is left out, since
+    // a password change rewrites the file from the snapshot alone.
+    const keepsSession =
+      request.keepSession === true &&
+      request.mode === 'save' &&
+      (!session.unsavedNew || request.quiet === true) &&
+      targetPath === session.path &&
+      (session.suggestSaveAs === undefined || session.unsavedNew === true) &&
+      session.csvSourcePath === undefined &&
+      session.restoreTarget === undefined &&
+      session.password === undefined
+    // Without the written file's digest the next save would take this one
+    // for an outside change; the swap below reads it afresh.
+    const keptSha = keepsSession ? await sha256File(targetPath).catch(() => undefined) : undefined
+    if (keptSha !== undefined) {
+      // a tab closed meanwhile has released the session: nothing to refresh
+      if (entry.sessions.get(request.sessionId) === session) {
+        entry.sessions.set(request.sessionId, {
+          ...session,
+          sha256: keptSha,
+          ...(session.unsavedNew ? { unsavedWork: true } : {}),
+        })
+        if (session.unsavedNew) await copyToNewWorkbookRecovery(entry, session, targetPath)
+      }
+      if (!session.unsavedNew) clearWorkbookRecovery(targetPath)
+      return {
+        canceled: false,
+        sessionKept: true as const,
+        touchedEntries: mutation.touchedEntries,
+      }
+    }
+
     // The sidecar session still streams the pre-save bytes; swap it for a
     // fresh session over the saved file so future reads match the disk state.
     const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
@@ -4009,12 +4110,11 @@ export function registerSheetsIpc(): void {
         : session.path
     try {
       const target = recoveryPathFor(recoveryKey)
-      const kept = await writeRecoveryFile(recoveryKey, target, () =>
-        writeWorkbookTo(entry.client, session, request, target),
-      )
-      if (!kept) return { ok: false }
-      if (session.unsavedNew) rememberUnsavedNewRecovery(recoveryKey)
-      return { ok: true }
+      const write = () => writeWorkbookTo(entry.client, session, request, target)
+      const kept = session.unsavedNew
+        ? await writeNewWorkbookRecovery(recoveryKey, target, write)
+        : await writeRecoveryFile(recoveryKey, target, write)
+      return { ok: kept }
     } catch (error) {
       console.warn('[sheets] recovery copy failed:', error)
       return { ok: false }
@@ -4569,10 +4669,13 @@ async function snapshotWorkbook(path: string, bytes?: Buffer): Promise<string> {
 let cachedShortDate: string | undefined
 
 /// Derived from the OS region (not the UI language) and shared with the
-/// gateway's save-side numFmtId mapping via setSystemShortDate.
+/// gateway's save-side numFmtId mapping via setSystemShortDate. The same
+/// override as sheets:get-number-locale: one region drives both notations.
 function systemShortDate(): string {
   if (cachedShortDate === undefined) {
-    cachedShortDate = shortDatePatternForSystemLocale(app.getSystemLocale())
+    cachedShortDate = shortDatePatternForSystemLocale(
+      process.env.GENOFFICE_NUMBER_LOCALE ?? app.getSystemLocale(),
+    )
     setSystemShortDate(cachedShortDate)
   }
   return cachedShortDate
@@ -4603,6 +4706,7 @@ async function openWorkbookSession(
     unsavedNew?: boolean | undefined
     unsavedWork?: boolean | undefined
     password?: string | undefined
+    progressive?: boolean | undefined
   },
 ): Promise<WorkbookFile | null> {
   // G5-04g: a workbook whose folder declares a store this build does not read
@@ -4620,6 +4724,7 @@ async function openWorkbookSession(
     unsavedNew,
     unsavedWork,
     password,
+    progressive,
   } = options ?? {}
   // Only a CFB container (the encrypted wrapper) is read into memory; a plain
   // zip package keeps the streamed copy + file digest so large workbooks do
@@ -4639,7 +4744,7 @@ async function openWorkbookSession(
   try {
     const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha, calcSettings] =
       await Promise.all([
-        client.open(snapshotPath, getUiLang(), systemShortDate()),
+        client.open(snapshotPath, getUiLang(), systemShortDate(), progressive),
         sourceBytes
           ? createHash('sha256').update(sourceBytes).digest('hex')
           : sha256File(snapshotPath),
@@ -4682,6 +4787,9 @@ async function openWorkbookSession(
       ...opened,
       // The renderer-facing path is what the user opened: for a restored
       // recovery copy that is the original file, not the copy under userData.
+      // The name mirrors it: the sidecar names the session after the private
+      // snapshot (a uuid under the session directory), which must not reach
+      // the status line, export base names or the skeleton header.
       path: restoreTarget ?? path,
       // The engine names the session after the temp snapshot it opened (a
       // random uuid); every status text must show the file the user opened.
@@ -5000,7 +5108,13 @@ function installApplicationMenu(): void {
           { role: 'copy', label: labels.copy },
           { role: 'paste', label: labels.paste },
           { type: 'separator' },
-          { role: 'selectAll', label: labels.selectAll },
+          // the role selects the text of the focused element, which over the
+          // grid is its empty hidden input: the renderer picks cells or text
+          {
+            label: labels.selectAll,
+            accelerator: 'CmdOrCtrl+A',
+            click: () => sendMenuAction('select-all'),
+          },
         ],
       },
       // ⌘R is Fill Right and ⌘0/⌘+/⌘- hide columns / zoom the sheet; menu
@@ -5074,7 +5188,6 @@ export function startSheetsStandalone(): void {
   app.whenReady().then(() => {
     installRendererProtocol({ sheets: join(__dirname, '../renderer') })
     setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
-    app.setAccessibilitySupportEnabled(true)
     installApplicationMenu()
     startCaptureServer()
     return createSheetsWindow()

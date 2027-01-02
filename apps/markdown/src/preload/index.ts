@@ -63,9 +63,15 @@ const api: MarkdownApi = {
   uniworkReadOnlySave: (path) => ipcRenderer.invoke(MARKDOWN_CHANNELS.uniworkReadOnlySave, path),
   setDirty: (dirty) => ipcRenderer.send(MARKDOWN_CHANNELS.dirtyChanged, dirty),
   onSaveRequest: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode, id: number) =>
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      mode: SaveMode,
+      id: number,
+      unattended?: boolean,
+    ) =>
       handler(mode, {
         id,
+        unattended: unattended === true,
         reply: (ok) => ipcRenderer.send(MARKDOWN_CHANNELS.saveRequestAck, ok, id),
       })
     ipcRenderer.on(MARKDOWN_CHANNELS.saveRequest, listener)

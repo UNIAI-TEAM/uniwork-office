@@ -56,7 +56,7 @@ export const DocRedaction = Mark.create({
        * element carrying the label. The save path writes this back verbatim,
        * so the mark needs no separate modelling.
        */
-      rawRPr: { default: null as string | null, rendered: false },
+      rawRPr: { default: null as string | null, rendered: false, parseHTML: () => null },
     })
   },
 
@@ -140,14 +140,6 @@ export function hasRedactionIn(editor: Editor, from: number, to: number): boolea
   return editor.state.doc.rangeHasMark(from, to, type)
 }
 
-function escapeXmlAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 /**
  * The name a range is hidden under, or null unless all of its text is hidden
  * under that one name. Hiding it again is how a reader renames it.
@@ -183,4 +175,12 @@ export function redactLabelsInFile(...parts: unknown[]): string[] {
   }
   parts.forEach(visit)
   return [...labels]
+}
+
+function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }

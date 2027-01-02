@@ -19,6 +19,7 @@ vi.mock('react-konva', () => {
 import { Ribbon } from '../src/renderer/components/Ribbon'
 import { AiAskPopover } from '../src/renderer/components/AiAskPopover'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
+import { RIBBON_STATE } from './helpers/ribbon-state'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -31,6 +32,7 @@ function ribbonProps(overrides: Record<string, unknown>): Record<string, unknown
   for (const n of names) props[n] = /^on[A-Z]/.test(n) ? vi.fn() : undefined
   return {
     ...props,
+    ...RIBBON_STATE,
     hasDoc: true,
     deckEmpty: false,
     dirty: false,

@@ -13,6 +13,7 @@ import {
 } from './icons'
 import { BIG, toggleDropdown, type TabProps } from './ribbon-tabs'
 import { LengthInput } from './LengthInput'
+import { HfDesignGallery } from './hf-design-gallery'
 
 /** what the contextual Header & Footer tab is looking at */
 export interface HfEditingInfo {
@@ -32,6 +33,7 @@ export interface HfEditingInfo {
 
 export type HfAction =
   | { type: 'edit'; kind: 'header' | 'footer' }
+  | { type: 'design'; kind: 'header' | 'footer'; id: string }
   | { type: 'remove'; kind: 'header' | 'footer' }
   | { type: 'goto'; kind: 'header' | 'footer' }
   | { type: 'close' }
@@ -84,6 +86,7 @@ export function HeaderFooterTab({
   )
   const hfMenu = (kind: 'header' | 'footer') => (
     <div data-rb-panel="" className="layout-menu">
+      <HfDesignGallery kind={kind} onPick={(id) => act({ type: 'design', kind, id })} />
       <button onClick={() => act({ type: 'edit', kind })}>
         {t(kind === 'header' ? 'ribbonHfEditHeader' : 'ribbonHfEditFooter')}
       </button>

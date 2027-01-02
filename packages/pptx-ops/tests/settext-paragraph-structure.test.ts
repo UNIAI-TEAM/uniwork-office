@@ -167,6 +167,15 @@ describe('setText alignment', () => {
     expect(xml()).toBe(RICH.replace('<a:pPr ', '<a:pPr algn="r" '))
   })
 
+  it('keeps a text effect applied after an alignment', async () => {
+    await reopenedWith([[{ text: 'a' }]])
+    setText([para('a', 0, { align: 'right' })])
+    const shadow = { color: '#000000', blur: 38100, dist: 38100, dir: 2700000 }
+    runTxn(opened, { ops: [{ op: 'setFont', target: { slide: 0, el: textId }, font: { shadow } }] })
+    const reopened = await openPptx(await savePptx(opened))
+    expect(reopened.deck.slides[0]!.elements[0]!.anchor.originalXml).toContain('<a:outerShdw')
+  })
+
   const R = '<a:r><a:rPr lang="en-US"/><a:t>a</a:t></a:r></a:p>'
   // each case: the paragraph, and the piece that changes (its algn value, or algn added after a:pPr)
   it.each([

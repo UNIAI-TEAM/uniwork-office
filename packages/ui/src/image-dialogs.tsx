@@ -134,7 +134,16 @@ function Stage({
 /* ================= Remove background ================= */
 
 // Both app-specific dialog shells use the same preview pixels and encode the full-resolution selection.
-export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) => void) {
+export function useCutoutPreview(
+  image: string,
+  onApply: (pngDataUrl: string) => void,
+  /** the part of the picture its file shows: the rest is left out of the result */
+  part?: CropFractions,
+) {
+  const partL = part?.l ?? 0
+  const partT = part?.t ?? 0
+  const partR = part?.r ?? 1
+  const partB = part?.b ?? 1
   const [tolerance, setTolerance] = useState(DEFAULT_CUTOUT_TOLERANCE)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
@@ -174,14 +183,17 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
     const cancelLoad = loadPicture(
       image,
       (img) => {
-        const w = img.naturalWidth
-        const h = img.naturalHeight
+        const x = Math.round(partL * img.naturalWidth)
+        const y = Math.round(partT * img.naturalHeight)
+        const w = Math.round(partR * img.naturalWidth) - x
+        const h = Math.round(partB * img.naturalHeight) - y
         const grab = (dw: number, dh: number): PixelImage => {
           const c = document.createElement('canvas')
           c.width = dw
           c.height = dh
           const ctx = c.getContext('2d')!
-          ctx.drawImage(img, 0, 0, dw, dh)
+          if (w === img.naturalWidth && h === img.naturalHeight) ctx.drawImage(img, 0, 0, dw, dh)
+          else ctx.drawImage(img, x, y, w, h, 0, 0, dw, dh)
           const d = ctx.getImageData(0, 0, dw, dh)
           return { data: d.data, width: dw, height: dh }
         }
@@ -228,7 +240,7 @@ export function useCutoutPreview(image: string, onApply: (pngDataUrl: string) =>
       window.clearTimeout(applyTimer.current)
       applyTimer.current = undefined
     }
-  }, [image, renderPreview])
+  }, [image, partL, partT, partR, partB, renderPreview])
 
   const onTolerance = (v: number) => {
     setTolerance(v)
@@ -452,7 +464,13 @@ export function useCropPreview(
   image: string,
   mime: 'image/png' | 'image/jpeg',
   onApply: (dataUrl: string, crop: CropFractions) => void,
+  /** the box the preview opens with; the whole picture when left out */
+  initial?: CropFractions,
+  /** window width and height the dialog takes around the preview */
+  { w: chromeW, h: chromeH }: { w: number; h: number } = { w: 92, h: 220 },
 ) {
+  const initialRef = useRef(initial)
+  initialRef.current = initial
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
   const [crop, setCrop] = useState<CropFractions>({ l: 0, t: 0, r: 1, b: 1 })
@@ -469,10 +487,10 @@ export function useCropPreview(
   const updateView = useCallback(() => {
     const img = imgRef.current
     if (!img) return
-    const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - 92))
-    const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - 220))
+    const maxWidth = Math.max(80, Math.min(PREVIEW_MAX, window.innerWidth - chromeW))
+    const maxHeight = Math.max(80, Math.min(PREVIEW_MAX, window.innerHeight - chromeH))
     setView(fitCropPreview(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight))
-  }, [])
+  }, [chromeW, chromeH])
 
   useEffect(() => {
     window.addEventListener('resize', updateView)
@@ -485,7 +503,7 @@ export function useCropPreview(
     setLoaded(false)
     setError(null)
     setView(null)
-    setCrop({ l: 0, t: 0, r: 1, b: 1 })
+    setCrop(initialRef.current ?? { l: 0, t: 0, r: 1, b: 1 })
     return loadPicture(
       image,
       (img) => {

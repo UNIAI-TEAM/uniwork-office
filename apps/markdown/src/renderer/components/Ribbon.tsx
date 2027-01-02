@@ -79,6 +79,8 @@ interface Props {
   /** open the image host configuration (genoffice#388) */
   /** absent = no image host settings (web frame, cap 'imageHost') */
   onImageHost?: () => void
+  /** asks for a link's address in a dialog: what ⌘K opens while the ribbon, and its link field, are folded */
+  onLinkDialog?: () => void
   frontmatterOpen: boolean
   onToggleFrontmatter: () => void
   /** the markdown source view, distinct from the .txt/.json `sourceMode` */
@@ -348,7 +350,7 @@ function PageSizePicker({
     inside: () => [wrapRef.current],
   })
   const items: Array<{ id: MarkdownPageSize; label: string }> = [
-    { id: 'auto', label: t('imageFitWindow') },
+    { id: 'auto', label: t('mdPageSizeAuto') },
     { id: 'a4', label: `A4 · ${t('mdPageSizePortrait')}` },
     { id: 'a4-landscape', label: `A4 · ${t('mdPageSizeLandscape')}` },
     { id: 'letter', label: `Letter · ${t('mdPageSizePortrait')}` },
@@ -437,6 +439,7 @@ export function Ribbon({
   imageEnabled,
   onInsertImage,
   onImageHost,
+  onLinkDialog,
   frontmatterOpen,
   onToggleFrontmatter,
   sourceViewOpen,
@@ -552,8 +555,14 @@ export function Ribbon({
 
   // Ctrl/Cmd+K in the document opens this popover (editor/tableKeymap.ts); the same press on an
   // open popover closes it, like the button
+  const openFoldedLink = () => {
+    if (!editor) return
+    if (editor.isActive('link')) {
+      uiOp(editor, { op: 'setLink', target: 'selection', href: null })
+    } else onLinkDialog?.()
+  }
   const openLinkRef = useRef(openLink)
-  openLinkRef.current = openLink
+  openLinkRef.current = collapse.collapsed && onLinkDialog ? openFoldedLink : openLink
   const offRef = useRef(off)
   offRef.current = off
   useEffect(() => {

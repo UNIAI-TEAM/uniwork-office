@@ -1,4 +1,6 @@
 /** Session handlers: Pictures, picture/background fills, ink, audio/video and 3D models (pickers go through HostIO). */
+import { elementAtAnyDepth, srcRectOps } from '../groups'
+import { showDeck } from '../state'
 import { EMU_PER_PX_96, imageDpiFromBytes } from '@genoffice/pptx-render'
 import { pictureFrame } from '../../main/picture-frame'
 import { audioFrame, videoFrame, videoSize, type Point, type Size } from '../../main/video-size'
@@ -234,27 +236,8 @@ export const pictureMediaHandlers = {
   'slides:edit-picture-src-rect': (ctx: HandlerContext, op: EditPictureSrcRectOp) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
-    let box: { x: number; y: number; cx: number; cy: number } | undefined
-    if (op.boxPx && op.fitWidthPx) {
-      const baseWidthPx = session.opened.deck.size.cx / EMU_PER_PX_96
-      const scale = op.fitWidthPx / baseWidthPx
-      const toEmu = (px: number) => Math.round((px / scale) * EMU_PER_PX_96)
-      box = {
-        x: toEmu(op.boxPx.x),
-        y: toEmu(op.boxPx.y),
-        cx: toEmu(op.boxPx.w),
-        cy: toEmu(op.boxPx.h),
-      }
-    }
     const r = sessionTxn(session, {
-      ops: [
-        {
-          op: 'setPictureSrcRect',
-          target: { slide: op.slideIndex, el: op.sourceId },
-          srcRect: op.srcRect,
-          ...(box ? { box } : {}),
-        },
-      ],
+      ops: srcRectOps(session, op.slideIndex, op.fitWidthPx, [op]),
     })
     return r ? rebuildSlide(session, op.slideIndex) : null
   },
@@ -457,10 +440,10 @@ export const pictureMediaHandlers = {
 
   // Double-click playback: read the media bytes of an audio/video element (embedded converts to dataUrl, external links return as-is)
   'slides:media-data': (ctx: HandlerContext, slideIndex: number, sourceId: string) => {
-    const session = sessions.get(ctx.clientId)
+    const session = showDeck(ctx.clientId)
     const slide = session?.opened.deck.slides[slideIndex]
     if (!session || !slide) return null
-    const el = slide.elements.find((x) => x.id === sourceId)
+    const el = elementAtAnyDepth(slide.elements, sourceId)
     if (!el || el.type !== 'picture') return null
     const media = (
       el as { media?: { kind: 'video' | 'audio'; target?: string; external?: boolean } }

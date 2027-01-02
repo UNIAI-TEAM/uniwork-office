@@ -156,7 +156,7 @@ describe('editing one cell of a row drawn as one text object', () => {
         newText: '',
         fontSize: 14,
       }
-      const [probe] = await validateTextEdits(before, [edit])
+      const [probe] = await validateTextEdits(before, [edit], true)
       expect(probe!.reason).toBeNull()
       // The editor takes engineText over as the run's text before anything is typed
       expect(probe!.engineText).toBeUndefined()
@@ -177,7 +177,7 @@ describe('editing one cell of a row drawn as one text object', () => {
       fontSize: 14,
     }
     expect(starts).toHaveLength(2)
-    const [probe] = await validateTextEdits(before, [edit])
+    const [probe] = await validateTextEdits(before, [edit], true)
     expect(probe!.engineText ?? '').not.toContain('7')
     const result = await applyTextEdits(before, [edit])
     expect((await layout(result.bytes)).chars.map((c) => c.ch).join('')).toContain('7')
@@ -196,21 +196,25 @@ describe('editing one cell of a row drawn as one text object', () => {
       newText: '',
       fontSize: 14,
     }
-    const [probe] = await validateTextEdits(before, [edit])
+    const [probe] = await validateTextEdits(before, [edit], true)
     expect(probe!.engineText ?? '').not.toContain('7')
   })
 
   it('keeps the neighbour of a slanted row apart too', async () => {
     const before = await rowFromTj('(TOTAL5) -1300 (7)', '0.707 0.707 -0.707 0.707 300 100 Tm')
-    const [probe] = await validateTextEdits(before, [
-      {
-        pageIndex: 0,
-        rect: [288, 96, 345, 157],
-        oldText: 'TOTAL\u0000',
-        newText: '',
-        fontSize: 14,
-      },
-    ])
+    const [probe] = await validateTextEdits(
+      before,
+      [
+        {
+          pageIndex: 0,
+          rect: [288, 96, 345, 157],
+          oldText: 'TOTAL\u0000',
+          newText: '',
+          fontSize: 14,
+        },
+      ],
+      true,
+    )
     expect(probe!.engineText ?? '').not.toContain('7')
   })
 
@@ -302,15 +306,19 @@ describe('editing one cell of a row drawn as one text object', () => {
         ),
       ),
     )
-    const [probe] = await validateTextEdits(await doc.save({ useObjectStreams: false }), [
-      {
-        pageIndex: 0,
-        rect: [49, 678, 160, 714],
-        oldText: 'Ordinary text\nTax 0%',
-        newText: 'Ordinary text\nTax 0%',
-        fontSize: 16,
-      },
-    ])
+    const [probe] = await validateTextEdits(
+      await doc.save({ useObjectStreams: false }),
+      [
+        {
+          pageIndex: 0,
+          rect: [49, 678, 160, 714],
+          oldText: 'Ordinary text\nTax 0%',
+          newText: 'Ordinary text\nTax 0%',
+          fontSize: 16,
+        },
+      ],
+      true,
+    )
     expect(probe!.reason).toBeNull()
     expect(probe!.engineText).toContain('(0%)')
   })

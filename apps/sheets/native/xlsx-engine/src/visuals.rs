@@ -563,6 +563,9 @@ pub struct VisualObject {
     /// <oleObject shapeId=…>. Engine-internal, never serialized.
     #[serde(skip)]
     pub nv_id: Option<u32>,
+    /// What an `ole` visual opens; None when the file names no part for it.
+    #[serde(skip)]
+    pub(crate) ole_part: Option<OlePart>,
     /// ZIP entry path of the drawing part this visual lives in, plus its
     /// anchor index within that part — the save-side edit locator.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -616,6 +619,7 @@ impl VisualObject {
             paragraphs: None,
             text: None,
             prog_id: None,
+            ole_part: None,
             rotation: None,
             frame_width: None,
             frame_height: None,
@@ -976,6 +980,7 @@ pub fn read_visual_objects(
                 fill_color: ole.fill_color,
                 line_color: ole.frame_color,
                 prog_id: Some(ole.prog_id),
+                ole_part: ole.part,
                 ..VisualObject::new(format!("ole-{ole_serial}"), &sheet.sheet_id, "ole", anchor)
             };
             match slot {
@@ -1041,6 +1046,15 @@ pub(crate) struct OleObjectRecord {
     pub(crate) frame_color: Option<String>,
     /// VML `filled`/`fillcolor`: the opaque backdrop hiding the grid.
     pub(crate) fill_color: Option<String>,
+    pub(crate) part: Option<OlePart>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum OlePart {
+    /// The part under `xl/embeddings` holding the object's file.
+    Embedded(String),
+    /// `@link`: the file lives outside the workbook.
+    Linked,
 }
 
 /// EMU per CSS pixel at 96 DPI — VML anchors store offsets in pixels.
@@ -1084,6 +1098,21 @@ pub(crate) fn read_ole_objects(
         let anchor = object_pr
             .and_then(|node| direct_child(node, "anchor"))
             .and_then(parse_anchor);
+        let part = if node.attribute("link").is_some() {
+            Some(OlePart::Linked)
+        } else {
+            relationship_id(node)
+                .and_then(|id| sheet_relationships.get(&id))
+                .filter(|relationship| {
+                    relationship.relationship_type.ends_with("/oleObject")
+                        || relationship.relationship_type.ends_with("/package")
+                })
+                // a target outside the package does not resolve to a part
+                .and_then(|relationship| {
+                    resolve_part_target(worksheet_path, &relationship.target).ok()
+                })
+                .map(OlePart::Embedded)
+        };
         match records
             .iter_mut()
             .find(|record| record.shape_id == shape_id)
@@ -1096,6 +1125,9 @@ pub(crate) fn read_ole_objects(
                 if existing.anchor.is_none() {
                     existing.anchor = anchor;
                 }
+                if existing.part.is_none() {
+                    existing.part = part;
+                }
             }
             None => records.push(OleObjectRecord {
                 shape_id,
@@ -1104,6 +1136,7 @@ pub(crate) fn read_ole_objects(
                 anchor,
                 frame_color: None,
                 fill_color: None,
+                part,
             }),
         }
     }

@@ -703,7 +703,7 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
       expect(proposed.ok).toBe(true)
       if (!proposed.ok) return
       const undoBefore = undoDepth()
-      expect(await apply(proposed.plan)).toEqual({ ok: true })
+      expect(await apply(proposed.plan)).toMatchObject({ ok: true })
       // The fill is journal-truth immediately; the resident repaint is async.
       expect(bulkConstantFillValueAt(state.editJournal, SHEET_ID, 9, 2)).toEqual({
         found: true,
@@ -773,7 +773,7 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
       ])
       expect(proposed.ok).toBe(true)
       if (!proposed.ok) return
-      expect(await apply(proposed.plan)).toEqual({ ok: true })
+      expect(await apply(proposed.plan)).toMatchObject({ ok: true })
       expect(worksheet.getMaxColumns()).toBeGreaterThanOrEqual(27)
       await vi.waitFor(() => expect(readCalls.length).toBeGreaterThan(0))
       expect(worksheet.getRange('AA2').getValue()).toBe('CONST')

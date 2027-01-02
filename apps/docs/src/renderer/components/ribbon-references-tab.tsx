@@ -36,6 +36,7 @@ import {
 
 /** icon size for the big icon-over-label ribbon buttons (slides ribbon parity) */
 import { BIG, TabProps, toggleDropdown } from './ribbon-tabs'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 
 const CAPTION_LABEL_KEYS = [
   'ribbonCaptionFigure',
@@ -61,6 +62,7 @@ function CaptionModal({
   blocks: Block[]
   onClose: () => void
 }) {
+  const keys = useModalKeys(onClose)
   const { t } = useI18n()
   const CAPTION_LABELS = CAPTION_LABEL_KEYS.map((k) => t(k))
   const [label, setLabel] = useState<string>(() => t(CAPTION_LABEL_KEYS[0]))
@@ -98,7 +100,12 @@ function CaptionModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      ref={keys.ref}
+      onKeyDown={keys.onKeyDown}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className="modal">
         <h2>{t('ribbonCaptionInsertTitle')}</h2>
         <label>
@@ -116,7 +123,7 @@ function CaptionModal({
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t('ribbonCaptionPh', { label, n: nextNumber(label) })}
-            onKeyDown={(e) => e.key === 'Enter' && insert()}
+            onKeyDown={(e) => isSubmitEnter(e) && insert()}
           />
         </label>
         <div className="modal-actions">
@@ -141,7 +148,7 @@ const SOURCE_TYPES: Array<{ key: string; nameKey: StringKey }> = [
 ]
 
 /** Create Source dialog for the citation manager */
-function SourceModal({
+export function SourceModal({
   sources,
   onAdd,
   onClose,
@@ -150,6 +157,7 @@ function SourceModal({
   onAdd: (source: SourceInfo) => void
   onClose: () => void
 }) {
+  const keys = useModalKeys(onClose)
   const { t } = useI18n()
   const [type, setType] = useState('Book')
   const [author, setAuthor] = useState('')
@@ -178,7 +186,12 @@ function SourceModal({
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      ref={keys.ref}
+      onKeyDown={keys.onKeyDown}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className="modal">
         <h2>{t('ribbonSourceCreateTitle')}</h2>
         <label>

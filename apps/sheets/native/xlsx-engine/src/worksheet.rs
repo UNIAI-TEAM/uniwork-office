@@ -36,6 +36,10 @@ pub(crate) fn index_worksheet(
     let mut current_row = 0usize;
     let mut first_row = true;
     let mut next_column = 0usize;
+    // A value-less cell under a styled row or column is kept whatever its
+    // xf: its own format, even the default one, replaces the row's/column's.
+    let mut styled_columns: Vec<(usize, usize)> = Vec::new();
+    let mut row_styled = false;
     let mut in_formula = false;
     let mut in_value = false;
     let mut in_text = false;
@@ -113,7 +117,9 @@ pub(crate) fn index_worksheet(
                     .unwrap_or(if first_row { 0 } else { current_row + 1 });
                 first_row = false;
                 next_column = 0;
+                row_styled = false;
                 if let Some(property) = row_property(&element, current_row)? {
+                    row_styled = property.style_index.is_some();
                     let row_chunk = property.row / CHUNK_ROW_COUNT;
                     if row_chunk != chunk_index {
                         flush_chunk(
@@ -130,8 +136,24 @@ pub(crate) fn index_worksheet(
                     chunk.rows.push(property);
                 }
             }
+            Event::Start(element) | Event::Empty(element)
+                if element.local_name().as_ref() == "col" =>
+            {
+                let number = |name: &str| -> Result<Option<usize>, SidecarError> {
+                    Ok(attribute_value(&element, name)?
+                        .and_then(|value| value.parse::<usize>().ok()))
+                };
+                if let (Some(style), Some(min), Some(max)) =
+                    (number("style")?, number("min")?, number("max")?)
+                {
+                    if style > 0 && min > 0 {
+                        styled_columns.push((min - 1, max.saturating_sub(1)));
+                    }
+                }
+            }
             Event::Start(element) if element.local_name().as_ref() == "c" => {
-                let builder = CellBuilder::from_element(&element, current_row, next_column)?;
+                let builder =
+                    CellBuilder::from_element(&element, current_row, next_column)?;
                 next_column = builder.column + 1;
                 cell_builder = Some(builder);
             }
@@ -155,8 +177,12 @@ pub(crate) fn index_worksheet(
                         )?;
                         chunk_index = cell_chunk;
                     }
+                    let under_default = row_styled
+                        || styled_columns
+                            .iter()
+                            .any(|(min, max)| (*min..=*max).contains(&builder.column));
                     if let Some(cell) =
-                        builder.finish(shared_strings, styled_xfs, rich_image_cells)?
+                        builder.finish(shared_strings, styled_xfs, rich_image_cells, under_default)?
                     {
                         chunk.cells.push(cell);
                     }
@@ -350,8 +376,12 @@ pub(crate) fn index_worksheet(
                         chunk_index = cell_chunk;
                     }
                     let shared_follower = builder.shared_follower;
+                    let under_default = row_styled
+                        || styled_columns
+                            .iter()
+                            .any(|(min, max)| (*min..=*max).contains(&builder.column));
                     if let Some(cell) =
-                        builder.finish(shared_strings, styled_xfs, rich_image_cells)?
+                        builder.finish(shared_strings, styled_xfs, rich_image_cells, under_default)?
                     {
                         if cell.formula.is_some() && !shared_follower {
                             pending_formulas.push(cell.clone());
@@ -961,49 +991,7 @@ pub(crate) fn index_worksheet(
     }
     index.conditional_rules = conditional_rules;
     index.auto_filter = auto_filter;
-    // Same wire caps as the save side's schema (1,000 columns, 10,000 values
-    // of ≤32,767 units, 1-2 custom criteria) — an out-of-spec file loses the
-    // offending entries, not the whole sheet.
-    auto_filter_columns.truncate(1_000);
-    for column in &mut auto_filter_columns {
-        if let Some(values) = column.values.as_mut() {
-            values.truncate(10_000);
-            for value in values {
-                truncate_utf16_units(value, 32_767);
-            }
-        }
-        if let Some(customs) = column.customs.as_mut() {
-            customs.filters.truncate(2);
-        }
-        // The wire schema (main-process validation) accepts only the OOXML
-        // comparison enum; a foreign writer's token would fail the whole
-        // range read, so drop the unrepresentable comparison block instead.
-        let has_unknown_operator = column.customs.as_ref().is_some_and(|customs| {
-            customs.filters.iter().any(|item| {
-                item.operator.as_deref().is_some_and(|operator| {
-                    !matches!(
-                        operator,
-                        "equal"
-                            | "notEqual"
-                            | "greaterThan"
-                            | "greaterThanOrEqual"
-                            | "lessThan"
-                            | "lessThanOrEqual"
-                    )
-                })
-            })
-        });
-        if has_unknown_operator
-            || column
-                .customs
-                .as_ref()
-                .is_some_and(|customs| customs.filters.is_empty())
-        {
-            column.customs = None;
-        }
-    }
-    auto_filter_columns
-        .retain(|column| column.values.is_some() || column.blank || column.customs.is_some());
+    cap_filter_columns(&mut auto_filter_columns);
     index.auto_filter_columns = auto_filter_columns;
     // Wire caps (schema and preload reject larger sets; the save side caps
     // at the same sizes) — a pathological file loses tail entries, not the
@@ -1165,6 +1153,53 @@ impl HeaderFooterSection {
             Self::FirstFooter => &mut page_print.first_footer,
         }
     }
+}
+
+/// Wire caps of an autoFilter's criteria, sheet-level or a table's own: the
+/// save side's schema and the preload guard accept a colId up to 16,383,
+/// 1,000 columns, 10,000 values of ≤32,767 units and 1-2 custom criteria — an
+/// out-of-spec file loses the offending entries, not the whole workbook.
+pub(crate) fn cap_filter_columns(columns: &mut Vec<FilterColumnCriteria>) {
+    columns.retain(|column| column.col_id <= 16_383);
+    columns.truncate(1_000);
+    for column in columns.iter_mut() {
+        if let Some(values) = column.values.as_mut() {
+            values.truncate(10_000);
+            for value in values {
+                truncate_utf16_units(value, 32_767);
+            }
+        }
+        if let Some(customs) = column.customs.as_mut() {
+            customs.filters.truncate(2);
+        }
+        // The wire schema (main-process validation) accepts only the OOXML
+        // comparison enum; a foreign writer's token would fail the whole
+        // range read, so drop the unrepresentable comparison block instead.
+        let has_unknown_operator = column.customs.as_ref().is_some_and(|customs| {
+            customs.filters.iter().any(|item| {
+                item.operator.as_deref().is_some_and(|operator| {
+                    !matches!(
+                        operator,
+                        "equal"
+                            | "notEqual"
+                            | "greaterThan"
+                            | "greaterThanOrEqual"
+                            | "lessThan"
+                            | "lessThanOrEqual"
+                    )
+                })
+            })
+        });
+        if has_unknown_operator
+            || column
+                .customs
+                .as_ref()
+                .is_some_and(|customs| customs.filters.is_empty())
+        {
+            column.customs = None;
+        }
+    }
+    columns.retain(|column| column.values.is_some() || column.blank || column.customs.is_some());
 }
 
 /// Truncates in place to at most `max_units` UTF-16 code units — the wire
@@ -1368,6 +1403,7 @@ impl CellBuilder {
         shared_strings: &[SharedString],
         styled_xfs: &[bool],
         rich_image_cells: &HashSet<(usize, usize)>,
+        under_default: bool,
     ) -> Result<Option<CellRecord>, SidecarError> {
         let picture = rich_image_cells.contains(&(self.row, self.column));
         let formula = if picture || self.formula.is_empty() {
@@ -1431,7 +1467,7 @@ impl CellBuilder {
         let styled = self
             .style_index
             .is_some_and(|index| styled_xfs.get(index).copied().unwrap_or(true));
-        if value.is_none() && formula.is_none() && !styled {
+        if value.is_none() && formula.is_none() && !styled && !under_default {
             return Ok(None);
         }
         // A <c> without s= uses cellXfs[0] (the Normal xf), which may differ

@@ -948,6 +948,9 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingSeen)
     return result === true
   },
+  async setOnboardingOnScreen(onScreen) {
+    await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingOnScreen, onScreen === true)
+  },
   async getTheme() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getTheme)
     return result === 'dark' || result === 'light' ? result : 'system'
@@ -2063,8 +2066,8 @@ const tabsApi: TabsApi = {
   async close(id) {
     await ipcRenderer.invoke(TABS_CHANNELS.close, id)
   },
-  async showMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, x, y)
+  async showMenu(x, y, collapsedIds) {
+    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, x, y, collapsedIds)
   },
   async showNewMenu(x, y) {
     await ipcRenderer.invoke(TABS_CHANNELS.showNewMenu, x, y)
@@ -2125,6 +2128,12 @@ const tabsApi: TabsApi = {
     }
     ipcRenderer.on(TABS_CHANNELS.startRename, listener)
     return () => ipcRenderer.removeListener(TABS_CHANNELS.startRename, listener)
+  },
+  showHoverCard(id, left, right) {
+    ipcRenderer.send(TABS_CHANNELS.hoverCard, { id, left, right })
+  },
+  hideHoverCard() {
+    ipcRenderer.send(TABS_CHANNELS.hoverCard, null)
   },
 }
 
@@ -2480,7 +2489,12 @@ const docHistoryApi: UniworkDocHistoryApi = {
 contextBridge.exposeInMainWorld('uniworkDocHistory', docHistoryApi)
 
 // open documents dragged from the OS anywhere over Home or the tab strip
-installDropOpenBridge()
+installDropOpenBridge((target) => {
+  if (!(target instanceof Element)) return undefined
+  return (
+    target.closest('[data-docs-drop-tab-id]')?.getAttribute('data-docs-drop-tab-id') ?? undefined
+  )
+})
 
 // G8-11: the Discussion panel lives in the shell renderer and talks to the
 // UniWork comments client through its own bridge (main checks the sender is

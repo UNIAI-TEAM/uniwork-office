@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { flagBool, flagString } from '../args'
 import {
   applyOps,
@@ -10,6 +10,9 @@ import {
   openDeck,
   parseOps,
   saveDeck,
+  type DeckSummary,
+  type ElementSummary,
+  type PictureSource,
 } from '../formats/pptx'
 import { previewChars } from '../preview'
 import { readInput, resolveInput, resolveOutput, writeOutput } from '../fs'
@@ -115,8 +118,12 @@ async function read(
   const listed = flagBool(args, 'comments')
     ? listDeckComments(opened, index, previewChars(args, PREVIEW_CHARS))
     : undefined
+  const saved = flagBool(args, 'pictures')
+    ? savePictures(opened, deck, outputDirectory(flagString(args, 'pictures'), ctx, 'pictures'))
+    : undefined
   return {
-    summary: `${basename(path)}: ${deck.slides} slides${deck.layouts ? `, ${deck.layouts.length} layouts` : ''}`,
+    summary: `${basename(path)}: ${deck.slides} slides${deck.layouts ? `, ${deck.layouts.length} layouts` : ''}${saved ? `, ${saved.files} picture file(s) saved to ${saved.dir}` : ''}`,
+    ...(saved ? { outputPath: saved.dir } : {}),
     detail: {
       ...deck,
       units: `${unitsNote(unit)}; slide ids s_<n> and element ids e_* are durable op targets; layouts[].name/index feed addSlideWithLayout`,
@@ -128,6 +135,48 @@ async function read(
         : {}),
     },
   }
+}
+
+/** Writes each picture's source file once and names the saved copy on every summary that uses it. */
+function savePictures(
+  opened: Awaited<ReturnType<typeof openDeck>>,
+  deck: DeckSummary,
+  dir: string,
+): { dir: string; files: number } {
+  mkdirSync(dir, { recursive: true })
+  const saved = new Map<string, string>()
+  const names = new Set<string>()
+  const save = (source: PictureSource | undefined) => {
+    if (!source) return
+    let out = saved.get(source.file)
+    if (!out) {
+      const bytes = opened.archive.readBytes(source.file)
+      if (!bytes) return
+      let name = basename(source.file)
+      // another file of that name in the folder is the user's and is never replaced
+      const holdsOther = () => {
+        const there = join(dir, name)
+        return existsSync(there) && !readFileSync(there).equals(bytes)
+      }
+      for (let n = 2; names.has(name.toLowerCase()) || holdsOther(); n++)
+        name = `${n}-${basename(source.file)}`
+      names.add(name.toLowerCase())
+      out = join(dir, name)
+      writeOutput(out, bytes)
+      saved.set(source.file, out)
+    }
+    source.path = out
+  }
+  const walk = (el: ElementSummary) => {
+    save(el.picture)
+    if (el.fill?.type === 'image') save(el.fill)
+    for (const child of el.children ?? []) walk(child)
+  }
+  for (const page of deck.pages) {
+    if (page.background?.type === 'image') save(page.background)
+    for (const el of page.elements) walk(el)
+  }
+  return { dir, files: saved.size }
 }
 
 function unitsFlag(args: Parameters<CommandDef['run']>[0]): ReadUnit {
@@ -232,7 +281,7 @@ async function audit(
       issues,
       counts,
       slides,
-      metrics: 'heuristic glyph widths; overflow figures are approximate',
+      metrics: METRICS_NOTE,
       ids: 'element ids match `slides read` / `slides apply` targets; `suggest` is a setTransform op (EMU) for `slides apply`',
     },
   }
@@ -243,6 +292,9 @@ async function audit(
  * single page spec, told apart by their shape. Errors exit 1 so a script can
  * gate on them; warnings are advice.
  */
+const METRICS_NOTE =
+  'text is measured in its font when this machine has the family, by heuristic glyph widths otherwise'
+
 async function check(
   file: string | undefined,
   args: Parameters<CommandDef['run']>[0],
@@ -308,7 +360,7 @@ async function check(
         }
       : null,
     notes: stage.notes,
-    metrics: 'heuristic glyph widths; overflow figures are approximate',
+    metrics: METRICS_NOTE,
   }
   const errors = outline.filter((o) => o.level === 'error')
   if (errors.length) {

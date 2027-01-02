@@ -20,12 +20,12 @@ const html = (text: string, withToken = true) =>
 describe('Markdown inlineToken', () => {
   it('renders a matched token with the host element', () => {
     expect(html('Frozen [S1].')).toBe(
-      '<div class="ai-md"><p>Frozen <b class="cite">1</b>.</p></div>',
+      '<div class="ai-md"><p dir="auto">Frozen <b class="cite">1</b>.</p></div>',
     )
   })
 
   it('leaves a token the host declines as plain text', () => {
-    expect(html('Maybe [S2] so')).toBe('<div class="ai-md"><p>Maybe [S2] so</p></div>')
+    expect(html('Maybe [S2] so')).toBe('<div class="ai-md"><p dir="auto">Maybe [S2] so</p></div>')
   })
 
   it('handles adjacent tokens and several per line', () => {
@@ -37,32 +37,36 @@ describe('Markdown inlineToken', () => {
   it('works in list items, headings and table cells', () => {
     expect(html('- item [S1]')).toContain('<li>item <b class="cite">1</b></li>')
     expect(html('# Head [S1]')).toContain('<b class="cite">1</b>')
-    expect(html('| a |\n| - |\n| x [S1] |')).toContain('<td>x <b class="cite">1</b></td>')
+    expect(html('| a |\n| - |\n| x [S1] |')).toContain(
+      '<td dir="auto">x <b class="cite">1</b></td>',
+    )
   })
 
   it('works next to bold and italic runs', () => {
     expect(html('**bold** then [S1] and *it*')).toBe(
-      '<div class="ai-md"><p><strong>bold</strong> then <b class="cite">1</b> and <em>it</em></p></div>',
+      '<div class="ai-md"><p dir="auto"><strong>bold</strong> then <b class="cite">1</b> and <em>it</em></p></div>',
     )
   })
 
   it('turns a marker inside bold or italic into the host element too', () => {
     expect(html('**Task A [S1]** done')).toBe(
-      '<div class="ai-md"><p><strong>Task A <b class="cite">1</b></strong> done</p></div>',
+      '<div class="ai-md"><p dir="auto"><strong>Task A <b class="cite">1</b></strong> done</p></div>',
     )
     expect(html('*see [S1]* ok')).toBe(
-      '<div class="ai-md"><p><em>see <b class="cite">1</b></em> ok</p></div>',
+      '<div class="ai-md"><p dir="auto"><em>see <b class="cite">1</b></em> ok</p></div>',
     )
   })
 
   it('does not look for markers inside bold or italic without a token', () => {
     expect(html('**Task A [S1]**', false)).toBe(
-      '<div class="ai-md"><p><strong>Task A [S1]</strong></p></div>',
+      '<div class="ai-md"><p dir="auto"><strong>Task A [S1]</strong></p></div>',
     )
   })
 
   it('never touches inline code or a fenced block', () => {
-    expect(html('use `[S1]` now')).toBe('<div class="ai-md"><p>use <code>[S1]</code> now</p></div>')
+    expect(html('use `[S1]` now')).toBe(
+      '<div class="ai-md"><p dir="auto">use <code dir="ltr">[S1]</code> now</p></div>',
+    )
     expect(html('```\n[S1]\n```')).toContain('<code>[S1]</code>')
   })
 
@@ -78,6 +82,8 @@ describe('Markdown inlineToken', () => {
   })
 
   it('without the prop the output is unchanged', () => {
-    expect(html('Frozen [S1].', false)).toBe('<div class="ai-md"><p>Frozen [S1].</p></div>')
+    expect(html('Frozen [S1].', false)).toBe(
+      '<div class="ai-md"><p dir="auto">Frozen [S1].</p></div>',
+    )
   })
 })
