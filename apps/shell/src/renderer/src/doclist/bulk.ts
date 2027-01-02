@@ -109,8 +109,9 @@ export async function runBulk<T extends { id: string }>(
       const item = items[index]!
       let outcome = await attempt(item, work)
       if (!outcome.ok && isThrottled(outcome)) {
+        // it was sent: this stays its outcome if another lane is refused during the pause
+        outcomes[index] = outcome
         await sleep(RETRY_DELAY_MS)
-        // another lane was refused meanwhile; the throttled call did nothing
         if (ended) return
         outcome = await attempt(item, work)
       }

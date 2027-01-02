@@ -157,7 +157,15 @@ describe('UNI-3045: a batch that is no longer the person’s', () => {
     wake()
     const result = await run
     expect(sent).toEqual(['d1', 'd2'])
-    expect(result).toMatchObject({ failed: [{ id: 'd2' }], unsent: 1 })
+    // it was sent once and refused for the moment: that is what is said of it
+    expect(result).toEqual({
+      total: 2,
+      ok: [],
+      failed: [
+        { id: 'd1', error: 'rate_limited' },
+        { id: 'd2', error: 'not_signed_in' },
+      ],
+    })
   })
 
   it('says how many were not sent, and why', () => {
