@@ -47,7 +47,10 @@ describe('grouping drawings with their own text', () => {
   })
 
   it('still groups pictures that have neither', () => {
-    const blocks = [picture(1, 0, plain(1)), picture(2, 100, '<wp:docPr id="2" name="P" descr=""/>')]
+    const blocks = [
+      picture(1, 0, plain(1)),
+      picture(2, 100, '<wp:docPr id="2" name="P" descr=""/>'),
+    ]
     expect(groupAnchoredDrawings(blocks, GROUP, 100)).not.toBeNull()
   })
 

@@ -38,7 +38,5 @@ export function rangeOf(editor: Editor, needle: string) {
 export function hide(editor: Editor, from: number, to: number) {
   editor.commands.setTextSelection({ from, to })
   editor.commands.setRedaction('private')
-  editor.view.dispatch(
-    editor.state.tr.setSelection(TextSelection.create(editor.state.doc, to)),
-  )
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, to)))
 }

@@ -622,11 +622,7 @@ import { TextEffectsDialog } from './components/TextEffectsDialog'
 import { doubleClickedPicture, watchDoubleClickOnAskButton } from './editor/picture-double-click'
 import { applyTextFx, textFillOf, textFillShownOf, textFxOf } from './editor/text-fx'
 import { RedactDialog } from './editor/RedactDialog'
-import {
-  redactionLabelIn,
-  redactLabelsInFile,
-  removeMarksKeepingHidden,
-} from './editor/redaction'
+import { redactionLabelIn, redactLabelsInFile, removeMarksKeepingHidden } from './editor/redaction'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,

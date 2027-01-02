@@ -130,11 +130,7 @@ function pastedPictureKeys(node: PmNode): { w: string; h: string; src: string } 
  * In a table only a picture without a size takes one: a sized one keeps it, a
  * cell being narrower than the column.
  */
-export function fitPastedPictures(
-  fragment: Fragment,
-  maxWidth: number,
-  inTable = false,
-): Fragment {
+export function fitPastedPictures(fragment: Fragment, maxWidth: number, inTable = false): Fragment {
   const out: PmNode[] = []
   fragment.forEach((node) => {
     const a = node.attrs

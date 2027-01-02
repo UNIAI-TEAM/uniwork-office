@@ -21,9 +21,9 @@ describe('Clear Formatting and hidden words', () => {
     )
     selectRanges(editor.view, [other, secret])
     clearAllFormatting(editor, null)
-    expect(editor.state.doc.rangeHasMark(secret.from, secret.to, editor.schema.marks.redaction!)).toBe(
-      true,
-    )
+    expect(
+      editor.state.doc.rangeHasMark(secret.from, secret.to, editor.schema.marks.redaction!),
+    ).toBe(true)
     expect(editor.state.doc.rangeHasMark(secret.from, secret.to, editor.schema.marks.bold!)).toBe(
       false,
     )
