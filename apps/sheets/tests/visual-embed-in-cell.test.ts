@@ -8,6 +8,7 @@ import {
   journalSize,
   recordVisualAdd,
   shownCellImages,
+  writing,
 } from '../src/renderer/edit-journal'
 import {
   handleVisualCommand,
@@ -124,7 +125,7 @@ describe('embed picture in cell', () => {
       { id: 'file-b', row: 7, column: 7 },
     ]
     const journal = createEditJournal()
-    journal.cellImageAdds.push(
+    writing(journal).cellImageAdds.push(
       { sheetId: 'sheet-1', row: 4, column: 2, mediaType: 'image/png', dataUrl: PNG },
       { sheetId: 'sheet-2', row: 7, column: 7, mediaType: 'image/png', dataUrl: PNG },
     )

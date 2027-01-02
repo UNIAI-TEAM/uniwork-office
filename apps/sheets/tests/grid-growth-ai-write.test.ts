@@ -59,29 +59,41 @@ import { applyDataTable } from '../src/renderer/data-table'
 import {
   bulkConstantFillValueAt,
   createEditJournal,
+  recordNotePicture,
+  recordRemoveNumfmt,
+  recordSetNumfmt,
   recordSetRangeValues,
+  recordTableAdd,
+  recordVisualAdd,
   toSaveEdits,
 } from '../src/renderer/edit-journal'
 import { t } from '../src/renderer/i18n/locale'
 import { applyChangePlan, planFromOps, type OpExecutorContext } from '../src/renderer/op-executor'
 import type { PivotActionContext } from '../src/renderer/pivot-actions'
+import { handleTableDesignCommand } from '../src/renderer/table-design-actions'
 import { sheetsHint } from '../src/renderer/sheets-keymap'
 import { UNPROTECTED_SHEET } from '../src/renderer/sheet-protection'
 import { proposeOperations, type PlanContext } from '../src/renderer/plan-operations'
 import {
   installJournalSuppressionUndoFilter,
+  journalSuppression,
   type LazyWorkbookState,
   type UniverRuntime,
 } from '../src/renderer/univer-state'
 import { ServerAnchorStore } from '../src/renderer/server-comments/anchor-store'
 import { refusedDuringChange, runRowDelete, runRowMove } from '../src/renderer/table-row-actions'
 import { beginUndoBatch, changeRunning, UNDOABLE_OPS } from '../src/renderer/undo-batch'
-import { undoStackItems } from '../src/renderer/undo-carry'
-import { loadWorkbookSkeleton, MINIMUM_SHEET_COLUMN_COUNT } from '../src/renderer/univer-sync'
-import type { VisualActionContext } from '../src/renderer/visual-actions'
+import { consumePendingUndoCarry, undoStackItems } from '../src/renderer/undo-carry'
+import {
+  applyExternalLinkValues,
+  loadWorkbookSkeleton,
+  MINIMUM_SHEET_COLUMN_COUNT,
+} from '../src/renderer/univer-sync'
+import { handleInsertScreenshot, type VisualActionContext } from '../src/renderer/visual-actions'
 import {
   applyChartEdit,
   applyShapeEdit,
+  queueChartDataSync,
   type VisualSyncContext,
 } from '../src/renderer/visual-edit-sync'
 import { buildStructureFixture } from './fixture-builder'
@@ -208,6 +220,8 @@ function bootWorkbook(
       engineOverBudget: false,
       formulaCells: new Map(),
       overlay: new Map(),
+      incompleteRuns: new Set(),
+      externalOverlay: new Map(),
       follow: new Map(),
       running: false,
       lastRunAt: 0,
@@ -724,6 +738,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
   function mind(...boot: Parameters<typeof bootWorkbook>) {
     installJournalSuppressionUndoFilter()
     const book = bootWorkbook(...boot)
+    journalGrid(book)
     const said: string[] = []
     book.execCtx.setMessage = (message) => said.push(message)
     const deps = {
@@ -740,7 +755,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
       },
       proposeOperations: (operations: readonly WorkbookOperation[]) => {
         const plan = planFromOps(operations, book.workbook, 'test')
-        return { ok: true, plan, applied: book.apply(plan) }
+        return { ok: true, plan, applied: applyChangePlan(plan, book.execCtx, { mind: true }) }
       },
     } as unknown as SheetsSkillDeps
     const port = createSheetsMindPort(
@@ -1089,17 +1104,6 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(m.cell('B1')).toBe('typed')
     })
 
-    it('offers it again when the person takes their own step back', async () => {
-      const m = mind()
-      const point = m.port.captureSnapshot!()
-      await m.write('A1', 1)
-      m.worksheet.getRange('B1').setValue('typed')
-      await m.univerAPI.undo()
-      expect(m.port.undoable!(point)).toBe(true)
-      await m.port.undo!(point)
-      expect(m.cell('A1')).toBeNull()
-    })
-
     it('offers none for an earlier turn once a later one set up the page', async () => {
       const m = mind()
       const first = m.port.captureSnapshot!()
@@ -1118,7 +1122,7 @@ describe('UNI-3062: undo of a Mind turn', () => {
       ['a deleted table', { op: 'delete_table', ...on, tableName: 'Sales' }],
     ])('offers none with %s, which the stack does not hold', async (_, op) => {
       const m = mind()
-      m.state.editJournal.tableAdds.push(table)
+      recordTableAdd(m.state.editJournal, table)
       const point = m.port.captureSnapshot!()
       const execution = await m.run(op, { op: 'set_cell', ...on, address: 'A1', value: 1 })
       // it would draw the sparkline, which takes the app's own plugins
@@ -1331,6 +1335,237 @@ describe('UNI-3062: undo of a Mind turn', () => {
     })
   })
 
+  describe('D: none once anyone else wrote to the workbook', () => {
+    type Mind = ReturnType<typeof mind>
+    const on = { sheetId: SHEET_ID }
+    const full = () => mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+
+    const tableDesign = (m: Mind, command: string) =>
+      handleTableDesignCommand(
+        {
+          univerRef: { current: m.runtime },
+          lazyWorkbookRef: m.execCtx.lazyWorkbookRef,
+          setMessage: (message) => m.said.push(message),
+          setPendingEdits: () => {},
+          refreshSelection: () => {},
+        },
+        command,
+      )
+
+    /** an action of the person's that waits for its rows to load, until `finish` */
+    function lateTable(m: Mind, command: string) {
+      m.state.flags.preloadComplete = false
+      m.state.loadedRanges.clear()
+      let open = (): void => {}
+      const held = new Promise<void>((resolve) => (open = resolve))
+      const read = vi.fn(async (call: { range: { startRow: number; endRow: number } }) => {
+        await held
+        return { ...rows(call.range.startRow, call.range.endRow), cells: [] }
+      })
+      vi.stubGlobal('desktopApi', { readWorkbookRange: read })
+      tableDesign(m, command)
+      expect(read).toHaveBeenCalled()
+      return open
+    }
+    const table = {
+      ...on,
+      name: 'Sales',
+      area: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+      columnNames: ['k', 'n'],
+      bandedRows: true,
+    }
+
+    /** what starts before the turn writes, and how it ends after that */
+    const others: [string, (m: Mind) => () => unknown][] = [
+      ['a cell of the person', (m) => () => m.worksheet.getRange('K1').setValue('typed')],
+      [
+        'a picture that arrives late',
+        (m) => () => handleInsertScreenshot(m.execCtx.visualContext(), PNG, 10, 10),
+      ],
+      [
+        'a chart',
+        (m) => () =>
+          applyChangePlan(
+            planFromOps(
+              [{ op: 'add_chart', ...on, chartType: 'column', dataRange: 'A1:B4' }],
+              m.workbook,
+              'ribbon',
+            ),
+            m.execCtx,
+            { userFacing: true },
+          ),
+      ],
+      [
+        'a table made late',
+        (m) => {
+          const open = lateTable(m, 'table-create:D1:E4:1')
+          return async () => {
+            open()
+            await vi.waitFor(() => expect(m.said).toContain(t('appTableCreated')))
+            expect(m.state.editJournal.tableAdds).toHaveLength(1)
+          }
+        },
+      ],
+      [
+        'the totals row of a table, made late',
+        (m) => {
+          recordTableAdd(m.state.editJournal, table)
+          m.worksheet.getRange('A1').activate()
+          const open = lateTable(m, 'table-option:totalsRow:1')
+          return async () => {
+            open()
+            await vi.waitFor(() =>
+              expect(m.state.editJournal.tableAdds[0]).toMatchObject({ totalsRow: true }),
+            )
+          }
+        },
+      ],
+      [
+        'another style of a table, which the undo stack does not hold',
+        (m) => {
+          recordTableAdd(m.state.editJournal, table)
+          m.worksheet.getRange('A1').activate()
+          return () => tableDesign(m, 'table-option:firstColumn:1')
+        },
+      ],
+      [
+        'the picture of a note',
+        (m) => () =>
+          recordNotePicture(m.state.editJournal, { ...on, row: 9, column: 9, picture: null }),
+      ],
+      [
+        'the values of a changed link source',
+        (m) => () =>
+          applyExternalLinkValues(m.state, m.runtime, {
+            cells: [
+              { sheet: SHEET_NAME, row: 9, column: 9, kind: 'number', number: 2, formatted: '2' },
+            ] as never,
+          }),
+      ],
+      [
+        'a save that builds the undo stack again',
+        (m) => () => consumePendingUndoCarry(m.runtime, UNIT_ID),
+      ],
+    ]
+
+    it.each(others)('%s takes the button away, and Ctrl+Z still works', async (_, act) => {
+      const m = full()
+      withVisuals(m)
+      m.worksheet.getRange('A1:B4').setValues([
+        ['k', 'n'],
+        ['x', 3],
+        ['y', 1],
+        ['z', 2],
+      ])
+      m.worksheet.getRange('A1').activate()
+      const finish = act(m)
+      const point = m.port.captureSnapshot!()
+      await m.write('G1', 1)
+      const depth = m.undoDepth()
+      expect(m.port.undoable!(point)).toBe(true)
+
+      await finish()
+      expect(m.port.undoable!(point)).toBe(false)
+      await expect(m.port.undo!(point)).rejects.toThrow()
+      expect(m.cell('G1')).toBe(1)
+
+      // the person goes back themselves: theirs first, and the button does not return
+      while (m.undoDepth() > depth) await m.univerAPI.undo()
+      expect(m.cell('G1')).toBe(1)
+      expect(m.port.undoable!(point)).toBe(false)
+      await m.univerAPI.undo()
+      expect(m.cell('G1')).toBeNull()
+    })
+
+    it('an undo and a redo of the person take it away', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      await m.write('A1', 1)
+      await m.univerAPI.undo()
+      expect(m.port.undoable!(point)).toBe(false)
+      await m.univerAPI.redo()
+      expect(m.cell('A1')).toBe(1)
+      expect(m.port.undoable!(point)).toBe(false)
+      await m.univerAPI.undo()
+      expect(m.cell('A1')).toBeNull()
+    })
+
+    it('what the person typed between two writes of an apply, and took back, takes it away', async () => {
+      const m = mind()
+      const point = m.port.captureSnapshot!()
+      const apply = await pendingClear(m, [
+        { op: 'fill_range', ...on, source: 'K1:L1', target: 'K2:L3' },
+      ])
+      expect(m.undoDepth()).toBe(1)
+      m.worksheet.getRange('Z1').setValue('typed')
+      await m.univerAPI.undo()
+      await apply.finish()
+      expect(m.undoDepth()).toBe(1)
+      expect(m.port.undoable!(point)).toBe(false)
+      await m.univerAPI.undo()
+      expect(m.undoDepth()).toBe(0)
+    })
+
+    it('leaves the button of an earlier turn when Mind takes a later one back', async () => {
+      const m = mind()
+      const first = m.port.captureSnapshot!()
+      await m.write('A1', 1)
+      const second = m.port.captureSnapshot!()
+      await m.write('B1', 2)
+      await m.port.undo!(second)
+      expect(m.port.undoable!(first)).toBe(true)
+      await m.port.undo!(first)
+      expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
+    })
+
+    it('keeps the button when a chart takes over what the turn wrote', async () => {
+      const m = full()
+      withVisuals(m)
+      const values = () => m.state.editJournal.visualAdds.at(-1)?.chart?.series[0]?.values
+      recordVisualAdd(m.state.editJournal, {
+        ...m.state.editJournal.visualAdds[0]!,
+        id: 'added-chart-2',
+        chart: {
+          chartTypes: ['barChart'],
+          title: '',
+          series: [{ name: 's', categories: [], values: [0], valuesRef: `'${SHEET_NAME}'!$A$1` }],
+        },
+      })
+      const sync = {
+        ...m.execCtx.visualContext(),
+        chartSyncRef: { current: { timer: null, dirty: new Map(), pending: new Map() } },
+      } as unknown as VisualSyncContext
+      const cell = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }
+      const point = m.port.captureSnapshot!()
+      await m.write('A1', 7)
+      queueChartDataSync(sync, SHEET_ID, cell)
+      await vi.waitFor(() => expect(values()).toEqual([7]), 2000)
+
+      expect(m.port.undoable!(point)).toBe(true)
+      await m.port.undo!(point)
+      queueChartDataSync(sync, SHEET_ID, cell)
+      await vi.waitFor(() => expect(values()).toEqual([0]), 2000)
+    })
+
+    it('keeps the button once the results of a formula and the rows of the sheet have come', async () => {
+      const m = full()
+      const point = m.port.captureSnapshot!()
+      await m.run(
+        { op: 'set_cell', ...on, address: 'A1', value: 2 },
+        { op: 'set_formula', ...on, address: 'B1', formula: '=A1*2' },
+        { op: 'format_range', ...on, range: 'A1:B1', format: { wrapText: true, fontSize: 30 } },
+      )
+      await vi.waitFor(() => expect(m.cell('B1')).toBe(4))
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      journalSuppression.active = true
+      m.worksheet.getRange('A9').setValue('loaded')
+      journalSuppression.active = false
+      expect(m.port.undoable!(point)).toBe(true)
+      await m.port.undo!(point)
+      expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
+    })
+  })
+
   describe('C: what was written is known chunk by chunk', () => {
     it('a clear whose second read fails is partly applied, and keeps the turn its undo point', async () => {
       const m = mind(15_000, 26, { rowCount: 15_000, columnCount: 10 })
@@ -1429,10 +1664,26 @@ describe('UNI-3062: undo of a Mind turn', () => {
   })
 })
 
+/** the cells and number formats the grid changes reach the edit journal, as App.tsx has it */
+function journalGrid({ runtime, state }: ReturnType<typeof bootWorkbook>): void {
+  runtime.univerAPI.addEvent(runtime.univerAPI.Event.CommandExecuted, (event) => {
+    const options = event.options as { fromFormula?: boolean } | undefined
+    if (journalSuppression.active || options?.fromFormula) return
+    const params = event.params as { subUnitId?: string; cellValue?: unknown } | undefined
+    if (!params?.subUnitId) return
+    if (event.id === 'sheet.mutation.set-range-values')
+      recordSetRangeValues(state.editJournal, params.subUnitId, params.cellValue)
+    else if (event.id === 'sheet.mutation.set.numfmt')
+      recordSetNumfmt(state.editJournal, params.subUnitId, params)
+    else if (event.id === 'sheet.mutation.remove.numfmt')
+      recordRemoveNumfmt(state.editJournal, params.subUnitId, params)
+  })
+}
+
 /** a chart in the journal, and what the visual ops need of the app */
 function withVisuals(book: ReturnType<typeof bootWorkbook>): void {
   const { runtime, state, execCtx } = book
-  state.editJournal.visualAdds.push({
+  recordVisualAdd(state.editJournal, {
     id: 'added-chart-1',
     sheetId: SHEET_ID,
     kind: 'chart',

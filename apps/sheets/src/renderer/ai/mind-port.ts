@@ -7,6 +7,7 @@ import type { AgentSkill, AgentToolCall, MindChange, MindEditorPort } from '@gen
 
 import type { ToolExecution as SheetsExecution } from './tools'
 import type { PlanWrite } from './apply-footprint'
+import { foreignWrites, takeBack } from '../undo-batch'
 
 export interface SheetsMindHost {
   /** the workbook's undo steps, oldest first: each is one object while it is there */
@@ -45,16 +46,19 @@ export function createSheetsMindPort(
   const ids = new WeakMap<object, number>()
   let lastId = 0
   /** the undo entry of each call, oldest first: null for a change that has none, or that may
-   * still be at work, 0 for a call that changed nothing */
-  const writes: Array<number | null> = []
-  const owedSince = (point: SheetsPoint) => writes.slice(point).filter((id) => id !== 0)
-  /** What the button and its press both ask: whether the top of the undo stack is, right now, all
-   * the Mind did since `point` and nothing else. Undefined when it changed nothing since. */
+   * still be at work, undefined for a call that changed nothing */
+  const writes: Array<{ id: number; foreignBefore: number } | null | undefined> = []
+  const owedSince = (point: SheetsPoint) =>
+    writes.slice(point).filter((write) => write !== undefined)
+  /** What the button and its press both ask: whether nobody but the Mind wrote to the workbook
+   * since its first write after `point`, and the top of the undo stack is, right now, all it did
+   * since and nothing else. Undefined when it changed nothing since. */
   const undoable = (point: SheetsPoint): boolean | undefined => {
     const owed = owedSince(point)
     if (owed.length === 0) return undefined
+    if (owed[0]?.foreignBefore !== foreignWrites()) return false
     const top = host().undoSteps().slice(-owed.length)
-    return top.length === owed.length && owed.every((id, i) => id === ids.get(top[i]!))
+    return top.length === owed.length && owed.every((write, i) => write?.id === ids.get(top[i]!))
   }
   return {
     skill: {
@@ -68,14 +72,16 @@ export function createSheetsMindPort(
       },
       buildContext: () => skill.buildContext?.() ?? '',
       async executeTool(call, signal) {
-        const at = writes.push(WRITERS.has(call.name) ? null : 0) - 1
-        // the sheets tools add `write` and `undoEntry` to the very object they return
-        const { undoEntry, ...execution } = (await skill.executeTool(
+        const at = writes.push(WRITERS.has(call.name) ? null : undefined) - 1
+        // the sheets tools add `write` and `provenUndo` to the very object they return
+        const { provenUndo, ...execution } = (await skill.executeTool(
           call,
           signal,
         )) as SheetsExecution
-        if (undoEntry) ids.set(undoEntry, (writes[at] = ++lastId))
-        else writes[at] = execution.mutated ? null : 0
+        if (provenUndo) {
+          ids.set(provenUndo.entry, ++lastId)
+          writes[at] = { id: lastId, foreignBefore: provenUndo.foreignBefore }
+        } else writes[at] = execution.mutated ? null : undefined
         if (execution.write) host().wrote(execution.write)
         return execution
       },
@@ -89,7 +95,7 @@ export function createSheetsMindPort(
     undoable,
     async undo(point) {
       if (!undoable(point)) throw new Error('the undo stack does not end with this turn')
-      await host().undo(owedSince(point).length)
+      await takeBack(() => host().undo(owedSince(point).length))
       writes.length = point
     },
   }

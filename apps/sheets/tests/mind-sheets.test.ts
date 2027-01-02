@@ -2,11 +2,12 @@ import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSkill } from '@genoffice/agent-core'
-import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import type { ChangePlan, ProvenUndo } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import { createSheetsMindPort, type SheetsMindHost } from '../src/renderer/ai/mind-port'
 import { planChanges, previewCall } from '../src/renderer/ai/mind-preview'
 import type { SheetsSkillDeps } from '../src/renderer/ai/tools'
+import { foreignWrites } from '../src/renderer/undo-batch'
 
 const t = ((key: string, params?: Record<string, unknown>) =>
   params ? `${key} ${JSON.stringify(params)}` : key) as never
@@ -188,16 +189,17 @@ describe('the sheet as the Mind sees it', () => {
         ({ output: 'ok', summary: 's', write: { sheet: 'x' }, ...call.input }) as never,
     }
     const port = createSheetsMindPort(skill, () => made)
-    /** a call of the Mind's that changed the workbook; `undoEntry` when its undo is proven */
-    const call = (result: { mutated?: boolean; undoEntry?: object }) =>
+    /** a call of the Mind's that changed the workbook; `provenUndo` when its undo is proven */
+    const call = (result: { mutated?: boolean; provenUndo?: ProvenUndo }) =>
       port.skill.executeTool(
         { id: 'c', name: 'propose_operations', input: result },
         new AbortController().signal,
       )
     const apply = async () => {
-      const undoEntry = { by: 'mind' }
-      stack.push(undoEntry)
-      await call({ mutated: true, undoEntry })
+      const entry = { by: 'mind' }
+      const foreignBefore = foreignWrites()
+      stack.push(entry)
+      await call({ mutated: true, provenUndo: { entry, foreignBefore } })
     }
     const type = () => stack.push({ by: 'person' })
     const lock = () => (readOnly = true)

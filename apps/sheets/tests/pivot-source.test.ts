@@ -7,7 +7,7 @@ import {
   type PivotActionContext,
 } from '../src/renderer/pivot-actions'
 import { applyAiPivotAdd } from '../src/renderer/workbook-ops'
-import { createEditJournal } from '../src/renderer/edit-journal'
+import { createEditJournal, writing } from '../src/renderer/edit-journal'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 
 vi.mock('../src/renderer/workbook-ops', async (importOriginal) => ({
@@ -194,7 +194,9 @@ describe('pivot source selection', () => {
       ['Total', 7],
     ])
     addTable(f, 'A1:B3', 1)
-    f.state.editJournal.structuralOps.set('s1', [{ kind: 'insert-rows', index: 2, count: 1 }])
+    writing(f.state.editJournal).structuralOps.set('s1', [
+      { kind: 'insert-rows', index: 2, count: 1 },
+    ])
     f.select('B2')
     expect(getSourceRange(f.ctx)).toBe('A1:B3')
   })
@@ -202,14 +204,16 @@ describe('pivot source selection', () => {
   it('maps saved table bounds after a row insertion', () => {
     const f = fixture([[], ['Region', 'Revenue', 'Units'], ['East', 10, 2], ['West', 20, 3]])
     addTable(f, 'A1:C3')
-    f.state.editJournal.structuralOps.set('s1', [{ kind: 'insert-rows', index: 0, count: 1 }])
+    writing(f.state.editJournal).structuralOps.set('s1', [
+      { kind: 'insert-rows', index: 0, count: 1 },
+    ])
     f.select('B3')
     expect(getSourceRange(f.ctx)).toBe('A2:C4')
   })
 
   it('uses newly created table bounds from the edit journal', () => {
     const f = fixture()
-    f.state.editJournal.tableAdds.push({
+    writing(f.state.editJournal).tableAdds.push({
       sheetId: 's1',
       area: parseRange('A1:B3'),
       name: 'Sales',
@@ -227,7 +231,9 @@ describe('pivot source selection', () => {
       ['West', 20],
     ])
     addTable(f, 'A1:B3')
-    f.state.editJournal.structuralOps.set('s1', [{ kind: 'insert-rows', index: 1, count: 1 }])
+    writing(f.state.editJournal).structuralOps.set('s1', [
+      { kind: 'insert-rows', index: 1, count: 1 },
+    ])
     f.select('B2')
     expect(getSourceRange(f.ctx)).toBe('A1:B4')
   })

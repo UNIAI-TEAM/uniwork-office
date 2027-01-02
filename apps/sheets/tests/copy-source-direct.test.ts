@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { readCopySourceDirect, readCopySourceRows } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import { writing } from '../src/renderer/edit-journal'
 
 type RangeCall = { sessionId: string; sheetId: string; range: Record<string, number> }
 
@@ -87,7 +88,9 @@ describe('readCopySourceDirect: journal semantics', () => {
 
   it('refuses file-space formula text once structural edits shifted coordinates', async () => {
     const workbook = state()
-    workbook.editJournal.structuralOps.set('s1', [{ kind: 'insert-rows', index: 50, count: 1 }])
+    writing(workbook.editJournal).structuralOps.set('s1', [
+      { kind: 'insert-rows', index: 50, count: 1 },
+    ])
     const result = await readCopySourceDirect({ current: workbook }, 's1', bounds, noMessage)
     expect(result?.[0]?.[0]?.v).toBe(7)
     expect(result?.[0]?.[0]?.fileFormula).toBeNull()
@@ -95,7 +98,7 @@ describe('readCopySourceDirect: journal semantics', () => {
 
   it('honors a journaled style reset over the file xf', async () => {
     const workbook = state()
-    workbook.editJournal.cells.set(
+    writing(workbook.editJournal).cells.set(
       's1',
       new Map([['0:0', { row: 0, column: 0, hasValue: false, value: null, styleReset: true }]]),
     )
@@ -138,7 +141,7 @@ describe('readCopySourceDirect: journal semantics', () => {
     const range = { startRow: 0, endRow: 1000, startColumn: 0, endColumn: 99 }
     const replay = async (call: RangeCall) => {
       if (call.range.startRow! > 0)
-        wb.editJournal.cells.set(
+        writing(wb.editJournal).cells.set(
           's1',
           new Map([['0:0', { row: 0, column: 0, hasValue: true, value: 'latest' }]]),
         )
@@ -180,15 +183,15 @@ describe('readCopySourceDirect: journal semantics', () => {
   })
   it('applies the journal to inserted columns and drops deleted file rows before projecting TSV', async () => {
     const wb = state()
-    wb.editJournal.structuralOps.set('s1', [
+    writing(wb.editJournal).structuralOps.set('s1', [
       { kind: 'insert-cols', index: 1, count: 1 },
       { kind: 'remove-rows', index: 1, count: 1 },
     ])
-    wb.editJournal.cells.set(
+    writing(wb.editJournal).cells.set(
       's1',
       new Map([['0:1', { row: 0, column: 1, hasValue: true, value: 'new' }]]),
     )
-    wb.editJournal.bulkConstantFills.set('s1', [
+    writing(wb.editJournal).bulkConstantFills.set('s1', [
       {
         sheetId: 's1',
         startRow: 1,

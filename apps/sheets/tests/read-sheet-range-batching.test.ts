@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { readSheetRangeMapped } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import { writing } from '../src/renderer/edit-journal'
 
 type RangeCall = { sessionId: string; sheetId: string; range: Record<string, number> }
 
@@ -100,7 +101,9 @@ describe('readSheetRangeMapped: over-cap reads are row-batched', () => {
       indexedThroughRow: call.range.endRow,
     }))
     const edited = state()
-    edited.editJournal.structuralOps.set('s1', [{ kind: 'insert-rows', index: 0, count: 2 }])
+    writing(edited.editJournal).structuralOps.set('s1', [
+      { kind: 'insert-rows', index: 0, count: 2 },
+    ])
     const result = await readSheetRangeMapped(
       edited,
       's1',

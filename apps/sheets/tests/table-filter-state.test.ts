@@ -13,7 +13,7 @@ import '@univerjs/sheets-table/facade'
 import tableLocale from '@univerjs/sheets-table/locale/en-US'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { TABLE_FILTER_COMMAND, TABLE_FILTER_MUTATION } from '../src/renderer/app-constants'
-import { createEditJournal, journalSize } from '../src/renderer/edit-journal'
+import { createEditJournal, journalSize, writing } from '../src/renderer/edit-journal'
 import { tableColumnCriteria, tableFilterState } from '../src/renderer/table-filter-state'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
 import {
@@ -239,8 +239,8 @@ describe('a table filter edit reaches the save (SH-W4-V1) and Clear releases the
   })
 
   it('an unrelated dirty sheet without table edits keeps the sheet-filter path', () => {
-    state.editJournal.tableFilterDirty.clear()
-    state.editJournal.filterDirty.clear()
+    writing(state.editJournal).tableFilterDirty.clear()
+    writing(state.editJournal).filterDirty.clear()
     expect(collectFilterStates(runtime, state)).toEqual([])
   })
 })

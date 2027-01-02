@@ -2,7 +2,7 @@ import { ICommandService, IUndoRedoService } from '@univerjs/core'
 import { SetSheetTableMutation } from '@univerjs/sheets-table'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createEditJournal, toSaveTableEdits } from '../src/renderer/edit-journal'
+import { createEditJournal, toSaveTableEdits, writing } from '../src/renderer/edit-journal'
 import { fileTableId } from '../src/renderer/file-tables'
 import { liveFileTables } from '../src/renderer/table-design'
 import {
@@ -184,7 +184,7 @@ describe('undo of Resize Table', () => {
 
   it('covers a table made in this session', async () => {
     open([])
-    state.editJournal.tableAdds.push({
+    writing(state.editJournal).tableAdds.push({
       sheetId: 's1',
       name: 'Sales',
       area: area(3, 1),
@@ -202,7 +202,7 @@ describe('undo of Resize Table', () => {
   it('finds a table of this session that has another name by now', async () => {
     open([])
     const add = { sheetId: 's1', name: 'Table1', area: area(3, 1), columnNames: ['Item', 'Qty'] }
-    state.editJournal.tableAdds.push(add as never)
+    writing(state.editJournal).tableAdds.push(add as never)
     await resize('A1:B6')
     handleTableDesignCommand(ctx, 'table-rename:Sales')
     await new Promise((resolve) => setTimeout(resolve, 0))

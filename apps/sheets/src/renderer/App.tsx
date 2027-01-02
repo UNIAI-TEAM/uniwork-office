@@ -724,6 +724,7 @@ import {
   shiftOrRestore,
   shiftVisualForStructuralOp,
   whenUndone,
+  writing,
 } from './edit-journal'
 import { shiftPinnedCells } from './formula-closure'
 import { getLang, t, aiLangDirective, useI18n } from './i18n/locale'
@@ -850,6 +851,7 @@ import {
   createOpenStallTimer,
   shouldRunOpenStallTimer,
 } from './workbook-open-stall'
+import { noteWrite } from './undo-batch'
 
 // Source sheet id of an in-flight copy-sheet command; the next insert-sheet
 // mutation is that copy and must journal as a duplicate, not a blank add.
@@ -2815,6 +2817,8 @@ export function App({
               startColumn: clearCol,
               endColumn: clearEndCol,
             })
+      // the save takes the marks from here, not from the edit journal
+      noteWrite()
       redactionStatesRef.current = next
       rebuildRedactionIndex()
       // The tint is the only thing the mark ever did to the reader's own
@@ -2894,6 +2898,7 @@ export function App({
       // for a sheet that has not finished streaming.
     }
     const next = addMark(redactionStatesRef.current, pending.sheetName, mark)
+    noteWrite()
     redactionStatesRef.current = next
     // Not `indexFor(next, …)`: the states are in file coordinates now, and the
     // index the grid reads has to be the screen ones. The same replay the
@@ -4327,7 +4332,7 @@ export function App({
               fill.start === structuralOp.index &&
               fill.end === structuralOp.index + structuralOp.count - 1
             ) {
-              ops.pop()
+              writing(state.editJournal).structuralOps.get(structuralSheetId)!.pop()
             }
           }
           const undoing =
@@ -5718,7 +5723,7 @@ export function App({
       // safe to invoke synchronously right after propose.
       const apply = handleLazyApply(state).then((outcome) => {
         if (outcome.ok || outcome.partiallyApplied) {
-          const proven = outcome.undoEntry !== undefined
+          const proven = outcome.provenUndo !== undefined
           // Patch last assistant message with inline undo button: 0 steps, and so
           // no button, once one apply of the reply cannot be taken back.
           patchLastAssistant((entry) => ({
@@ -5857,6 +5862,7 @@ export function App({
       stored.plan,
       opExecutorContext(runtime, workbook, state),
       {
+        mind: true,
         verifyBeforeApply: () => {
           if (lazyPreviewRef.current !== stored || lazyWorkbookRef.current !== state) {
             verified = { ok: false, reason: t('appApplyTxFailed') }

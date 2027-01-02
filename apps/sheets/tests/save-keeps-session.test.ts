@@ -16,6 +16,7 @@ import {
   recordFilterChange,
   recordSetRangeValues,
   type EditJournal,
+  writing,
 } from '../src/renderer/edit-journal'
 
 const saveWorkbookEdits = vi.fn()
@@ -67,7 +68,7 @@ describe('a flushed journal', () => {
     flushed(journal)
     recordSetRangeValues(journal, 'sheet-1', { 1: { 0: { v: 'b' } } })
     expect(journalSize(journal)).toBe(2)
-    journal.cells.get('sheet-1')?.delete('1:0')
+    writing(journal).cells.get('sheet-1')?.delete('1:0')
     expect(journalSize(journal)).toBe(0)
   })
 
@@ -234,7 +235,7 @@ describe('handleSave with keepSession', () => {
   it('a save with more than cell edits goes through the reopen', async () => {
     const journal = createEditJournal()
     recordSetRangeValues(journal, 'sheet-1', { 0: { 0: { v: 'typed' } } })
-    journal.hyperlinks.set('sheet-1', new Map([['0:0', 'https://example.com']]))
+    writing(journal).hyperlinks.set('sheet-1', new Map([['0:0', 'https://example.com']]))
     const { ctx, openLazyWorkbook } = setup(journal)
     saveWorkbookEdits.mockResolvedValue({
       canceled: false,

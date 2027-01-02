@@ -21,6 +21,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import type {
   ApplyOutcome,
+  ProvenUndo,
   CellFormatState,
   CellScalar,
   ChangePlan,
@@ -820,8 +821,8 @@ export interface ToolExecution {
   summary: string
   /** propose_operations: the cells and ranges the applied batch wrote (the panel's run footprint) */
   write?: PlanWrite
-  /** the undo entry proven to take the whole call back (`ApplyOutcome.undoEntry`) */
-  undoEntry?: object
+  /** the undo proven to take the whole call back */
+  provenUndo?: ProvenUndo
 }
 
 const fail = (summary: string, output: string): ToolExecution => ({
@@ -2388,8 +2389,8 @@ export function executeWorkbookTool(
       const summary = summaryInput.trim()
       const finish = ({
         notices = [],
-        undoEntry,
-      }: Pick<ApplyOutcome, 'notices' | 'undoEntry'> = {}):
+        provenUndo,
+      }: Pick<ApplyOutcome, 'notices' | 'provenUndo'> = {}):
         ToolExecution | Promise<ToolExecution> => {
         const notes = [...outcome.plan.warnings, ...notices]
         const warnings = notes.length > 0 ? `\nNote: ${notes.join('; ')}` : ''
@@ -2399,7 +2400,7 @@ export function executeWorkbookTool(
           outcome.plan.sheetRenames.length +
           outcome.plan.structuralChanges.length
         const write = planWrite(outcome.plan, operations, deps.getActiveSheetInfo())
-        const proven = undoEntry ? { undoEntry } : {}
+        const proven = provenUndo ? { provenUndo } : {}
         const base = `Auto-applied ${opCount} change(s) (${UNDO_IS_SHOWN}): ${formatPlanSummary(outcome.plan)}${warnings}`
         // Read-back after write (write → verify): formula cells fetch their
         // computed values after the async recalc, so the AI sees real results and

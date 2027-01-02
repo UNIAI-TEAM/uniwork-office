@@ -12,6 +12,7 @@ import {
   type EditJournal,
   type JournalEntry,
   type StructuralJournalOp,
+  writing,
 } from './edit-journal'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
 import type { LazyWorkbookState } from './univer-state'
@@ -138,12 +139,13 @@ function sameResult(value: unknown, result: string | number | boolean | undefine
 }
 
 function dropContent(state: RestoreState, sheetId: string, key: string): void {
-  const cells = state.editJournal.cells.get(sheetId)
-  const entry = cells?.get(key)
-  if (!cells || !entry?.hasValue) return
+  const entry = state.editJournal.cells.get(sheetId)?.get(key)
+  if (!entry?.hasValue) return
+  const journal = writing(state.editJournal)
+  const cells = journal.cells.get(sheetId)!
   if (entry.style === undefined && !entry.styleReset) {
     cells.delete(key)
-    if (cells.size === 0) state.editJournal.cells.delete(sheetId)
+    if (cells.size === 0) journal.cells.delete(sheetId)
     return
   }
   const styleOnly: JournalEntry = {
@@ -390,9 +392,10 @@ export function restoreHeldFormulas(state: RestoreState, step: UndoStep): void {
       if (entry?.formula !== undefined || entry?.heldFormula !== undefined) continue
       const written = journalCellContentAt(journal, sheetId, row, column).found
       if (!written && find?.(row, column)) continue
-      const cells = journal.cells.get(sheetId) ?? new Map<string, JournalEntry>()
+      const journaled = writing(journal).cells
+      const cells = journaled.get(sheetId) ?? new Map<string, JournalEntry>()
       cells.set(key, { row, column, value: null, ...entry, hasValue: true, heldFormula })
-      journal.cells.set(sheetId, cells)
+      journaled.set(sheetId, cells)
     }
   }
 }

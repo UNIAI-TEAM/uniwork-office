@@ -26,6 +26,7 @@ import {
   recordSetRangeValues,
   recordSheetDuplicate,
   recordStructuralOp,
+  writing,
 } from '../src/renderer/edit-journal'
 import { cellHoldsFileFormula } from '../src/renderer/formula-view'
 import { SharedFormulaLookup } from '../src/renderer/shared-formula-index'
@@ -141,7 +142,7 @@ describe('collectWorkbookTextCells', () => {
       sharedFormulaGroups: new Map(),
     } as unknown as LazyWorkbookState
     recordSetRangeValues(editJournal, 's', { 0: { 0: { v: 'teh' }, 1: { v: 'teh' } } })
-    const cells = editJournal.cells.get('s')!
+    const cells = writing(editJournal).cells.get('s')!
     cells.set('0:0', { ...cells.get('0:0')!, heldFormula: '="teh"' })
     expect(cellHoldsFileFormula(state, 's', 0, 0)).toBe(true)
     expect(cellHoldsFileFormula(state, 's', 0, 1)).toBe(false)

@@ -17,6 +17,7 @@ import {
   removeVisualAdd,
   reorderVisualAdd,
   updateVisualAdd,
+  writing,
 } from './edit-journal'
 import { floatCellPicture } from './cell-image-float'
 import { t } from './i18n/locale'
@@ -241,11 +242,11 @@ function reorder(
     const afterList = [...journal.visualAdds]
     pushVisualUndo(runtime, {
       undo: () => {
-        journal.visualAdds.splice(0, journal.visualAdds.length, ...before)
+        writing(journal).visualAdds.splice(0, journal.visualAdds.length, ...before)
         ctx.refreshLazyVisuals(state)
       },
       redo: () => {
-        journal.visualAdds.splice(0, journal.visualAdds.length, ...afterList)
+        writing(journal).visualAdds.splice(0, journal.visualAdds.length, ...afterList)
         ctx.refreshLazyVisuals(state)
       },
     })
@@ -328,7 +329,7 @@ function deleteSelection(
     adds: readonly WorkbookVisualObject[],
   ): void => {
     for (const [id, snapshot] of entries) restoreVisualJournal(state, id, chartPathOf(id), snapshot)
-    journal.visualAdds.splice(0, journal.visualAdds.length, ...adds)
+    writing(journal).visualAdds.splice(0, journal.visualAdds.length, ...adds)
     for (const id of ids) ctx.resyncChart(state, chartPathOf(id) ?? id)
   }
   for (const id of ids) {
@@ -341,7 +342,7 @@ function deleteSelection(
       ctx.setMessage(t('appVisualNoDelete'))
       return
     }
-    if (visual.chartPath !== undefined) journal.chartEdits.delete(visual.chartPath)
+    if (visual.chartPath !== undefined) writing(journal).chartEdits.delete(visual.chartPath)
   }
   const afterSnapshots = new Map(
     ids.map((id) => [id, captureVisualJournal(state, id, chartPathOf(id))] as const),

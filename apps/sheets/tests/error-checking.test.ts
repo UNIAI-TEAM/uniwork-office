@@ -9,6 +9,7 @@ import {
 import { FILE_READ_BATCH_CELLS, MAX_SCAN_CELLS } from '../src/renderer/ai/workbook-search'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import { writing } from '../src/renderer/edit-journal'
 
 vi.mock('../src/renderer/univer-sync', () => ({
   readSheetRangeMapped: vi.fn(),
@@ -124,7 +125,7 @@ describe('scanStreamedWorkbookErrors', () => {
 
   it('collects journal and file errors, shadowing edited cells', async () => {
     const lazyState = state()
-    lazyState.editJournal.cells.set(
+    writing(lazyState.editJournal).cells.set(
       's1',
       new Map([
         ['0', { row: 5, column: 1, value: '#REF!', hasValue: true }],
@@ -158,7 +159,7 @@ describe('scanStreamedWorkbookErrors', () => {
 
   it('reads back journal formula results and reports their errors', async () => {
     const lazyState = state()
-    lazyState.editJournal.cells.set(
+    writing(lazyState.editJournal).cells.set(
       's1',
       new Map([['0', { row: 3, column: 1, value: null, formula: '=1/0', hasValue: true }]]),
     )
@@ -171,7 +172,7 @@ describe('scanStreamedWorkbookErrors', () => {
 
   it('does not let style-only journal entries hide file errors', async () => {
     const lazyState = state()
-    lazyState.editJournal.cells.set(
+    writing(lazyState.editJournal).cells.set(
       's1',
       new Map([['0', { row: 20, column: 2, value: null, hasValue: false }]]),
     )
@@ -184,7 +185,7 @@ describe('scanStreamedWorkbookErrors', () => {
 
   it('follows live membership: session-added sheets scanned, deleted ones skipped', async () => {
     const lazyState = state()
-    lazyState.editJournal.cells.set(
+    writing(lazyState.editJournal).cells.set(
       's3',
       new Map([['0', { row: 1, column: 0, value: '#REF!', hasValue: true }]]),
     )

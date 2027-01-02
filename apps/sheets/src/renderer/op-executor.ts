@@ -178,6 +178,9 @@ export interface ApplyPlanOptions {
   /** Ribbon/dialog caller: gate refusals show their localized string instead
    * of the model-facing reason. */
   userFacing?: boolean
+  /** An apply of Mind's: its writes are its own, those of every other caller are foreign to a
+   * turn of Mind's (undo-batch.ts). */
+  mind?: boolean
 }
 
 export function richCellText(cell: unknown): string | null {
@@ -384,7 +387,7 @@ async function applyChangePlanNow(
     await precheck(plan)
     const stale = options.verifyBeforeApply?.()
     if (stale) return stale
-    undoBatch = beginUndoBatch(runtime)
+    undoBatch = beginUndoBatch(runtime, { mind: options.mind ?? false })
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appCannotReadImage')
     setMessage(reason)
@@ -537,11 +540,11 @@ async function applyChangePlanNow(
       setMessage(options.successMessage ?? t('appAppliedJournaled'))
     }
     if (undoBatch.dropped) notices.push('this change is too large for the undo history')
-    const undoEntry = provenUndo(undoBatch, ran)
+    const proven = provenUndo(undoBatch, ran)
     return {
       ok: true,
       ...(notices.length > 0 ? { notices } : {}),
-      ...(undoEntry ? { undoEntry } : {}),
+      ...(proven ? { provenUndo: proven } : {}),
     }
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')

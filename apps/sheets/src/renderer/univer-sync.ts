@@ -124,6 +124,7 @@ import {
   type CellImageAdd,
   type EditJournal,
   type VisualEditEntry,
+  writing,
 } from './edit-journal'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import {
@@ -241,6 +242,7 @@ import {
   windowLoadsBand,
   type PinnedPanes,
 } from './pinned-panes'
+import { noteWrite } from './undo-batch'
 
 export const MINIMUM_SHEET_ROW_COUNT = 1000
 
@@ -2939,7 +2941,8 @@ export function restoreVisualJournal(
   chartPath: string | undefined,
   snapshot: VisualJournalSnapshot,
 ): void {
-  const adds = state.editJournal.visualAdds
+  const journal = writing(state.editJournal)
+  const adds = journal.visualAdds
   const index = adds.findIndex((candidate) => candidate.id === visualId)
   if (snapshot.add === undefined) {
     if (index >= 0) adds.splice(index, 1)
@@ -2948,11 +2951,11 @@ export function restoreVisualJournal(
   } else {
     adds.push(snapshot.add)
   }
-  if (snapshot.edit === undefined) state.editJournal.visualEdits.delete(visualId)
-  else state.editJournal.visualEdits.set(visualId, snapshot.edit)
+  if (snapshot.edit === undefined) journal.visualEdits.delete(visualId)
+  else journal.visualEdits.set(visualId, snapshot.edit)
   if (chartPath !== undefined) {
-    if (snapshot.chartEdit === undefined) state.editJournal.chartEdits.delete(chartPath)
-    else state.editJournal.chartEdits.set(chartPath, snapshot.chartEdit)
+    if (snapshot.chartEdit === undefined) journal.chartEdits.delete(chartPath)
+    else journal.chartEdits.set(chartPath, snapshot.chartEdit)
   }
 }
 
@@ -9581,7 +9584,9 @@ export function applyExternalLinkValues(
   // computation, so an incomplete engine run must not release them (the
   // incompleteRuns flag only qualifies engine-derived values), and a save
   // counts them as pending work of its own. A report is complete for the
-  // workbook, so it replaces the previous external values.
+  // workbook, so it replaces the previous external values. The save writes them
+  // from there, so they reach the workbook without the edit journal.
+  noteWrite()
   state.recalc.externalOverlay.clear()
   for (const [sheetId, overlay] of bySheet) {
     state.recalc.externalOverlay.set(sheetId, overlay)

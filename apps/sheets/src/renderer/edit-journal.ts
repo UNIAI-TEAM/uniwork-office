@@ -39,7 +39,7 @@ import { INDENT_STEP_PX } from './selection-format'
 import { mapAreasToScreen, mapTitleRowsToScreen } from './print-settings'
 import type { SharedFormulaResolver } from './shared-formula-journal'
 import type { SheetProtectionInfo } from './sheet-protection'
-import { markBatchWrite } from './undo-batch'
+import { noteWrite } from './undo-batch'
 import { fileToScreen } from './view-transform'
 
 /// Tracks the user's cell edits on a streamed external workbook. Streaming
@@ -200,7 +200,7 @@ export interface NotePictureAdd {
   } | null
 }
 
-export interface EditJournal {
+export interface WritableJournal {
   readonly cells: Map<string, Map<string, JournalEntry>>
   /// Constant range fills stay declarative so whole-column AI operations do
   /// not allocate one JournalEntry (and one save object) per cell.
@@ -296,9 +296,6 @@ export interface EditJournal {
       relayout?: WorkbookPivotAdd
     }
   >
-  /// Set by a save that wrote the journal to the file but kept this session
-  /// (and so the journal) alive; see JournalFlush.
-  readonly flushed: { mark: JournalFlush | null }
 }
 
 /// The journal as a background save wrote it while the workbook stayed open.
@@ -362,6 +359,38 @@ export interface PageSetupJournalState {
   colBreaks?: number[]
 }
 
+/// The journal as everyone holds it. Only `writing` gives one that can change, so the compiler
+/// shows every place that writes, and each write is noticed there.
+export type EditJournal = {
+  readonly [K in keyof WritableJournal]: ReadOnly<WritableJournal[K]>
+}
+
+type ReadOnly<T> =
+  T extends ReadonlyMap<infer K, infer V>
+    ? ReadonlyMap<K, ReadOnly<V>>
+    : T extends ReadonlySet<infer V>
+      ? ReadonlySet<V>
+      : T extends readonly (infer V)[]
+        ? readonly ReadOnlyRecord<V>[]
+        : ReadOnlyRecord<T>
+
+/// A record is replaced, never changed. The arrays inside one keep their type: they are those of
+/// the save request.
+type ReadOnlyRecord<T> = T extends ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>
+  ? ReadOnly<T>
+  : T extends readonly unknown[]
+    ? T
+    : T extends object
+      ? { readonly [K in keyof T]: ReadOnlyRecord<T[K]> }
+      : T
+
+/// The one way to change the journal. Call it where the change is made, not before it is sure
+/// and not to keep the result for later: each call says that the workbook changes now.
+export function writing(journal: EditJournal): WritableJournal {
+  noteWrite()
+  return journal as WritableJournal
+}
+
 interface CellRange {
   readonly startRow: number
   readonly endRow: number
@@ -404,7 +433,6 @@ export function createEditJournal(): EditJournal {
     hyperlinks: new Map(),
     pageSetup: new Map(),
     noteDirty: new Set(),
-    flushed: { mark: null },
     notePictures: [],
     pivotCacheRefresh: new Set(),
     pivotRefreshUpdates: new Map(),
@@ -412,13 +440,11 @@ export function createEditJournal(): EditJournal {
 }
 
 export function recordNoteChange(journal: EditJournal, sheetId: string): void {
-  markBatchWrite()
-  journal.noteDirty.add(sheetId)
+  writing(journal).noteDirty.add(sheetId)
 }
 
 export function recordPivotCacheRefresh(journal: EditJournal, cachePath: string): void {
-  markBatchWrite()
-  journal.pivotCacheRefresh.add(cachePath)
+  writing(journal).pivotCacheRefresh.add(cachePath)
 }
 
 /// Records one pivot output-area expansion after layout growth (location ref
@@ -431,8 +457,7 @@ export function recordPivotRefreshUpdate(
   newOutputRef: string,
   relayout?: WorkbookPivotAdd,
 ): void {
-  markBatchWrite()
-  journal.pivotRefreshUpdates.set(cachePath, {
+  writing(journal).pivotRefreshUpdates.set(cachePath, {
     sheetId,
     newOutputRef,
     ...(relayout === undefined ? {} : { relayout }),
@@ -445,8 +470,7 @@ export function recordPageSetup(
   patch: PageSetupJournalState,
 ): void {
   const state = journal.pageSetup.get(sheetId) ?? {}
-  markBatchWrite()
-  journal.pageSetup.set(sheetId, { ...state, ...patch })
+  writing(journal).pageSetup.set(sheetId, { ...state, ...patch })
 }
 
 export function toSavePageSetupStates(
@@ -459,8 +483,7 @@ export function toSavePageSetupStates(
 }
 
 export function recordDefinedNamesChange(journal: EditJournal): void {
-  markBatchWrite()
-  journal.definedNames.dirty = true
+  writing(journal).definedNames.dirty = true
 }
 
 export function recordWorkbookProtection(
@@ -468,11 +491,11 @@ export function recordWorkbookProtection(
   desired: boolean,
   original: boolean,
 ): void {
-  journal.workbookProtection.desired = desired === original ? null : desired
+  writing(journal).workbookProtection.desired = desired === original ? null : desired
 }
 
 export function recordProtectedRangesChange(journal: EditJournal, sheetId: string): void {
-  journal.protectedRangesDirty.add(sheetId)
+  writing(journal).protectedRangesDirty.add(sheetId)
 }
 
 export function recordThemeColors(
@@ -480,7 +503,7 @@ export function recordThemeColors(
   name: string,
   values: readonly string[],
 ): void {
-  journal.theme.colors = { name, values: [...values] }
+  writing(journal).theme.colors = { name, values: [...values] }
 }
 
 export function recordThemeFonts(
@@ -489,39 +512,37 @@ export function recordThemeFonts(
   major: string,
   minor: string,
 ): void {
-  journal.theme.fonts = { name, major, minor }
+  writing(journal).theme.fonts = { name, major, minor }
 }
 
 export function recordSheetProtection(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   desired: SheetProtectionInfo,
   original: SheetProtectionInfo | undefined,
 ): void {
-  markBatchWrite()
+  const journal = writing(held)
   if (!desired.protected && !(original?.protected ?? false)) journal.sheetProtection.delete(sheetId)
   else journal.sheetProtection.set(sheetId, desired)
 }
 
 export function recordCfChange(journal: EditJournal, sheetId: string): void {
-  markBatchWrite()
-  journal.cfDirty.add(sheetId)
+  writing(journal).cfDirty.add(sheetId)
 }
 
 export function recordDvChange(journal: EditJournal, sheetId: string): void {
-  markBatchWrite()
-  journal.dvDirty.add(sheetId)
+  writing(journal).dvDirty.add(sheetId)
 }
 
 export function recordHyperlinkEdit(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   row: number,
   column: number,
   target: string | null,
 ): void {
+  const journal = writing(held)
   const links = journal.hyperlinks.get(sheetId) ?? new Map<string, string | null>()
-  markBatchWrite()
   links.set(`${row}:${column}`, target)
   journal.hyperlinks.set(sheetId, links)
 }
@@ -549,44 +570,39 @@ export function toSaveHyperlinkEdits(journal: EditJournal): WorkbookHyperlinkEdi
 }
 
 export function recordFilterChange(journal: EditJournal, sheetId: string): void {
-  markBatchWrite()
-  journal.filterDirty.add(sheetId)
+  writing(journal).filterDirty.add(sheetId)
 }
 
-export function recordTableFilterChange(
-  journal: EditJournal,
-  sheetId: string,
-  tableId: string,
-): void {
+export function recordTableFilterChange(held: EditJournal, sheetId: string, tableId: string): void {
+  const journal = writing(held)
   journal.filterDirty.add(sheetId)
   const tables = journal.tableFilterDirty.get(sheetId) ?? new Set<string>()
   tables.add(tableId)
   journal.tableFilterDirty.set(sheetId, tables)
 }
 
-export function recordSheetInsert(journal: EditJournal, sheetId: string, name: string): void {
+export function recordSheetInsert(held: EditJournal, sheetId: string, name: string): void {
+  const journal = writing(held)
   // A re-insert of a previously removed sheet (undo of the removal) just
   // clears the mark; its journal entries were kept and stay valid.
-  markBatchWrite()
   if (journal.sheets.removed.delete(sheetId)) return
   journal.sheets.added.set(sheetId, { name })
 }
 
 export function recordSheetRemove(journal: EditJournal, sheetId: string): void {
-  markBatchWrite()
-  journal.sheets.removed.add(sheetId)
+  writing(journal).sheets.removed.add(sheetId)
 }
 
 /// Records a sheet copy. The save clones the source's worksheet part, so the
 /// journal only needs the source's *pending* edits copied across — they bring
 /// the clone up to the source's on-screen state at duplication time.
 export function recordSheetDuplicate(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   name: string,
   sourceSheetId: string,
 ): void {
-  markBatchWrite()
+  const journal = writing(held)
   if (journal.sheets.removed.delete(sheetId)) return
   journal.sheets.added.set(sheetId, { name, sourceSheetId })
   const sourceCells = journal.cells.get(sourceSheetId)
@@ -635,14 +651,14 @@ export function resolveDuplicateSource(journal: EditJournal, sheetId: string): s
 }
 
 export function recordSheetRename(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   name: string,
   originalName: string | undefined,
 ): void {
+  const journal = writing(held)
   const added = journal.sheets.added.get(sheetId)
   const previousName = added?.name ?? journal.sheets.renamed.get(sheetId) ?? originalName
-  markBatchWrite()
   if (previousName !== undefined) renameLinkTargets(journal, previousName, name)
   if (added) {
     // Keep the duplicate provenance: dropping sourceSheetId here made a
@@ -666,7 +682,7 @@ export function recordSheetRename(
 
 /// Links set this session follow the sheet they point at: once another sheet
 /// takes the old name, the text alone no longer tells the two apart.
-function renameLinkTargets(journal: EditJournal, oldName: string, newName: string): void {
+function renameLinkTargets(journal: WritableJournal, oldName: string, newName: string): void {
   for (const links of journal.hyperlinks.values()) {
     for (const [key, target] of links) {
       if (target === null) continue
@@ -682,17 +698,16 @@ export function isSheetRemoved(journal: EditJournal, sheetId: string): boolean {
 }
 
 export function recordSheetOrderChange(journal: EditJournal): void {
-  markBatchWrite()
-  journal.sheets.orderDirty = true
+  writing(journal).sheets.orderDirty = true
 }
 
 export function recordSheetHidden(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   hidden: boolean,
   originallyHidden: boolean,
 ): void {
-  markBatchWrite()
+  const journal = writing(held)
   if (hidden === originallyHidden) journal.sheets.hidden.delete(sheetId)
   else journal.sheets.hidden.set(sheetId, hidden)
 }
@@ -704,11 +719,12 @@ export function normalizeTabColor(color: unknown): string | null {
 }
 
 export function recordSheetTabColor(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   color: unknown,
   originalColor: unknown,
 ): void {
+  const journal = writing(held)
   const desired = normalizeTabColor(color)
   if (desired === normalizeTabColor(originalColor)) journal.sheets.tabColor.delete(sheetId)
   else journal.sheets.tabColor.set(sheetId, desired)
@@ -774,8 +790,7 @@ export function recordChartEdit(
     } = previous
     previous = rest
   }
-  markBatchWrite()
-  journal.chartEdits.set(chartPath, {
+  writing(journal).chartEdits.set(chartPath, {
     ...previous,
     ...edit,
     ...(previous?.seriesColors || edit.seriesColors
@@ -824,8 +839,7 @@ function mergeSeriesEdits(
 }
 
 export function recordTableAdd(journal: EditJournal, table: WorkbookTableAdd): void {
-  markBatchWrite()
-  journal.tableAdds.push(table)
+  writing(journal).tableAdds.push(table)
 }
 
 /// Updates the stored area and optionally columnNames of a session-added table.
@@ -847,8 +861,7 @@ export function updateTableAdd(
     ;(next as Record<string, unknown>)[key] =
       key === 'columnNames' ? [...(value as readonly string[])] : value
   }
-  markBatchWrite()
-  journal.tableAdds[index] = next
+  writing(journal).tableAdds[index] = next
   return true
 }
 
@@ -860,9 +873,9 @@ function tableEditKey(sheetId: string, tableName: string): string {
 
 /// Merges a Table Design change into the file table's pending edit; a
 /// removal collapses everything recorded before it.
-export function recordTableEdit(journal: EditJournal, edit: WorkbookTableEdit): void {
+export function recordTableEdit(held: EditJournal, edit: WorkbookTableEdit): void {
+  const journal = writing(held)
   const key = tableEditKey(edit.sheetId, edit.tableName)
-  markBatchWrite()
   if (edit.area || edit.remove) recordTableResize(journal, key, edit)
   if (edit.remove) {
     journal.tableEdits.set(key, { sheetId: edit.sheetId, tableName: edit.tableName, remove: true })
@@ -875,7 +888,7 @@ export function recordTableEdit(journal: EditJournal, edit: WorkbookTableEdit): 
 
 /// The save copies the tables as the file has them; the copy gets the changes
 /// made up to now. Its tables take names of their own, so a rename stays out.
-function copyTableEdits(journal: EditJournal, sheetId: string, sourceSheetId: string): void {
+function copyTableEdits(journal: WritableJournal, sheetId: string, sourceSheetId: string): void {
   for (const [key, edit] of [...journal.tableEdits]) {
     if (edit.sheetId !== sourceSheetId) continue
     const { name: _name, ...rest } = edit
@@ -887,7 +900,7 @@ function copyTableEdits(journal: EditJournal, sheetId: string, sourceSheetId: st
   }
 }
 
-function recordTableResize(journal: EditJournal, key: string, edit: WorkbookTableEdit): void {
+function recordTableResize(journal: WritableJournal, key: string, edit: WorkbookTableEdit): void {
   const after = rowColumnOpCount(journal.structuralOps.get(edit.sheetId) ?? [])
   const resizes = journal.tableResizes.get(key) ?? []
   const last = resizes.at(-1)
@@ -975,7 +988,7 @@ export function toSaveTableEdits(journal: EditJournal): WorkbookTableEdit[] {
     const resizes = journal.tableResizes.get(key)
     const ops = journal.structuralOps.get(edit.sheetId) ?? []
     if (resizes === undefined || edit.remove) {
-      edits.push(resizes && rowColumnOpCount(ops) > 0 ? { ...edit, resizes } : edit)
+      edits.push(resizes && rowColumnOpCount(ops) > 0 ? { ...edit, resizes: [...resizes] } : edit)
       continue
     }
     if (rowColumnOpCount(ops) === 0) {
@@ -991,14 +1004,13 @@ export function toSaveTableEdits(journal: EditJournal): WorkbookTableEdit[] {
       totalsRow: _totals,
       ...rest
     } = edit
-    edits.push({ ...rest, resizes })
+    edits.push({ ...rest, resizes: [...resizes] })
   }
   return edits
 }
 
 export function recordPivotAdd(journal: EditJournal, pivot: WorkbookPivotAdd): void {
-  markBatchWrite()
-  journal.pivotAdds.push(pivot)
+  writing(journal).pivotAdds.push(pivot)
 }
 
 export interface SparklineAddEntry {
@@ -1010,14 +1022,13 @@ export interface SparklineAddEntry {
 }
 
 export function recordSparklineAdd(journal: EditJournal, entry: SparklineAddEntry): void {
-  markBatchWrite()
-  journal.sparklineAdds.push(entry)
+  writing(journal).sparklineAdds.push(entry)
 }
 
 export function removeSparklineAdd(journal: EditJournal, id: string): boolean {
   const index = journal.sparklineAdds.findIndex((entry) => entry.id === id)
   if (index < 0) return false
-  journal.sparklineAdds.splice(index, 1)
+  writing(journal).sparklineAdds.splice(index, 1)
   return true
 }
 
@@ -1044,8 +1055,7 @@ export function removeTableAdd(journal: EditJournal, sheetId: string, name: stri
     (table) => table.sheetId === sheetId && table.name.toLowerCase() === name.toLowerCase(),
   )
   if (index < 0) return false
-  markBatchWrite()
-  journal.tableAdds.splice(index, 1)
+  writing(journal).tableAdds.splice(index, 1)
   return true
 }
 
@@ -1076,18 +1086,17 @@ export function toSavePivotAdds(journal: EditJournal): WorkbookPivotAdd[] {
 }
 
 export function recordVisualAdd(journal: EditJournal, visual: WorkbookVisualObject): void {
-  markBatchWrite()
-  journal.visualAdds.push(visual)
+  writing(journal).visualAdds.push(visual)
 }
 
 /// Records a picture embedded in a cell; a second embed on the same cell
 /// replaces the earlier bytes (the save writes one picture per cell).
 /// Returns the session picture the new one displaces from that cell, if any.
 export function recordCellImageAdd(
-  journal: EditJournal,
+  held: EditJournal,
   entry: CellImageAdd,
 ): CellImageAdd | undefined {
-  markBatchWrite()
+  const journal = writing(held)
   const displaced = removeCellImageAdd(journal, entry.sheetId, entry.row, entry.column)
   journal.cellImageAdds.push(entry)
   return displaced
@@ -1103,7 +1112,7 @@ export function removeCellImageAdd(
     (existing) =>
       existing.sheetId === sheetId && existing.row === row && existing.column === column,
   )
-  return at >= 0 ? journal.cellImageAdds.splice(at, 1)[0] : undefined
+  return at >= 0 ? writing(journal).cellImageAdds.splice(at, 1)[0] : undefined
 }
 
 export function cellImageAddAt(
@@ -1226,11 +1235,13 @@ export function cellImageClearTargets(
 
 /// Clears the targeted pictures, or (cleared=false, the undo) puts them back.
 export function setCellImagesCleared(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   targets: CellImageClearTargets,
   cleared: boolean,
 ): void {
+  if (targets.adds.length === 0 && targets.files.length === 0) return
+  const journal = writing(held)
   for (const cell of targets.adds) {
     const at = journal.cellImageAdds.findIndex(
       (entry) =>
@@ -1273,7 +1284,8 @@ export function toSaveCellImageRemovals(journal: EditJournal): WorkbookCellImage
 
 /// Records a picture put into a note; a second picture on the same note
 /// replaces the earlier one (a note carries one picture).
-export function recordNotePicture(journal: EditJournal, entry: NotePictureAdd): void {
+export function recordNotePicture(held: EditJournal, entry: NotePictureAdd): void {
+  const journal = writing(held)
   removeNotePicture(journal, entry.sheetId, entry.row, entry.column)
   journal.notePictures.push(entry)
 }
@@ -1287,7 +1299,7 @@ export function removeNotePicture(
   const at = journal.notePictures.findIndex(
     (entry) => entry.sheetId === sheetId && entry.row === row && entry.column === column,
   )
-  if (at >= 0) journal.notePictures.splice(at, 1)
+  if (at >= 0) writing(journal).notePictures.splice(at, 1)
 }
 
 /**
@@ -1382,8 +1394,7 @@ export function recordVisualEdit(
   const fillColor = changes.fillColor ?? previous?.fillColor
   const lineColor = changes.lineColor ?? previous?.lineColor
   const zIndex = changes.zIndex ?? previous?.zIndex
-  markBatchWrite()
-  journal.visualEdits.set(visual.id, {
+  writing(journal).visualEdits.set(visual.id, {
     sheetId: visual.sheetId,
     drawingPath: visual.drawingPath,
     drawingIndex: visual.drawingIndex,
@@ -1406,8 +1417,7 @@ export function recordVisualEdit(
 export function removeVisualAdd(journal: EditJournal, visualId: string): boolean {
   const index = journal.visualAdds.findIndex((visual) => visual.id === visualId)
   if (index < 0) return false
-  markBatchWrite()
-  journal.visualAdds.splice(index, 1)
+  writing(journal).visualAdds.splice(index, 1)
   return true
 }
 
@@ -1444,8 +1454,7 @@ export function updateVisualAdd(
     ...(changes.editAs === undefined ? {} : { editAs: changes.editAs }),
     ...(changes.hyperlink === undefined ? {} : { hyperlink: changes.hyperlink }),
   }
-  markBatchWrite()
-  journal.visualAdds[index] = next
+  writing(journal).visualAdds[index] = next
   return true
 }
 
@@ -1454,8 +1463,9 @@ export function updateVisualAdd(
 export function reorderVisualAdd(journal: EditJournal, visualId: string, to: number): boolean {
   const from = journal.visualAdds.findIndex((visual) => visual.id === visualId)
   if (from < 0) return false
-  const [visual] = journal.visualAdds.splice(from, 1)
-  journal.visualAdds.splice(Math.max(0, Math.min(to, journal.visualAdds.length)), 0, visual!)
+  const adds = writing(journal).visualAdds
+  const [visual] = adds.splice(from, 1)
+  adds.splice(Math.max(0, Math.min(to, adds.length)), 0, visual!)
   return true
 }
 
@@ -2058,8 +2068,9 @@ export function removeStructuralOp(
   if (!ops) return
   const index = ops.lastIndexOf(op)
   if (index === -1) return
-  ops.splice(index, 1)
-  if (ops.length === 0) journal.structuralOps.delete(sheetId)
+  const { structuralOps } = writing(journal)
+  if (ops.length === 1) structuralOps.delete(sheetId)
+  else structuralOps.get(sheetId)!.splice(index, 1)
 }
 
 function isMergeOp(op: StructuralJournalOp): boolean {
@@ -2070,12 +2081,13 @@ function isMergeOp(op: StructuralJournalOp): boolean {
 /// cancels, so the save keeps the file's own rows and the table around them.
 /// Returns the op that this one cancelled, for `shiftOrRestore` and `restoreRemoved`.
 export function recordStructuralOp(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   op: StructuralJournalOp,
   sheetName?: string,
   undoing = false,
 ): StructuralJournalOp | null {
+  const journal = writing(held)
   const ops = journal.structuralOps.get(sheetId) ?? []
   const removing = op.kind === 'remove-rows' || op.kind === 'remove-cols'
   // Undo of a just-recorded insert arrives as its exact inverse remove: cancel the
@@ -2114,7 +2126,6 @@ export function recordStructuralOp(
     : null
   const cancels = inverse && resized !== null
   const undone = cancels ? last : null
-  markBatchWrite()
   if (cancels) {
     for (const [key, resizes] of resized) journal.tableResizes.set(key, resizes)
     restoreTableAdds(journal, sheetId, last)
@@ -2188,6 +2199,7 @@ export function recordStructuralOp(
     journal.cells.set(sheetId, shifted)
     if (removed.length > 0) {
       whenUndone(op, () => {
+        const journal = writing(held)
         const entries = journal.cells.get(sheetId) ?? new Map<string, JournalEntry>()
         for (const entry of removed) entries.set(`${entry.row}:${entry.column}`, entry)
         journal.cells.set(sheetId, entries)
@@ -2245,6 +2257,7 @@ export function recordStructuralOp(
     else journal.bulkConstantFills.delete(sheetId)
     if (removed.length > 0) {
       whenUndone(op, () => {
+        const journal = writing(held)
         const rest = journal.bulkConstantFills.get(sheetId) ?? []
         journal.bulkConstantFills.set(sheetId, [...rest, ...removed])
       })
@@ -2268,6 +2281,7 @@ export function recordStructuralOp(
     journal.hyperlinks.set(sheetId, shiftedLinks)
     if (removed.length > 0) {
       whenUndone(op, () => {
+        const journal = writing(held)
         const rest = journal.hyperlinks.get(sheetId) ?? []
         journal.hyperlinks.set(sheetId, new Map([...rest, ...removed]))
       })
@@ -2331,7 +2345,7 @@ export function recordStructuralOp(
     const moved = movePosition(axis === 'row' ? entry.row : entry.column)
     if (moved === null) {
       journal.cellImageAdds.splice(at, 1)
-      whenUndone(op, () => journal.cellImageAdds.push(entry))
+      whenUndone(op, () => writing(held).cellImageAdds.push(entry))
     } else if (axis === 'row') journal.cellImageAdds[at] = { ...entry, row: moved }
     else journal.cellImageAdds[at] = { ...entry, column: moved }
   }
@@ -2457,7 +2471,7 @@ function keepDeletedEdits(
   })
 }
 
-function restoreDeletedEdits(journal: EditJournal, sheetId: string, undone: object): void {
+function restoreDeletedEdits(journal: WritableJournal, sheetId: string, undone: object): void {
   const kept = deletedEdits.get(undone)
   if (kept === undefined) return
   if (kept.cells.length > 0) {
@@ -2488,7 +2502,7 @@ const tableAddsBefore = new WeakMap<
 /// New tables are saved after the structural ops, so they are kept where they
 /// sit on screen; one that loses all its rows or columns is gone.
 function shiftTableAdds(
-  journal: EditJournal,
+  journal: WritableJournal,
   sheetId: string,
   op: Extract<StructuralJournalOp, { index: number }>,
 ): void {
@@ -2548,7 +2562,7 @@ export function columnNamesAfter(
 /// Excel names an inserted table column in its header cell; a header cell that
 /// disagrees with the table's column name makes Excel repair the file.
 function nameInsertedTableColumns(
-  journal: EditJournal,
+  journal: WritableJournal,
   sheetId: string,
   op: Extract<StructuralJournalOp, { index: number }>,
 ): void {
@@ -2566,7 +2580,7 @@ function nameInsertedTableColumns(
   }
 }
 
-function restoreTableAdds(journal: EditJournal, sheetId: string, undone: object): void {
+function restoreTableAdds(journal: WritableJournal, sheetId: string, undone: object): void {
   const before = tableAddsBefore.get(undone)
   if (before === undefined) return
   for (const table of before.tables) {
@@ -2732,15 +2746,15 @@ export interface BulkConstantFillRecord {
 }
 
 export function recordBulkConstantFill(
-  journal: EditJournal,
+  held: EditJournal,
   fill: WorkbookBulkConstantFill,
 ): BulkConstantFillRecord {
+  const journal = writing(held)
   const entry: JournalBulkConstantFill =
     'journalId' in fill && typeof fill.journalId === 'number'
       ? (fill as JournalBulkConstantFill)
       : { ...fill, journalId: ++bulkConstantFillSequence }
   const fills = journal.bulkConstantFills.get(fill.sheetId) ?? []
-  markBatchWrite()
   fills.push(entry)
   journal.bulkConstantFills.set(fill.sheetId, fills)
   // Earlier per-cell value entries under the fill (a clear_range that emptied
@@ -2786,17 +2800,19 @@ export function restoreJournalCells(
   entries: readonly JournalEntry[],
 ): void {
   if (entries.length === 0) return
-  let cells = journal.cells.get(sheetId)
+  const written = writing(journal)
+  let cells = written.cells.get(sheetId)
   if (!cells) {
     cells = new Map()
-    journal.cells.set(sheetId, cells)
+    written.cells.set(sheetId, cells)
   }
   for (const entry of entries) cells.set(`${entry.row}:${entry.column}`, entry)
 }
 
-export function removeBulkConstantFill(journal: EditJournal, fill: WorkbookBulkConstantFill): void {
-  const fills = journal.bulkConstantFills.get(fill.sheetId)
-  if (!fills) return
+export function removeBulkConstantFill(held: EditJournal, fill: WorkbookBulkConstantFill): void {
+  if (!held.bulkConstantFills.has(fill.sheetId)) return
+  const journal = writing(held)
+  const fills = journal.bulkConstantFills.get(fill.sheetId)!
   const journalId =
     'journalId' in fill && typeof fill.journalId === 'number' ? fill.journalId : undefined
   if (journalId === undefined) {
@@ -2997,12 +3013,13 @@ function isBoundedIndex(value: unknown): boolean {
 /// represent (cell protection). They save to the file but have no on-screen
 /// rendering and no undo entry.
 export function recordNeutralStyleEdit(
-  journal: EditJournal,
+  held: EditJournal,
   sheetId: string,
   row: number,
   column: number,
   delta: WorkbookStyleEdit,
 ): void {
+  const journal = writing(held)
   let sheetEntries = journal.cells.get(sheetId)
   const previous = sheetEntries?.get(`${row}:${column}`)
   const entry: JournalEntry = previous
@@ -3022,15 +3039,15 @@ function mergeIntoJournal(
   column: number,
   cell: unknown,
 ): JournalEntry | null {
-  let sheetEntries = journal.cells.get(sheetId)
-  const previous = sheetEntries?.get(`${row}:${column}`)
+  const previous = journal.cells.get(sheetId)?.get(`${row}:${column}`)
   const entry = mergeCellIntoEntry(previous, row, column, cell)
   if (!entry) return null
+  const { cells } = writing(journal)
+  let sheetEntries = cells.get(sheetId)
   if (!sheetEntries) {
     sheetEntries = new Map()
-    journal.cells.set(sheetId, sheetEntries)
+    cells.set(sheetId, sheetEntries)
   }
-  markBatchWrite()
   sheetEntries.set(`${row}:${column}`, entry)
   return entry
 }
@@ -3573,10 +3590,11 @@ export function carryLateJournalCells(
     const before = snapshot.cells.get(sheetId)
     for (const [key, entry] of entries) {
       if (before?.get(key) === entry) continue
-      let target = into.cells.get(sheetId)
+      const { cells } = writing(into)
+      let target = cells.get(sheetId)
       if (!target) {
         target = new Map()
-        into.cells.set(sheetId, target)
+        cells.set(sheetId, target)
       }
       target.set(key, entry)
       carried += 1
@@ -3611,15 +3629,19 @@ export function captureJournalFlush(journal: EditJournal): JournalFlush | null {
   }
 }
 
+/// Set by a save that wrote the journal to the file but kept this session (and so the journal)
+/// alive. Beside the journal, not in it: it changes nothing of the workbook.
+const flushMarks = new WeakMap<EditJournal, JournalFlush>()
+
 export function commitJournalFlush(journal: EditJournal, flush: JournalFlush): void {
-  journal.flushed.mark = flush
+  flushMarks.set(journal, flush)
 }
 
 function journalMatchesFlush(journal: EditJournal, size: number): boolean {
-  const mark = journal.flushed.mark
+  const mark = flushMarks.get(journal)
   // A different count can come back (an edit, then its undo); a replaced
   // entry never does, so the mark is dropped for good.
-  if (mark === null || mark.size !== size) return false
+  if (mark === undefined || mark.size !== size) return false
   const same =
     journal.cells.size === mark.cells.size &&
     journal.bulkConstantFills.size === mark.fills.size &&
@@ -3633,7 +3655,7 @@ function journalMatchesFlush(journal: EditJournal, size: number): boolean {
       const flushed = mark.fills.get(sheetId)
       return flushed?.length === fills.length && fills.every((fill, i) => flushed[i] === fill)
     })
-  if (!same) journal.flushed.mark = null
+  if (!same) flushMarks.delete(journal)
   return same
 }
 

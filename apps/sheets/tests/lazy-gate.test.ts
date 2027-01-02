@@ -8,6 +8,7 @@ import {
 } from '../src/renderer/plan-operations'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+import { writing } from '../src/renderer/edit-journal'
 
 /// The BeforeCommandExecute gates in App.tsx cancel these facade commands
 /// silently; lazyGateError mirrors them so propose/apply fail loud instead.
@@ -97,7 +98,9 @@ describe('lazyGateError', () => {
 
   it('checks file tables at their post-structural-edit coordinates', () => {
     const state = tableState()
-    state.editJournal.structuralOps.set('sh1', [{ kind: 'insert-rows', index: 0, count: 2 }])
+    writing(state.editJournal).structuralOps.set('sh1', [
+      { kind: 'insert-rows', index: 0, count: 2 },
+    ])
     // the table now sits on A3:D8: its old top rows are plain cells
     expect(lazyGateError(state, { op: 'merge_cells', sheetId: 'sh1', range: 'A1:D2' })).toBeNull()
     expect(lazyGateError(state, { op: 'merge_cells', sheetId: 'sh1', range: 'B7:C8' })).toContain(
@@ -110,7 +113,7 @@ describe('lazyGateError', () => {
     const state = tableState()
     // insert 2 rows inside the table (rows 2-3), then delete the original rows
     // 2-5 that now sit at 4-7: the table survives on A1:D4 with the inserted rows
-    state.editJournal.structuralOps.set('sh1', [
+    writing(state.editJournal).structuralOps.set('sh1', [
       { kind: 'insert-rows', index: 2, count: 2 },
       { kind: 'remove-rows', index: 4, count: 4 },
     ])

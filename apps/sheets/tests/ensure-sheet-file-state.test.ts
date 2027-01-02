@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ensureSheetFileState } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import { writing } from '../src/renderer/edit-journal'
 
 function makeState(): LazyWorkbookState {
   return {
@@ -80,7 +81,7 @@ describe('ensureSheetFileState', () => {
     const state = makeState()
     state.sheetPageBreaks.set('sheet-2', { rowBreaks: [], colBreaks: [] })
     expect(await ensureSheetFileState(state, 'sheet-2', { current: state })).toBe(true)
-    state.editJournal.sheets.added.set('sheet-9', { name: 'Scratch' })
+    writing(state.editJournal).sheets.added.set('sheet-9', { name: 'Scratch' })
     expect(await ensureSheetFileState(state, 'sheet-9', { current: state })).toBe(true)
     expect(readWorkbookRange).not.toHaveBeenCalled()
   })

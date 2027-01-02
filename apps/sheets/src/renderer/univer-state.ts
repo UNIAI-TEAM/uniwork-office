@@ -6,7 +6,13 @@
  */
 import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 import type { SheetProtectionInfo } from './sheet-protection'
-import { BorderType, LocalUndoRedoService, Worksheet, type IRange } from '@univerjs/core'
+import {
+  BorderType,
+  isInternalEditorID,
+  LocalUndoRedoService,
+  Worksheet,
+  type IRange,
+} from '@univerjs/core'
 import { SheetInterceptorService } from '@univerjs/sheets'
 
 import type {
@@ -18,7 +24,7 @@ import type { createUniver } from './create-univer'
 import type { EditJournal } from './edit-journal'
 import type { SharedFormulaLookup } from './shared-formula-index'
 import type { SheetOutlineState } from './outline-model'
-import { openUndoBatch, type UndoService } from './undo-batch'
+import { noteWrite, openUndoBatch, type UndoService } from './undo-batch'
 import { netAxisDelta } from './view-transform'
 
 export type UniverRuntime = ReturnType<typeof createUniver>
@@ -352,6 +358,8 @@ export function installJournalSuppressionUndoFilter(): void {
   const proto = LocalUndoRedoService.prototype as unknown as {
     pushUndoRedo(item: UndoRedoItemLike): void
     _tryBatchingElements(item: UndoRedoBatch, next: UndoRedoBatch): void
+    popUndoToRedo(): void
+    popRedoToUndo(): void
   }
   // Univer appends a batched command's undo after the ones before it, which
   // undoes the batch in the order it was done; steps that build on each other
@@ -360,14 +368,27 @@ export function installJournalSuppressionUndoFilter(): void {
     item.redoMutations.push(...next.redoMutations)
     item.undoMutations.unshift(...next.undoMutations)
   }
+  // the text in an open cell editor is a document of its own, not yet the workbook
+  const noteWriteOf = (unitId: string) => {
+    if (!isInternalEditorID(unitId)) noteWrite()
+  }
+  // what an undo or redo changes need not be in the edit journal
+  for (const pop of ['popUndoToRedo', 'popRedoToUndo'] as const) {
+    const original = proto[pop]
+    proto[pop] = function (this: unknown) {
+      noteWriteOf((this as { _getFocusedUnitId(): string })._getFocusedUnitId())
+      original.call(this)
+    }
+  }
   const originalPush = proto.pushUndoRedo
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {
-    if (journalSuppression.active || undoSuppression.active) return
+    if (journalSuppression.active) return
+    noteWriteOf(item.unitID)
+    if (undoSuppression.active) return
     const batch = openUndoBatch()
     // other units push too (a cell editor's own document): only the workbook's entries count
     if (batch && !batch.waiting && item.unitID === batch.unitId) {
       const service = this as UndoService
-      batch.wrote = true
       if (batch.dropped) return
       const stack = service._getUndoStack(item.unitID)
       // Batching merges each command's small item into the stack-top entry,

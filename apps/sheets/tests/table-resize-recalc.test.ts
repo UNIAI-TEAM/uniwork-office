@@ -15,7 +15,7 @@ import { UniverSheetsTablePlugin } from '@univerjs/sheets-table'
 import '@univerjs/sheets-table/facade'
 import tableLocale from '@univerjs/sheets-table/locale/en-US'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEditJournal } from '../src/renderer/edit-journal'
+import { createEditJournal, writing } from '../src/renderer/edit-journal'
 import {
   handleTableDesignCommand,
   type TableDesignContext,
@@ -172,7 +172,7 @@ describe('a formula that names a table follows its new size', () => {
 
   it('goes back in one undo with its header and totals cells', async () => {
     const editJournal = createEditJournal()
-    editJournal.tableAdds.push({
+    writing(editJournal).tableAdds.push({
       sheetId: 's1',
       name: 'Sales',
       area: { startRow: 0, startColumn: 0, endRow: 4, endColumn: 1 },

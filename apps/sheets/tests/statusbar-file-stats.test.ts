@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RANGE_TYPE } from '@univerjs/core'
 import { IStatusBarService, StatusBarController } from '@univerjs/sheets-ui'
 import { SheetsSelectionsService } from '@univerjs/sheets'
-import { createEditJournal, recordBulkConstantFill } from '../src/renderer/edit-journal'
+import { createEditJournal, recordBulkConstantFill, writing } from '../src/renderer/edit-journal'
 
 import { installStatusBarFileStats, visibleRowBands } from '../src/renderer/statusbar-file-stats'
 
@@ -116,7 +116,10 @@ describe('installStatusBarFileStats', () => {
       selections: [{ range: { ...bounds, startRow: 12, endRow: 249 } }],
       hiddenRows: new Set([13, ...Array.from({ length: 100 }, (_, n) => 29 + n * 2)]),
     })
-    h.journal.cells.set('s1', new Map([['12:0', { row: 12, column: 0, hasValue: true, value: 9 }]]))
+    writing(h.journal).cells.set(
+      's1',
+      new Map([['12:0', { row: 12, column: 0, hasValue: true, value: 9 }]]),
+    )
     recordBulkConstantFill(h.journal, {
       ...bounds,
       sheetId: 's1',

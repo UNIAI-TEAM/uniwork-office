@@ -6,7 +6,7 @@ import '@univerjs/sheets/facade'
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { createEditJournal, type JournalEntry } from '../src/renderer/edit-journal'
+import { createEditJournal, type JournalEntry, writing } from '../src/renderer/edit-journal'
 import { applyJournalOverlay } from '../src/renderer/univer-sync'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 700))
@@ -48,7 +48,7 @@ const sheet = () => api.getActiveWorkbook()!.getSheetBySheetId('s1')!
 const cell = (ref: string) => sheet().getRange(ref).getCellData()
 const overlay = (entry: Partial<JournalEntry> & { column: number }) => {
   const journal = createEditJournal()
-  journal.cells.set(
+  writing(journal).cells.set(
     's1',
     new Map([[`0:${entry.column}`, { row: 0, value: null, hasValue: false, ...entry }]]),
   )

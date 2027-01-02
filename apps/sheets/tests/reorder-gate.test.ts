@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { FULL_LOAD_MAX_CELLS, REORDER_JOURNAL_MAX_CELLS } from '../src/renderer/app-constants'
-import { createEditJournal } from '../src/renderer/edit-journal'
+import { createEditJournal, writing } from '../src/renderer/edit-journal'
 import { SharedFormulaLookup } from '../src/renderer/shared-formula-index'
 import {
   fullLoadGate,
@@ -162,7 +162,7 @@ describe('rangeHasStreamedFormulas', () => {
     shared?: WorkbookSharedFormulaGroup,
   ) {
     const editJournal = createEditJournal()
-    if (ops.length > 0) editJournal.structuralOps.set('sh1', ops as never)
+    if (ops.length > 0) writing(editJournal).structuralOps.set('sh1', ops as never)
     return {
       editJournal,
       formulaText: new Map([['sh1', new Map(Object.entries(formulas))]]),

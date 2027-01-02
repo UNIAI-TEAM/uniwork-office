@@ -116,13 +116,21 @@ export interface ChangePlan {
 }
 
 /** result of applying a proposed plan to the live workbook */
+/** The undo proven to take an apply back whole, for as long as nobody else wrote to the workbook. */
+export interface ProvenUndo {
+  /** the undo stack's entry that holds the apply, and nothing else */
+  readonly entry: object
+  /** how many writes that are not Mind's had reached the workbook at the apply's first one */
+  readonly foreignBefore: number
+}
+
 export interface ApplyOutcome {
   readonly ok: boolean
   readonly reason?: string
   /** the failure hit mid-batch: earlier operations were already committed */
   readonly partiallyApplied?: boolean
-  /** the undo entry proven to take the whole apply back; absent, no undo of it may be offered */
-  readonly undoEntry?: object
+  /** absent, no undo of the apply may be offered */
+  readonly provenUndo?: ProvenUndo
   /** apply-time advisories (e.g. formulas frozen to values) surfaced in the tool result */
   readonly notices?: readonly string[]
 }

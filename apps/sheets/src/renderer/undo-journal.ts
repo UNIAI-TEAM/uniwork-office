@@ -12,7 +12,7 @@
  */
 import { LocalUndoRedoService } from '@univerjs/core'
 import { SetRangeValuesMutation } from '@univerjs/sheets'
-import type { EditJournal, JournalEntry } from './edit-journal'
+import { writing, type EditJournal, type JournalEntry } from './edit-journal'
 import type { LazyWorkbookState } from './univer-state'
 
 interface JournalBefore {
@@ -66,14 +66,15 @@ export function rememberJournalBefore(state: LazyWorkbookState, params: object):
 export function restoreJournalBefore(state: LazyWorkbookState, params: object): void {
   const { subUnitId, cellValue, journalBefore } = params as WriteParams
   if (!subUnitId || journalBefore?.journalId !== journalIdOf(state.editJournal)) return
-  const journaled = state.editJournal.cells.get(subUnitId) ?? new Map<string, JournalEntry>()
+  const { cells } = writing(state.editJournal)
+  const journaled = cells.get(subUnitId) ?? new Map<string, JournalEntry>()
   for (const key of keysOf(cellValue)) {
     const before = journalBefore.cells[key]
     if (before) journaled.set(key, before)
     else if (before === null) journaled.delete(key)
   }
-  if (journaled.size) state.editJournal.cells.set(subUnitId, journaled)
-  else state.editJournal.cells.delete(subUnitId)
+  if (journaled.size) cells.set(subUnitId, journaled)
+  else cells.delete(subUnitId)
 }
 
 /**

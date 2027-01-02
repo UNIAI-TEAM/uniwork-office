@@ -3,13 +3,14 @@
  * web frame whose host grants the Mind gets it (`desktopApi.mindHost`); everything else keeps the
  * earlier panel.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { MindDocumentHost } from '@genoffice/ui'
 
 import type { ApplyFootprint } from './apply-footprint'
 import { createSheetsMindPort, type SheetsMindHost, type SheetsMindPort } from './mind-port'
 import type { SheetsMindPanelProps } from './SheetsMindPanel'
+import { onForeignWrite } from '../undo-batch'
 
 export interface SheetsMindOptions {
   /** the tools both panels run */
@@ -43,6 +44,11 @@ export function useSheetsMind(options: SheetsMindOptions): {
       () => setHost(null),
     )
   }, [])
+
+  // the panel asks whether a turn can be undone as it is drawn, and not every write draws it
+  const hasPanel = host !== null && host !== 'pending'
+  const [, redraw] = useReducer((drawn: number) => drawn + 1, 0)
+  useEffect(() => (hasPanel ? onForeignWrite(redraw) : undefined), [hasPanel])
 
   const [footprint, wrote] = useState<ApplyFootprint | null>(null)
   const askRef = useRef<((text: string) => void) | null>(null)

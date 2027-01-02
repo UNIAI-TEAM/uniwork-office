@@ -6,6 +6,7 @@
  */
 import { IUndoRedoService } from '@univerjs/core'
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+import type { ProvenUndo } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 import type { UniverRuntime } from './univer-state'
 
@@ -29,6 +30,10 @@ export interface UndoBatch {
   dropped: boolean
   /** the batch has changed the grid or the edit journal, kept in the history or not */
   wrote: boolean
+  /** an apply of Mind's: anything else writes for the person, or is not known */
+  readonly mind: boolean
+  /** `foreignWrites()` at the batch's first write */
+  foreignBefore: number
   /** it waits for a load or a read: what is pushed meanwhile is the person's */
   waiting: boolean
   /** the one entry that holds this batch alone, while nothing lies on top of it */
@@ -46,7 +51,7 @@ export function openUndoBatch(): UndoBatch | null {
  * All commands until `settle` merge into a single undo entry. Refuses, with nothing touched, while
  * another batch is open.
  */
-export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
+export function beginUndoBatch(runtime: UniverRuntime, { mind = false } = {}): UndoBatch {
   if (open) throw new Error('Another change is still being made.')
   const unitId = runtime.univerAPI.getActiveWorkbook()?.getId() ?? null
   const service = unitId
@@ -60,6 +65,8 @@ export function beginUndoBatch(runtime: UniverRuntime): UndoBatch {
     cells: 0,
     dropped: false,
     wrote: false,
+    mind,
+    foreignBefore: 0,
     get waiting() {
       return waiting
     },
@@ -109,10 +116,72 @@ export function whileBatchWrites(write: () => void): void {
   }
 }
 
-/** The edit journal changed. Said where it changes, so that a failure right after it is known to
- * have left something behind. */
-export function markBatchWrite(): void {
-  if (open && !open.waiting) open.wrote = true
+let foreign = 0
+/** what is written now is accounted for already */
+let accounted = false
+
+/** How many writes reached the workbook that are not an apply of Mind's. It only goes up, so it is
+ * the same again only when there was none. */
+export function foreignWrites(): number {
+  return foreign
+}
+
+const watchers = new Set<() => void>()
+let telling = false
+
+/** `told` runs after foreign writes, once for all that were made together. */
+export function onForeignWrite(told: () => void): () => void {
+  watchers.add(told)
+  return () => watchers.delete(told)
+}
+
+function countForeign(): void {
+  foreign += 1
+  if (telling || watchers.size === 0) return
+  telling = true
+  queueMicrotask(() => {
+    telling = false
+    for (const told of watchers) told()
+  })
+}
+
+/**
+ * The workbook changes now. Said where it changes: by `writing` for the edit journal and by the
+ * undo service for what goes on its stack, so that nobody who writes has to say who they are. A
+ * write is Mind's only inside its own open batch that does not wait; all else counts as foreign.
+ * What a file load or a scroll installs comes to neither place (`journalSuppression`).
+ */
+export function noteWrite(): void {
+  if (accounted) return
+  const batch = insideBatch() ? open : null
+  if (batch && !batch.wrote) {
+    batch.wrote = true
+    batch.foreignBefore = foreign
+  }
+  if (!batch?.mind) countForeign()
+}
+
+/** A copy of cells that are written already, like the values a chart keeps: whoever wrote the
+ * cells is counted, and it follows them again when they are taken back. */
+export function copyFromCells(write: () => void): void {
+  const before = accounted
+  accounted = true
+  try {
+    write()
+  } finally {
+    accounted = before
+  }
+}
+
+/** Mind's own undo of its last turns, which leaves the turns before them as they were. Univer's
+ * undo waits for nothing outside, so nothing of the person's can come in between. */
+export async function takeBack(undo: () => Promise<void>): Promise<void> {
+  accounted = true
+  try {
+    await undo()
+  } finally {
+    accounted = false
+  }
 }
 
 let turns: Promise<unknown> = Promise.resolve()
@@ -163,10 +232,11 @@ export const UNDOABLE_OPS: ReadonlySet<WorkbookOperation['op']> = new Set([
   'format_range',
 ])
 
-/** The undo entry that takes back an apply which ran `ops` to the end, or nothing. */
+/** The undo that takes back an apply which ran `ops` to the end, or nothing. */
 export function provenUndo(
   batch: UndoBatch,
   ops: Iterable<WorkbookOperation['op']>,
-): object | undefined {
-  return [...ops].every((op) => UNDOABLE_OPS.has(op)) ? batch.soleEntry() : undefined
+): ProvenUndo | undefined {
+  const entry = [...ops].every((op) => UNDOABLE_OPS.has(op)) ? batch.soleEntry() : undefined
+  return entry && { entry, foreignBefore: batch.foreignBefore }
 }

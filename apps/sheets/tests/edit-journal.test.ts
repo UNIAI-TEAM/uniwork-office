@@ -49,6 +49,7 @@ import {
   toSaveStructuralOps,
   recordCellImageAdd,
   shiftVisualForStructuralOp,
+  writing,
 } from '../src/renderer/edit-journal'
 import { workbookPageSetupStateSchema } from '../src/shared/desktop-api'
 
@@ -150,7 +151,7 @@ describe('bulk constant-fill journal', () => {
 
   it('keeps the style part of an overridden earlier cell edit', () => {
     const journal = createEditJournal()
-    journal.cells.set(
+    writing(journal).cells.set(
       'sheet-1',
       new Map([
         [
@@ -222,7 +223,7 @@ describe('bulk constant-fill journal', () => {
       endColumn: 2,
       value: 'default',
     })
-    journal.cells.set(
+    writing(journal).cells.set(
       'sheet-1',
       new Map([['5:2', { row: 5, column: 2, hasValue: false, value: null }]]),
     )

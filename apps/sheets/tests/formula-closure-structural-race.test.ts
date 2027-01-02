@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { activateFormulaClosure } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
+import { writing } from '../src/renderer/edit-journal'
 
 interface PatchCall {
   sheetId: string
@@ -124,7 +125,7 @@ describe('activateFormulaClosure structural-edit race', () => {
     // user inserts rows and invalidates the staged file coordinates.
     stubDesktopApi((call) => {
       if (call === 2) {
-        state.editJournal.structuralOps.set('sheet-2', [
+        writing(state.editJournal).structuralOps.set('sheet-2', [
           { kind: 'insert-rows', index: 0, count: 3 },
         ])
       }

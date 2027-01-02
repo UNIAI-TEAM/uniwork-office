@@ -5,6 +5,7 @@ import { saveFormulaCaches } from '../src/renderer/save-actions'
 import { applyExternalLinkValues } from '../src/renderer/univer-sync'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 import type { ExternalLinkCell } from '../src/shared/desktop-api'
+import { writing } from '../src/renderer/edit-journal'
 
 /// The overlay/state shape applyExternalLinkValues touches, no Univer needed:
 /// the sheet exists by name, and an empty loaded-range map skips painting.
@@ -112,7 +113,10 @@ describe('applying the report into a save request', () => {
     applyExternalLinkValues(state, runtime, {
       cells: [cell({ row: 0, column: 0, kind: 'number', number: 20, formatted: '20' })],
     })
-    state.editJournal.cells.set('sheet-1', new Map([['0:0', { formula: '=1+1' } as never]]))
+    writing(state.editJournal).cells.set(
+      'sheet-1',
+      new Map([['0:0', { formula: '=1+1' } as never]]),
+    )
     expect(saveFormulaCaches(state, [], []).values).toEqual([])
     expect(saveFormulaCaches(state, [], []).pendingExternal).toBe(0)
   })

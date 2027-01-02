@@ -22,7 +22,13 @@ import {
   unionBounds,
   type ChartGridValue,
 } from './chart-sync-pending'
-import { recordChartEdit, recordVisualEdit, removeVisualAdd, updateVisualAdd } from './edit-journal'
+import {
+  recordChartEdit,
+  recordVisualEdit,
+  removeVisualAdd,
+  updateVisualAdd,
+  writing,
+} from './edit-journal'
 import { t } from './i18n/locale'
 import {
   captureVisualJournal,
@@ -39,6 +45,7 @@ import {
   type ChartVectorRead,
   type ShapeEditChanges,
 } from './WorkbookVisuals'
+import { copyFromCells } from './undo-batch'
 
 /** The App refs/state the visual edit/sync handlers need; built fresh per call. */
 export interface VisualSyncContext {
@@ -255,16 +262,19 @@ async function runChartDataSync(ctx: VisualSyncContext): Promise<void> {
         })
       }
     } else if (editKey.startsWith('xl/')) {
-      recordChartEdit(state.editJournal, editKey, edit)
+      copyFromCells(() => recordChartEdit(state.editJournal, editKey, edit))
     } else {
       const adds = state.editJournal.visualAdds
       const at = adds.findIndex((candidate) => candidate.id === visualId)
       const current = adds[at]
       if (current?.chart) {
-        adds[at] = {
+        const synced = {
           ...current,
           chart: applyChartStateEdit(current.chart, edit) as WorkbookVisualObject['chart'],
         }
+        copyFromCells(() => {
+          writing(state.editJournal).visualAdds[at] = synced
+        })
       }
     }
   }
@@ -353,14 +363,16 @@ export function applyChartEdit(ctx: VisualSyncContext, editKey: string, edit: Ch
     const after = state.editJournal.chartEdits.get(editKey)
     pushVisualUndo(runtime, {
       undo: () => {
-        if (before === undefined) state.editJournal.chartEdits.delete(editKey)
-        else state.editJournal.chartEdits.set(editKey, before)
+        const { chartEdits } = writing(state.editJournal)
+        if (before === undefined) chartEdits.delete(editKey)
+        else chartEdits.set(editKey, before)
         ctx.refreshLazyVisuals(state)
         queueChartRefResync(ctx, state, editKey)
       },
       redo: () => {
-        if (after === undefined) state.editJournal.chartEdits.delete(editKey)
-        else state.editJournal.chartEdits.set(editKey, after)
+        const { chartEdits } = writing(state.editJournal)
+        if (after === undefined) chartEdits.delete(editKey)
+        else chartEdits.set(editKey, after)
         ctx.refreshLazyVisuals(state)
         queueChartRefResync(ctx, state, editKey)
       },
@@ -379,17 +391,17 @@ export function applyChartEdit(ctx: VisualSyncContext, editKey: string, edit: Ch
       ...before,
       chart: applyChartStateEdit(before.chart, edit) as WorkbookVisualObject['chart'],
     }
-    adds[index] = after
+    writing(state.editJournal).visualAdds[index] = after
     pushVisualUndo(runtime, {
       undo: () => {
         const at = state.editJournal.visualAdds.findIndex((candidate) => candidate.id === editKey)
-        if (at >= 0) state.editJournal.visualAdds[at] = before
+        if (at >= 0) writing(state.editJournal).visualAdds[at] = before
         ctx.refreshLazyVisuals(state)
         queueChartRefResync(ctx, state, editKey)
       },
       redo: () => {
         const at = state.editJournal.visualAdds.findIndex((candidate) => candidate.id === editKey)
-        if (at >= 0) state.editJournal.visualAdds[at] = after
+        if (at >= 0) writing(state.editJournal).visualAdds[at] = after
         ctx.refreshLazyVisuals(state)
         queueChartRefResync(ctx, state, editKey)
       },
@@ -462,7 +474,7 @@ export function applyShapeEdit(
       }
       // Pending edits on a deleted chart would patch a removed part.
       if (visual.chartPath !== undefined) {
-        state.editJournal.chartEdits.delete(visual.chartPath)
+        writing(state.editJournal).chartEdits.delete(visual.chartPath)
       }
     }
     clearVisualSelection(visualId)

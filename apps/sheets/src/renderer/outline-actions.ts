@@ -6,7 +6,7 @@
  */
 import type { IRange } from '@univerjs/core'
 
-import { isSheetRemoved, journalSize, recordStructuralOp } from './edit-journal'
+import { isSheetRemoved, journalSize, recordStructuralOp, writing } from './edit-journal'
 import { t } from './i18n/locale'
 import {
   groupTogglePlan,
@@ -246,8 +246,9 @@ export function setOutlineSummary(
   const ops = state.editJournal.structuralOps.get(sheetId)
   if (ops) {
     const kept = ops.filter((op) => op.kind !== 'set-outline-pr')
-    if (kept.length === 0) state.editJournal.structuralOps.delete(sheetId)
-    else state.editJournal.structuralOps.set(sheetId, kept)
+    const { structuralOps } = writing(state.editJournal)
+    if (kept.length === 0) structuralOps.delete(sheetId)
+    else structuralOps.set(sheetId, kept)
   }
   recordStructuralOp(state.editJournal, sheetId, {
     kind: 'set-outline-pr',
