@@ -40,6 +40,8 @@ export function fakeAgentCore(real: object): object {
     ) {}
     async run(instruction: string): Promise<void> {
       const mine = agentRuns.push(instruction) - 1
+      // a test clears `agentRuns` only: nothing of the one before may stay behind it
+      agentFiles.length = agentHistory.length = mine
       agentFiles[mine] = ''
       agentHistory[mine] = [...this.history]
       this.history.push(instruction)

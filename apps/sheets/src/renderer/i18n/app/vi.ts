@@ -13,14 +13,22 @@ export const vi = {
   // ── Withholding cells from the model ──
   redactMenuLabel: 'Ẩn phần đã chọn khỏi Mind',
   redactDialogDesc:
-    'Nội dung đã chọn vẫn còn trong tài liệu và tệp; mô hình chỉ thấy nhãn thay thế bên dưới. Đặt tên để mô hình biết nó đại diện cho điều gì.',
+    'Nội dung đã chọn vẫn còn trong tài liệu và tệp; Mind chỉ thấy tên thay thế bên dưới. Đặt tên để Mind biết phần ẩn là gì.',
   redactDialogScope:
     'Điều này chỉ áp dụng cho Mind trong ứng dụng này. CLI, các công cụ MCP và bản xuất chạy nền đều đọc thẳng tệp, nên chúng vẫn thấy những từ này.',
-  redactDialogPlaceholder: 'Tên nhãn thay thế, ví dụ: số điện thoại khách hàng',
+  redactDialogPlaceholder: 'Tên thay thế, ví dụ: số điện thoại khách hàng',
   redactCancel: 'Hủy',
   redactInsert: 'Ẩn',
   redactEnable: 'Nhấp chuột phải vào phần đã chọn để ẩn khỏi Mind.',
   redactNeedsSavedRow: 'Hàng này chưa có trong tệp. Hãy lưu trước, rồi ẩn ô.',
+  redactSaveBlocked:
+    'Chưa lưu: chưa đọc được danh sách ô ẩn với Mind, trong khi hàng, cột hoặc trang tính đã thay đổi. Hãy lưu lại sau giây lát.',
+  redactMoveLoading:
+    'Chưa thay đổi gì: ứng dụng còn đang đọc danh sách ô ẩn với Mind. Hãy thử lại sau giây lát.',
+  redactMoveUnread:
+    'Chưa thay đổi gì: không đọc được danh sách ô ẩn với Mind. Hãy thử lại, hoặc lưu rồi mở lại tệp. Bạn vẫn nhập được.',
+  redactShowNeedsSave:
+    'Chưa hiện ô nào: hàng hoặc cột mới thêm giữa các ô đang ẩn sẽ bị hiện theo. Hãy lưu trước, rồi thử lại.',
   redactRecoveredFromNames:
     'Ứng dụng khác đã ghi lại tệp này và làm mất bản ghi về những ô đang ẩn. Các ô bị ẩn đã được khôi phục từ các tên trong sổ làm việc; lưu sẽ khôi phục lại toàn bộ bản ghi.',
 
@@ -336,6 +344,7 @@ export const vi = {
   appLargeFilterApplying: 'Đang áp dụng bộ lọc trên tệp…',
   appLargeFilterSelectValues:
     'Bỏ chọn tất cả, rồi chọn các giá trị muốn giữ. Bạn có thể tìm trong toàn bộ cột.',
+  appChangeRunning: 'Một thay đổi khác đang chạy. Hãy thử lại khi thay đổi đó xong.',
   appReadyInitial: 'Sẵn sàng cho lệnh Mind cục bộ, xác định.',
   appAiThinking: 'Mind đang suy nghĩ…',
   appAiDone: 'Mind đã hoàn thành',

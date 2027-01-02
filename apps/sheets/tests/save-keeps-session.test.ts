@@ -15,6 +15,7 @@ import {
   recordBulkConstantFill,
   recordFilterChange,
   recordSetRangeValues,
+  removeBulkConstantFill,
   type EditJournal,
 } from '../src/renderer/edit-journal'
 
@@ -195,6 +196,33 @@ describe('handleSave with keepSession', () => {
     await expect(handleSave(ctx, 'recovery')).resolves.toMatchObject({ ok: false })
     expect(saveWorkbookEdits).toHaveBeenCalledTimes(1)
     expect(writeWorkbookRecovery).not.toHaveBeenCalled()
+  })
+
+  it('a fill that was written and is then undone is taken out of the file', async () => {
+    const journal = createEditJournal()
+    const { fill } = recordBulkConstantFill(journal, {
+      sheetId: 'sheet-1',
+      startRow: 0,
+      endRow: 9,
+      startColumn: 0,
+      endColumn: 0,
+      value: 1,
+    })
+    const { ctx, setPendingEdits } = setup(journal)
+    saveWorkbookEdits.mockResolvedValue(kept)
+    await expect(handleSave(ctx, 'save', false, undefined, false, 'keep')).resolves.toMatchObject({
+      ok: true,
+    })
+    removeBulkConstantFill(journal, fill)
+    expect(journalSize(journal)).toBe(1)
+    await expect(handleSave(ctx, 'save', false, undefined, false, 'keep')).resolves.toMatchObject({
+      ok: true,
+    })
+    expect(saveWorkbookEdits.mock.calls[1]?.[0]).toMatchObject({
+      bulkConstantFills: [],
+      forceWrite: true,
+    })
+    expect(setPendingEdits).toHaveBeenLastCalledWith(0)
   })
 
   it('a new workbook can still be saved when an AutoSave has left nothing to write', async () => {

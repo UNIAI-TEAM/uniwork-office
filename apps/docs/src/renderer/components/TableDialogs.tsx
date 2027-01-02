@@ -11,6 +11,7 @@ import {
   type DeleteCellsMode,
 } from '../editor/table-ops'
 import { useModalKeys } from './modal-keys'
+import { dialogTitle, NumberSpin, SpinField } from '@genoffice/ui'
 import { LengthInput } from './LengthInput'
 import { TWIPS_PER_CM } from '../list-presets'
 import { applyTableValue, tableValueOf, type TableValue } from './TablePropertiesDialog'
@@ -51,21 +52,16 @@ function Frame({
   const { t } = useI18n()
   const keys = useModalKeys(onClose)
   return (
-    <div
-      className="modal-backdrop"
-      ref={keys.ref}
-      onKeyDown={keys.onKeyDown}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
+    <div className="modal-backdrop" ref={keys.ref} onKeyDown={keys.onKeyDown}>
       <form
-        className={`modal gs-form table-small-dialog ${className}`}
+        className={`modal gs-form table-small-dialog dlg pg-dlg ${className}`}
         onSubmit={(e) => {
           e.preventDefault()
           if (!okDisabled) onOk()
         }}
       >
         <h2>{title}</h2>
-        {children}
+        <div className="dlg-body">{children}</div>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
             {t('ribbonCancel')}
@@ -85,30 +81,32 @@ export function SplitCellsDialog({ editor, onClose }: DialogProps) {
   const [rows, setRows] = useState(1)
   const [mergeFirst, setMergeFirst] = useState(true)
   const num = (value: number, set: (n: number) => void, label: string) => (
-    <label>
-      {label}
-      <input
-        type="number"
-        min={1}
-        max={50}
-        value={value}
-        onChange={(e) => set(Math.min(50, Math.max(1, Math.round(Number(e.target.value) || 1))))}
-      />
+    <label className="dlg-field">
+      <span className="dlg-label">{label}</span>
+      <NumberSpin>
+        <input
+          type="number"
+          min={1}
+          max={50}
+          value={value}
+          onChange={(e) => set(Math.min(50, Math.max(1, Math.round(Number(e.target.value) || 1))))}
+        />
+      </NumberSpin>
     </label>
   )
   return (
     <Frame
       className="split-cells-dialog"
-      title={t('ribbonSplitCellsDialog')}
+      title={dialogTitle(t('ribbonSplitCellsDialog'))}
       onClose={onClose}
       okDisabled={rows === 1 && cols === 1}
       onOk={() => runAndClose(editor, splitCellsInto(rows, cols, mergeFirst), onClose)}
     >
-      <div className="table-dialog-grid">
+      <div className="table-dialog-grid dlg-grid pg-fields">
         {num(cols, setCols, t('ribbonTableColsLabel'))}
         {num(rows, setRows, t('ribbonTableRowsLabel'))}
       </div>
-      <label className="table-dialog-check">
+      <label className="table-dialog-check dlg-check">
         <input
           type="checkbox"
           checked={mergeFirst}
@@ -139,7 +137,7 @@ export function InsertCellsDialog({
   return (
     <Frame
       className="insert-cells-dialog"
-      title={t('ribbonInsertCells')}
+      title={dialogTitle(t('ribbonInsertCells'))}
       onClose={onClose}
       onOk={() =>
         runAndClose(editor, insertRowsOrColumns(count, where, sectionContentWidthPx), onClose)
@@ -187,13 +185,13 @@ export function DeleteCellsDialog({ editor, onClose }: DialogProps) {
   return (
     <Frame
       className="delete-cells-dialog"
-      title={t('ribbonDeleteCells')}
+      title={dialogTitle(t('ribbonDeleteCells'))}
       onClose={onClose}
       onOk={() => runAndClose(editor, deleteCells(mode), onClose)}
     >
       <div className="table-dialog-radios" role="radiogroup">
         {options.map(([value, label, enabled]) => (
-          <label key={value} className={enabled ? '' : 'disabled'}>
+          <label key={value} className={enabled ? 'dlg-check' : 'dlg-check disabled'}>
             <input
               type="radio"
               name="delete-cells-mode"
@@ -224,8 +222,8 @@ export function CellMarginsDialog({
   )
   const fields: Array<[MarginKey, string]> = [
     ['marginTopCm', t('ribbonMarginTop')],
-    ['marginBottomCm', t('ribbonMarginBottom')],
     ['marginLeftCm', t('ribbonMarginLeft')],
+    ['marginBottomCm', t('ribbonMarginBottom')],
     ['marginRightCm', t('ribbonMarginRight')],
   ]
   return (
@@ -240,25 +238,27 @@ export function CellMarginsDialog({
         onClose()
       }}
     >
-      <p className="modal-desc">{t('ribbonCellMargins')}</p>
-      <div className="table-properties-grid">
-        {fields.map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <span>
-              <LengthInput
-                value={Math.round(value[key] * TWIPS_PER_CM)}
-                min={0}
-                max={50 * TWIPS_PER_CM}
-                ariaLabel={label}
-                live
-                onCommit={(twips) =>
-                  setValue((prev) => ({ ...prev, [key]: (twips ?? 0) / TWIPS_PER_CM }))
-                }
-              />
-            </span>
-          </label>
-        ))}
+      <p className="modal-desc pg-caption">{t('ribbonCellMargins')}</p>
+      <div className="dlg-panel">
+        <div className="table-properties-grid dlg-grid">
+          {fields.map(([key, label]) => (
+            <label key={key} className="dlg-field">
+              <span className="dlg-label">{label}</span>
+              <SpinField>
+                <LengthInput
+                  value={Math.round(value[key] * TWIPS_PER_CM)}
+                  min={0}
+                  max={50 * TWIPS_PER_CM}
+                  ariaLabel={label}
+                  live
+                  onCommit={(twips) =>
+                    setValue((prev) => ({ ...prev, [key]: (twips ?? 0) / TWIPS_PER_CM }))
+                  }
+                />
+              </SpinField>
+            </label>
+          ))}
+        </div>
       </div>
     </Frame>
   )

@@ -85,6 +85,7 @@ function makeRuntime(
     },
   })
   const undoService = {
+    _batchingStatus: new Map(),
     __tempBatchingUndoRedo: () => {
       events.push('batch-begin')
       return { dispose: () => events.push('batch-dispose') }

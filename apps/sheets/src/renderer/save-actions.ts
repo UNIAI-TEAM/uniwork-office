@@ -105,8 +105,8 @@ export interface SaveContext {
    * claiming nothing is hidden.
    */
   redactionStates?: () => readonly SheetRedactionState[] | null
-  /** the request took the marks: a later change to them is carried over the reopen */
-  redactionsTaken?: () => void
+  /** Why the file cannot be written now: its marks are not known and would land on the wrong cells. */
+  marksBlockSave?: () => string | null
   /** The marks differ from the ones the file was opened with. */
   redactionsPending?: () => boolean
   /**
@@ -605,7 +605,7 @@ function collectSaveContent(ctx: SaveContext, state: LazyWorkbookState) {
   // so the renderer never hands main a readonly view of its state.
   const redactionStates =
     (ctx.redactionStates?.() ?? null)?.map((state) => ({
-      sheetName: state.sheetName,
+      ...state,
       marks: state.marks.map((mark) => ({ ...mark })),
     })) ?? null
   // Slicer panels only ride the save when the session changed something
@@ -773,6 +773,14 @@ async function writeOnce(
     if (mode !== 'recovery') ctx.setMessage(t('appDemoNoSave'))
     return { ok: false }
   }
+  // Asked in the same moment as the payload is taken: nothing waits from here
+  // to the marks, and a row moved in one of the waits above counts.
+  const blocked = ctx.marksBlockSave?.() ?? null
+  if (blocked !== null) {
+    if (mode !== 'recovery') ctx.setMessage(blocked)
+    if (mode !== 'recovery' && !quiet) showToast(blocked, 'error')
+    return { ok: false, error: blocked }
+  }
   const edits = toSaveEdits(
     state.editJournal,
     (sheetId, row, column) =>
@@ -859,7 +867,6 @@ async function writeOnce(
   )
   // read with the marks above: by the time the save decides, they may differ
   const redactionsUnchanged = ctx.redactionsPending?.() === false
-  if (mode !== 'recovery') ctx.redactionsTaken?.()
   // The gateway fails closed when these additions ride with structural or
   // sheet changes (their coordinates entangle). Instead of bouncing the
   // user, hold them back and save in two sequential phases: structure
@@ -922,6 +929,8 @@ async function writeOnce(
     // A save with nothing else pending but newly withheld cells or a slicer
     // change is still a save: skipping it would drop the change.
     (redactionStates?.length ?? 0) +
+    // the last one was shown again: an empty list is the change
+    (ctx.redactionsPending?.() && !redactionStates?.length ? 1 : 0) +
     (slicerState === null ? 0 : 1) +
     // A link break/retarget is a file change on its own: the journal can be
     // clean (every referencing cell carries an error cache, so the literal
@@ -1256,17 +1265,20 @@ async function writeOnce(
         // The user picked CSV in the Save As dialog: no xlsx was written —
         // serialize the active sheet to the chosen path instead. The journal
         // stays pending; the session keeps its identity (a copy semantics).
+        let outcome: SaveOutcome = { ok: false }
         await handleExportCsv(
           {
             univerRef: ctx.univerRef,
             lazyWorkbookRef: ctx.lazyWorkbookRef,
             setMessage: ctx.setMessage,
             reportFullLoadGate: (_verdict, tooLarge) => ctx.setMessage(tooLarge),
-            requestSaveAs: () => void handleSave(ctx, 'save-as', quiet),
+            requestSaveAs: async () => {
+              outcome = await handleSave(ctx, 'save-as', quiet)
+            },
           },
           result.csvSaveAsPath,
         )
-        return { ok: false }
+        return outcome
       }
       ctx.setMessage(platform() === 'web' ? '' : t('appSaveCanceled'))
       return { ok: false }

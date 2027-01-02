@@ -36,7 +36,7 @@
  * genoffice modules (web/modules/<module>/) reuse them; see ./module-bridge.
  */
 import browser from './browser'
-import { createWebApi } from './webapi'
+import { createWebApi, idFromPath } from './webapi'
 import { bindHostAppearance, createFrameClient } from './frame-boot'
 import { createCapabilityObject } from './capability-object'
 import { frameAiRun } from '../../modules/shared/ai-run'
@@ -49,6 +49,7 @@ import { createHeadless, isTopLevel, parseHeadlessEntry } from './headless'
 import { installFocusReturn } from './focus-return'
 import { installEscapeForwarder } from './escape-forwarder'
 import { aiHostGrants, createWebAi, withWebAi } from '../../modules/shared/ai/web-ai'
+import { frameMindHost } from '../../modules/shared/ai/mind-client'
 import { FRAME_BASE_CAPABILITIES, frameHostChrome } from './module-bridge'
 import { frameCommentsClaim } from '../../modules/shared/discussion/claim'
 import { mountFrameDiscussion } from '../../modules/shared/discussion/mount'
@@ -81,6 +82,8 @@ const client =
       exportPdf: true,
       exportHtml: true,
       filePick: true,
+      // the docs renderer has the Mind panel
+      mindDocument: true,
       ...frameCommentsClaim(frameComments),
     },
     hostChrome: frameHostChrome('docs', frameComments),
@@ -89,7 +92,15 @@ const client =
 const capabilities: DesktopCapabilities = createCapabilityObject<DesktopCapabilities>(
   webCapabilities,
   client,
-  (granted) => ({ ...aiHostGrants(granted), ...hostGrants(granted) }),
+  (granted) => {
+    const ai = aiHostGrants(granted)
+    return {
+      ...ai,
+      ...hostGrants(granted),
+      // the panel opens with `ai`; this says which panel it is
+      mindDocument: ai.ai === true && granted?.mindDocument === true,
+    }
+  },
 )
 // theme + language come from the host (never localStorage) and must be in place before boot
 bindHostAppearance(client)
@@ -120,6 +131,16 @@ export function installBridge(): void {
   client.handleAiStart?.((job) => webAi.startHandoff(job))
   const desktop = withWebAi(mergeModules(modules), webAi)
   desktop.capabilities = capabilities
+  // the document's Mind, where the host grants it (capability `mindDocument`); it is the Mind of
+  // the document the frame was opened for, not of one opened or saved as inside it
+  const mindHost = frameMindHost(client)
+  desktop.mindHost = async (path: string | null) =>
+    idFromPath(path) === (await client.whenInitialized()).documentId ? mindHost() : null
+  desktop.mindKey = idFromPath
+  desktop.mindRun = (running: boolean, stop?: () => void) => {
+    if (running) frameAiRun.begin('mind', stop)
+    else frameAiRun.end('mind')
+  }
 
   const win = window as unknown as {
     desktop: BridgeObject

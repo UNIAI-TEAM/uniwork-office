@@ -4,12 +4,12 @@ import { expect, it, vi } from 'vitest'
 import {
   CjkPunctShrinkExtension,
   cjkPunctShrinkPluginKey,
+  DOC_CSS_COMMITTED_EVENT,
 } from '../src/renderer/editor/cjk-punct-shrink'
 import {
   JustifyShrinkExtension,
   justifyShrinkPluginKey,
 } from '../src/renderer/editor/justify-shrink'
-import { DOC_CSS_COMMITTED_EVENT } from '../src/renderer/editor/shrink-view'
 
 it('defers both rules while exporting, then uses the current document and leaves a destroyed view alone', async () => {
   const extensions = [

@@ -12,10 +12,18 @@ import {
   type CommentImage,
   type CommentInfo,
   type NoteInfo,
+  compareDocuments,
+  hasTrackedRevisions,
+  labelUnattributedRevisions,
+  readSections,
+  type ParsedDocFull,
 } from '@genoffice/docx-engine'
+import { blocksToPmDoc, pmDocOptions } from './editor/convert'
+import { combineDocuments } from './editor/combine'
+import type { CompareRequest, CompareSide } from './compare-request'
 import type { Dispatch, SetStateAction } from 'react'
 import { NEUTRAL_COMMENT_AUTHOR } from './comment-author'
-import { setAuthorName } from './author-name'
+import { authorName, setAuthorName } from './author-name'
 import { fetchDocBytes } from './doc-bytes'
 import type { DocState } from './doc-state'
 import {
@@ -26,14 +34,9 @@ import {
   commentIdsAt,
   nextCommentId,
   removeCommentsFromDoc,
-  wordRangeAtCaret,
+  commentRangeAtCaret,
+  emptyParagraphAtCaret,
 } from './editor/comments'
-import {
-  blockTexts,
-  compareParagraphs,
-  editorBlockTexts,
-  type CompareEntry,
-} from './editor/compare'
 import { pendingCommentPluginKey } from './editor/extensions'
 import type { InkAnnotation } from './editor/ink'
 import { renumber } from './ai/note-ops'
@@ -43,6 +46,7 @@ import {
   applyRevisions,
   collectRevisions,
   rejectAllRevisions,
+  revisionDateNow,
   type RevisionRange,
   revisionCount,
 } from './editor/revisions'
@@ -125,7 +129,10 @@ export interface ReviewContext {
   setCommentFocus: (focus: { id: string; nonce: number } | null) => void
   setInkAnnotations: Dispatch<SetStateAction<InkAnnotation[]>>
   setInksDirty: (dirty: boolean) => void
-  setCompareResult: (value: { otherName: string; entries: CompareEntry[] } | null) => void
+  /** the open document serialized as a save would write it, for Compare into a new document */
+  currentDocBytes: () => Promise<Uint8Array | null>
+  /** show tracked changes as All Markup: what Compare wrote must be seen */
+  showAllMarkup: () => void
   /**
    * G8-12: set while the document is in server-comment mode. New Comment opens the server composer
    * and the comments stored in the file are read-only (lane decision D4): no local comment write.
@@ -228,12 +235,13 @@ export function startNewComment(ctx: ReviewContext): void {
   }
   if (editor.state.selection.empty) {
     // Word anchors on the word under a collapsed caret rather than refusing
-    const word = wordRangeAtCaret(editor)
-    if (!word) {
+    const word = commentRangeAtCaret(editor)
+    if (word) editor.commands.setTextSelection(word)
+    // an empty paragraph holds the comment's range itself
+    else if (emptyParagraphAtCaret(editor.state) === null) {
       ctx.setStatus(t('appSelectTextToComment'))
       return
     }
-    editor.commands.setTextSelection(word)
   }
   const { from, to } = editor.state.selection
   setPendingCommentRange(ctx, { from, to })
@@ -480,6 +488,8 @@ export function handleRevisionRange(
     (r) =>
       r.kind === target.kind &&
       r.author === target.author &&
+      // a protected block lists each record over the whole block
+      r.recordId === target.recordId &&
       r.from < target.to &&
       r.to > target.from,
   )
@@ -513,27 +523,154 @@ export function clearInks(ctx: ReviewContext): void {
   ctx.setStatus(t('appInksCleared'))
 }
 
-/** Compare: pick a second .docx and diff it against the open document */
-export async function compareWithFile(ctx: ReviewContext): Promise<void> {
-  if (!ctx.doc) return
-  const other = await window.desktop.openDocx()
-  if (!other) return
-  // password-protected comparison target: not wired through the decrypt prompt (yet)
-  if ('needsPassword' in other) {
-    ctx.setStatus(t('appCompareFailed', { error: t('appDocPwdTitle') }))
-    return
-  }
+/** the dialog's Browse: a .docx read whole, the tab's own document untouched */
+export async function pickCompareFile(): Promise<
+  Extract<CompareSide, { kind: 'file' }> | { error: string } | null
+> {
+  const picked = await window.desktop.pickDocx()
+  if (!picked) return null
+  if ('needsPassword' in picked) return { error: t('appDocPwdTitle') }
   try {
-    const otherParsed = await parseDocx(await fetchDocBytes(other.dataUrl))
-    const entries = compareParagraphs(
-      ctx.editor
-        ? editorBlockTexts(ctx.editor.getJSON(), ctx.doc.parsed.blocks)
-        : blockTexts(ctx.doc.parsed.blocks),
-      blockTexts(otherParsed.blocks),
-    )
-    ctx.setCompareResult({ otherName: other.name, entries })
+    const bytes = await fetchDocBytes(picked.dataUrl)
+    const parsed = await parseDocx(bytes)
+    const core = parsed.properties?.core ?? {}
+    return {
+      kind: 'file',
+      name: picked.name,
+      parsed,
+      bytes,
+      author: core.lastModifiedBy?.trim() || core.creator?.trim() || authorName(),
+    }
   } catch (err) {
-    ctx.setStatus(t('appCompareFailed', { error: String(err) }))
+    return { error: String(err) }
+  }
+}
+
+/** whether a side of a comparison holds tracked changes, which Compare reads as accepted */
+export async function compareSideTracked(ctx: ReviewContext, side: CompareSide): Promise<boolean> {
+  if (side.kind === 'file') return hasTrackedRevisions(side.bytes)
+  const editor = ctx.editor
+  if (!editor) return false
+  return collectRevisions(editor.state.doc).length > 0 || ctx.storyRevisions().length > 0
+}
+
+/**
+ * Compare Documents / Combine Documents, as the dialog asked: into a new
+ * document the whole comparison (body, tables, headers and footers, notes,
+ * formatting, moves) opens as an untitled redline; into the open document the
+ * text differences are written as tracked changes in one undoable edit.
+ */
+export async function runCompare(ctx: ReviewContext, request: CompareRequest): Promise<void> {
+  const failed = request.mode === 'combine' ? 'appCombineFailed' : 'appCompareFailed'
+  let other = request.original.kind === 'file' ? request.original : request.revised
+  const name = other.kind === 'file' ? other.name : ''
+  try {
+    /** the original with its unnamed tracked changes under the name given for its side */
+    const labelled = async (bytes: Uint8Array): Promise<ParsedDocFull | null> => {
+      const label = request.mode === 'combine' ? (request.originalAuthor?.trim() ?? '') : ''
+      if (!label) return null
+      const named = await labelUnattributedRevisions(bytes, label)
+      return named.count > 0 ? parseDocx(named.bytes) : null
+    }
+    if (request.target === 'new') {
+      const side = async (s: CompareSide, original: boolean): Promise<ParsedDocFull | null> => {
+        const bytes = s.kind === 'file' ? s.bytes : await ctx.currentDocBytes()
+        if (!bytes) return null
+        const renamed = original ? await labelled(bytes) : null
+        return renamed ?? (s.kind === 'file' ? s.parsed : parseDocx(bytes))
+      }
+      const original = await side(request.original, true)
+      const revised = await side(request.revised, false)
+      if (!original || !revised) return
+      const { bytes, summary } = await compareDocuments(original, revised, {
+        author: request.author,
+        date: revisionDateNow(),
+        granularity: request.granularity,
+        settings: request.settings,
+        keepRevisions: request.mode === 'combine',
+      })
+      const changes =
+        summary.insertions +
+        summary.deletions +
+        summary.formatChanges +
+        summary.moves +
+        summary.carried
+      const left = summary.skipped > 0 ? ` ${t('appCombineSkipped', { n: summary.skipped })}` : ''
+      if (changes === 0) {
+        ctx.setStatus(t('appCompareNoDifference') + left)
+        return
+      }
+      await window.desktop.openResultTab(bytes)
+      ctx.setStatus(
+        t('appCompareOpened', {
+          ins: summary.insertions,
+          del: summary.deletions,
+          fmt: summary.formatChanges,
+          moves: summary.moves,
+          author: request.author,
+        }) + left,
+      )
+      return
+    }
+    const editor = ctx.editor
+    if (!ctx.doc || !editor || other.kind !== 'file') return
+    if (other === request.original) {
+      const renamed = await labelled(other.bytes)
+      if (renamed) other = { ...other, parsed: renamed }
+    }
+    const styles = ctx.doc.parsed.styles
+    const summary = combineDocuments(
+      editor,
+      blocksToPmDoc(other.parsed.blocks, readSections(other.parsed), pmDocOptions(other.parsed))
+        .content ?? [],
+      {
+        author: request.author,
+        date: revisionDateNow(),
+        hasStyle: (id) => styles.has(id),
+        granularity: request.granularity,
+        ignore: {
+          case: !request.settings.caseChanges,
+          whitespace: !request.settings.whiteSpace,
+        },
+        tables: request.settings.tables,
+        formatting: request.settings.formatting,
+        moves: request.settings.moves,
+        openIsRevised: request.target === 'revised',
+        keepRevisions: request.mode === 'combine',
+      },
+    )
+    if (summary.blocked) return
+    if (!summary.related) {
+      ctx.setStatus(t('appCombineUnrelated', { name }))
+      return
+    }
+    const changed =
+      summary.insertions +
+        summary.deletions +
+        summary.formatChanges +
+        summary.moves +
+        (summary.carried ?? 0) >
+      0
+    if (changed) {
+      ctx.dirtyRef.current = true
+      ctx.showAllMarkup()
+    }
+    const left =
+      (summary.moves > 0 ? ` ${t('appCombineMoved', { n: summary.moves })}` : '') +
+      (summary.skipped > 0 ? ` ${t('appCombineSkipped', { n: summary.skipped })}` : '')
+    ctx.setStatus(
+      (changed
+        ? t('appCombineDone', {
+            name,
+            ins: summary.insertions,
+            del: summary.deletions,
+            fmt: summary.formatChanges,
+            author: request.author,
+          })
+        : t('appCombineSame', { name })) + left,
+    )
+  } catch (err) {
+    ctx.setStatus(t(failed, { error: String(err) }))
   }
 }
 

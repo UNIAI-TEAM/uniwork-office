@@ -227,7 +227,7 @@ describe('partial broadcast fallback', () => {
     const recoveryLoad = deferred<RenderSlide[] | null>()
     let subscribeCount = 0
     let recoveryFetches = 0
-    const getTransition = vi.fn(async () => 'none' as const)
+    const getTransitionInfo = vi.fn(async () => ({ kind: 'none' as const }))
 
     Object.assign(window, {
       slidesApi: {
@@ -255,7 +255,8 @@ describe('partial broadcast fallback', () => {
         onLanguageChanged: vi.fn(() => () => {}),
         audienceReady: vi.fn(async () => null),
         audienceNav: vi.fn(),
-        getTransition,
+        getTransitionInfo,
+        getShowSetup: vi.fn(async () => null),
         getAnimations: vi.fn(async () => []),
         getShapeKeys: vi.fn(async () => []),
       },
@@ -295,7 +296,7 @@ describe('partial broadcast fallback', () => {
       ])
       await Promise.resolve()
     })
-    expect(getTransition).toHaveBeenCalledTimes(2)
+    expect(getTransitionInfo).toHaveBeenCalledTimes(2)
 
     await act(async () => {
       root.unmount()
@@ -343,7 +344,8 @@ describe('audience startup snapshots', () => {
           ended: false,
           black: false,
         }),
-        getTransition: async () => 'none',
+        getTransitionInfo: async () => ({ kind: 'none' }),
+        getShowSetup: async () => null,
         getAnimations: async () => [],
         getShapeKeys: async () => [],
       },

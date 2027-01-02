@@ -654,6 +654,24 @@ describe('a lost comment and its older version (UNI-2033)', () => {
   })
 })
 
+describe('rows removed while the server comments are on (UNI-3062)', () => {
+  const removeRow = () =>
+    serverAnchorStore.applyStructuralOp('sheet-2', { kind: 'remove-rows', index: 9, count: 1 })
+
+  it('are counted only while the surface is up, whatever version an earlier file left', async () => {
+    const before = serverAnchorStore.removals
+    await mount(fakeServer())
+    removeRow()
+    expect(serverAnchorStore.removals).toBe(before + 1)
+
+    act(() => root.unmount())
+    root = createRoot(el)
+    serverAnchorStore.reset()
+    removeRow()
+    expect(serverAnchorStore.removals).toBe(before + 1)
+  })
+})
+
 describe('local file -> old behaviour', () => {
   it('no window.uniworkComments: today’s threaded-comments pane, no comments call', async () => {
     await mount(null)

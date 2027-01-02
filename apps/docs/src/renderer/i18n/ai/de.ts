@@ -37,6 +37,9 @@ export const de = {
   aiAskSendNow: 'Jetzt senden',
   aiAskQueue: 'Zur Warteschlange',
   aiAskUpdate: 'Aktualisieren',
+  aiAskPolish: 'Überarbeiten',
+  aiAskShorten: 'Kürzen',
+  aiAskExpand: 'Ausbauen',
   aiChipPolish: 'Diese Passage überarbeiten',
   aiChipShorten: 'Diese Passage kürzen',
   aiChipExpand: 'Diese Passage ausbauen',
@@ -136,6 +139,7 @@ export const de = {
   aiImagesSendFailed:
     'Bildanhänge konnten nicht gelesen werden; diese Nachricht wurde ohne Bilder gesendet',
   aiImageReadFail: '{name}: Lesen fehlgeschlagen',
+  aiMindNoPictures: 'Mind kann an eine Frage angehängte Bilder noch nicht lesen.',
   aiTooManyImages: 'Höchstens {max} Bilder pro Nachricht; überzählige wurden ignoriert',
   aiUnknownError: 'Unbekannter Fehler',
   aiTimeoutError:

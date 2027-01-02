@@ -1361,6 +1361,8 @@ export function Home({ active = true }: { active?: boolean } = {}) {
   const uniworkAccountRef = useRef<string | null>(null)
   // UNI-3045: whose downloads the result bar names
   const downloadsOwnerRef = useRef<{ account: string; org: string } | null>(null)
+  // UNI-3045: steps up when that owner changes, by id: a dialog opened for the old one closes
+  const [ownerEpoch, setOwnerEpoch] = useState(0)
   // the signed-in organization, shown under the wordmark ('' = the edition label)
   const [orgName, setOrgName] = useState('')
   // single source of account state: AccountEntry reports every change (initial
@@ -1387,7 +1389,10 @@ export function Home({ active = true }: { active?: boolean } = {}) {
       const same = before?.account === account
       const org = s.org?.id ?? (same ? before.org : '')
       // its lines name files: not for the next account or organization
-      if (before && (!same || (before.org !== '' && before.org !== org))) resetZipDownloadStore()
+      if (before && (!same || (before.org !== '' && before.org !== org))) {
+        resetZipDownloadStore()
+        setOwnerEpoch((n) => n + 1)
+      }
       downloadsOwnerRef.current = { account, org }
     }
     // the cached profile still names the user while UniWork is unreachable
@@ -3828,6 +3833,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             organizationName={orgName}
             viewerName={accountName || undefined}
             viewerId={recentsAccount || undefined}
+            ownerEpoch={ownerEpoch}
             homeActive={active}
             initialFolderId={activeUwFolderId}
             initialSubView={activeUwSubView}

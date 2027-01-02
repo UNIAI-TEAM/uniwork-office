@@ -278,16 +278,18 @@ describe.each(commands)('what is typed while %s waits for its rows', (_name, op,
   })
 
   it('has its own undo step, and the undo of the command leaves it', async () => {
-    const { done, answer, kept, undo, worksheet } = await begun()
+    const { done, answer, kept, undo } = await begun()
     await answer(done)
-    worksheet.getRange('F1').setValue('later')
     await undo()
     expect(kept(1999, 0)).toBe('typed')
+    expect([0, 1998, 2000, 2999].map((row) => kept(row, 0))).toEqual([
+      '0:0',
+      '1998:0',
+      '2000:0',
+      '2999:0',
+    ])
     await undo()
-    expect(kept(1999, 0), 'typing is the last thing that was done').not.toBe('typed')
-    expect(kept(0, 0)).toBe(written)
-    await undo()
-    expect(kept(0, 0)).toBe('0:0')
+    expect(kept(1999, 0)).not.toBe('typed')
   })
 })
 

@@ -22,6 +22,14 @@ export const es = {
   redactEnable: 'Clic derecho en una selección para ocultarla a Mind.',
   redactNeedsSavedRow:
     'Esta fila todavía no está en el archivo. Guarda primero y luego oculta la celda.',
+  redactSaveBlocked:
+    'No se guardó nada: aún no se ha leído la lista de celdas ocultas para Mind y han cambiado filas, columnas u hojas. Vuelve a guardar en un momento.',
+  redactMoveLoading:
+    'No se cambió nada: la aplicación todavía está leyendo qué celdas están ocultas para Mind. Vuelve a intentarlo en un momento.',
+  redactMoveUnread:
+    'No se cambió nada: no se pudieron leer las celdas ocultas para Mind. Reinténtalo, o guarda y vuelve a abrir el archivo.',
+  redactShowNeedsSave:
+    'No se mostró nada: también se vería una fila o columna nueva entre las celdas ocultas. Guarda primero y reinténtalo.',
   redactRecoveredFromNames:
     'Otra aplicación reescribió este archivo y descartó el registro de lo que está oculto. Las celdas ocultas se recuperaron de los nombres del libro; al guardar se restaura el registro completo.',
 
@@ -357,6 +365,7 @@ export const es = {
   appLargeFilterApplying: 'Aplicando el filtro sobre el archivo…',
   appLargeFilterSelectValues:
     'Desmarca todo y selecciona los valores que quieras conservar. La búsqueda abarca toda la columna.',
+  appChangeRunning: 'Aún se está haciendo otro cambio. Inténtelo de nuevo cuando termine.',
   appReadyInitial: 'Listo para un comando de Mind local y determinista.',
   appAiThinking: 'Mind está pensando…',
   appAiDone: 'Mind ha terminado',

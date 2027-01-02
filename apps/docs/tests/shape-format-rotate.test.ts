@@ -180,9 +180,9 @@ describe('the Shape Format outline-weight picker', () => {
     const pos = selectShape(editor)
     const { container, root } = mountRibbon(editor)
 
-    // a fresh shape carries no explicit width: Word's own default applies
-    expect(boxOf(editor, pos).borderWidthPx).toBeUndefined()
-    expect(computeFormatState(editor).shapeBorderWidthPx).toBeNull()
+    // a fresh shape states the 1 pt outline it is saved with
+    expect(boxOf(editor, pos).borderWidthPx).toBe(1.33)
+    expect(computeFormatState(editor).shapeBorderWidthPx).toBe(1.33)
 
     const weights: Array<[string, number]> = [
       ['0.25', 0.33],
@@ -211,19 +211,18 @@ describe('the Shape Format outline-weight picker', () => {
     const pos = selectShape(editor)
     const { container, root, render } = mountRibbon(editor)
 
-    // no explicit width: the trigger names the control instead of reading blank
-    const valSpan = container.querySelector('.rb-wrap-dd .gs-dd-value')
-    expect(valSpan?.textContent).toBe(t('ribbonShapeOutlineWeight'))
-    expect(valSpan?.getAttribute('title')).toBe(t('ribbonShapeOutlineWeight'))
+    expect(container.querySelector('.rb-wrap-dd .gs-dd-value')?.textContent).toBe(
+      t('ribbonPtValue', { n: '1' }),
+    )
 
     pickDropdown(container, tipped(container, 'ribbonShapeOutlineWeight'), '1.5')
     expect(boxOf(editor, pos).borderWidthPx).toBe(2)
 
     // the ribbon is fed by computeFormatState: re-render and it reads 1.5 pt
     render()
-    const updatedVal = container.querySelector('.rb-wrap-dd .gs-dd-value')
-    expect(updatedVal?.textContent).toBe(t('ribbonPtValue', { n: '1.5' }))
-    expect(updatedVal?.getAttribute('title')).toBe(t('ribbonPtValue', { n: '1.5' }))
+    expect(container.querySelector('.rb-wrap-dd .gs-dd-value')?.textContent).toBe(
+      t('ribbonPtValue', { n: '1.5' }),
+    )
 
     act(() => root.unmount())
     container.remove()

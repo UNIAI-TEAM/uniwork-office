@@ -1,7 +1,7 @@
 /**
  * The Keyboard Shortcuts sheet: renders the registry grouped with this
- * platform's and surface's keys, filters as you type, and closes on Escape /
- * backdrop like the other modals.
+ * platform's and surface's keys, filters as you type, and closes on Escape,
+ * not on a press outside, like the other modals.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { createElement, act } from 'react'
@@ -79,7 +79,7 @@ describe('ShortcutsDialog', () => {
     }
   })
 
-  it('closes on Escape and on a backdrop click', () => {
+  it('closes on Escape and stays open on a press outside', () => {
     const onClose = vi.fn()
     const view = render(onClose)
     const backdrop = view.container.querySelector<HTMLElement>('.modal-backdrop')!
@@ -92,7 +92,7 @@ describe('ShortcutsDialog', () => {
     act(() => {
       backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     })
-    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onClose).toHaveBeenCalledTimes(1)
     view.unmount()
   })
 })

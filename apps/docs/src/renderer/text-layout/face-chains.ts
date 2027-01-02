@@ -19,6 +19,8 @@ import {
 export const CJK_SERIF = 'Noto Serif CJK SC'
 export const CJK_SANS = 'Noto Sans CJK SC'
 export const BOX = 'GenOffice Box Drawing'
+/** fonts.css: the system Symbol font, for the characters it has Unicode codes for */
+export const SYMBOL_LOCAL = 'UniWork Symbol'
 // KR tail: hangul a Japanese face cannot draw is Word's per-glyph fallback, Malgun
 // Gothic or Batang at 1em (probes 2026-09-30, 2026-11-03); without it Chromium's
 // system fallback packs the syllables at 0.865em
@@ -184,6 +186,12 @@ export const FACE_CHAIN_RULES: ChainRule[] = [
   {
     id: 'segoe-ui',
     when: (f) => SEGOE_UI_TEXT_RE.test(f),
+    chain: () => [['Segoe UI GO', 'Noto Sans CJK GO', 'GenOffice PUA Blank'], 'sans-serif'],
+  },
+  // Segoe UI Emoji's Latin glyphs carry Segoe UI's advances (cloud files, hmtx equal over Basic Latin)
+  {
+    id: 'segoe-ui-emoji',
+    when: (f) => f === 'segoe ui emoji',
     chain: () => [['Segoe UI GO', 'Noto Sans CJK GO', 'GenOffice PUA Blank'], 'sans-serif'],
   },
   {
@@ -384,11 +392,14 @@ export const FACE_CHAIN_RULES: ChainRule[] = [
       }
       // MS Gothic family renders real in Word (half-width mono Latin / proportional kana); the
       // range-limited aliases reproduce those advances. MS Mincho (Word probe 2026-09-17: real
-      // MS-Mincho, digits 0.5em, fullwidth colon 1em) shares the fixed-pitch Latin alias
+      // MS-Mincho, digits 0.5em, fullwidth colon 1em) shares the fixed-pitch Latin alias;
+      // MS PMincho has its own proportional Latin and kana
       const msGothic = /^ms (ui )?(p)?(gothic|\u30b4\u30b7\u30c3\u30af)$/i.exec(nfkc.trim())
-      const msMincho = /^ms (mincho|\u660e\u671d)$/i.test(nfkc.trim())
+      const msMincho = /^ms (p)?(mincho|\u660e\u671d)$/i.exec(nfkc.trim())
       const msAlias = msMincho
-        ? ['MS Mincho GO']
+        ? msMincho[1]
+          ? ['MS PMincho GO', 'MS PMincho JA GO']
+          : ['MS Mincho GO']
         : !msGothic
           ? []
           : msGothic[1]

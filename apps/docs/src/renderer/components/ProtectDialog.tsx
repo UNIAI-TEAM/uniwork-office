@@ -21,6 +21,7 @@ import {
 import { useI18n } from '../i18n/locale'
 import { AppOnlyNote } from './AppOnlyNote'
 import { FieldError, PasswordInput } from './PasswordInput'
+import { isSubmitEnter, useModalKeys } from './modal-keys'
 import { cap } from '../capabilities'
 
 /** every field: undefined = unchanged; null = remove; value = set */
@@ -170,15 +171,19 @@ export function ProtectDialog({
     }
   }
 
+  // OK is already hashing the password and will apply: too late to cancel
+  const keys = useModalKeys(() => {
+    if (!busy) onCancel()
+  })
   const onEnter = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') void submit()
+    if (isSubmitEnter(e)) void submit()
   }
   const clearError = () => setErrorKey('')
 
   const mismatch = errorKey === 'appEncMismatch'
 
   return (
-    <div className="modal-backdrop">
+    <div className="modal-backdrop" ref={keys.ref} onKeyDown={keys.onKeyDown}>
       <div className="modal protect-dialog gs-form">
         <h2>{t('appProtectTitle')}</h2>
         <p className="modal-desc">

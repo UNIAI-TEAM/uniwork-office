@@ -954,7 +954,12 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   font-weight: 600;
 }
 
-.uw-lock-title:focus-visible {
+/* tabindex -1: only code focuses it, so the frame is the keyboard's alone (UniworkLockPanel.tsx) */
+.uw-lock-title:focus {
+  outline: none;
+}
+
+.uw-lock-title[data-uw-keyboard]:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -969,6 +974,28 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .uw-lock-action {
   min-width: 24px;
   min-height: 24px;
+}
+
+/* the dialogs' primary, as the folder picker's confirm: home.css redefines .btn-primary dark later */
+.uw-lock-panel .uw-lock-action {
+  border-radius: 8px;
+  background: var(--color-dialog-primary);
+  color: var(--color-dialog-primary-text);
+}
+
+.uw-lock-panel .uw-lock-action:hover:not([aria-disabled='true']) {
+  background: var(--color-dialog-primary-hover);
+}
+
+/* no glow of .btn-primary; a focused button keeps its shadow, which is its ring */
+.uw-lock-panel .uw-lock-action:not(:focus-visible),
+.uw-lock-panel .uw-lock-action:hover:not(:focus-visible):not([aria-disabled='true']) {
+  box-shadow: none;
+}
+/* the ring stays under the mouse: home.css's hover shadow outweighs .btn:focus-visible */
+.uw-lock-panel .uw-lock-action:focus-visible,
+.uw-lock-panel .uw-lock-action:focus-visible:hover:not([aria-disabled='true']) {
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .uw-lock-action[aria-disabled='true'] {

@@ -27,6 +27,7 @@ import { chainOcrEngines, chainOcrEnginesAsync, ocrFallbackReason } from '../src
 import { resolveLocalOcrEngine } from '../src/ocr-local'
 import { createTesseractOcrEngine, createTesseractOcrEngineAsync } from '../src/ocr-tesseract'
 import { loadPdfium } from './helpers/wasm'
+import { picturesOf } from './helpers/pictures'
 
 // each helper run is a child process starting WASM: 1-5 s, more on a loaded CI box
 vi.setConfig({ testTimeout: 60_000 })
@@ -599,7 +600,7 @@ describe('a page the vie model cannot read keeps its scan bitmap (tryOcrScannedP
       })
       expect(result.pageResults[0]!.status).toBe('scanned')
       const parsed = await parseDocx(result.docx)
-      expect(parsed.blocks.filter((b) => b.type === 'image')).toHaveLength(1)
+      expect(picturesOf(parsed.blocks)).toHaveLength(1)
     }
   }, 60_000)
 
@@ -687,6 +688,6 @@ describe('scanned Vietnamese PDF through the local engine chain', () => {
     for (const phrase of ['Cộng hòa xã hội', 'Độc lập', 'kỹ sư trưởng', 'Đà Nẵng']) {
       expect(text, phrase).toContain(phrase)
     }
-    expect(parsed.blocks.filter((b) => b.type === 'image')).toHaveLength(0)
+    expect(picturesOf(parsed.blocks)).toHaveLength(0)
   }, 60_000)
 })

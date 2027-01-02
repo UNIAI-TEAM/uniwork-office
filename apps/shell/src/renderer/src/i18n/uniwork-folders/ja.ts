@@ -44,6 +44,7 @@ export const ja = {
     'フォルダ内の項目が多すぎるため、一度にごみ箱へ移動できません。先に中身を分けて削除してください。',
   ufTrashImpactError: 'フォルダの中身を数えられませんでした。削除する前にもう一度お試しください。',
   ufFolderGone: 'このフォルダーはもうここにありません。',
+  ufFolderShelved: 'このフォルダーはアーカイブされており、読み取り専用です。',
   ufFolderNoAccess: 'このフォルダーへのアクセス権がなくなりました。',
   ufNoPermission: 'このフォルダーを変更する権限がありません。',
   ufEmptyFolder: 'このフォルダーは空です',

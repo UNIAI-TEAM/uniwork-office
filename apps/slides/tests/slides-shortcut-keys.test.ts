@@ -304,10 +304,22 @@ describe('other table keys', () => {
     [WIN, 'ArrowRight', 15],
     [WIN, 'ArrowLeft', -15],
     [MAC, 'ArrowLeft', -15],
-  ])('%s: Alt+%s rotates the selection %s°', (p, k, deg) => {
-    const ctx = makeCtx({ selectedIds: ['s1'] })
+  ])('%s: Alt+%s rotates the selection %s° about its centre', (p, k, deg) => {
+    const onTransform = vi.fn()
+    const box = { x: 10, y: 20, w: 100, h: 50, rotationDeg: 0 }
+    const ctx = makeCtx({
+      selectedIds: ['s1'],
+      findNodeCtx: () => ({ node: { type: 'shape', box } }),
+      onTransform,
+    })
     press(ctx, k, { altKey: true }, p)
-    expect(arrangeActions.rotateSelected).toHaveBeenCalledWith(ctx, deg)
+    // the box is the unrotated frame: only the angle changes
+    expect(onTransform).toHaveBeenCalledWith(
+      's1',
+      { ...box, rotationDeg: (deg + 360) % 360 },
+      undefined,
+      undefined,
+    )
   })
 
   it.each([

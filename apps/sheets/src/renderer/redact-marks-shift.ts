@@ -1,5 +1,7 @@
 import type { CellMark } from './ai/redact'
-import { fileRangeToScreenRange } from './view-transform'
+import { markPieces } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import type { MarkKey } from './redact-actions'
+import { screenRangeToFileRange, screenRangeToFileRanges } from './view-transform'
 import type { StructuralJournalOp } from './edit-journal'
 
 /**
@@ -16,17 +18,33 @@ import type { StructuralJournalOp } from './edit-journal'
  * so the marks are replayed through the same stream rather than watched for.
  *
  * A mark whose rows or columns were all deleted is dropped: the value it
- * withheld is gone. One that lost some of them keeps covering the rest.
+ * withheld is gone. One that lost some of them keeps covering the rest. One
+ * with rows moved out of it, or into it, comes in pieces (see `markPieces`).
  */
 export function shiftMarksThroughOps(
   marks: readonly CellMark[],
   ops: readonly StructuralJournalOp[],
 ): CellMark[] {
   if (!ops.some((op) => 'index' in op)) return [...marks]
-  return marks.flatMap((mark) => {
-    const area = fileRangeToScreenRange(ops, mark)
-    return area === null ? [] : [{ ...mark, ...area }]
-  })
+  return marks.flatMap((mark) => markPieces(mark, ops).map((area) => ({ ...mark, ...area })))
+}
+
+/**
+ * The cells of the file behind a selection: one rectangle when it shows nothing
+ * but the selection, else the exact pieces. Rows and columns that are not in
+ * the file yet are left out.
+ */
+export function areaInFile(onScreen: MarkKey, ops: readonly StructuralJournalOp[]): MarkKey[] {
+  const whole = screenRangeToFileRange(ops, onScreen)
+  if (whole === null) return []
+  const fits = markPieces(whole, ops).every(
+    (piece) =>
+      piece.startRow >= onScreen.startRow &&
+      piece.endRow <= onScreen.endRow &&
+      piece.startColumn >= onScreen.startColumn &&
+      piece.endColumn <= onScreen.endColumn,
+  )
+  return fits ? [whole] : screenRangeToFileRanges(ops, onScreen)
 }
 
 /** True when any op would move a mark, so a caller can refuse instead of shifting. */

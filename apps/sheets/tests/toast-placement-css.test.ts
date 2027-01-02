@@ -19,6 +19,11 @@ describe('toast placement (UNI-2118)', () => {
     expect(rule('.app-toast')).toContain('left: 50%')
   })
 
+  it('wraps an error in a narrow window: what to do stands at its end (UNI-3062)', () => {
+    expect(rule('.app-toast.error')).toContain('white-space: normal')
+    expect(rule('.app-toast.error')).toContain('width: max-content')
+  })
+
   // Univer's footer (the 36px sheet tab strip inside #univer-container) sits above the status bar
   // and does not follow --ui-scale; the status bar is 24px and does. The toast must clear both.
   const bottomAt = (scale: number) => {

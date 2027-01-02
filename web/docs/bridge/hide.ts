@@ -23,7 +23,7 @@
  * | Recovery / autosave | writeRecoveryCopy, getAutoSaveDefault, onAutoSaveDefaultChanged                              | {ok:false}, {on:false}, disposer    |
  * | Tabs / chrome       | openNewTab, listDocsTabs, focusDocsTab, onTeardown, onChromePressed, respellKick             | void, [], void, disposer, disposer  |
  * | Menu / close guard  | onMenuCommand, onCloseCheck, onCloseSaveRequest, reportCloseCheck, reportCloseSaveResult,    | disposer / void                     |
- * |                     | reportViewMenuState                                                                          |                                     |
+ * |                     | reportViewMenuState, reportHistoryNames                                                      |                                     |
  * | Launch / headless   | consumeNewBlankDoc, consumeAiDocContent, consumeAiPreset, onAiPreset, consumeHeadlessExport, | false / null / disposer / void      |
  * |                     | headlessExportDone, createDocument, convertAltChunkHtml                                      |                                     |
  * | Shell drag-drop     | getPathForFile                                                                               | '' (no OS path in a browser)        |
@@ -48,6 +48,7 @@ import type { Capabilities } from '../protocol/types'
  * | capability      | hides (renderer entry)                                              |
  * |-----------------|---------------------------------------------------------------------|
  * | zotero          | References tab > Zotero group (4 buttons)                           |
+ * | linkSources     | Edit > Links > Update Now, Change Source, Open Source (local files) |
  * | mailMerge       | Mailings tab (local data source dialog, per-record folder output)   |
  * | docPassword     | Protect dialog > open-password + confirm fields                     |
  * | tabs            | View > Window > New Tab, Switch Tabs                                |
@@ -75,11 +76,14 @@ type WebCapabilities = Readonly<Required<Omit<DesktopCapabilities, 'saveChrome'>
 export const webCapabilities: WebCapabilities = Object.freeze({
   platform: 'web',
   zotero: false,
+  linkSources: false,
+  resultTabs: false,
   mailMerge: false,
   docPassword: false,
   tabs: false,
   autoSaveToDisk: false,
   ai: false,
+  mindDocument: false,
   webSearch: false,
   imageSearch: false,
   imageGeneration: false,
@@ -151,6 +155,11 @@ export default {
 
   // ---- document passwords / ECMA-376 encryption (main-process crypto) ------
   openDocxDecrypt: async () => ({ ok: false as const, reason: 'unsupported' as const }),
+  // Edit > Links: the files a link names are local ones, out of a frame's reach
+  openResultTab: async () => {},
+  pickLinkFile: async () => null,
+  readLinkSource: async () => ({ ok: false as const, reason: 'unsupported' as const }),
+  openLinkSource: async () => false,
   // ok:false => renderer does NOT mark the doc encrypted (App.tsx:1835), so the
   // UI never claims a password that will not be applied on save
   setDocPassword: async () => ({ ok: false }),
@@ -179,6 +188,7 @@ export default {
   reportCloseCheck: () => {},
   reportCloseSaveResult: () => {},
   reportViewMenuState: () => {},
+  reportHistoryNames: () => {},
 
   // ---- launch handshakes, headless export, AI create_document --------------
   consumeNewBlankDoc: async () => false,

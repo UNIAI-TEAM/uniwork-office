@@ -30,6 +30,8 @@ const runScope = vi.hoisted(() => ({ last: undefined as unknown }))
 vi.hoisted(() => {
   Object.assign(globalThis, { Path2D: class {} })
 })
+// the stand-in grid has no cell editor, so none is open
+vi.mock('../src/renderer/cell-edit-commit', () => ({ cellEditorInPlace: () => null }))
 vi.mock('../src/renderer/create-univer', async () => {
   const { anything } = await import('./helpers/anything')
   return { createUniver: () => ({ univer: anything(), univerAPI: anything() }) }
@@ -831,6 +833,38 @@ describe('a run of Sheets when another workbook is opened', () => {
       await heldSettle()
       expect(agentRuns).toEqual([])
       expect(at.saved).toEqual([])
+    }))
+
+  it('a change still on its way does not save the other document it was saved as', () =>
+    on(async (world) => {
+      const applied = held<{ ok: boolean }>()
+      journal.saves = 0
+      localStorage.setItem('ai-sheets-auto-save', '1')
+      // a web frame: every path is a document of its own
+      const at = await saving(world, two(), chats, {}, { mindKey: (path: string) => path })
+      plans.apply = applied.promise
+      try {
+        await at.act('open')
+        await at.app.hand('asked in A')
+        await act(async () => {
+          void callAgentTool('propose_operations', {
+            summary: 'x',
+            operations: [{ op: 'set_cell', sheetId: 's', address: 'A1', value: 1 }],
+          })
+        })
+        await at.answered()
+        await at.act('save-as')
+        const saves = journal.saves
+        journal.size = 1
+        await act(async () => applied.give({ ok: true }))
+        await heldSettle()
+        expect(journal.saves).toBe(saves)
+        expect(at.app.container.querySelector('.ai-stop-btn'), 'the copy is free').toBeNull()
+      } finally {
+        plans.apply = null
+        journal.size = 0
+        localStorage.removeItem('ai-sheets-auto-save')
+      }
     }))
 
   it('a change still on its way into the first one does not save the second', () =>

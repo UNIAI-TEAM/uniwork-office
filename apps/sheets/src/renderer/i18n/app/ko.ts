@@ -22,6 +22,14 @@ export const ko = {
   redactEnable: '선택한 부분을 오른쪽 클릭해 Mind에서 숨깁니다.',
   redactNeedsSavedRow:
     '이 행은 아직 파일에 저장되지 않았습니다. 먼저 저장한 다음 셀을 숨겨 주세요.',
+  redactSaveBlocked:
+    '저장되지 않았습니다. Mind에 숨긴 셀 목록을 아직 읽지 못했는데 행, 열 또는 시트가 변경되었습니다. 잠시 후 다시 저장해 주세요.',
+  redactMoveLoading:
+    '변경된 내용이 없습니다. Mind에 숨긴 셀을 아직 읽고 있습니다. 잠시 후 다시 시도해 주세요.',
+  redactMoveUnread:
+    '변경된 내용이 없습니다. Mind에 숨긴 셀을 읽지 못했습니다. 다시 시도하거나, 저장한 뒤 파일을 다시 열어 주세요.',
+  redactShowNeedsSave:
+    '표시된 셀이 없습니다. 숨긴 셀 사이의 새 행이나 열도 함께 표시됩니다. 먼저 저장한 다음 다시 시도해 주세요.',
   redactRecoveredFromNames:
     '다른 앱이 이 파일을 다시 저장하며 숨겨진 내용을 기록한 부품이 사라졌습니다. 숨겨진 셀은 통합 문서의 이름에서 복구되었습니다. 저장하면 전체 기록이 다시 기록됩니다.',
 
@@ -340,6 +348,7 @@ export const ko = {
   appLargeFilterApplying: '파일에 필터를 적용하는 중…',
   appLargeFilterSelectValues:
     '전체 선택을 해제한 뒤 유지할 값을 선택하세요. 검색은 열 전체에 적용됩니다.',
+  appChangeRunning: '다른 변경을 적용하는 중입니다. 끝난 뒤 다시 시도하세요.',
   appReadyInitial: '준비 완료 — 로컬 결정적 Mind 명령을 사용할 수 있습니다.',
   appAiThinking: 'Mind가 생각하는 중…',
   appAiDone: 'Mind가 완료되었습니다',

@@ -18,6 +18,7 @@ import type { createUniver } from './create-univer'
 import type { EditJournal } from './edit-journal'
 import type { SharedFormulaLookup } from './shared-formula-index'
 import type { SheetOutlineState } from './outline-model'
+import { openUndoBatch, type UndoService } from './undo-batch'
 import { netAxisDelta } from './view-transform'
 
 export type UniverRuntime = ReturnType<typeof createUniver>
@@ -300,116 +301,6 @@ export function onJournalSuppressionChange(listener: (active: boolean) => void):
 /// The apply path surfaces a "too large to undo" notice instead.
 export const AI_UNDO_CELL_BUDGET = 100_000
 
-/// Raised around an AI plan apply. Batching merges each command's small item
-/// into the stack-top entry, so the budget must be tracked cumulatively over
-/// the activation; `dropped` reports the batch entry was discarded.
-export const aiBulkUndoGate: {
-  active: boolean
-  dropped: boolean
-  cells: number
-  pushed: number
-  /** the workbook the activation edits */
-  unitId: string | null
-  /** that workbook's stack entry the activation's commands merge into */
-  entry: object | null
-} = { active: false, dropped: false, cells: 0, pushed: 0, unitId: null, entry: null }
-
-/**
- * What a person writes after a bulk command was given and before it is through. The
- * command waits for rows of the file; a cell written meanwhile is newer than the
- * command, which leaves it alone.
- */
-export class LateCells {
-  private readonly sheets = new Map<string, Map<number, Set<number>>>()
-
-  add(sheetId: string, row: number, column: number): void {
-    const rows = this.sheets.get(sheetId) ?? new Map<number, Set<number>>()
-    this.sheets.set(sheetId, rows.set(row, (rows.get(row) ?? new Set<number>()).add(column)))
-  }
-
-  touches(sheetId: string, area: IRange): boolean {
-    const [whole] = this.around(sheetId, area)
-    return whole !== area
-  }
-
-  /** `area` itself, or the rectangles that are left of it without those cells. */
-  around(sheetId: string, area: IRange): IRange[] {
-    const rows = [...(this.sheets.get(sheetId) ?? [])]
-      .filter(([row]) => row >= area.startRow && row <= area.endRow)
-      .map(([row, columns]) => ({
-        row,
-        columns: [...columns]
-          .filter((column) => column >= area.startColumn && column <= area.endColumn)
-          .sort((a, b) => a - b),
-      }))
-      .filter(({ columns }) => columns.length > 0)
-      .sort((a, b) => a.row - b.row)
-    if (rows.length === 0) return [area]
-    const left: IRange[] = []
-    const add = (part: Partial<IRange>): void => {
-      const rect = { ...area, ...part }
-      if (rect.startRow <= rect.endRow && rect.startColumn <= rect.endColumn) left.push(rect)
-    }
-    let next = area.startRow
-    for (let at = 0; at < rows.length;) {
-      const { row: startRow, columns } = rows[at]!
-      let endRow = startRow
-      // a block that was pasted: its rows go together
-      for (at += 1; rows[at]?.row === endRow + 1; at += 1, endRow += 1) {
-        if (rows[at]!.columns.join() !== columns.join()) break
-      }
-      add({ startRow: next, endRow: startRow - 1 })
-      let startColumn = area.startColumn
-      for (const column of columns) {
-        add({ startRow, endRow, startColumn, endColumn: column - 1 })
-        startColumn = column + 1
-      }
-      add({ startRow, endRow, startColumn })
-      next = endRow + 1
-    }
-    add({ startRow: next })
-    return left
-  }
-}
-
-/** The commands that were given and are not through: each hears of what is written meanwhile. */
-export const lateCells = new Set<LateCells>()
-
-/** The running command waits: what is done now is the person's, with an undo step of its own. */
-const bulkWait = { active: false, steps: [] as (() => void)[] }
-
-export async function whileBulkWaits<T>(wait: Promise<T>): Promise<T> {
-  bulkWait.active = true
-  try {
-    return await wait
-  } finally {
-    bulkWait.active = false
-  }
-}
-
-/** Once the command's own undo step is closed: the steps of what was done meanwhile follow it. */
-export function pushStepsDoneMeanwhile(): void {
-  for (const push of bulkWait.steps.splice(0)) push()
-}
-
-function noteLateCells(item: UndoRedoItemLike): void {
-  if (lateCells.size === 0) return
-  for (const { params } of item.redoMutations ?? []) {
-    const { subUnitId, cellValue } = (params ?? {}) as {
-      subUnitId?: string
-      cellValue?: Record<number, Record<number, object | null> | undefined>
-    }
-    if (subUnitId === undefined || !cellValue) continue
-    for (const [row, cells] of Object.entries(cellValue)) {
-      for (const [column, cell] of Object.entries(cells ?? {})) {
-        // a colour or a border alone is no content
-        if (cell && !('v' in cell || 'f' in cell || 'p' in cell)) continue
-        for (const late of lateCells) late.add(subUnitId, Number(row), Number(column))
-      }
-    }
-  }
-}
-
 /// Raised around writes that must leave no undo entry while still reaching
 /// the edit journal: a Data Table substitutes its input cell many times and
 /// puts the original back itself.
@@ -472,43 +363,37 @@ export function installJournalSuppressionUndoFilter(): void {
   const originalPush = proto.pushUndoRedo
   proto.pushUndoRedo = function (this: unknown, item: UndoRedoItemLike) {
     if (journalSuppression.active || undoSuppression.active) return
-    if (!aiBulkUndoGate.active) noteLateCells(item)
-    else if (bulkWait.active) {
-      noteLateCells(item)
-      if (item.unitID === aiBulkUndoGate.unitId) {
-        bulkWait.steps.push(() => originalPush.call(this, item))
-        return
-      }
-    }
-    if (aiBulkUndoGate.active) {
-      if (aiBulkUndoGate.dropped) return
-      aiBulkUndoGate.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
-      if (aiBulkUndoGate.cells > AI_UNDO_CELL_BUDGET) {
-        aiBulkUndoGate.dropped = true
-        aiBulkUndoGate.entry = null
-        // Chunks already merged into the stack-top batch entry must go too —
+    const batch = openUndoBatch()
+    // other units push too (a cell editor's own document): only the workbook's entries count
+    if (batch && !batch.waiting && item.unitID === batch.unitId) {
+      const service = this as UndoService
+      batch.wrote = true
+      if (batch.dropped) return
+      const stack = service._getUndoStack(item.unitID)
+      // Batching merges each command's small item into the stack-top entry,
+      // so the budget is tracked cumulatively over the batch.
+      batch.cells += undoPayloadCells(item, AI_UNDO_CELL_BUDGET + 1)
+      if (batch.cells > AI_UNDO_CELL_BUDGET) {
+        batch.dropped = true
+        // Chunks already merged into the batch's entries must go too —
         // keeping them would make undo revert only part of the operation.
-        const service = this as {
-          _getUndoStack?: (unitId: string) => unknown[] | undefined
-          _getRedoStack?: (unitId: string) => unknown[] | undefined
-          _updateStatus?: () => void
+        for (const entry of batch.entries) {
+          const at = stack?.lastIndexOf(entry) ?? -1
+          if (at >= 0) stack!.splice(at, 1)
         }
-        if (aiBulkUndoGate.pushed > 0) {
-          const stack = service._getUndoStack?.(item.unitID)
-          if (Array.isArray(stack) && stack.length > 0) stack.pop()
-        }
+        batch.entries = []
         // The original push clears redo on entry; a batch dropped on its
         // first item must not leave a stale redo replayable over the change.
-        const redoStack = service._getRedoStack?.(item.unitID)
-        if (Array.isArray(redoStack)) redoStack.length = 0
-        service._updateStatus?.()
+        const redoStack = service._getRedoStack(item.unitID)
+        if (redoStack) redoStack.length = 0
+        service._updateStatus()
         return
       }
-      // other units push too (a cell editor's own document): only the workbook's entry counts
-      if (!aiBulkUndoGate.entry && item.unitID === aiBulkUndoGate.unitId) {
-        aiBulkUndoGate.entry = item
-      }
-      aiBulkUndoGate.pushed += 1
+      const last = batch.entries.at(-1)
+      const merges = last !== undefined && stack?.at(-1) === last
+      // the person's step is on top, or theirs took the batch's away: never merge into it
+      if (!merges) batch.entries.push(item)
+      service._batchingStatus.set(item.unitID, merges ? 1 : 0)
     }
     originalPush.call(this, item)
   }

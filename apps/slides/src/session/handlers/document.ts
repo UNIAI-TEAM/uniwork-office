@@ -1,4 +1,5 @@
 /** Session handlers: Links, header/footer, themes, speaker notes, comments and sections. */
+import { showDeck } from '../state'
 import {
   getElementLink,
   getRunLinks,
@@ -64,7 +65,7 @@ export const documentHandlers = {
   },
 
   'slides:get-slide-links': (ctx: HandlerContext, slideIndex: number) => {
-    const session = sessions.get(ctx.clientId)
+    const session = showDeck(ctx.clientId)
     if (!session) return []
     return getSlideLinks(session.opened, slideIndex).map(({ elementId, target }) => ({
       sourceId: elementId,
@@ -73,7 +74,7 @@ export const documentHandlers = {
   },
 
   'slides:get-run-links': (ctx: HandlerContext, slideIndex: number) => {
-    const session = sessions.get(ctx.clientId)
+    const session = showDeck(ctx.clientId)
     if (!session) return []
     return getRunLinks(session.opened, slideIndex).map(({ elementId, ...rest }) => ({
       sourceId: elementId,
@@ -108,11 +109,9 @@ export const documentHandlers = {
     return slide ? readHeaderFooter(slide) : { footer: null, slideNum: false, date: null }
   },
 
-  // Apply a theme (Design tab theme gallery): rewrite theme*.xml colors/fonts (scheme-referenced
-  // colors follow), and remap the deck's explicit srgbClr wholesale to the new theme palette
-  // (real-world decks have almost entirely explicit colors, so swapping only the theme changes
-  // nothing visually). Element resolved colors come from the parse-time inheritance chain, so
-  // after the surgery the deck reparses in memory; undo snapshots roll back as usual.
+  // Apply a theme (Design tab theme gallery): rewrite theme*.xml colors/fonts. Scheme-referenced
+  // content follows and authored colors stay, as in PowerPoint. Resolved colors come from the
+  // parse-time inheritance chain, so the deck reparses in memory afterwards.
   'slides:apply-theme': (ctx: HandlerContext, op: ApplyThemeOp) => {
     const session = sessions.get(ctx.clientId)
     if (!session) return null
@@ -132,8 +131,8 @@ export const documentHandlers = {
       session.undoStack.pop()
       return { error: r.failures?.[0]?.error ?? 'applyTheme failed' }
     }
-    const after = r.records![0]!.after as { patched: number; remapped: number }
-    if (after.patched === 0 && after.remapped === 0) {
+    const after = r.records![0]!.after as { patched: number }
+    if (after.patched === 0) {
       // Nothing matched the spec; the op only baked pending edits — not an undo step
       session.undoStack.pop()
       return null

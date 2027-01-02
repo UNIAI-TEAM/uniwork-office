@@ -35,6 +35,7 @@ import {
   resetEditLockWillQuitForTests,
   runEditLockWillQuit,
 } from '../src/main/uniwork-docs/edit-lock-quit'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 /**
  * EL-1(b) fix3 BE (UNI-1645 c) red pins: B1/B3 quit, B2 drop, A4/B5 cap,
@@ -263,6 +264,7 @@ function setup(opts: {
     reveal: vi.fn(),
     ...(opts.sleep ? { sleep: opts.sleep } : {}),
   })
+  asPressed(service)
   return { service, statuses, commits, lockCalls }
 }
 

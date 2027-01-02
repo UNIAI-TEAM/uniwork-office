@@ -21,7 +21,7 @@ import {
   toSavePivotAdds,
   type StructuralJournalOp,
 } from '../src/renderer/edit-journal'
-import { beginUndoBatch } from '../src/renderer/op-executor'
+import { beginUndoBatch } from '../src/renderer/undo-batch'
 import { heldFormulaValues } from '../src/renderer/save-actions'
 import {
   captureUndoCarry,

@@ -33,7 +33,9 @@ import type { EmbeddedFontFace } from '@genoffice/pptx-engine'
 import {
   OpentypeMetrics,
   HeuristicMetrics,
+  isWideChar,
   type FontMetricsProvider,
+  type GlyphOutline,
   type OpentypeFontLike,
   type RunStyle,
 } from '@genoffice/pptx-render'
@@ -1586,18 +1588,21 @@ export function createSystemFontMetrics(): FontMetricsProvider {
     delete next.substScript
     return next
   }
-  // Complex-script runs whose REQUESTED family resolved to a real (non-substituted)
-  // face shape and draw with that face — decks ship real Arabic fonts via Office
-  // CloudFonts/DFonts/embeds, and forcing the generic script substitute (Geeza Pro)
-  // makes every run ~20% wider than PowerPoint (prod_016). Substituted resolutions
-  // keep the script default so measuring and drawing stay on one font.
+  // Complex-script runs shape and draw with the face their family resolved to: decks ship
+  // real Arabic fonts via Office CloudFonts/DFonts/embeds, and the generic script substitute
+  // runs ~20% wider than PowerPoint. For Arabic on macOS the face that stands in for a missing
+  // one counts too (PowerPoint there draws Arabic of an unknown family in its Calibri); other
+  // scripts and platforms keep the script default for a substituted face.
   const prefFaceFor = (style: RunStyle, text: string): ShapedPrefFace | undefined => {
-    if (!complexScriptOf(text)) return undefined
+    const script = complexScriptOf(text)
+    if (!script) return undefined
     const e = resolveEntry(style)
-    if (!e || e.substituted) return undefined
+    if (!e) return undefined
+    if (e.substituted && !(script === 'arabic' && process.platform === 'darwin')) return undefined
     const { family, path, offset } = e
     return {
       family,
+      ...(classifyFamily(family) === 'serif' ? { serif: true } : {}),
       bytes: () => {
         try {
           return extractFace(readFileSync(path), offset)
@@ -1607,6 +1612,7 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       },
     }
   }
+  const outlines = new Map<string, GlyphOutline | null>()
   const provider: FontMetricsProvider = {
     metrics: (style) => inner.metrics(style),
     // Complex scripts (ligatures/contextual forms) prefer HarfBuzz shaped metrics — opentype's
@@ -1647,6 +1653,72 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       )
     },
     substituted: (style) => resolveEntry(style)?.substituted === true,
+    glyphOutline: (char, style) => {
+      const key = `${char}|${style.fontFamily}|${style.bold ? 1 : 0}`
+      let hit = outlines.get(key)
+      if (hit === undefined) {
+        hit = null
+        const upright = { ...style, italic: false }
+        // The named face first, then math faces, then whatever stands in for a missing one
+        const more = isWideChar(char.codePointAt(0) ?? 0) ? CJK_FAMILIES : MATH_FAMILIES
+        const tried = [style.fontFamily, ...more].map((fontFamily) =>
+          registry.resolve({ ...upright, fontFamily }),
+        )
+        for (const entry of [
+          ...tried.filter((e) => e && !e.substituted),
+          ...tried.filter((e) => e?.substituted),
+        ]) {
+          hit = outlineOf(entry!.font, char)
+          if (hit) break
+        }
+        outlines.set(key, hit)
+      }
+      return hit
+    },
   }
   return provider
+}
+
+/** Faces with the mathematical alphabets and operators, most like Office's first. */
+const MATH_FAMILIES = [
+  'Cambria Math',
+  'STIX Two Math',
+  'Latin Modern Math',
+  'Noto Sans Math',
+  'DejaVu Math TeX Gyre',
+  'STIXGeneral',
+  'DejaVu Serif',
+  'DejaVu Sans',
+  'Arial Unicode MS',
+]
+
+/** For the East Asian words people type inside an equation. */
+const CJK_FAMILIES = [
+  'Microsoft YaHei',
+  'PingFang SC',
+  'Hiragino Sans',
+  'Yu Gothic',
+  'Malgun Gothic',
+  'Noto Sans CJK SC',
+  'Arial Unicode MS',
+]
+
+function outlineOf(font: OpentypeFontLike, char: string): GlyphOutline | null {
+  try {
+    const face = font as unknown as opentype.Font
+    const index = face.charToGlyphIndex(char)
+    if (!index) return null
+    const glyph = face.glyphs.get(index)
+    const path = glyph.getPath(0, 0, 1000)
+    const box = path.getBoundingBox()
+    const ink = path.commands.length > 0
+    return {
+      d: ink ? path.toPathData(0) : '',
+      advance: ((glyph.advanceWidth ?? 0) * 1000) / face.unitsPerEm,
+      top: ink ? -box.y1 : 0,
+      bottom: ink ? box.y2 : 0,
+    }
+  } catch {
+    return null
+  }
 }

@@ -103,13 +103,12 @@ describe('deleting a slide other parts point at', () => {
     expect(getSlideLinks(again, 0).map((l) => l.target)).toEqual([{ kind: 'slide', slideIndex: 1 }])
   })
 
-  it('takes it out of custom shows and the outline view, keeping the shows', async () => {
+  it('takes it out of custom shows and the outline view, dropping a show left empty', async () => {
     const opened = await linkedDeck()
     expect(deleteSlide(opened, 4)).toBe(true)
     const { archive } = await reopen(opened)
     expect(archive.readText(PRES)).toContain(
-      '<p:custShow name="Short" id="0"><p:sldLst><p:sld r:id="rId8"/></p:sldLst></p:custShow>' +
-        '<p:custShow name="End" id="1"><p:sldLst></p:sldLst></p:custShow>',
+      '<p:custShowLst><p:custShow name="Short" id="0"><p:sldLst><p:sld r:id="rId8"/></p:sldLst></p:custShow></p:custShowLst>',
     )
     expect(archive.readText('ppt/viewProps.xml')).toContain(
       '<p:sldLst><p:sld r:id="rId1" collapse="1"/></p:sldLst>',

@@ -22,6 +22,14 @@ export const ja = {
   redactEnable: '選択範囲を右クリックしてMindから隠します。',
   redactNeedsSavedRow:
     'この行はまだファイルに保存されていません。保存してからセルを非表示にしてください。',
+  redactSaveBlocked:
+    '保存されていません。Mind に非表示のセルの一覧がまだ読み込まれておらず、行・列・シートが変更されています。少し待ってからもう一度保存してください。',
+  redactMoveLoading:
+    '何も変更されていません。Mind に非表示のセルをまだ読み込んでいます。少し待ってからもう一度お試しください。',
+  redactMoveUnread:
+    '何も変更されていません。Mind に非表示のセルを読み込めませんでした。もう一度試すか、保存して開き直してください。',
+  redactShowNeedsSave:
+    '何も表示されていません。非表示のセルの間の新しい行や列も表示されてしまいます。先に保存してからお試しください。',
   redactRecoveredFromNames:
     '別のアプリがこのファイルを書き換え、非表示にする情報を記録した部品が失われました。非表示のセルはワークブックの名前から復元されました。保存すれば完全な記録が書き戻されます。',
 
@@ -353,6 +361,7 @@ export const ja = {
   appLargeFilterApplying: 'ファイルにフィルターを適用しています…',
   appLargeFilterSelectValues:
     'すべての選択を解除し、残す値にチェックを入れてください。列全体を検索できます。',
+  appChangeRunning: '別の変更を実行中です。完了してからもう一度お試しください。',
   appReadyInitial: '準備完了 — ローカルの決定論的 Mind コマンドを使用できます。',
   appAiThinking: 'Mind が考えています…',
   appAiDone: 'Mind が完了しました',

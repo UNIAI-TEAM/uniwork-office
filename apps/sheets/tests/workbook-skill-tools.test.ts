@@ -850,6 +850,7 @@ describe('executeWorkbookTool: propose_operations', () => {
       }),
       fakeDeps({ proposeOperations }),
     )
+    expect(result.output).toContain('do not promise it')
     expect(proposeOperations).toHaveBeenCalledWith(
       [{ op: 'set_cell', sheetId: 'sheet-1', address: 'A1', value: 'new' }],
       'Update A1',
@@ -858,7 +859,6 @@ describe('executeWorkbookTool: propose_operations', () => {
     expect(result.isError).toBeFalsy()
     expect(result.output).toContain('old → new')
     expect(result.output).toContain('Auto-applied')
-    expect(result.output).toContain('[Undo]')
   })
 
   it('surfaces apply-time notices from the applied outcome', async () => {
@@ -1025,6 +1025,8 @@ describe('executeWorkbookTool: propose_operations', () => {
       fakeDeps({ proposeOperations }),
     )
     expect(result.isError).toBe(true)
+    // the turn did change the workbook: its undo point has to outlive the failure
+    expect(result.mutated).toBe(true)
     expect(result.output).toContain('MID-BATCH')
     expect(result.output).toContain('already committed')
     expect(result.output).not.toContain('UNCHANGED')

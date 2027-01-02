@@ -253,6 +253,16 @@ export class ServerAnchorStore {
   private listeners = new Set<Listener>()
   private version = 0
   private epoch = 0
+  /** rows, columns and sheets removed while the workbook has server comments: an undo brings the
+   * cells back, never an anchor that went with them */
+  removals = 0
+  private attached = 0
+
+  /** the workbook's server comments are on until the returned call */
+  attach(): () => void {
+    this.attached += 1
+    return () => void (this.attached -= 1)
+  }
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
@@ -425,6 +435,13 @@ export class ServerAnchorStore {
   /** log the edit, then move every tracked location through it */
   private apply(entry: LogEntry): void {
     this.log.push(entry)
+    // a comment not listed yet is taken through this edit when it arrives, so a removal counts
+    // whether or not a tracked anchor was hit
+    const removes =
+      entry.kind === 'remove-sheet' ||
+      (entry.kind === 'structural' &&
+        (entry.op.kind === 'remove-rows' || entry.op.kind === 'remove-cols'))
+    if (removes && (this.attached > 0 || this.entries.size > 0)) this.removals += 1
     let changed = false
     for (const [id, at] of this.entries) {
       if (!at) continue

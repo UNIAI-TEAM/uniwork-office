@@ -99,22 +99,25 @@ describe('EditorContextMenu', () => {
     editor.destroy()
   })
 
-  it('disables New Comment when the caret has no word to anchor on', () => {
-    const editor = new Editor({
-      element: document.createElement('div'),
-      extensions: editorExtensions,
-      content: {
-        type: 'doc',
-        content: [{ type: 'docParagraph', attrs: { docxIndex: 0 } }],
-      },
-    })
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    const item = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-      (b) => b.querySelector('.ctx-label')?.textContent === 'New Comment',
-    )!
-    expect(item.disabled).toBe(true)
-    unmount()
-    editor.destroy()
+  it('New Comment is live in an empty paragraph and beside no word, and off where there is no text', () => {
+    const newComment = (paragraph: Record<string, unknown>) => {
+      const editor = new Editor({
+        element: document.createElement('div'),
+        extensions: editorExtensions,
+        content: { type: 'doc', content: [{ type: 'docParagraph', ...paragraph }] },
+      })
+      const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
+      const item = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
+        (b) => b.querySelector('.ctx-label')?.textContent === 'New Comment',
+      )!
+      const { disabled } = item
+      unmount()
+      editor.destroy()
+      return disabled
+    }
+    expect(newComment({ attrs: { docxIndex: 0 } })).toBe(false)
+    expect(newComment({ content: [{ type: 'text', text: '... ...' }] })).toBe(false)
+    expect(newComment({ content: [{ type: 'hardBreak' }] })).toBe(true)
   })
 
   it('enables everything and routes New Comment / Font… when text is selected', () => {
@@ -179,11 +182,11 @@ describe('FontDialog', () => {
     select(editor, 1, 10)
     const { container, unmount } = render(createElement(FontDialog, { editor, onClose: noop }))
     const dds = container.querySelectorAll<HTMLButtonElement>('.gs-dd-btn')
-    // Latin font, East Asian font, font style → bold, size → 12
+    // Latin font, font style → bold, size → 12, East Asian font
     pickDropdown(container, dds[0]!, 'Arial')
-    pickDropdown(container, dds[1]!, '\u5b8b\u4f53')
-    pickDropdown(container, dds[2]!, 'bold')
-    pickDropdown(container, dds[3]!, '12')
+    pickDropdown(container, dds[1]!, 'bold')
+    pickDropdown(container, dds[2]!, '12')
+    pickDropdown(container, dds[3]!, '\u5b8b\u4f53')
     const ok = [...container.querySelectorAll('button')].find((b) => b.textContent === 'OK')!
     act(() => ok.click())
     expect(editor.isActive('bold')).toBe(true)

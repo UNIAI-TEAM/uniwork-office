@@ -18,15 +18,19 @@ import {
  * Sections referencing the same parsed part show one another's pending edit,
  * since the save rewrites that shared part. No section is special-cased.
  */
-import type {
-  HeaderFooter,
-  HfImage,
-  HfPartInfo,
-  HfPictureEdit,
-  HfPictureLink,
-  HfParagraph,
-  Run,
-  SectionInfo,
+import {
+  samePictureHyperlink,
+  type BlockLinkField,
+  type HeaderFooter,
+  type HfImage,
+  type HfParagraph,
+  type HfPartInfo,
+  type HfPictureEdit,
+  type HfPictureLink,
+  type LinkFieldEdit,
+  type PictureHyperlink,
+  type Run,
+  type SectionInfo,
 } from '@genoffice/docx-engine'
 import { hfDetached } from './editor/hf-text'
 import { hfFromPart, type HfVariantKey, type HfVariantsState, type HfView } from './doc-state'
@@ -58,6 +62,22 @@ export interface HfSectionState {
   links: Record<string, true>
   docStrips?: HfDocStrips | null
   parsed?: HfParsedParts | null
+}
+
+/**
+ * What the headers and footers say: `parsed` is the whole opened file, whose body the editor has
+ * since changed, so only its header and footer parts belong here.
+ */
+export function hfContents({ edits, docStrips, parsed }: HfSectionState): unknown[] {
+  return [
+    edits,
+    docStrips,
+    parsed?.hfParts,
+    parsed?.headerFirst,
+    parsed?.footerFirst,
+    parsed?.headerEven,
+    parsed?.footerEven,
+  ]
 }
 
 export interface HfResolved {
@@ -143,7 +163,10 @@ function pendingForRef(
 }
 
 /** results per edit maps and image list: consumers compare image lists by identity */
-const editedImagesMemo = new WeakMap<object, WeakMap<object, WeakMap<HfImage[], HfImage[]>>>()
+const editedImagesMemo = new WeakMap<
+  object,
+  WeakMap<object, WeakMap<object, WeakMap<HfImage[], HfImage[]>>>
+>()
 const NO_EDITS = {}
 
 const bytesUrl = (bytes: NonNullable<HfPictureLink['bytes']>): string =>
@@ -159,11 +182,14 @@ export function withHfPictureEdits(
 ): HfImage[] | undefined {
   const edits = value?.pictureEdits
   const links = value?.pictureLinks
-  if (!images || (!edits && !links)) return images
+  const leads = value?.pictureHyperlinks
+  if (!images || (!edits && !links && !leads)) return images
   let byLinks = editedImagesMemo.get(edits ?? NO_EDITS)
   if (!byLinks) editedImagesMemo.set(edits ?? NO_EDITS, (byLinks = new WeakMap()))
-  let memo = byLinks.get(links ?? NO_EDITS)
-  if (!memo) byLinks.set(links ?? NO_EDITS, (memo = new WeakMap()))
+  let byLeads = byLinks.get(links ?? NO_EDITS)
+  if (!byLeads) byLinks.set(links ?? NO_EDITS, (byLeads = new WeakMap()))
+  let memo = byLeads.get(leads ?? NO_EDITS)
+  if (!memo) byLeads.set(leads ?? NO_EDITS, (memo = new WeakMap()))
   const hit = memo.get(images)
   if (hit) return hit
   const out = images.map((image): HfImage => {
@@ -173,6 +199,12 @@ export function withHfPictureEdits(
       // the save drops the crop with the old bytes
       const { crop: _old, ...rest } = image
       img = { ...rest, dataUrl: bytesUrl(bytes) }
+    }
+    // where it leads from now on: a link put on, changed or taken off since the file was read
+    const lead = img.hlinkDrawing == null ? undefined : leads?.[img.hlinkDrawing]
+    if (lead !== undefined) {
+      const { hlink: _was, ...rest } = img
+      img = lead ? { ...rest, hlink: lead } : rest
     }
     const edit = img.drawing == null ? undefined : edits?.[img.drawing]
     if (!edit) return img
@@ -191,6 +223,20 @@ export function withHfPictureEdits(
   })
   memo.set(images, out)
   return out
+}
+
+const watermarksMemo = new WeakMap<HfImage[], HfImage[]>()
+
+/** what is drawn with the strip: a design that took it leaves only the watermark of the part */
+function hfShownImages(
+  images: HfImage[] | undefined,
+  value: HeaderFooter | null | undefined,
+): HfImage[] | undefined {
+  if (!images || !value?.replaces) return withHfPictureEdits(images, value)
+  let marks = watermarksMemo.get(images)
+  if (!marks)
+    watermarksMemo.set(images, (marks = images.filter((img) => img.watermark || img.wordArt)))
+  return withHfPictureEdits(marks, value)
 }
 
 /** the section's own strip; undefined = it has none and inherits */
@@ -212,12 +258,12 @@ export function ownHf(
       ? docImages(state.parsed, kind, variant)
       : undefined
   const own = sec ? state.edits[editKey(sec.lastBlockIndex, kind, variant)] : undefined
-  if (own) return { value: own, images: withHfPictureEdits(images, own) }
+  if (own) return { value: own, images: hfShownImages(images, own) }
   if (rId) {
     const shared = pendingForRef(state, kind, variant, rId)
     return {
       value: shared ?? hfFromPart(parts?.[rId]),
-      images: withHfPictureEdits(images, shared),
+      images: hfShownImages(images, shared),
     }
   }
   // a lone section carries the document-level parse (no reference to look up)
@@ -307,8 +353,11 @@ export function withHfEdit(
  */
 export function hfTextCommit(prev: HeaderFooter | undefined, next: HeaderFooter): HeaderFooter {
   const { pictureOnly: _textKept, ...rest } = next
+  if (next.replaces && !prev?.replaces) return rest
   const pictureEdits = prev?.pictureEdits ?? next.pictureEdits
   const pictureLinks = prev?.pictureLinks ?? next.pictureLinks
+  const pictureHyperlinks = prev?.pictureHyperlinks ?? next.pictureHyperlinks
+  const linkFieldEdits = prev?.linkFieldEdits ?? next.linkFieldEdits
   // a commit that carries the runs but not what their placeholders stand for keeps the bytes
   const newPictures =
     prev?.newPictures || next.newPictures
@@ -316,8 +365,12 @@ export function hfTextCommit(prev: HeaderFooter | undefined, next: HeaderFooter)
       : undefined
   return {
     ...rest,
+    // until it is saved, what the design took away stays away
+    ...(prev?.replaces ? { replaces: true as const } : {}),
     ...(pictureEdits ? { pictureEdits } : {}),
     ...(pictureLinks ? { pictureLinks } : {}),
+    ...(pictureHyperlinks ? { pictureHyperlinks } : {}),
+    ...(linkFieldEdits ? { linkFieldEdits } : {}),
     ...(newPictures ? { newPictures } : {}),
   }
 }
@@ -364,6 +417,7 @@ export function hfPictureLinkRows(state: HfSectionState): HfPictureLinkRow[] {
         const pending =
           state.edits[editKey(sec.lastBlockIndex, kind, variant)] ??
           pendingForRef(state, kind, variant, rId)
+        if (pending?.replaces) continue
         const rewritten = pending && !pending.pictureOnly && !pending.keepContent
         for (const picture of linked) {
           const { docPr } = picture
@@ -477,6 +531,82 @@ export function withHfPictureLink(
   }
 }
 
+/** one INCLUDETEXT / LINK field of a header or footer part, as Edit > Links lists it */
+export interface HfFieldLinkRow extends BlockLinkField {
+  /** the first section whose strip shows the part */
+  si: number
+  kind: HfKind
+  variant: HfView
+}
+
+/**
+ * The link fields of every header and footer part a section shows, each part once, as Edit
+ * > Links left them. A part whose text was typed into is written anew from its runs, where a
+ * field is the text it showed: its fields are no longer there to list.
+ */
+export function hfFieldLinkRows(state: HfSectionState): HfFieldLinkRow[] {
+  const parts = state.parsed?.hfParts
+  if (!parts) return []
+  const rows: HfFieldLinkRow[] = []
+  const seen = new Set<string>()
+  state.sections.forEach((sec, si) => {
+    for (const kind of HF_KINDS)
+      for (const variant of HF_VIEWS) {
+        const rId = refOf(sec, kind, variant)
+        const fields = rId && !seen.has(rId) ? parts[rId]?.linkFields : undefined
+        if (!rId || !fields || state.links[linkKey(sec.lastBlockIndex, kind, variant)]) continue
+        seen.add(rId)
+        const pending =
+          state.edits[editKey(sec.lastBlockIndex, kind, variant)] ??
+          pendingForRef(state, kind, variant, rId)
+        if (pending && !pending.pictureOnly && !pending.keepContent) continue
+        for (const field of fields) {
+          const edit = pending?.linkFieldEdits?.[field.index]
+          if (edit?.broken) continue
+          rows.push({
+            index: field.index,
+            instr: edit?.instr ?? field.instr,
+            locked: edit?.locked ?? field.locked,
+            si,
+            kind,
+            variant,
+          })
+        }
+      }
+  })
+  return rows
+}
+
+/**
+ * The pending maps after Edit > Links changed a link field of section `si`'s strip. A strip
+ * with no pending content keeps its text bytes (pictureOnly).
+ */
+export function withHfFieldLink(
+  state: HfSectionState,
+  row: Pick<HfFieldLinkRow, 'si' | 'kind' | 'variant' | 'index'>,
+  change: LinkFieldEdit,
+): Pick<HfSectionState, 'edits' | 'links'> | null {
+  const target = hfCommitTarget(state, row.si, row.kind, row.variant)
+  if (!target) return null
+  const resolved = resolveHf(state, row.si, row.kind, row.variant).value ?? { text: '' }
+  const cur =
+    state.edits[target.key] ??
+    (Object.values(state.edits).includes(resolved) ? resolved : { ...resolved, pictureOnly: true })
+  return {
+    edits: {
+      ...state.edits,
+      [target.key]: {
+        ...cur,
+        linkFieldEdits: {
+          ...cur.linkFieldEdits,
+          [row.index]: { ...cur.linkFieldEdits?.[row.index], ...change },
+        },
+      },
+    },
+    links: state.links,
+  }
+}
+
 /**
  * The pending maps after floating picture `drawing` of section `si`'s strip
  * was moved or resized. A strip with no pending content keeps its text bytes
@@ -507,6 +637,39 @@ export function withHfPictureEdit(
     edits: {
       ...state.edits,
       [target.key]: { ...cur, pictureEdits: { ...cur.pictureEdits, [drawing]: merged } },
+    },
+    links: state.links,
+  }
+}
+
+/**
+ * The pending maps after picture `drawing` (HfImage.hlinkDrawing) of section
+ * `si`'s strip was linked to `link`, or had its link taken off (null). The
+ * picture stays the picture it is. A strip with no pending content keeps its
+ * text bytes (pictureOnly); one with an edit takes the link alongside it.
+ * Null when no part takes it, or nothing changes.
+ */
+export function withHfPictureHyperlink(
+  state: HfSectionState,
+  si: number,
+  kind: HfKind,
+  variant: HfView,
+  drawing: number,
+  link: PictureHyperlink | null,
+): Pick<HfSectionState, 'edits' | 'links'> | null {
+  const target = hfCommitTarget(state, si, kind, variant)
+  if (!target) return null
+  const shown = resolveHf(state, si, kind, variant)
+  const now = shown.images?.find((img) => img.hlinkDrawing === drawing)
+  if (!now || samePictureHyperlink(now.hlink ?? null, link)) return null
+  const resolved = shown.value ?? { text: '' }
+  const cur =
+    state.edits[target.key] ??
+    (Object.values(state.edits).includes(resolved) ? resolved : { ...resolved, pictureOnly: true })
+  return {
+    edits: {
+      ...state.edits,
+      [target.key]: { ...cur, pictureHyperlinks: { ...cur.pictureHyperlinks, [drawing]: link } },
     },
     links: state.links,
   }

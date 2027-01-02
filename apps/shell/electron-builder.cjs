@@ -157,7 +157,13 @@ function assertLinuxSidecar(arch) {
 }
 
 // Shipped next to THIRD-PARTY-NOTICES.txt (see extraResources)
-const LEGAL_FILES = ['LICENSE', 'NOTICE', 'MODIFICATIONS', 'LICENSE-UNICODE.txt']
+const LEGAL_FILES = [
+  'LICENSE',
+  'NOTICE',
+  'MODIFICATIONS',
+  'LICENSE-UNICODE.txt',
+  'LICENSE-WORDNET.txt',
+]
 
 // Bundled Tesseract OCR (all platforms): a Node script run on the app binary
 // with ELECTRON_RUN_AS_NODE + its model + its npm runtime, see
@@ -514,6 +520,11 @@ const config = {
     {
       from: '../../LICENSE-UNICODE.txt',
       to: 'LICENSE-UNICODE.txt',
+    },
+    // the thesaurus word list is WordNet's
+    {
+      from: '../../LICENSE-WORDNET.txt',
+      to: 'LICENSE-WORDNET.txt',
     },
     {
       from: '../../node_modules/electron/dist/LICENSES.chromium.html',

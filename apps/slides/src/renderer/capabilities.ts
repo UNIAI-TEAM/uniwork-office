@@ -22,6 +22,9 @@
  * | slideRecord      | Slide Show > Record narration                                                    |
  * | presenterWindow  | the presenter view's second-screen audience window and swap button               |
  * | desktopOpen      | the Open-in-app action of the "use the app" notes (on with the host's grant)     |
+ * | desktopFeatures  | what needs native files or windows: reuse slides, import outline, objects,       |
+ * |                  | screenshots, templates, properties, rename / move, links to other files, sounds  |
+ * |                  | from disk, compress pictures, spelling languages                                 |
  * | errorLabel      | the "Error:" prefix of the AI panel's inline error (web errors are full sentences) |
  * | saveChrome       | the quick-access Save; off when the host page draws it (init.chrome.save)        |
  * `platform()` is 'web' in the frame: no native window chrome (traffic lights, caption buttons,
@@ -48,6 +51,7 @@ export type SlidesCapability =
   | 'slideRecord'
   | 'presenterWindow'
   | 'desktopOpen'
+  | 'desktopFeatures'
   | 'errorLabel'
   | 'saveChrome'
 

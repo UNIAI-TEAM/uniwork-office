@@ -1,120 +1,130 @@
-import type { ReactElement, RefObject } from 'react'
-import { Dropdown } from '@genoffice/ui'
-import type { StringKey, TFunc } from './i18n/locale'
-import { ColorPickerPopover } from './ColorPicker'
-import { useModalDialog } from './modal-dialog'
+import { useEffect } from 'react'
+import { ColorDropdown, Dropdown, NumberSpin, dialogTitle, fieldLabel } from '@genoffice/ui'
+import type { TFunc } from './i18n/locale'
+import { FieldError } from './field-error'
+import { focusWrongField, useModalDialog } from './modal-dialog'
 
 export type StaticTextAlign = 'left' | 'center' | 'right'
 
-/**
- * The text dialog shared by Home > Insert text, editing an inserted text and Fill Form > Add text.
- * It mounts only while open, so useModalDialog puts the focus in the textarea on every open
- * (typing works at once), Escape cancels, and the opener gets the focus back.
- */
+/** Text to place on a page: inserted text, or text typed onto a flat form */
 export function StaticTextDialog({
   t,
-  titleKey,
+  title,
   text,
+  undrawable,
   size,
   color,
-  colorOpen,
   align,
-  colorFieldRef,
   onText,
   onSize,
   onColor,
-  onColorOpen,
   onAlign,
-  onCancel,
   onConfirm,
+  onCancel,
 }: {
   t: TFunc
-  titleKey: StringKey
+  title: string
   text: string
+  /** this very text was refused: no font can draw it */
+  undrawable: boolean
   size: number
+  /** #rrggbb */
   color: string
-  colorOpen: boolean
   align: StaticTextAlign
-  /** guard root of the color popover for the App's outside-click dismissal */
-  colorFieldRef: RefObject<HTMLDivElement | null>
-  onText: (value: string) => void
-  onSize: (value: number) => void
-  onColor: (value: string) => void
-  onColorOpen: (open: boolean) => void
-  onAlign: (value: StaticTextAlign) => void
-  onCancel: () => void
+  onText: (text: string) => void
+  onSize: (size: number) => void
+  onColor: (color: string) => void
+  onAlign: (align: StaticTextAlign) => void
   onConfirm: () => void
-}): ReactElement {
-  // the color popover closes itself on Escape while open
-  const dialogRef = useModalDialog(onCancel, { escape: !colorOpen })
+  onCancel: () => void
+}): React.JSX.Element {
+  const dialogRef = useModalDialog(onCancel)
+  const heading = dialogTitle(title)
+  useEffect(() => {
+    if (undrawable) focusWrongField(dialogRef.current)
+  }, [undrawable, dialogRef])
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="modal-backdrop">
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="modal dlg pdf-static-text-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t(titleKey)}
-        onClick={(e) => e.stopPropagation()}
+        aria-label={heading}
       >
-        <div className="pdf-modal-title">{t(titleKey)}</div>
-        <textarea
-          className="pdf-modal-textarea"
-          value={text}
-          placeholder={t('formAddTextPlaceholder')}
-          onChange={(e) => onText(e.target.value)}
-        />
-        <label className="pdf-field">
-          <span>{t('formTextSize')}</span>
-          <input
-            className="pdf-modal-input"
-            type="number"
-            min={6}
-            max={72}
-            value={size}
-            onChange={(e) => onSize(Math.min(72, Math.max(6, Number(e.target.value) || 14)))}
-          />
-        </label>
-        <div className="pdf-field-grid">
-          <div ref={colorFieldRef} className="pdf-field pdf-color-field">
-            <span>{t('formTextColor')}</span>
-            <button
-              type="button"
-              className="pdf-color-trigger"
-              aria-expanded={colorOpen}
-              onClick={() => onColorOpen(!colorOpen)}
-            >
-              <span className="pdf-color-trigger-swatch" style={{ background: color }} />
-              <span>{color.toUpperCase()}</span>
-            </button>
-            {colorOpen && (
-              <ColorPickerPopover
-                value={color}
-                onPick={onColor}
-                onClose={() => onColorOpen(false)}
+        <h2>{heading}</h2>
+        <div className="dlg-body">
+          <div className="dlg-panel">
+            <div className="dlg-group">
+              <textarea
+                className="dlg-input"
+                rows={4}
+                value={text}
+                placeholder={t('formAddTextPlaceholder')}
+                aria-invalid={undrawable}
+                aria-describedby={undrawable ? 'pdf-static-text-error' : undefined}
+                onChange={(e) => onText(e.target.value)}
               />
-            )}
+              <FieldError
+                id="pdf-static-text-error"
+                error={undrawable ? t('textNoFontErr') : null}
+                reserve={[t('textNoFontErr')]}
+              />
+              <div className="dlg-grid">
+                <label className="dlg-field">
+                  <span className="dlg-label">{fieldLabel(t('formTextSize'))}</span>
+                  <NumberSpin>
+                    <input
+                      type="number"
+                      min={6}
+                      max={72}
+                      value={size}
+                      onChange={(e) =>
+                        onSize(Math.min(72, Math.max(6, Number(e.target.value) || 14)))
+                      }
+                    />
+                  </NumberSpin>
+                </label>
+                <div className="dlg-field">
+                  <span className="dlg-label">{fieldLabel(t('formTextColor'))}</span>
+                  <ColorDropdown
+                    value={color.slice(1).toUpperCase()}
+                    ariaLabel={t('formTextColor')}
+                    strings={{
+                      themeColors: t('themeColors'),
+                      standardColors: t('standardColors'),
+                      moreColors: t('moreColors'),
+                    }}
+                    onPick={(hex) => hex && onColor(`#${hex.toLowerCase()}`)}
+                  />
+                </div>
+                <label className="dlg-field">
+                  <span className="dlg-label">{fieldLabel(t('formTextAlign'))}</span>
+                  <Dropdown
+                    ariaLabel={t('formTextAlign')}
+                    value={align}
+                    options={[
+                      { value: 'left', label: t('formAlignLeft') },
+                      { value: 'center', label: t('formAlignCenter') },
+                      { value: 'right', label: t('formAlignRight') },
+                    ]}
+                    onPick={onAlign}
+                  />
+                </label>
+              </div>
+            </div>
           </div>
-          <label className="pdf-field">
-            <span>{t('formTextAlign')}</span>
-            <Dropdown
-              className="pdf-modal-dd"
-              ariaLabel={t('formTextAlign')}
-              value={align}
-              options={[
-                { value: 'left', label: t('formAlignLeft') },
-                { value: 'center', label: t('formAlignCenter') },
-                { value: 'right', label: t('formAlignRight') },
-              ]}
-              onPick={onAlign}
-            />
-          </label>
         </div>
-        <div className="pdf-modal-actions">
-          <button className="pdf-modal-btn" onClick={onCancel}>
+        <div className="modal-actions">
+          <button type="button" onClick={onCancel}>
             {t('cancel')}
           </button>
-          <button className="pdf-modal-btn primary" disabled={!text.trim()} onClick={onConfirm}>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!text.trim() || undrawable}
+            onClick={onConfirm}
+          >
             {t('ok')}
           </button>
         </div>

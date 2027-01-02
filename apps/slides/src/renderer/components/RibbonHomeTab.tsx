@@ -1,7 +1,7 @@
 import { parseLengthEmu } from '@genoffice/ui/measurement'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 /** Home tab of the slides ribbon. Extracted from Ribbon.tsx. */
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { platformShortcuts } from '@genoffice/i18n'
 import { brushTipKbd, slidesAriaProp, slidesPlainLabel, slidesTipKbd } from '../shortcuts'
 import {
@@ -20,6 +20,11 @@ import { useFontCatalog } from '../font-manager'
 import { cap } from '../capabilities'
 import {
   IconAiBeautify,
+  IconArrange,
+  IconPicture,
+  IconRefresh,
+  IconShapes,
+  IconTextBox,
   IconAiFactCheck,
   IconAiImage,
   IconAlignCenter,
@@ -37,19 +42,10 @@ import {
   IconGrowFont,
   IconIndentDec,
   IconIndentInc,
+  IconColumns,
   IconLineSpacing,
   IconNewSlide,
   IconNumbered,
-  IconObjAlignBottom,
-  IconObjAlignCenterH,
-  IconObjAlignLeft,
-  IconObjAlignMiddle,
-  IconObjAlignRight,
-  IconObjAlignTop,
-  IconObjDistributeH,
-  IconObjDistributeV,
-  IconObjFlipH,
-  IconObjFlipV,
   IconPaste,
   IconPlayCurrent,
   IconPlayFromStart,
@@ -60,17 +56,29 @@ import {
   IconSubscript,
   IconSuperscript,
 } from './icons'
+import { IconAlignText, IconConvertSmartArt, IconTextDirection } from './icons'
+import { SmartArtPreview } from './gallery-previews'
+import { CONVERT_SMARTART } from '../insert-presets'
+import { InsertShapeGallery } from './RibbonInsertTab'
+import type { CommandId } from '../../shared/commands'
+import { ARRANGE_SECTIONS } from '../commands/arrange-menu'
+import { ArrangeRows } from './ArrangeMenu'
+import { onMenuArrowKeys } from './RibbonSubmenu'
+import type { StringKey } from '../i18n/locale'
 import {
   BIG,
+  STACK_ICON,
   FONT_FAMILIES,
   FONT_SIZES,
   Group,
   LayoutList,
+  NewSlideMore,
   RbCaret,
   TEXT_COLORS,
   closeSiblingPanels,
   type RibbonTabCtx,
 } from './ribbon-shared'
+import { AlignTextMenu, TextDirectionMenu } from './ribbon-shared'
 import {
   BULLET_HANG_PRESETS,
   BULLET_PRESETS,
@@ -79,6 +87,16 @@ import {
   bulletRunText,
 } from '../bullet-presets'
 
+/** what a Section menu row needs: nothing, any section in the deck, or one around the current slide */
+const SECTION_ITEMS: ReadonlyArray<readonly [CommandId, StringKey, 'none' | 'any' | 'current']> = [
+  ['add-section', 'ribbonAddSection', 'none'],
+  ['rename-section', 'appCtxRenameSection', 'current'],
+  ['remove-section', 'appCtxRemoveSection', 'current'],
+  ['remove-all-sections', 'appCtxRemoveAllSections', 'any'],
+  ['collapse-sections', 'appCtxCollapseAll', 'any'],
+  ['expand-sections', 'appCtxExpandAll', 'any'],
+]
+
 // Symbol fonts (Wingdings & co.) render their own name as pictographs, so the
 // picker shows those names in the UI font (like Word) instead of the font itself.
 const fontPreviewFamily = (f: string): string | undefined =>
@@ -86,13 +104,20 @@ const fontPreviewFamily = (f: string): string | undefined =>
 
 export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
   const {
+    textMarks,
+    onTextFmtChanged,
+    curTextFmt,
+    setCollapseOpen,
+    collapseOpen,
     aiOpen,
     brushMode,
-    canDistribute,
+    arrange,
     canPaste,
     curBulletChar,
     curAlign,
     curRtl,
+    textBody,
+    canConvertSmartArt,
     curFontFamily,
     curFontSizeMixed,
     curFontSizePt,
@@ -101,11 +126,14 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     formatOpen,
     hasBrushFormat,
     hasDoc,
+    currentInSection,
+    hasSections,
     hasSelection,
     hasTextSelection,
+    homeShapeControls,
+    insertDrop: homeDrop,
     layouts,
     layoutSize,
-    onAddSection,
     onAddSlide,
     onAddSlideWithLayout,
     onAiPreset,
@@ -113,8 +141,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     imageGenerationOffered,
     onAlign,
     onDirection,
-    onArrange,
-    onFlip,
+    onCommand,
     onCopy,
     onCut,
     onElementTextColor,
@@ -126,7 +153,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     onFormatBrushDoubleClick,
     onParagraphFormat,
     onPaste,
-    onResetLayout,
+    onPickShape,
     onSetLayout,
     onSlideShow,
     onStrike,
@@ -136,7 +163,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     onToggleFormat,
     arrangeOpen,
     closePanels,
-    collapseOpen,
     colorOpen,
     commitFontDraft,
     commitSizeDraft,
@@ -153,9 +179,9 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     onCustomTextColor,
     paraOpen,
     setArrangeOpen,
-    setCollapseOpen,
     setColorOpen,
     setFontOpen,
+    setInsertDrop,
     setLastColor,
     setLayoutOpen,
     setLayoutPickOpen,
@@ -251,7 +277,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     <>
       {cap('ai') && (
         <>
-          <Group label="Mind">
+          <Group label="Mind" groupId="ai">
             <MindRibbonButton
               className={`rb-big ai-entry${aiOpen ? ' active' : ''}`}
               name="Mind"
@@ -307,18 +333,63 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
           <div className="ribbon-sep" />
         </>
       )}
-      <Group label={t('ribbonGroupClipboard')}>
-        <button
-          className="rb-big"
-          disabled={!hasDoc || !canPaste}
-          onClick={onPaste}
-          data-tip={canPaste ? t('ribbonPasteTip') : t('ribbonPasteTipDisabled')}
-        >
-          <span className="rb-big-icon">
-            <IconPaste size={BIG} />
-          </span>
-          <span>{t('ribbonPaste')}</span>
-        </button>
+      <Group label={t('ribbonGroupClipboard')} groupId="clipboard">
+        <div className="rb-drop-wrap">
+          <button
+            className="rb-big rb-split"
+            disabled={!hasDoc || !canPaste}
+            onClick={onPaste}
+            data-tip={canPaste ? t('ribbonPasteTip') : t('ribbonPasteTipDisabled')}
+          >
+            <span className="rb-big-icon">
+              <span className="rb-split-main">
+                <IconPaste size={BIG} />
+              </span>
+              <span
+                className={`rb-caret-hit${homeDrop === 'paste' ? ' active' : ''}`}
+                // the caret stays in the text being edited, which Paste Special pastes into
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  closeSiblingPanels(e, closePanels, 'insert')
+                }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setInsertDrop((v) => (v === 'paste' ? null : 'paste'))
+                }}
+              >
+                <RbCaret />
+              </span>
+            </span>
+            <span>{t('ribbonPaste')}</span>
+          </button>
+          {homeDrop === 'paste' && (
+            <div
+              className="rb-drop rb-menu"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+            >
+              <button
+                onClick={() => {
+                  setInsertDrop(null)
+                  onPaste()
+                }}
+              >
+                {t('ribbonPaste')}
+              </button>
+              <button
+                onClick={() => {
+                  setInsertDrop(null)
+                  onCommand('paste-special')
+                }}
+              >
+                {t('ribbonPasteSpecial')}
+              </button>
+            </div>
+          )}
+        </div>
         <div className="rb-col rb-clip-col">
           <button
             className="rb-icon"
@@ -329,15 +400,58 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
           >
             <IconCut size={14} />
           </button>
-          <button
-            className="rb-icon"
-            disabled={!hasSelection}
-            onClick={onCopy}
-            data-tip={t('ribbonCopyTip')}
-            aria-label={slidesPlainLabel(t('ribbonCopyTip'))}
-          >
-            <IconCopy size={14} />
-          </button>
+          <div className="rb-drop-wrap rb-clip-split">
+            <button
+              className="rb-icon"
+              disabled={!hasSelection}
+              onClick={onCopy}
+              data-tip={t('ribbonCopyTip')}
+              aria-label={slidesPlainLabel(t('ribbonCopyTip'))}
+            >
+              <IconCopy size={14} />
+            </button>
+            <button
+              className={`rb-icon rb-clip-caret${homeDrop === 'copy' ? ' active' : ''}`}
+              disabled={!hasSelection}
+              aria-label={t('appCtxCopy')}
+              aria-haspopup="menu"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                if (!hasSelection) return
+                closeSiblingPanels(e, closePanels, 'insert')
+                setInsertDrop((v) => (v === 'copy' ? null : 'copy'))
+              }}
+            >
+              <RbCaret />
+            </button>
+            {homeDrop === 'copy' && (
+              <div
+                className="rb-drop rb-menu"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+              >
+                <button
+                  onClick={() => {
+                    setInsertDrop(null)
+                    onCopy()
+                  }}
+                >
+                  {t('appCtxCopy')}
+                </button>
+                <button
+                  onClick={() => {
+                    setInsertDrop(null)
+                    onCommand('duplicate')
+                  }}
+                >
+                  {t('ribbonDuplicate')}
+                </button>
+              </div>
+            )}
+          </div>
           <button
             className={`rb-icon${brushMode ? ' on' : ''}`}
             disabled={!hasSelection}
@@ -376,7 +490,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
         </div>
       </Group>
       <div className="ribbon-sep" />
-      <Group label={t('ribbonTabSlideShow')}>
+      <Group label={t('ribbonTabSlideShow')} groupId="homeShow">
         <div className="rb-drop-wrap">
           <button
             className="rb-big rb-split"
@@ -499,10 +613,16 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   onAddSlideWithLayout(path)
                 }}
               />
+              <NewSlideMore
+                onRun={(cmd) => {
+                  setLayoutOpen(false)
+                  onCommand(cmd)
+                }}
+              />
             </div>
           )}
         </div>
-        <div className="rb-col rb-slides-col">
+        <div className="rb-col rb-stack3">
           <div className="rb-drop-wrap">
             <button
               className={`rb-small ${layoutPickOpen ? 'active' : ''}`}
@@ -513,8 +633,9 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               }}
               onClick={() => setLayoutPickOpen((v) => !v)}
               data-tip={t('ribbonLayoutTip')}
+              aria-label={t('ribbonLayout')}
             >
-              <IconSlideLayout size={20} />
+              <IconSlideLayout size={STACK_ICON} />
               <span>{t('ribbonLayout')}</span>
               <RbCaret />
             </button>
@@ -529,32 +650,58 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     onSetLayout(path)
                   }}
                 />
-                <div className="rb-menu-div" />
-                <button
-                  className="rb-layout-reset"
-                  onClick={() => {
-                    setLayoutPickOpen(false)
-                    onResetLayout()
-                  }}
-                >
-                  {t('ribbonResetLayout')}
-                </button>
               </div>
             )}
           </div>
           <button
             className="rb-small"
             disabled={!hasDoc}
-            onClick={onAddSection}
-            data-tip={t('ribbonAddSectionTip')}
+            onClick={() => onCommand('reset-slide')}
+            data-tip={t('appCtxResetSlide')}
+            aria-label={t('ribbonReset')}
           >
-            <IconSection size={20} />
-            <span>{t('ribbonAddSection')}</span>
+            <IconRefresh size={STACK_ICON} />
+            <span>{t('ribbonReset')}</span>
           </button>
+          <div className="rb-drop-wrap">
+            <button
+              className={`rb-small ${homeDrop === 'section' ? 'active' : ''}`}
+              disabled={!hasDoc}
+              onMouseDown={(e) => {
+                e.stopPropagation()
+                closeSiblingPanels(e, closePanels, 'insert')
+              }}
+              onClick={() => setInsertDrop((v) => (v === 'section' ? null : 'section'))}
+              data-tip={t('ribbonAddSectionTip')}
+              aria-label={t('ribbonSection')}
+            >
+              <IconSection size={STACK_ICON} />
+              <span>{t('ribbonSection')}</span>
+              <RbCaret />
+            </button>
+            {homeDrop === 'section' && (
+              <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                {SECTION_ITEMS.map(([cmd, labelKey, needs]) => (
+                  <button
+                    key={cmd}
+                    disabled={
+                      needs === 'current' ? !currentInSection : needs === 'any' && !hasSections
+                    }
+                    onClick={() => {
+                      setInsertDrop(null)
+                      onCommand(cmd)
+                    }}
+                  >
+                    {t(labelKey)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </Group>
       <div className="ribbon-sep" />
-      <Group label={t('ribbonGroupFont')}>
+      <Group label={t('ribbonGroupFont')} groupId="font">
         <div className="rb-col">
           <div className="rb-row">
             <div className="rb-drop-wrap">
@@ -838,12 +985,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             </div>
             {fmtBtn('fontSizeUp', <IconGrowFont size={18} />, t('ribbonGrowFont'))}
             {fmtBtn('fontSizeDown', <IconShrinkFont size={18} />, t('ribbonShrinkFont'))}
-            {fmtBtn(
-              'removeFormat',
-              <IconClearFormat size={18} />,
-              t('ribbonClearFormatting'),
-              'rb-push-right',
-            )}
           </div>
           <div className="rb-row">
             {(
@@ -855,7 +996,9 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             ).map(([kind, label, title]) => (
               <button
                 key={kind}
-                className="rb-icon"
+                // a format in force sits on the pressed plate, as in PowerPoint and Docs
+                className={`rb-icon${curTextFmt?.[kind] ? ' active' : ''}`}
+                aria-pressed={!!curTextFmt?.[kind]}
                 disabled={!editing && !hasSelection}
                 data-tip={title}
                 aria-keyshortcuts={slidesAriaProp(
@@ -865,21 +1008,26 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 onMouseDown={(e) => {
                   e.preventDefault()
                   // While editing change the selection; with only elements selected toggle the whole box
-                  if (editing) onFormat(kind)
-                  else if (hasSelection) onTextToggle(kind)
+                  if (editing) {
+                    onFormat(kind)
+                    onTextFmtChanged?.()
+                  } else if (hasSelection) onTextToggle(kind)
                 }}
               >
                 {label}
               </button>
             ))}
             <button
-              className="rb-icon"
+              className={`rb-icon${curTextFmt?.strike ? ' active' : ''}`}
+              aria-pressed={!!curTextFmt?.strike}
               disabled={!editing && !hasSelection}
               data-tip={t('ribbonStrikethrough')}
               onMouseDown={(e) => {
                 e.preventDefault()
-                if (editing) onFormat('strikeThrough')
-                else if (hasSelection) onStrike()
+                if (editing) {
+                  onFormat('strikeThrough')
+                  onTextFmtChanged?.()
+                } else if (hasSelection) onStrike()
               }}
             >
               <s>ab</s>
@@ -923,11 +1071,11 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                       standardColors: t('ribbonStandardColors'),
                       moreColors: t('ribbonMoreColors'),
                     }}
-                    onPick={(hex) => {
+                    onPick={(hex, theme) => {
                       if (!hex) return
                       setLastColor(hex)
-                      if (editing) onTextColor(hex)
-                      else onElementTextColor(hex)
+                      if (editing) onTextColor(hex, theme)
+                      else onElementTextColor(hex, theme)
                       setColorOpen(false)
                     }}
                     moreInputProps={{
@@ -943,6 +1091,9 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </div>
               )}
             </div>
+            {/* Clear Formatting closes the formatting row, so both rows of the
+                group end on one edge */}
+            {fmtBtn('removeFormat', <IconClearFormat size={18} />, t('ribbonClearFormatting'))}
           </div>
         </div>
       </Group>
@@ -1296,6 +1447,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                         ).map(([pct, label]) => (
                           <button
                             key={pct}
+                            className={textMarks?.lineSpacingPct === pct ? 'active' : ''}
                             onMouseDown={(e) => {
                               e.preventDefault()
                               onParagraphFormat({ lineSpacingPct: pct })
@@ -1337,11 +1489,243 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                       </div>
                     )}
                   </div>
+                  <div className="rb-drop-wrap">
+                    <button
+                      className={`rb-icon ${homeDrop === 'columns' ? 'active' : ''}`}
+                      disabled={!hasSelection}
+                      data-tip={t('ribbonTdColumns')}
+                      aria-label={t('ribbonTdColumns')}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (!hasSelection) return
+                        closeSiblingPanels(e, closePanels, 'insert')
+                        setInsertDrop((v) => (v === 'columns' ? null : 'columns'))
+                      }}
+                    >
+                      <IconColumns size={20} />
+                    </button>
+                    {homeDrop === 'columns' && (
+                      <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                        {(
+                          [
+                            ['1', 'ribbonTdColOne'],
+                            ['2', 'ribbonTdColTwo'],
+                            ['3', 'ribbonTdColThree'],
+                          ] as const
+                        ).map(([count, labelKey]) => (
+                          <button
+                            key={count}
+                            className={textMarks?.columns === Number(count) ? 'active' : ''}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              setInsertDrop(null)
+                              onCommand('columns', count)
+                            }}
+                          >
+                            {t(labelKey)}
+                          </button>
+                        ))}
+                        <div className="rb-menu-sep" />
+                        <button
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            setInsertDrop(null)
+                            onCommand('columns-dialog')
+                          }}
+                        >
+                          {t('ribbonTdMoreColumns')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {(
+                    [
+                      [
+                        'textDirection',
+                        'ribbonTextDirection',
+                        <IconTextDirection key="d" size={20} />,
+                      ],
+                      ['alignText', 'ribbonAlignText', <IconAlignText key="a" size={20} />],
+                    ] as const
+                  ).map(([key, labelKey, icon]) => {
+                    const pick = (payload: string) => {
+                      setInsertDrop(null)
+                      // the pane it opens sits under this panel
+                      if (payload === 'options') setParaOpen(false)
+                      onCommand(key === 'textDirection' ? 'text-direction' : 'text-anchor', payload)
+                    }
+                    return (
+                      <div key={key} className="rb-drop-wrap">
+                        <button
+                          className={`rb-icon ${homeDrop === key ? 'active' : ''}`}
+                          disabled={!textBody?.has}
+                          data-tip={t(labelKey)}
+                          aria-label={t(labelKey)}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            if (!textBody?.has) return
+                            closeSiblingPanels(e, closePanels, 'insert')
+                            setInsertDrop((v) => (v === key ? null : key))
+                          }}
+                        >
+                          {icon}
+                        </button>
+                        {homeDrop === key && (
+                          <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
+                            {key === 'textDirection' ? (
+                              <TextDirectionMenu vert={textBody?.vert ?? null} onPick={pick} />
+                            ) : (
+                              <AlignTextMenu anchor={textBody?.anchor ?? null} onPick={pick} />
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                  <div className="rb-drop-wrap">
+                    <button
+                      className={`rb-icon ${homeDrop === 'convertSmartArt' ? 'active' : ''}`}
+                      disabled={!canConvertSmartArt}
+                      data-tip={t('ribbonConvertToSmartArt')}
+                      aria-label={t('ribbonConvertToSmartArt')}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (!canConvertSmartArt) return
+                        closeSiblingPanels(e, closePanels, 'insert')
+                        setInsertDrop((v) => (v === 'convertSmartArt' ? null : 'convertSmartArt'))
+                      }}
+                    >
+                      <IconConvertSmartArt size={20} />
+                    </button>
+                    {homeDrop === 'convertSmartArt' && (
+                      <div
+                        className="rb-drop rb-menu rb-menu-wide rb-convert-smartart"
+                        onMouseDown={(e) => e.stopPropagation()}
+                      >
+                        {CONVERT_SMARTART.map((def) => (
+                          <button
+                            key={def.layout}
+                            data-layout={def.layout}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              setInsertDrop(null)
+                              setParaOpen(false)
+                              onCommand('convert-to-smartart', def.layout)
+                            }}
+                          >
+                            <span className="rb-menu-glyph rb-menu-thumb">
+                              <SmartArtPreview layout={def.layout} width={40} />
+                            </span>
+                            {t(def.key)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
         </div>
+      </Group>
+      <div className="ribbon-sep" />
+      <Group label={t('ribbonInsert')} groupId="homeInsert">
+        <div className="rb-col rb-stack3">
+          <button
+            className="rb-small"
+            disabled={!hasDoc}
+            onClick={() => onCommand('insert-picture')}
+            data-tip={t('ribbonPictureTip')}
+            aria-label={t('ribbonPicture')}
+          >
+            <IconPicture size={STACK_ICON} />
+            <span>{t('ribbonPicture')}</span>
+          </button>
+          <div className="rb-drop-wrap">
+            <button
+              className={`rb-small ${homeDrop === 'shapes' ? 'active' : ''}`}
+              disabled={!hasDoc}
+              onMouseDown={(e) => {
+                e.stopPropagation()
+                closeSiblingPanels(e, closePanels, 'insert')
+              }}
+              onClick={() => setInsertDrop((v) => (v === 'shapes' ? null : 'shapes'))}
+              data-tip={t('ribbonShapesTip')}
+              aria-label={t('ribbonShapes')}
+            >
+              <IconShapes size={STACK_ICON} />
+              <span>{t('ribbonShapes')}</span>
+              <RbCaret />
+            </button>
+            {homeDrop === 'shapes' && (
+              <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
+                <InsertShapeGallery
+                  onPick={(kind) => {
+                    setInsertDrop(null)
+                    onPickShape(kind)
+                  }}
+                />
+              </div>
+            )}
+          </div>
+          <button
+            className="rb-small"
+            disabled={!hasDoc}
+            onClick={() => onCommand('insert-text-box')}
+            data-tip={t('ribbonInsertTextBoxTip')}
+            aria-label={t('ribbonTextBox')}
+          >
+            <IconTextBox size={STACK_ICON} />
+            <span>{t('ribbonTextBox')}</span>
+          </button>
+        </div>
+      </Group>
+      <div className="ribbon-sep" />
+      <Group label={t('ribbonGroupDrawing')} groupId="drawing">
+        <div className="rb-drop-wrap">
+          <button
+            className={`rb-big ${arrangeOpen ? 'active' : ''}`}
+            disabled={!hasDoc}
+            data-tip={t('ribbonAlignMenuTip')}
+            onMouseDown={(e) => {
+              e.stopPropagation()
+              closeSiblingPanels(e, closePanels, 'arrange')
+            }}
+            onClick={() => setArrangeOpen((v) => !v)}
+          >
+            <span className="rb-big-icon">
+              <IconArrange size={BIG} />
+              <RbCaret />
+            </span>
+            <span>{t('ribbonGroupArrange')}</span>
+          </button>
+          {arrangeOpen && (
+            <div
+              className="rb-drop rb-menu rb-menu-wide rb-arrange-menu"
+              data-rb-menu=""
+              onKeyDown={onMenuArrowKeys}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {ARRANGE_SECTIONS.map((section, si) => (
+                <Fragment key={si}>
+                  {section.title && <div className="rb-drop-title">{t(section.title)}</div>}
+                  <ArrangeRows
+                    rows={section.rows}
+                    state={arrange}
+                    onRun={(cmd, payload) => {
+                      setArrangeOpen(false)
+                      onCommand(cmd, payload)
+                    }}
+                  />
+                </Fragment>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="rb-col rb-stack3">{homeShapeControls}</div>
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonGroupPanes')}>
@@ -1358,113 +1742,6 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
         </button>
       </Group>
       <div className="ribbon-sep" />
-      <Group label={t('ribbonGroupArrange')}>
-        <div className="rb-drop-wrap">
-          <button
-            className={`rb-big ${arrangeOpen ? 'active' : ''}`}
-            disabled={!hasSelection || !onArrange}
-            data-tip={
-              hasSelection
-                ? t('ribbonAlignMenuTip')
-                : t('ribbonSelectFirstHint', { title: t('ribbonAlignMenu') })
-            }
-            onMouseDown={(e) => {
-              e.stopPropagation()
-              closeSiblingPanels(e, closePanels, 'arrange')
-            }}
-            onClick={() => setArrangeOpen((v) => !v)}
-          >
-            <span className="rb-big-icon">
-              <IconObjAlignLeft size={BIG} />
-              <RbCaret />
-            </span>
-            <span>{t('ribbonAlignMenu')}</span>
-          </button>
-          {arrangeOpen && (
-            <div className="rb-drop rb-menu rb-menu-wide" onMouseDown={(e) => e.stopPropagation()}>
-              {(
-                [
-                  ['left', <IconObjAlignLeft key="i" size={20} />, t('ribbonAlignLeft')],
-                  ['center-h', <IconObjAlignCenterH key="i" size={20} />, t('ribbonAlignCenterH')],
-                  ['right', <IconObjAlignRight key="i" size={20} />, t('ribbonAlignRight')],
-                  ['top', <IconObjAlignTop key="i" size={20} />, t('ribbonAlignTop')],
-                  ['center-v', <IconObjAlignMiddle key="i" size={20} />, t('ribbonAlignMiddle')],
-                  ['bottom', <IconObjAlignBottom key="i" size={20} />, t('ribbonAlignBottom')],
-                ] as const
-              ).map(([kind, icon, label]) => (
-                <button
-                  key={kind}
-                  onClick={() => {
-                    setArrangeOpen(false)
-                    onArrange?.(kind)
-                  }}
-                >
-                  <span className="rb-menu-glyph">{icon}</span>
-                  {label}
-                </button>
-              ))}
-              <div className="rb-menu-div" />
-              {(
-                [
-                  [
-                    'distribute-h',
-                    <IconObjDistributeH key="i" size={20} />,
-                    t('ribbonDistributeH'),
-                  ],
-                  [
-                    'distribute-v',
-                    <IconObjDistributeV key="i" size={20} />,
-                    t('ribbonDistributeV'),
-                  ],
-                ] as const
-              ).map(([kind, icon, label]) => (
-                <button
-                  key={kind}
-                  disabled={!canDistribute}
-                  data-tip={canDistribute ? undefined : t('ribbonDistributeHint', { title: label })}
-                  aria-label={
-                    canDistribute ? undefined : t('ribbonDistributeHint', { title: label })
-                  }
-                  onClick={() => {
-                    setArrangeOpen(false)
-                    onArrange?.(kind)
-                  }}
-                >
-                  <span className="rb-menu-glyph">{icon}</span>
-                  {label}
-                </button>
-              ))}
-              {onFlip && (
-                <>
-                  <div className="rb-menu-div" />
-                  {/* Mirror: rotation can't express a single-axis flip, so arrows could
-                      only ever point one way without this */}
-                  {(
-                    [
-                      ['h', t('ribbonFlipH')],
-                      ['v', t('ribbonFlipV')],
-                    ] as const
-                  ).map(([axis, label]) => (
-                    <button
-                      key={axis}
-                      onClick={() => {
-                        setArrangeOpen(false)
-                        onFlip(axis)
-                      }}
-                    >
-                      <span className="rb-menu-glyph">
-                        {axis === 'h' ? <IconObjFlipH size={20} /> : <IconObjFlipV size={20} />}
-                      </span>
-                      {label}
-                    </button>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      </Group>
-      <div className="ribbon-sep" />
       <Group label={t('ribbonGroupEditing')}>
         <button
           className="rb-big"
@@ -1478,6 +1755,17 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             <IconFind size={BIG} />
           </span>
           <span>{t('ribbonFindReplace')}</span>
+        </button>
+        <button
+          className="rb-big"
+          disabled={!hasDoc}
+          onClick={() => onCommand('replace-fonts')}
+          data-tip={t('ribbonReplaceFontTitle')}
+        >
+          <span className="rb-big-icon">
+            <IconTextBox size={BIG} />
+          </span>
+          <span>{t('ribbonReplaceFontTitle')}</span>
         </button>
       </Group>
     </>

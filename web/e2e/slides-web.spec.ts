@@ -205,7 +205,7 @@ test.describe('slides web module', () => {
     // present: the show takes the frame fullscreen; Escape leaves it
     await frame.getByRole('button', { name: 'Slide Show', exact: true }).click()
     await frame
-      .getByRole('button', { name: /From Beginning/ })
+      .getByRole('button', { name: /Play from Start/ })
       .first()
       .click()
     await expect.poll(() => frame.evaluate(() => !!document.fullscreenElement)).toBe(true)

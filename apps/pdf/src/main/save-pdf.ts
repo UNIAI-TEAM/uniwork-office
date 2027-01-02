@@ -40,14 +40,16 @@ import type {
   NoteReplyTarget,
   PdfEncryptionInput,
   SavePdfRequest,
+  StampMoveFailure,
   StaticFormFillRecord,
   TextEditFailure,
   TextInsertFailure,
 } from '../shared/ipc'
 import { redactPdf } from './redaction'
+import { annotDictMatches } from './annot-remove'
 
 const num = (v: number) => Math.round(v * 100) / 100
-const STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
+export const STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
 /** /T of a new annotation when the request names no author */
 const DEFAULT_PDF_AUTHOR = 'UniWork Office'
 
@@ -70,16 +72,19 @@ function validStaticFormFill(value: unknown): value is StaticFormFillRecord {
   )
 }
 
-export async function readStaticFormFills(bytes: Uint8Array): Promise<StaticFormFillRecord[]> {
-  const pdfDoc = await PDFDocument.load(bytes, { updateMetadata: false })
-  const value = pdfDoc.catalog.get(STATIC_FORM_FILLS_KEY)
-  if (!(value instanceof PDFHexString)) return []
+export function parseStaticFormFills(json: string): StaticFormFillRecord[] {
   try {
-    const parsed: unknown = JSON.parse(value.decodeText())
+    const parsed: unknown = JSON.parse(json)
     return Array.isArray(parsed) ? parsed.filter(validStaticFormFill) : []
   } catch {
     return []
   }
+}
+
+export async function readStaticFormFills(bytes: Uint8Array): Promise<StaticFormFillRecord[]> {
+  const pdfDoc = await PDFDocument.load(bytes, { updateMetadata: false })
+  const value = pdfDoc.catalog.get(STATIC_FORM_FILLS_KEY)
+  return value instanceof PDFHexString ? parseStaticFormFills(value.decodeText()) : []
 }
 
 function resultingStaticFormFills(
@@ -352,6 +357,33 @@ async function addImageStamp(
   annot.set(PDFName.of('T'), PDFHexString.fromText(author))
   setVisualSignatureMetadata(annot, d.formFieldName)
   appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
+}
+
+/**
+ * A stamp already in the file, moved or resized: only its /Rect changes. Viewers fit
+ * the appearance's /BBox to the /Rect, so the picture follows and nothing is embedded
+ * again. False when the stamp is no longer on the page: nothing is written for it.
+ */
+function moveSavedStamp(
+  pdfDoc: PDFDocument,
+  page: PDFPage,
+  d: Extract<DrawingInput, { kind: 'image' }>,
+): boolean {
+  const saved = d.saved
+  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  if (!saved || !annots) return false
+  const target = { pageIndex: d.pageIndex, subtype: 'stamp' as const, ...saved }
+  let found: PDFDict | undefined
+  for (let i = 0; i < annots.size(); i++) {
+    const entry = annots.get(i)
+    const annot = pdfDoc.context.lookupMaybe(entry, PDFDict)
+    if (!annot || !annotDictMatches(annot, target)) continue
+    const numbered = entry instanceof PDFRef && entry.objectNumber === saved.objNum
+    if (numbered || !found) found = annot
+    if (numbered) break
+  }
+  found?.set(PDFName.of('Rect'), pdfDoc.context.obj(d.rect.map(num)))
+  return found !== undefined
 }
 
 /**
@@ -1120,10 +1152,19 @@ export async function insertPdfBytes(
 ): Promise<{ merged: Uint8Array; count: number }> {
   const dst = await PDFDocument.load(bytes, { updateMetadata: false })
   const src = await PDFDocument.load(otherBytes, { updateMetadata: false })
+  const count = await insertPdfIn(dst, src, afterPageIndex)
+  return { merged: await dst.save({ useObjectStreams: false }), count }
+}
+
+export async function insertPdfIn(
+  dst: PDFDocument,
+  src: PDFDocument,
+  afterPageIndex: number,
+): Promise<number> {
   const copied = await dst.copyPages(src, src.getPageIndices())
   let at = Math.min(Math.max(afterPageIndex + 1, 0), dst.getPageCount())
   for (const p of copied) dst.insertPage(at++, p)
-  return { merged: await dst.save({ useObjectStreams: false }), count: copied.length }
+  return copied.length
 }
 
 /** Insert a blank page after afterPageIndex (-1 = front), sized like the neighboring page */
@@ -1304,6 +1345,15 @@ export async function replacePagesBytes(
 ): Promise<{ merged: Uint8Array; removed: number; inserted: number }> {
   const dst = await PDFDocument.load(bytes, { updateMetadata: false })
   const src = await PDFDocument.load(otherBytes, { updateMetadata: false })
+  const counts = await replacePagesIn(dst, src, pages)
+  return { merged: await dst.save({ useObjectStreams: false }), ...counts }
+}
+
+export async function replacePagesIn(
+  dst: PDFDocument,
+  src: PDFDocument,
+  pages: number[],
+): Promise<{ removed: number; inserted: number }> {
   const valid = [...new Set(pages.filter((p) => p >= 0 && p < dst.getPageCount()))].sort(
     (a, b) => a - b,
   )
@@ -1313,11 +1363,7 @@ export async function replacePagesBytes(
   const copied = await dst.copyPages(src, src.getPageIndices())
   let i = Math.min(at, dst.getPageCount())
   for (const p of copied) dst.insertPage(i++, p)
-  return {
-    merged: await dst.save({ useObjectStreams: false }),
-    removed: valid.length,
-    inserted: copied.length,
-  }
+  return { removed: valid.length, inserted: copied.length }
 }
 
 /**
@@ -1333,6 +1379,11 @@ export async function setPageSizeBytes(
   targetH: number,
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  setPageSizeIn(doc, targetW, targetH)
+  return doc.save({ useObjectStreams: false })
+}
+
+export function setPageSizeIn(doc: PDFDocument, targetW: number, targetH: number): void {
   for (const page of doc.getPages()) {
     const rot = ((page.getRotation().angle % 360) + 360) % 360
     const tw = rot === 90 || rot === 270 ? targetH : targetW
@@ -1348,7 +1399,6 @@ export async function setPageSizeBytes(
     page.setMediaBox(bx, by, tw, th)
     page.setCropBox(bx, by, tw, th)
   }
-  return doc.save({ useObjectStreams: false })
 }
 
 /** Map a fractional rect of the displayed page (after /Rotate, y down from the top) to user space */
@@ -1430,6 +1480,11 @@ export async function cropPagesBytes(
   frac: CropFractionsRect,
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  cropPagesIn(doc, pages, frac)
+  return doc.save({ useObjectStreams: false })
+}
+
+export function cropPagesIn(doc: PDFDocument, pages: number[], frac: CropFractionsRect): void {
   const l = Math.min(Math.max(frac.l, 0), 1)
   const t = Math.min(Math.max(frac.t, 0), 1)
   const r = Math.min(Math.max(frac.r, l), 1)
@@ -1442,7 +1497,6 @@ export async function cropPagesBytes(
     const rect = displayFracToUserRect(rot, page.getCropBox(), l, t, r, b)
     page.setCropBox(rect.x, rect.y, rect.w, rect.h)
   }
-  return doc.save({ useObjectStreams: false })
 }
 
 /** Append all pages of the other PDFs (in the given order) to the first; returns combined bytes and appended page count */
@@ -1481,6 +1535,7 @@ export interface SavePdfSkips {
   skippedTextEdits: TextEditFailure[]
   skippedTextInserts: TextInsertFailure[]
   skippedImageEdits: ImageEditFailure[]
+  skippedStampMoves: StampMoveFailure[]
 }
 
 /** Original page index → index in the saved file (after this request's deletions/reorder);
@@ -1508,11 +1563,19 @@ function savedOutputPassword(request: SavePdfRequest): string | undefined {
  * Anything that fails here would have been silent data loss; the caller aborts the
  * save before the bytes reach disk, keeping the original file and the pending edits.
  */
-async function verifyContentEdits(
+export async function verifyContentEdits(
   bytes: Uint8Array,
   request: SavePdfRequest,
   skips: SavePdfSkips,
 ): Promise<void> {
+  failOnContentEditFailures(await contentEditFailures(bytes, request, skips))
+}
+
+export async function contentEditFailures(
+  bytes: Uint8Array,
+  request: SavePdfRequest,
+  skips: SavePdfSkips,
+): Promise<{ pageIndex: number; reason: string }[]> {
   const failures: { pageIndex: number; reason: string }[] = []
   const appliedText = (request.textEdits ?? []).filter(
     (e) =>
@@ -1549,6 +1612,10 @@ async function verifyContentEdits(
     })
     failures.push(...(await verifyImageEdits(bytes, remapped, savedOutputPassword(request))))
   }
+  return failures
+}
+
+export function failOnContentEditFailures(failures: { pageIndex: number; reason: string }[]): void {
   if (failures.length > 0) {
     const pages = [...new Set(failures.map((f) => f.pageIndex + 1))].sort((a, b) => a - b)
     // "save-verify-failed pages=…" is parsed by the renderer to localize the notice
@@ -1581,6 +1648,8 @@ export interface AppliedSaveRequest {
   skippedTextInserts: TextInsertFailure[]
   /** Same, for content-stream image operations */
   skippedImageEdits: ImageEditFailure[]
+  /** Stamps of the file that were to be moved and are no longer on their page */
+  skippedStampMoves: StampMoveFailure[]
 }
 
 async function appendBlankPages(bytes: Uint8Array, blanks: BlankPageInput[]): Promise<Uint8Array> {
@@ -1598,71 +1667,18 @@ async function appendBlankPages(bytes: Uint8Array, blanks: BlankPageInput[]): Pr
   return doc.save({ useObjectStreams: false })
 }
 
-/** Apply markups + form values + page ops, returning new bytes. Original objects are not reordered (pdf-lib keeps untouched objects). */
-export async function applySaveRequest(
-  bytes: Uint8Array,
+/**
+ * Everything of a save request that is an edit of the document's objects:
+ * form values, annotations, page rotation / removal / order, bookmarks,
+ * properties and attachments. Text, image and redaction edits are not made
+ * here; they rewrite page content before or after this. Returns the stamp moves
+ * whose stamp is no longer in the file.
+ */
+export async function applyDocumentEdits(
+  pdfDoc: PDFDocument,
   request: SavePdfRequest,
-): Promise<AppliedSaveRequest> {
-  // A protected session works on the document's plain form: the bytes on disk are
-  // the protected output of the previous save, and the session's edits only make
-  // sense against the plaintext (a failure here means the file changed underneath
-  // the session — surfaced to the user as a save error).
-  const sourcePassword = request.decryption?.userPassword ?? request.encryption?.userPassword
-  let originalProtection: OriginalProtection | null = null
-  if (sourcePassword !== undefined) {
-    const opened = await decryptDocument(bytes, sourcePassword)
-    bytes = opened.bytes
-    originalProtection = opened.protection ?? null
-  }
-  // A save that does not change protection re-protects under the source's own
-  // entries and file key: deriving fresh entries would replace both passwords
-  // with the one password this session knows. Only a dialog save sets
-  // protectionDirty, and only that one may write new entries.
-  const preserved = request.protectionDirty === false ? originalProtection : null
-  const protection: { preserved: OriginalProtection } | { fresh: PdfEncryptionInput } | null =
-    preserved !== null ? { preserved } : request.encryption ? { fresh: request.encryption } : null
-  const protect = (doc: PDFDocument): void => {
-    if (protection === null) return
-    if ('preserved' in protection) encryptDocumentWithOriginalProtection(doc, protection.preserved)
-    else encryptDocument(doc, protection.fresh)
-  }
-  let skippedTextEdits: TextEditFailure[] = []
-  let skippedTextInserts: TextInsertFailure[] = []
-  let skippedImageEdits: ImageEditFailure[] = []
-  if (request.annotDeletes && request.annotDeletes.length > 0) {
-    // First stage: the object numbers address the on-disk bytes; later pdfium
-    // rewrites (text/image edits) may renumber objects
-    const { applyAnnotDeletes } = await import('./annot-delete')
-    bytes = await applyAnnotDeletes(bytes, request.annotDeletes)
-  }
-  if (request.blankPages?.length) bytes = await appendBlankPages(bytes, request.blankPages)
-  if (request.textEdits && request.textEdits.length > 0) {
-    // Content-stream rewrite must land before pdf-lib touches the bytes: everything
-    // below annotates on top of whatever the pages now say
-    const { applyTextEdits } = await import('./text-edit')
-    const applied = await applyTextEdits(bytes, request.textEdits)
-    bytes = applied.bytes
-    skippedTextEdits = applied.skipped
-    for (const s of skippedTextEdits) {
-      console.warn(`[pdf] text edit skipped on page ${s.pageIndex + 1}: ${s.reason}`)
-    }
-  }
-  if (request.textInserts && request.textInserts.length > 0) {
-    const { applyTextInserts } = await import('./text-edit')
-    const applied = await applyTextInserts(bytes, request.textInserts)
-    bytes = applied.bytes
-    skippedTextInserts = applied.skipped
-    for (const s of skippedTextInserts) {
-      console.warn(`[pdf] text insert skipped on page ${s.pageIndex + 1}: ${s.reason}`)
-    }
-  }
-  if (request.imageEdits && request.imageEdits.length > 0) {
-    const { applyImageEdits } = await import('./image-edit')
-    const applied = await applyImageEdits(bytes, request.imageEdits)
-    bytes = applied.bytes
-    skippedImageEdits = applied.skipped
-  }
-  const pdfDoc = await PDFDocument.load(bytes, { updateMetadata: false })
+): Promise<StampMoveFailure[]> {
+  const skippedStampMoves: StampMoveFailure[] = []
   if (request.formValues.length > 0) applyFormValues(pdfDoc, request.formValues)
   const pages = pdfDoc.getPages()
   // Apply rotations first so markup appearances draw lines for the page's final orientation
@@ -1688,7 +1704,13 @@ export async function applySaveRequest(
   for (const d of drawings) {
     const page = pages[d.pageIndex]
     if (!page) continue
-    if (d.kind === 'image') await addImageStamp(pdfDoc, page, d, author)
+    if (d.kind === 'image' && d.saved) {
+      if (!moveSavedStamp(pdfDoc, page, d)) {
+        const reason = 'the stamp is no longer on the page'
+        console.warn(`[pdf] stamp move skipped on page ${d.pageIndex + 1}: ${reason}`)
+        skippedStampMoves.push({ pageIndex: d.pageIndex, rect: d.saved.rect, reason })
+      }
+    } else if (d.kind === 'image') await addImageStamp(pdfDoc, page, d, author)
     else if (d.kind === 'link') addLinkAnnot(pdfDoc, pages, page, d)
     else addDrawing(pdfDoc, page, d, noteRefs, measureFont, author)
   }
@@ -1779,6 +1801,79 @@ export async function applySaveRequest(
   }
   if (request.attachments) applyAttachments(pdfDoc, request.attachments)
   refreshFieldAppearances(pdfDoc, request)
+  return skippedStampMoves
+}
+
+/** Apply markups + form values + page ops, returning new bytes. Original objects are not reordered (pdf-lib keeps untouched objects). */
+export async function applySaveRequest(
+  bytes: Uint8Array,
+  request: SavePdfRequest,
+): Promise<AppliedSaveRequest> {
+  // A protected session works on the document's plain form: the bytes on disk are
+  // the protected output of the previous save, and the session's edits only make
+  // sense against the plaintext (a failure here means the file changed underneath
+  // the session — surfaced to the user as a save error).
+  const sourcePassword = request.decryption?.userPassword ?? request.encryption?.userPassword
+  let originalProtection: OriginalProtection | null = null
+  if (sourcePassword !== undefined) {
+    const opened = await decryptDocument(bytes, sourcePassword)
+    bytes = opened.bytes
+    originalProtection = opened.protection ?? null
+  }
+  // A save that does not change protection re-protects under the source's own
+  // entries and file key: deriving fresh entries would replace both passwords
+  // with the one password this session knows. Only a dialog save sets
+  // protectionDirty, and only that one may write new entries.
+  const preserved = request.protectionDirty === false ? originalProtection : null
+  const protection: { preserved: OriginalProtection } | { fresh: PdfEncryptionInput } | null =
+    preserved !== null ? { preserved } : request.encryption ? { fresh: request.encryption } : null
+  const protect = (doc: PDFDocument): void => {
+    if (protection === null) return
+    if ('preserved' in protection) encryptDocumentWithOriginalProtection(doc, protection.preserved)
+    else encryptDocument(doc, protection.fresh)
+  }
+  let skippedTextEdits: TextEditFailure[] = []
+  let skippedTextInserts: TextInsertFailure[] = []
+  let skippedImageEdits: ImageEditFailure[] = []
+  if (request.annotDeletes && request.annotDeletes.length > 0) {
+    // First stage: the object numbers address the on-disk bytes; later pdfium
+    // rewrites (text/image edits) may renumber objects
+    const { applyAnnotDeletes } = await import('./annot-delete')
+    bytes = await applyAnnotDeletes(bytes, request.annotDeletes)
+  }
+  if (request.blankPages && request.blankPages.length > 0) {
+    // Blank pages exist before any stage that addresses pages, so edits made on them
+    // in the session (text, drawings, fields) land like on any other page
+    bytes = await appendBlankPages(bytes, request.blankPages)
+  }
+  if (request.textEdits && request.textEdits.length > 0) {
+    // Content-stream rewrite must land before pdf-lib touches the bytes: everything
+    // below annotates on top of whatever the pages now say
+    const { applyTextEdits } = await import('./text-edit')
+    const applied = await applyTextEdits(bytes, request.textEdits)
+    bytes = applied.bytes
+    skippedTextEdits = applied.skipped
+    for (const s of skippedTextEdits) {
+      console.warn(`[pdf] text edit skipped on page ${s.pageIndex + 1}: ${s.reason}`)
+    }
+  }
+  if (request.textInserts && request.textInserts.length > 0) {
+    const { applyTextInserts } = await import('./text-edit')
+    const applied = await applyTextInserts(bytes, request.textInserts)
+    bytes = applied.bytes
+    skippedTextInserts = applied.skipped
+    for (const s of skippedTextInserts) {
+      console.warn(`[pdf] text insert skipped on page ${s.pageIndex + 1}: ${s.reason}`)
+    }
+  }
+  if (request.imageEdits && request.imageEdits.length > 0) {
+    const { applyImageEdits } = await import('./image-edit')
+    const applied = await applyImageEdits(bytes, request.imageEdits)
+    bytes = applied.bytes
+    skippedImageEdits = applied.skipped
+  }
+  const pdfDoc = await PDFDocument.load(bytes, { updateMetadata: false })
+  const skippedStampMoves = await applyDocumentEdits(pdfDoc, request)
   // Protection serializes with the document: strings and streams are encrypted in
   // place, so no object/xref stream may be created after this point (all saves here
   // already run with useObjectStreams off). Redaction below re-serializes a cleaned
@@ -1809,6 +1904,7 @@ export async function applySaveRequest(
     skippedTextEdits,
     skippedTextInserts,
     skippedImageEdits,
+    skippedStampMoves,
   }
 }
 
@@ -1816,10 +1912,13 @@ export async function applySaveRequest(
 function refreshFieldAppearances(pdfDoc: PDFDocument, request: SavePdfRequest): void {
   if (!pdfDoc.catalog.has(PDFName.of('AcroForm'))) return
   const form = pdfDoc.getForm()
+  const stale = form.getFields().filter((field) => field.needsAppearancesUpdate())
+  // asking for the default font embeds it: a save with no stale field leaves the file without one more
+  if (stale.length === 0) return
   const font = form.getDefaultFont()
   let needAppearances = false
-  for (const field of form.getFields()) {
-    if (!field.needsAppearancesUpdate()) continue
+  for (const field of stale) {
+    // Same per-type dispatch pdf-lib's own save pass uses (check boxes and radios ignore the font)
     try {
       field.defaultUpdateAppearances(font)
     } catch (error) {

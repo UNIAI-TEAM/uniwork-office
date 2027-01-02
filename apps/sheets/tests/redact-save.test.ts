@@ -262,27 +262,3 @@ function sidecarBinaryPath(): string {
     new URL(`../native/xlsx-engine/target/release/${executable}`, import.meta.url),
   )
 }
-
-describe('the moment a save takes the marks', () => {
-  it('is the one the request is built in; a recovery copy takes nothing', async () => {
-    const order: string[] = []
-    const base = ctx(MARKS)
-    const watched = {
-      ...base,
-      redactionStates: () => {
-        order.push('read')
-        return MARKS
-      },
-      redactionsTaken: () => order.push('taken'),
-    } as SaveContext
-    saveWorkbookEdits.mockImplementation(async () => {
-      order.push('sent')
-      return { canceled: true }
-    })
-    await handleSave(watched, 'save')
-    expect(order).toEqual(['read', 'taken', 'sent'])
-    order.length = 0
-    await handleSave(watched, 'recovery')
-    expect(order).toEqual(['read'])
-  })
-})

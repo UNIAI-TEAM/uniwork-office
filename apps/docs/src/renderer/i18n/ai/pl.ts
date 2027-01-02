@@ -36,6 +36,9 @@ export const pl = {
   aiAskSendNow: 'Wyślij teraz',
   aiAskQueue: 'Dodaj do kolejki',
   aiAskUpdate: 'Aktualizuj',
+  aiAskPolish: 'Popraw styl',
+  aiAskShorten: 'Skróć',
+  aiAskExpand: 'Rozwiń',
   aiChipPolish: 'Dopracuj ten fragment',
   aiChipShorten: 'Skróć ten fragment',
   aiChipExpand: 'Rozwiń ten fragment',
@@ -133,6 +136,7 @@ export const pl = {
   aiImagesSendFailed:
     'Nie udało się odczytać załączonych obrazów; ta wiadomość została wysłana bez obrazów',
   aiImageReadFail: '{name}: odczyt nie powiódł się',
+  aiMindNoPictures: 'Mind nie potrafi jeszcze czytać obrazów dołączonych do pytania.',
   aiTooManyImages: 'Maksymalnie {max} obrazów na wiadomość; nadmiarowe zostały zignorowane',
   aiUnknownError: 'Nieznany błąd',
   aiTimeoutError:

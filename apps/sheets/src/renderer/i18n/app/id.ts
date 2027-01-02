@@ -21,6 +21,14 @@ export const id = {
   redactInsert: 'Sembunyikan',
   redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya dari Mind.',
   redactNeedsSavedRow: 'Baris ini belum ada di berkas. Simpan dulu, lalu sembunyikan selnya.',
+  redactSaveBlocked:
+    'Belum ada yang disimpan: daftar sel yang disembunyikan dari Mind belum terbaca, sementara baris, kolom, atau lembar sudah berubah. Simpan lagi sebentar lagi.',
+  redactMoveLoading:
+    'Tidak ada yang diubah: aplikasi masih membaca sel mana yang disembunyikan dari Mind. Coba lagi sebentar lagi.',
+  redactMoveUnread:
+    'Tidak ada yang diubah: sel yang disembunyikan dari Mind tidak terbaca. Coba lagi, atau simpan lalu buka ulang berkas.',
+  redactShowNeedsSave:
+    'Tidak ada yang ditampilkan: baris atau kolom baru di antara sel tersembunyi akan ikut terlihat. Simpan dulu, lalu coba lagi.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis ulang berkas ini dan membuang catatan apa yang disembunyikan. Sel yang disembunyikan dipulihkan dari nama-nama di dalam buku kerja; menyimpan akan memulihkan catatan lengkapnya.',
 
@@ -339,6 +347,7 @@ export const id = {
   appLargeFilterApplying: 'Menerapkan filter pada file…',
   appLargeFilterSelectValues:
     'Hapus semua pilihan, lalu centang nilai yang ingin dipertahankan. Pencarian mencakup seluruh kolom.',
+  appChangeRunning: 'Perubahan lain masih berjalan. Coba lagi setelah selesai.',
   appReadyInitial: 'Siap untuk perintah Mind lokal yang deterministik.',
   appAiThinking: 'Mind sedang berpikir…',
   appAiDone: 'Mind selesai',

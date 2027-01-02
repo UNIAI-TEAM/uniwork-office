@@ -7,6 +7,7 @@ import {
   WORKBOOK_TOOLS,
   buildWorkbookContext,
   executeWorkbookTool,
+  type ToolExecution,
   type SheetsSkillDeps,
 } from './tools'
 
@@ -19,6 +20,37 @@ export const basePromptFor = (createDocument: boolean): string =>
 
 export const workbookToolsFor = (createDocument: boolean): typeof WORKBOOK_TOOLS =>
   createDocument ? WORKBOOK_TOOLS : WORKBOOK_TOOLS.filter((tool) => tool.name !== 'create_document')
+
+/** The tools that wait while they read: what is hidden may change meanwhile. */
+const READING_TOOLS = new Set([
+  'read_range',
+  'aggregate_range',
+  'summarize_range',
+  'compare_ranges',
+  'read_formats',
+  'read_sheet_features',
+  'read_cells',
+  'find_cells',
+  'trace_precedents',
+  'trace_dependents',
+])
+const READING_ATTEMPTS = 4
+const CHANGED_MEANWHILE: ToolExecution = {
+  output:
+    'The workbook was being changed while it was read, so nothing was returned. Try again in a moment.',
+  isError: true,
+  mutated: false,
+  summary: '',
+}
+
+function hidesNothing(deps: SheetsSkillDeps): boolean {
+  const index = deps.redactions?.()
+  return (
+    !index ||
+    index.isEmpty ||
+    deps.getActiveSheetInfo().sheets.every((sheet) => index.labelsFor(sheet.id).length === 0)
+  )
+}
 
 /**
  * The workbook DSL as an AgentSkill: mirrors createDocsSkill's shape
@@ -54,8 +86,16 @@ export function createWorkbookSkill(deps: SheetsSkillDeps): AgentSkill {
     },
     buildContext: () => buildWorkbookContext(deps),
     executeTool: async (call) => {
-      await deps.redactionsReady?.()
-      return executeWorkbookTool(call, deps)
+      for (let attempt = 1; ; attempt += 1) {
+        await deps.redactionsReady?.()
+        const basis = deps.readingBasis?.() ?? []
+        const result = await executeWorkbookTool(call, deps)
+        if (result.mutated || !READING_TOOLS.has(call.name)) return result
+        const now = deps.readingBasis?.() ?? []
+        if (basis.every((part, at) => part === now[at])) return result
+        if (basis[0] === now[0] && hidesNothing(deps)) return result
+        if (attempt === READING_ATTEMPTS) return CHANGED_MEANWHILE
+      }
     },
     verifyResponse: verifySheetsResponse,
   }

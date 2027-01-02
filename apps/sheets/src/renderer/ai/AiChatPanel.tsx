@@ -11,7 +11,6 @@ import {
 } from '@genoffice/ui'
 import {
   aiUniworkText,
-  aiPanelWidthAtPointer,
   AiPanelSideButton,
   AiModelPicker,
   type AiModelPickerBridge,
@@ -54,11 +53,8 @@ import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { ATTACHMENT_IMAGE_EXTS, type AttachmentMeta } from '../../shared/desktop-api'
 import {
   AttachmentCardIcon,
-  clampAiPanelWidth,
   fileImageIcon,
   formatAttachmentSize,
-  loadAiPanelWidth,
-  saveAiPanelWidth,
   SentAttachments,
   truncateCardName,
 } from '@genoffice/ui'
@@ -67,6 +63,7 @@ import { useI18n, type TFunc } from '../i18n/locale'
 import { describeFootprint, type ApplyFootprint } from './apply-footprint'
 import { Markdown } from '@genoffice/ui'
 import { SHEET_NAV_SCHEME } from './sheet-nav'
+import { usePanelWidth } from './use-panel-width'
 import type { ClarifyQuestion } from './tools'
 import { ClarifyCard } from './ClarifyCard'
 import type { ClarifyQa } from './clarify-receipts'
@@ -109,7 +106,6 @@ export function scopeLabel(range: string, columns: readonly string[] | null, t: 
 }
 
 /** Resizable panel width: persisted, clamped to min/max, drives the .sheet-body grid column via --copilot-width */
-const PANEL_WIDTH_KEY = 'sheets-ai-panel-width'
 
 export interface AiToolChip {
   readonly summary: string
@@ -321,7 +317,7 @@ export function AiChatPanel({
     label: 'Mind',
     maxWidthPx: NARROW_VIEWPORT_MAX_PX,
   })
-  const [resizing, setResizing] = useState(false)
+  const { resizing, startResize } = usePanelWidth(isOpen, asideRef)
   const attachmentPreviews = useAttachmentPreviews({
     attachments,
     chat,
@@ -343,84 +339,12 @@ export function AiChatPanel({
     if (aiBusy) busyStartRef.current = Date.now()
   }, [aiBusy])
 
-  // preferred = the user's chosen width (the only value persisted); the CSS var
-  // gets the clamped display width. Deriving the display width from the
-  // preference means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef<number | null>(null)
-
-  // Restore the persisted panel width (the grid column tracks --copilot-width on .sheet-body)
-  useEffect(() => {
-    if (!isOpen) return
-    const saved = loadAiPanelWidth(PANEL_WIDTH_KEY)
-    if (saved === null) return
-    preferredWidthRef.current = saved
-    const area = asideRef.current?.closest('.sheet-body') as HTMLElement | null
-    area?.style.setProperty('--copilot-width', `${clampAiPanelWidth(saved)}px`)
-  }, [isOpen])
-
-  // Re-derive the display width on window resize (max is 60% of the window);
-  // growing the window back restores the preferred width
-  useEffect(() => {
-    if (!isOpen) return
-    const onResize = (): void => {
-      const area = asideRef.current?.closest('.sheet-body') as HTMLElement | null
-      const preferred = preferredWidthRef.current
-      if (!area || preferred === null) return
-      area.style.setProperty('--copilot-width', `${clampAiPanelWidth(preferred)}px`)
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [isOpen])
-
   // follow the stream, but stop yanking once the user scrolls up to read
   useEffect(() => {
     if (stickToBottomRef.current) {
       chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
     }
   }, [chat, preview])
-
-  const resizeCleanupRef = useRef<(() => void) | null>(null)
-  useEffect(() => () => resizeCleanupRef.current?.(), [])
-
-  /** Drag the inner panel edge to resize from the selected window side. */
-  const startResize = (e: React.PointerEvent<HTMLDivElement>): void => {
-    e.preventDefault()
-    const area = asideRef.current?.closest('.sheet-body') as HTMLElement | null
-    if (!area) return
-    const resizer = e.currentTarget
-    setResizing(true)
-    area.style.transition = 'none'
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    let width = 0
-    const onMove = (ev: PointerEvent): void => {
-      width = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
-      preferredWidthRef.current = width
-      area.style.setProperty('--copilot-width', `${width}px`)
-    }
-    let done = false
-    const cleanup = (): void => {
-      if (done) return
-      done = true
-      resizeCleanupRef.current = null
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', cleanup)
-      window.removeEventListener('pointercancel', cleanup)
-      resizer.removeEventListener('lostpointercapture', cleanup)
-      area.style.transition = ''
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      setResizing(false)
-      if (width > 0) saveAiPanelWidth(PANEL_WIDTH_KEY, width)
-    }
-    resizeCleanupRef.current = cleanup
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', cleanup)
-    window.addEventListener('pointercancel', cleanup)
-    // lostpointercapture also fires if the resizer is unmounted mid-drag (panel collapse)
-    resizer.addEventListener('lostpointercapture', cleanup)
-    resizer.setPointerCapture(e.pointerId)
-  }
 
   const onChatScroll = (): void => {
     const el = chatRef.current
@@ -1147,7 +1071,7 @@ function IconNewChat({ size }: { size: number }): React.JSX.Element {
   )
 }
 
-function IconCollapse({ size }: { size: number }): React.JSX.Element {
+export function IconCollapse({ size }: { size: number }): React.JSX.Element {
   // Mirrored glyph: the AI panel docks on the LEFT, so the divider and arrow point left
   return (
     <Svg size={size}>

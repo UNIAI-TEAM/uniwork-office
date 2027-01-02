@@ -2360,6 +2360,7 @@ export const redactionStatesSchema = z
     z
       .object({
         sheetName: z.string().min(1).max(255),
+        added: z.boolean().optional(),
         marks: z.array(redactionMarkSchema).max(MAX_REDACTION_MARKS),
       })
       .strict(),
@@ -3727,6 +3728,16 @@ export interface DesktopApi {
   consumeNewBlankWorkbook(): Promise<boolean>
   /// One-shot AI panel preset queued by Home when it opens a new sheet with an AI preset
   consumeAiPreset(): Promise<{ text: string; autoRun?: boolean; displayText?: string } | null>
+  /**
+   * Web frames only (UNI-3062): the document's Mind (`MindDocumentHost` of
+   * @genoffice/ui), or null where the host does not grant it or `path` is not the
+   * document the frame was opened for; with no path, that document's
+   */
+  mindHost?(path: string | undefined): Promise<unknown>
+  /** what stays the same of `path` while it is one document, as through a rename */
+  mindKey?(path: string): string | null
+  /** a Mind turn started or ended: the frame's host and its new-version reload wait for it */
+  mindRun?(running: boolean, stop?: () => void): void
   /// Live push of an AI preset while the tab is already open
   onAiPreset(
     handler: (preset: { text: string; autoRun?: boolean; displayText?: string }) => void,

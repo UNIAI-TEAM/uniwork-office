@@ -263,7 +263,12 @@ describe('My Folder in the browser (tree + contents + breadcrumb)', () => {
     await click(
       Array.from(picker.querySelectorAll('button')).find((b) => b.textContent === uf.ufMove),
     )
-    expect(api.uniworkMoveDocument).toHaveBeenCalledWith({ documentId: 'd1', parentId: 'mf' })
+    expect(api.uniworkMoveDocument).toHaveBeenCalledWith({
+      documentId: 'd1',
+      parentId: 'mf',
+      accountId: '',
+      organizationId: '',
+    })
   })
 
   it('a workspace folder cannot be moved into My Folder: the row is locked with the reason (UNI-2066)', async () => {

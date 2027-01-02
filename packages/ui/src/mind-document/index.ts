@@ -6,4 +6,10 @@ export {
   type MindSessionOptions,
 } from './use-mind-session'
 export type { MindCarriedQueue } from './queue'
-export type { MindConversation, MindDocumentHost, MindDocumentView, MindOlderPage } from './types'
+export type {
+  MindBoxContents,
+  MindConversation,
+  MindDocumentHost,
+  MindDocumentView,
+  MindOlderPage,
+} from './types'

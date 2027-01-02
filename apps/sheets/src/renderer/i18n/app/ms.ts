@@ -22,6 +22,14 @@ export const ms = {
   redactEnable: 'Klik kanan pada pilihan untuk menyembunyikannya daripada Mind.',
   redactNeedsSavedRow:
     'Baris ini belum lagi dalam fail. Simpan dahulu, kemudian sembunyikan selnya.',
+  redactSaveBlocked:
+    'Tiada apa-apa disimpan: senarai sel yang disembunyikan daripada Mind belum dibaca, sedangkan baris, lajur atau helaian telah berubah. Simpan semula sebentar lagi.',
+  redactMoveLoading:
+    'Tiada apa-apa diubah: aplikasi masih membaca sel mana yang disembunyikan daripada Mind. Cuba lagi sebentar lagi.',
+  redactMoveUnread:
+    'Tiada apa-apa diubah: sel yang disembunyikan daripada Mind tidak dapat dibaca. Cuba lagi, atau simpan dan buka semula fail.',
+  redactShowNeedsSave:
+    'Tiada apa-apa dipaparkan: baris atau lajur baharu antara sel tersembunyi akan turut kelihatan. Simpan dahulu, cuba lagi.',
   redactRecoveredFromNames:
     'Aplikasi lain menulis semula fail ini dan membuang rekod apa yang disembunyikan. Sel yang disembunyikan itu dipulihkan daripada nama yang ada dalam buku kerja; menyimpan akan memulihkan rekod penuh.',
 
@@ -340,6 +348,7 @@ export const ms = {
   appLargeFilterApplying: 'Menggunakan penapis pada fail…',
   appLargeFilterSelectValues:
     'Kosongkan semua pilihan, kemudian tandakan nilai yang ingin dikekalkan. Carian meliputi seluruh lajur.',
+  appChangeRunning: 'Perubahan lain masih dijalankan. Cuba lagi setelah selesai.',
   appReadyInitial: 'Sedia untuk perintah Mind setempat yang berketentuan.',
   appAiThinking: 'Mind sedang berfikir…',
   appAiDone: 'Mind selesai',

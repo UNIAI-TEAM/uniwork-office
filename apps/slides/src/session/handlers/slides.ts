@@ -1,7 +1,25 @@
+import { transitionSound } from './show'
 /** Session handlers: Slide-level operations: new deck, add/delete/move slides, layouts, size, transitions, animations. */
+import { animSchemeColors } from '@genoffice/pptx-engine/anim-behaviors'
+import { animEffectSound, setViewSettings } from '@genoffice/pptx-engine'
+import { diagramPartOf } from '../../main/anim-targets'
+import { deckRead, showDeck } from '../state'
+import {
+  AnimTarget,
+  getSlideTransitionOptions,
+  mediaCallSpids,
+  readThemeScheme,
+} from '@genoffice/pptx-engine'
+import { RenderSlide, buildRenderSlide } from '@genoffice/pptx-render'
+import { makeMediaResolver } from '../render'
+import { getFontMetrics } from '../platform'
+import { parProgram, presetProgram } from '@genoffice/pptx-engine/anim-behaviors'
+import { animBuildOf, animTextStyles, animTextVariants } from '../../main/anim-text'
+import { animRefs } from '../../main/anim-targets'
 import {
   BUILTIN_LAYOUT_PREFIX,
   builtinLayoutInfos,
+  animTargets,
   createBlankPptx,
   elementSpid,
   ensureBuiltinLayout,
@@ -15,6 +33,8 @@ import {
   openPptx,
   setSlideSize,
   shouldOfferBuiltinLayouts,
+  type Slide,
+  type SlideAnimation,
 } from '@genoffice/pptx-engine'
 import { runTxn } from '@genoffice/pptx-ops'
 import { tm } from '../../main/i18n-main'
@@ -64,11 +84,22 @@ const replacedSlides = (session: Session, previous: Session['opened']['deck']['s
   return session.opened.deck.slides.flatMap((s, i) => (kept.has(s) ? [] : [i]))
 }
 
+// an effect that names theme colours is played with the deck's own
+const animColorsOf = (
+  a: SlideAnimation,
+  scheme: Record<string, string> | undefined,
+): Pick<AnimationItem, 'schemeColors'> => {
+  const program = (a.presetXml && parProgram(a.presetXml)) || presetProgram(a.effect, a.variant)
+  const schemeColors = program && scheme ? animSchemeColors(program, scheme) : undefined
+  return schemeColors ? { schemeColors } : {}
+}
+
 export const slideHandlers = {
   'slides:new-blank': async (
     ctx: HandlerContext,
     fitWidthPx: number,
     size?: unknown,
+    grid?: unknown,
   ): Promise<OpenResult> => {
     const opened = await openPptx(await createBlankPptx())
     // the renderer's saved default size; anything a .pptx cannot store keeps the template
@@ -76,6 +107,11 @@ export const slideHandlers = {
       typeof v === 'number' && Number.isInteger(v) && v >= 914400 && v <= 51206400
     const s = size as { cx?: unknown; cy?: unknown } | undefined
     if (s && side(s.cx) && side(s.cy)) setSlideSize(opened, s.cx, s.cy)
+    // the renderer's saved Grid and Guides default; written before the session exists, so the deck opens clean
+    const g = grid as { snapToGrid?: unknown; gridSpacingEmu?: unknown } | undefined
+    if (g && typeof g.snapToGrid === 'boolean' && typeof g.gridSpacingEmu === 'number') {
+      setViewSettings(opened, { snapToGrid: g.snapToGrid, gridSpacing: g.gridSpacingEmu })
+    }
     createSession(ctx.clientId, { path: '', opened, fitWidthPx })
     return {
       path: '',
@@ -254,26 +290,38 @@ export const slideHandlers = {
       op.slideIndex === -1 ? slides.map((_, i) => i) : slides[op.slideIndex] ? [op.slideIndex] : []
     if (idxs.length === 0) return false
     const r = sessionTxn(session, {
-      ops: idxs.map((i) => ({ op: 'setTransition', target: { slide: i }, kind: op.kind })),
+      ops: idxs.map((i) => ({
+        op: 'setTransition',
+        target: { slide: i },
+        kind: op.kind,
+        ...(op.variant ? { variant: op.variant } : {}),
+      })),
     })
     return r !== null
   },
 
   'slides:get-transition': (ctx: HandlerContext, slideIndex: number) => {
-    const session = sessions.get(ctx.clientId)
+    const session = showDeck(ctx.clientId)
     const slide = session?.opened.deck.slides[slideIndex]
     return slide ? getSlideTransition(slide) : 'none'
   },
 
   'slides:get-show-timing': (ctx: HandlerContext, slideIndex: number): ShowTiming => {
-    const slide = sessions.get(ctx.clientId)?.opened.deck.slides[slideIndex]
+    const slide = showDeck(ctx.clientId)?.opened.deck.slides[slideIndex]
     if (!slide) return { advanceMs: null, narrationIds: [] }
     const narration = new Set(narrationSpids(slide))
+    const targets = animTargets(slide)
+    const called = mediaCallSpids(slide).flatMap((spid) => targets.get(spid)?.el.id ?? [])
+    const { advanceOnClick, ...transition } = getSlideTransitionOptions(slide)
     return {
+      advanceOnClick,
+      transition,
+      ...transitionSound(slide),
       advanceMs: getSlideAdvanceTime(slide),
       narrationIds: slide.elements
         .filter((el) => narration.has(elementSpid(el) ?? -1))
         .map((el) => el.id),
+      ...(called.length ? { mediaCallIds: called } : {}),
     }
   },
 
@@ -341,15 +389,14 @@ export const slideHandlers = {
   },
 
   // ── Shape animations (<p:timing>; the spid <-> temporary element id mapping happens here) ──
-  'slides:get-animations': (ctx: HandlerContext, slideIndex: number): AnimationItem[] => {
-    const session = sessions.get(ctx.clientId)
+  'slides:get-animations': (
+    ctx: HandlerContext,
+    slideIndex: number,
+    show?: true,
+  ): AnimationItem[] => {
+    const session = deckRead(ctx.clientId, show)
     const slide = session?.opened.deck.slides[slideIndex]
     if (!slide) return []
-    const bySpid = new Map<number, (typeof slide.elements)[number]>()
-    for (const el of slide.elements) {
-      const spid = elementSpid(el)
-      if (spid != null && !bySpid.has(spid)) bySpid.set(spid, el)
-    }
     const typeLabel: Record<string, string> = {
       text: tm('labelTextBox'),
       shape: tm('labelShape'),
@@ -360,30 +407,91 @@ export const slideHandlers = {
       passthrough: tm('labelObject'),
     }
     const out: AnimationItem[] = []
+    const scheme = readThemeScheme(session.opened)?.colors
+    const render = (alone: Slide): RenderSlide =>
+      buildRenderSlide(alone, session.opened.deck.size, {
+        fitWidthPx: session.fitWidthPx,
+        media: makeMediaResolver(session.opened, slide.path),
+        metrics: getFontMetrics(),
+        slideNo: slideIndex + 1,
+        now: new Date(),
+      })
+    const animTextOf = (
+      a: SlideAnimation,
+      { el, groups }: AnimTarget,
+    ): Pick<AnimationItem, 'buildUnits' | 'buildSteps' | 'buildBody' | 'textVariants'> => {
+      const program = (a.presetXml && parProgram(a.presetXml)) || presetProgram(a.effect, a.variant)
+      if (!program) return {}
+      const top = groups[0]
+      const build = program.build
+        ? animBuildOf(slide, el, a.paragraph, program.build.unit, render, top)
+        : undefined
+      const variants = animTextVariants(
+        slide,
+        el,
+        a.paragraph,
+        animTextStyles(program),
+        render,
+        top,
+      )
+      return {
+        ...(build &&
+        (build.units > 1 || (build.units === 1 && (build.body || program.build!.stepMs === 0)))
+          ? {
+              buildUnits: build.units,
+              ...(build.steps !== build.units - 1 ? { buildSteps: build.steps } : {}),
+              ...(build.body ? { buildBody: true } : {}),
+            }
+          : {}),
+        ...(variants.length ? { textVariants: variants } : {}),
+      }
+    }
+    const refOf = animRefs(slide, (el) => el.name || typeLabel[el.type] || tm('labelObject'))
     for (const a of getSlideAnimations(slide)) {
-      const el = bySpid.get(a.spid)
-      if (!el) continue // Leftover animations whose target shape was deleted are not echoed back
+      const ref = refOf(a.spid)
+      if (!ref) continue // Leftover animations whose target shape was deleted are not echoed back
+      const by = a.triggerSpid != null ? refOf(a.triggerSpid) : undefined
+      // nothing can start an effect whose trigger shape is gone
+      if (a.triggerSpid != null && !by) continue
+      const part = ref.target && diagramPartOf(ref.target.el, a.presetXml)
+      const sound = animEffectSound(a.presetXml)
+      const name = ref.name || tm('labelObject')
       out.push({
-        sourceId: el.id,
-        targetName: el.name || typeLabel[el.type] || tm('labelObject'),
+        sourceId: ref.id,
+        ...(ref.groupId ? { groupId: ref.groupId } : {}),
+        ...(part ? { partIds: part.ids } : {}),
+        ...(sound ? { sound } : {}),
+        targetName: part?.text ? `${name}: ${part.text}` : name,
         effect: a.effect,
         trigger: a.trigger,
         durationMs: a.durationMs,
         delayMs: a.delayMs,
-        ...(a.presetXml ? { presetXml: a.presetXml, preset: a.preset } : {}),
         // a modelled directional effect carries its own direction; a top wipe must not
         // come back to the player as a bare 'wipe' and play bottom-up
         ...(a.direction != null ? { direction: a.direction } : {}),
+        ...(a.variant ? { variant: a.variant } : {}),
         ...(a.motionPath != null ? { motionPath: a.motionPath } : {}),
+        ...(a.pathPreset != null ? { pathPreset: a.pathPreset } : {}),
+        ...(a.pathLocked ? { pathLocked: true } : {}),
         ...(a.paragraph != null ? { paragraph: a.paragraph } : {}),
+        ...(a.presetXml != null ? { presetXml: a.presetXml, preset: a.preset } : {}),
+        ...animColorsOf(a, scheme),
+        ...(ref.target ? animTextOf(a, ref.target) : {}),
+        ...(by
+          ? {
+              triggerId: by.id,
+              ...(by.groupId ? { triggerGroupId: by.groupId } : {}),
+              triggerName: by.name || tm('labelObject'),
+            }
+          : {}),
       })
     }
     return out
   },
 
   // Pairing keys for Morph transitions: sourceId changes on every reparse, so match across pages by cNvPr id/name
-  'slides:get-shape-keys': (ctx: HandlerContext, slideIndex: number): ShapeKey[] => {
-    const session = sessions.get(ctx.clientId)
+  'slides:get-shape-keys': (ctx: HandlerContext, slideIndex: number, show?: true): ShapeKey[] => {
+    const session = deckRead(ctx.clientId, show)
     const slide = session?.opened.deck.slides[slideIndex]
     if (!slide) return []
     return slide.elements.map((el) => ({
@@ -401,6 +509,7 @@ export const slideHandlers = {
     })
     return r !== null
   },
+
   // Highest index first: every op is validated against the pre-transaction deck
   // and applied in sequence, so the remaining indexes stay valid.
   'slides:delete-slides': (ctx: HandlerContext, op: DeleteSlidesOp) => {
