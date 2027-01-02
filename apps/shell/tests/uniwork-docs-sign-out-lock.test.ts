@@ -352,6 +352,11 @@ function setup(
     setAccount: (next: string | null) => {
       account = next
     },
+    /** a switch does not wait for what it still puts into a folder that stays */
+    foldersWritten: () =>
+      Promise.all(
+        (service as unknown as { keeping: Map<string, Promise<boolean>> }).keeping.values(),
+      ),
     setKeystoreLocked: (locked: boolean) => {
       keystoreLocked = locked
     },
@@ -1136,7 +1141,8 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         const ctx = setup({
           openPaths: [path],
           closeNow: true,
-          switchWaitMs: 400,
+          // enough for a slow disk to come to the parking, which then takes all that is left
+          switchWaitMs: 2_000,
           // parking hangs, and meanwhile the page writes what was typed last
           storeWriting: (file) => {
             if (!file.includes(PARKED_STORE_REGISTRATION.name)) return Promise.resolve()
@@ -1151,7 +1157,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         })
         ctx.service.noteEditorDirty(path, true)
         const over = ctx.service.lockSession(ownerA, undefined, { switch: true })
-        expect(await settled(over, 2_000)).toBe('switched')
+        expect(await settled(over, 4_000)).toBe('switched')
         expect(parking).toBe(true)
         await vi.waitFor(() =>
           expect(readFileSync(join(docDir(), BINDING_FILE), 'utf8')).toContain('"dirty"'),
@@ -1185,7 +1191,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
       expect(existsSync(docDir())).toBe(false)
       // the answer comes after the switch: nothing of that folder is deleted any more
       answer()
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await ctx.foldersWritten()
       expect(readFileSync(dead, 'utf8')).toBe('typed last')
       expect(readFileSync(join(docDir(DEAD), BINDING_FILE), 'utf8')).toContain('"dirty"')
     })
@@ -1310,6 +1316,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
           vi.restoreAllMocks()
           ctx.openSet.clear()
           answer()
+          await ctx.foldersWritten()
           expect(changed).toBe(file !== 'unchanged')
           expect(stopped).toBe(stop !== 'none')
           const inPlace = () => (existsSync(path) ? readFileSync(path, 'utf8') : null)
@@ -1325,11 +1332,9 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
             existsSync(recovery) && statSync(recovery).mtimeMs > statSync(path).mtimeMs
               ? readFileSync(recovery, 'utf8')
               : null
-          await vi.waitFor(async () => {
-            await ctx.service.restoreParked(ownerA)
-            // the older copy that was parked first waits for an answer beside the newer file
-            expect(await parkedBytes(ctx)).toBe(hangs ? 'version A' : null)
-          })
+          await ctx.service.restoreParked(ownerA)
+          // the older copy that was parked first waits for an answer beside the newer file
+          expect(await parkedBytes(ctx)).toBe(hangs ? 'version A' : null)
           if (newest === 'v3 base') {
             expect([null, 'v3 base']).toContain(inPlace())
             return
@@ -1544,6 +1549,7 @@ describe('G5-11 sign-out lock-and-keep, N+1 park, and restoreParked', () => {
         }
         await ctx.service.lockSession(ownerA, undefined, { switch: true })
         expect(ctx.openSet.has(path)).toBe(false)
+        await ctx.foldersWritten()
         await ctx.service.restoreParked(ownerA)
         expect(readFileSync(path, 'utf8')).toBe(file)
         expect(await parkedBytes(ctx)).toBe(waits)
