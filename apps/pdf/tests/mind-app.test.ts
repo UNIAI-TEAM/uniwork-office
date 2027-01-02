@@ -324,7 +324,7 @@ async function atTheCard(answer: (app: Awaited<ReturnType<typeof openApp>>) => P
   const app = await openApp({ onReloadRequest })
   await app.ask([held('a', 1), held('b', 2)])
   await vi.waitFor(() => expect(app.button('Change')).toBeTruthy(), LONG)
-  expect(app.text()).toContain('Add content: a new page after page 1')
+  expect(app.text()).toContain('Add content, a new page after page 1')
   expect(app.dirty.at(-1)).toBe(false)
   await answer({ ...app, reread: () => act(async () => reread('/docs/a.pdf')) } as never)
   await vi.waitFor(() => expect(app.server.sent).toHaveLength(1), LONG)

@@ -8570,7 +8570,11 @@ export default function App() {
       aiRevisionRef.current.stamps = watch
     },
     pendingItems: () => [
-      ...textInsertsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
+      ...textInsertsRef.current.map((it) => ({
+        id: it.id,
+        pageIndex: it.input.pageIndex,
+        text: it.input.text,
+      })),
       ...markupsRef.current.map((it) => ({ id: it.id, pageIndex: it.pageIndex })),
       ...drawingsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),
       ...formFieldsRef.current.map((it) => ({ id: it.id, pageIndex: it.input.pageIndex })),

@@ -16,6 +16,7 @@ const deps: DescribeEditDeps = {
     { id: 't1', pageIndex: 1 },
     { id: 't2', pageIndex: 3 },
     { id: 'm1', pageIndex: 0 },
+    { id: 't3', pageIndex: 2, text: 'Paid in full' },
   ],
   formFieldKind: (name) => (name === 'Agree' ? 'checkbox' : 'text'),
 }
@@ -33,11 +34,11 @@ describe('the card of a PDF edit', () => {
     ]
 
     expect(said('apply_ops', { ops })).toEqual([
-      'Edit content: pages 2-3',
-      'Delete content: page 1',
-      'Delete content: page 2',
-      'Delete content: page 3',
-      'Delete content: page 4',
+      'Edit content, pages 2-3',
+      'Delete content, page 1',
+      'Delete content, page 2',
+      'Delete content, page 3',
+      'Delete content, page 4',
     ])
   })
 
@@ -52,9 +53,9 @@ describe('the card of a PDF edit', () => {
     expect(said('apply_ops', { ops })).toEqual([
       'Delete content',
       'Delete content',
-      'Delete content: form field “Customer”',
-      'Delete content: document property “title”',
-      'Edit content: document property “author”',
+      'Delete content, form field “Customer”',
+      'Delete content, document property “title”',
+      'Edit content, document property “author”',
     ])
   })
 
@@ -67,12 +68,12 @@ describe('the card of a PDF edit', () => {
     ]
 
     expect(said('apply_ops', { ops })).toEqual([
-      'Delete content: form field “Customer”',
-      'Edit content: form field “Agree”',
-      'Delete content: page 4',
-      'Edit content: the whole document',
+      'Delete content, form field “Customer”',
+      'Edit content, form field “Agree”',
+      'Delete content, page 4',
+      'Edit content, the whole document',
     ])
-    expect(said('delete_inserted_text', { id: 't2', page: 1 })).toEqual(['Delete content: page 4'])
+    expect(said('delete_inserted_text', { id: 't2', page: 1 })).toEqual(['Delete content, page 4'])
   })
 
   it('does not spread a range over pages the file has not got', () => {
@@ -80,33 +81,58 @@ describe('the card of a PDF edit', () => {
   })
 
   it('says where a new page goes only when that page is there', () => {
-    expect(said('insert_blank_page', { after_page: 0 })).toEqual(['Add content: a new first page'])
+    expect(said('insert_blank_page', { after_page: 0 })).toEqual(['Add content, a new first page'])
     expect(said('insert_blank_page', { after_page: 3 })).toEqual([
-      'Add content: a new page after page 1',
+      'Add content, a new page after page 1',
     ])
-    expect(said('insert_blank_page', { after_page: 9 })).toEqual(['Add content: a new page'])
+    expect(said('insert_blank_page', { after_page: 9 })).toEqual(['Add content, a new page'])
   })
 
   it('reads a page range as the tools do', () => {
     expect(said('crop_pages', { pages: '1，3–4' })).toEqual([
-      'Change the page setup: pages 1, 2, 4',
+      'Change the page setup, pages 1, 2, 4',
     ])
   })
 
   it('counts pages as they stand on screen', () => {
     expect(said('markup_text', { page: 3, text: 'x', type: 'highlight' })).toEqual([
-      'Change formatting: page 1',
+      'Change the formatting of “x”, page 1',
     ])
-    expect(said('delete_inserted_text', { id: 't1' })).toEqual(['Delete content: page 3'])
-    expect(said('extract_pages', { pages: '1-2' })).toEqual(['Create a new file: pages 2-3'])
+    expect(said('delete_inserted_text', { id: 't1' })).toEqual(['Delete content, page 3'])
+    expect(said('extract_pages', { pages: '1-2' })).toEqual(['Create a new file, pages 2-3'])
   })
 
   it('says as a deletion what only takes something away', () => {
     expect(said('edit_text', { page: 1, old_text: 'a', new_text: ' \r\n ' })).toEqual([
-      'Delete content: page 2',
+      'Delete “a”, page 2',
     ])
-    expect(said('set_watermark', { text: '  ' })).toEqual(['Delete content: the whole document'])
-    expect(said('set_header_footer', {})).toEqual(['Delete content: the whole document'])
+    expect(said('set_watermark', { text: '  ' })).toEqual([
+      'Remove the watermark, the whole document',
+    ])
+    expect(said('set_header_footer', {})).toEqual(['Delete content, the whole document'])
+  })
+
+  it('quotes the file’s own words, on one line and cut where they are long', () => {
+    const long = 'Revenue grew twelve percent over the third quarter and costs stayed flat'
+    expect(said('edit_text', { page: 1, old_text: 'Draft\nfigures', new_text: 'Final' })).toEqual([
+      'Replace “Draft figures” with “Final”, page 2',
+    ])
+    expect(said('edit_block', { page: 1, paragraph_text: long, new_text: 'x' })).toEqual([
+      'Replace “Revenue grew twelve percent over the third quarter and…”, page 2',
+    ])
+    expect(
+      said('insert_text', { page: 1, text: 'x', anchor_text: 'Name:', placement: 'above' }),
+    ).toEqual(['Add content before “Name:”, page 2'])
+    expect(said('add_note', { page: 1, text: 'check', anchor_text: 'Total' })).toEqual([
+      'Comment on “Total”, page 2',
+    ])
+    // nothing of the file to quote: the plain line
+    expect(said('add_note', { page: 1, text: 'check', x: 1, y: 1 })).toEqual([
+      'Add a comment, page 2',
+    ])
+    expect(said('apply_ops', { ops: [{ op: 'removeTextInsert', id: 'Tt3' }] })).toEqual([
+      'Delete “Paid in full”, page 1',
+    ])
   })
 
   it('has a line for a tool it does not know', () => {

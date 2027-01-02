@@ -1,11 +1,12 @@
 /**
  * What an editing call is about to do, for the card of "ask": the PDF shows no preview. Each line
- * says the kind of change and where, as the person counts the pages on screen. The arguments are
- * read as the tools read them (`tools.ts`), so what empties something is said as a deletion.
+ * says the kind of change in plain words, quoting the file's own words where the call names them,
+ * and the page as the person counts them on screen. The arguments are read as the tools read them
+ * (`tools.ts`), so what empties something is said as a deletion.
  */
 import type { AgentToolCall, MindChange } from '@genoffice/agent-core'
 import type { Lang } from '@genoffice/i18n'
-import { mindText, type MindStringKey } from '@genoffice/ui'
+import { mindExcerpt, mindText, type MindStringKey } from '@genoffice/ui'
 import type { TFunc } from '../i18n/locale'
 import { parsePageRanges } from '../view-config'
 import { pagesLabel } from './selection-scope'
@@ -35,7 +36,7 @@ const TOOL_WORDS: Record<string, MindStringKey> = {
   set_image_opacity: 'willPicture',
   crop_image: 'willPicture',
   remove_image_background: 'willPicture',
-  delete_image: 'willDelete',
+  delete_image: 'willPictureDelete',
   set_page_size: 'willPage',
   crop_pages: 'willPage',
   extract_pages: 'willNewFile',
@@ -70,6 +71,15 @@ const OP_WORDS: Record<string, MindStringKey> = {
   setPageOrder: 'willMove',
 }
 
+/** the kinds of line that take something away: two alike are two things gone */
+const GONE = new Set<MindStringKey>([
+  'willDelete',
+  'willDeleteText',
+  'willCommentDelete',
+  'willPictureDelete',
+  'willWatermarkRemove',
+])
+
 /** the tools that change every page */
 const WHOLE = new Set(['set_page_size', 'set_watermark', 'set_header_footer'])
 
@@ -79,8 +89,9 @@ export interface DescribeEditDeps {
   pageCount(): number
   /** original 0-based page indices in the order on screen */
   pageOrder(): readonly number[]
-  /** what is added and not saved yet, by record id: inserted text, markups, drawings, fields */
-  pendingItems(): readonly { id: string; pageIndex: number }[]
+  /** what is added and not saved yet, by record id: inserted text (with its words), markups,
+   *  drawings, fields */
+  pendingItems(): readonly { id: string; pageIndex: number; text?: string }[]
   formFieldKind(name: string): string | undefined
 }
 
@@ -135,13 +146,27 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
     const field = Number(fieldsOf(input.field).page)
     return Number.isInteger(field) && field > 0 ? [field] : []
   }
-  /** the page of the pending thing an id names, as the tools take the id */
-  const pendingPage = (id: unknown): number[] => {
-    if (typeof id !== 'string') return []
+  /** the pending thing an id names, as the tools take the id */
+  const pending = (id: unknown) => {
+    if (typeof id !== 'string') return undefined
     const bare = [pendingId(id, 'T', ''), pendingId(id, 'P', '')]
-    const item = deps.pendingItems().find((it) => bare.includes(it.id))
+    return deps.pendingItems().find((it) => bare.includes(it.id))
+  }
+  const pendingPage = (id: unknown): number[] => {
+    const item = pending(id)
     return item ? [item.pageIndex + 1] : []
   }
+  /** the words a value holds, as a line quotes them; empty where it holds none */
+  const quote = (value: unknown): string => (typeof value === 'string' ? mindExcerpt(value) : '')
+  /** a line that quotes the file, or the plain one where the call gives nothing to quote */
+  const quoting = (
+    quoted: MindStringKey,
+    plain: MindStringKey,
+    params: Record<string, string>,
+  ): { key: MindStringKey; what: string } =>
+    Object.values(params).every(Boolean)
+      ? { key: quoted, what: mindText(lang, quoted, params) }
+      : { key: plain, what: words(plain) }
   const newPage = (after: unknown): string => {
     const what = words('willAdd')
     if (Number(after) === 0) return t('aiMindNewFirstPage', { what })
@@ -155,7 +180,7 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
   /** a deletion is listed every time: two alike are two things gone */
   const lines: { where: string; gone: boolean }[] = []
   const say = (key: MindStringKey, where: string): void => {
-    lines.push({ where, gone: key === 'willDelete' || key === 'willCommentDelete' })
+    lines.push({ where, gone: GONE.has(key) })
   }
   const named = (
     key: MindStringKey,
@@ -191,27 +216,72 @@ export function describeEdit(call: AgentToolCall, deps: DescribeEditDeps): MindC
       return
     }
     const input = fieldsOf(fields.input)
-    const key =
+    const plain =
       kind === 'editFormWidget' && input.remove ? 'willDelete' : (OP_WORDS[kind] ?? 'willEdit')
+    const { key, what } =
+      kind === 'removeTextInsert'
+        ? quoting('willDeleteText', plain, { text: quote(pending(fields.id)?.text) })
+        : { key: plain, what: words(plain) }
     // what an id names is where it is, whatever page the call also says
     const pages = typeof fields.id === 'string' ? pendingPage(fields.id) : namedPages(fields)
-    say(key, onPages(words(key), pages))
+    say(key, onPages(what, pages))
+  }
+
+  /** what one tool call says it does, before where */
+  const deed = (name: string, input: Fields): { key: MindStringKey; what: string } => {
+    const plain = (key: MindStringKey) => ({ key, what: words(key) })
+    const emptied = (value: unknown): boolean => !replacementText(value)
+    switch (name) {
+      case 'markup_text':
+        return quoting('willFormatText', 'willFormat', { text: quote(input.text) })
+      case 'add_note':
+        return quoting('willCommentOn', 'willComment', { text: quote(input.anchor_text) })
+      case 'edit_text':
+        return emptied(input.new_text)
+          ? quoting('willDeleteText', 'willDelete', { text: quote(input.old_text) })
+          : quoting('willReplaceWith', 'willReplace', {
+              find: quote(input.old_text),
+              replace: quote(replacementText(input.new_text)),
+            })
+      case 'edit_block':
+        return emptied(input.new_text)
+          ? quoting('willDeleteText', 'willDelete', { text: quote(input.paragraph_text) })
+          : quoting('willReplaceText', 'willReplace', { text: quote(input.paragraph_text) })
+      case 'move_text_block':
+        return quoting('willMoveText', 'willMove', { text: quote(input.paragraph_text) })
+      case 'insert_text':
+      case 'add_form_mark': {
+        const before = input.placement === 'above' || input.placement === 'left'
+        return quoting(before ? 'willAddBefore' : 'willAddAfter', 'willAdd', {
+          text: quote(input.anchor_text),
+        })
+      }
+      case 'edit_inserted_text':
+        return quoting('willReplaceText', 'willReplace', {
+          text: quote(pending(input.id)?.text),
+        })
+      case 'move_inserted_text':
+        return quoting('willMoveText', 'willMove', { text: quote(pending(input.id)?.text) })
+      case 'delete_inserted_text':
+        return quoting('willDeleteText', 'willDelete', { text: quote(pending(input.id)?.text) })
+      case 'set_watermark':
+        return plain(emptied(input.text) ? 'willWatermarkRemove' : 'willPage')
+      case 'set_header_footer':
+        return plain(removesStamps({ id: '', name, input }) ? 'willDelete' : 'willHeader')
+      case 'find_sensitive_info':
+        return plain(input.mark === true ? 'willAdd' : 'willEdit')
+      default:
+        return plain(TOOL_WORDS[name] ?? 'willEdit')
+    }
   }
 
   const tool = (name: string, input: Fields): void => {
     if (name === 'insert_blank_page') return say('willAdd', newPage(input.after_page))
-    const emptied =
-      ((name === 'edit_text' || name === 'edit_block') && !replacementText(input.new_text)) ||
-      removesStamps({ id: '', name, input })
-    const key = emptied
-      ? 'willDelete'
-      : name === 'find_sensitive_info' && input.mark === true
-        ? 'willAdd'
-        : (TOOL_WORDS[name] ?? 'willEdit')
-    if (WHOLE.has(name)) return say(key, t('aiMindWholeDocument', { what: words(key) }))
+    const { key, what } = deed(name, input)
+    if (WHOLE.has(name)) return say(key, t('aiMindWholeDocument', { what }))
     say(
       key,
-      onPages(words(key), typeof input.id === 'string' ? pendingPage(input.id) : namedPages(input)),
+      onPages(what, typeof input.id === 'string' ? pendingPage(input.id) : namedPages(input)),
     )
   }
 

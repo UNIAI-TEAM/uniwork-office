@@ -93,8 +93,9 @@ export interface PdfAiDeps {
   ocrText(origIdx: number): string | null
   /** a recognition pass is at work: a page with no text yet may still get it */
   ocrBusy?(): boolean
-  /** what is added and not saved yet, by record id: inserted text, markups, drawings, fields */
-  pendingItems?(): readonly { id: string; pageIndex: number }[]
+  /** what is added and not saved yet, by record id: inserted text (with its words), markups,
+   *  drawings, fields */
+  pendingItems?(): readonly { id: string; pageIndex: number; text?: string }[]
   /** original page indices of the pictures pending edits put on pages */
   pendingPictures?(): readonly number[]
   /** the kind of the form field of this name, once the fields are read */
