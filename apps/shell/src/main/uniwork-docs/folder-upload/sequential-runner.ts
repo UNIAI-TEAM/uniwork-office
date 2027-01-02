@@ -65,7 +65,7 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
 
   async function uploadAll(run: Run, files: readonly PlannedFile[]): Promise<void> {
     run.running = true
-    let unsent = false
+    let stopped = false
     report(run, 'uploading')
     for (const [position, file] of files.entries()) {
       if (run.canceled) break
@@ -94,7 +94,7 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
         })
         // UNI-3045: no longer the one who started the run: the rest of it is not sent
         if (code === 'not_signed_in') {
-          unsent = position < files.length - 1
+          stopped = true
           break
         }
       }
@@ -102,8 +102,8 @@ export function createSequentialRunner(deps: SequentialRunnerDeps): FolderUpload
     }
     run.running = false
     // nothing to retry or dismiss afterwards: let the run go
-    if (run.canceled || unsent || run.failures.length === 0) runs.delete(run.opts.runId)
-    if (unsent && !run.canceled) report(run, 'failed', { code: 'not_signed_in' })
+    if (run.canceled || stopped || run.failures.length === 0) runs.delete(run.opts.runId)
+    if (stopped && !run.canceled) report(run, 'failed', { code: 'not_signed_in' })
     else report(run, run.canceled ? 'canceled' : 'done')
   }
 

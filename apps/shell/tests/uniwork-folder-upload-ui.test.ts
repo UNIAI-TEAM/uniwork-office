@@ -1027,22 +1027,48 @@ describe('folder / multi-file upload screens', () => {
       expect(d.textContent).not.toContain('Sửa các tệp này')
     })
 
-    it('UNI-3045: the last file of a stopped run is not called broken either', async () => {
+    it('UNI-3045: a run stopped at its last file says that, and counts nothing as not sent', async () => {
       await mount()
       await stage(preflightOf({ mode: 'files', rootName: undefined }))
       await click(buttonNamed('Tải lên', dialog()!))
       await act(async () =>
         bridge.emit(
           progressOf({
-            phase: 'done',
+            phase: 'failed',
             done: 39,
             failed: 1,
+            error: { code: 'not_signed_in' },
             failures: [{ path: 'c.docx', code: 'not_signed_in', retryable: false }],
           }),
         ),
       )
+      expect(bars()[0]!.textContent).toContain('Lượt tải tệp này đã bị dừng.')
       await click(buttonNamed('Xem', bars()[0]!))
-      expect(dialog()!.textContent).toContain('Lượt tải tệp này đã bị dừng.')
+      expect(dialog()!.querySelector('.fu-desc')!.textContent).toBe('Lượt tải tệp này đã bị dừng.')
+      expect(document.body.textContent).not.toContain('Chưa gửi')
+      expect(dialog()!.textContent).not.toContain('Sửa các tệp này')
+    })
+
+    it('UNI-3045: a stopped run asks for no repair of a file that could be tried again', async () => {
+      await mount()
+      await stage(preflightOf({ mode: 'files', rootName: undefined }))
+      await click(buttonNamed('Tải lên', dialog()!))
+      await act(async () =>
+        bridge.emit(
+          progressOf({
+            phase: 'failed',
+            failed: 2,
+            total: 3,
+            error: { code: 'not_signed_in' },
+            failures: [
+              { path: 'a.docx', code: 'network', retryable: true },
+              { path: 'b.docx', code: 'not_signed_in', retryable: false },
+            ],
+          }),
+        ),
+      )
+      await click(buttonNamed('Xem', bars()[0]!))
+      expect(dialog()!.textContent).toContain('Chưa gửi 1 mục')
       expect(dialog()!.textContent).not.toContain('Sửa các tệp này')
     })
 

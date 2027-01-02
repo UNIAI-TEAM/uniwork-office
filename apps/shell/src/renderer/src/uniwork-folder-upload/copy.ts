@@ -182,8 +182,11 @@ export function runErrorMessage(
         done: run.done,
         total: run.total,
       })
-    case 'not_signed_in':
-      return t('uwNotSent', { count: run.total - run.done - run.failed })
+    case 'not_signed_in': {
+      const unsent = run.total - run.done - run.failed
+      // stopped at the last one: nothing was left to send
+      return unsent > 0 ? t('uwNotSent', { count: unsent }) : t('fuRepAborted')
+    }
     case 'http_403':
       return t('fuDestForbidden')
     case 'http_404':

@@ -20,12 +20,12 @@ export function FolderUploadReport({
   const id = useId()
   // a run that failed as a whole left nothing at the server to retry
   const canRetry = run.phase === 'done' && hasRetryable(run.failures)
+  const stopped = run.error?.code === 'not_signed_in'
   // the retry cannot help a final failure: say what to do, also next to the ones it can
   const needsFix = run.failures.some(
     // UNI-3045: nothing is wrong with a file that was stopped
-    (failure) => failure.code !== 'not_signed_in' && !(canRetry && failure.retryable),
+    (failure) => !failure.retryable && failure.code !== 'not_signed_in',
   )
-  const stopped = run.error?.code === 'not_signed_in'
   return (
     <ActionModal
       labelledBy={`${id}-title`}
