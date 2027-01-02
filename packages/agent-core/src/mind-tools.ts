@@ -255,8 +255,10 @@ async function look<TSnapshot>(
     // read first: a change while the editor looks is a change to what it shows
     const { editor } = run
     const revision = editor.revision()
-    for (const call of calls) {
-      const lines = await (editor.preview ? editor.preview(call) : editor.describe(call))
+    for (const [at, call] of calls.entries()) {
+      const lines = await (editor.preview
+        ? editor.preview(call)
+        : editor.describe(call, calls.slice(0, at)))
       if (lines.length === 0) return null
       changes.push([call.id, lines.map((line) => shownLine(run.pictures, line))])
     }

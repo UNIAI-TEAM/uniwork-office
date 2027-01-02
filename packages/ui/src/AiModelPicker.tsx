@@ -477,7 +477,10 @@ export function AiModelPicker({
                   <div
                     key={`${row.slug}:${index}`}
                     className="ai-model-option-wrap"
-                    onMouseEnter={() => setFlyoutModel(row.slug)}
+                    // a list under its model moves the models after it: pointing opens none there
+                    onMouseEnter={
+                      effortSide === 'below' ? undefined : () => setFlyoutModel(row.slug)
+                    }
                   >
                     <button
                       type="button"
