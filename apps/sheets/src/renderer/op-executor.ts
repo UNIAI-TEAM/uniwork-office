@@ -33,6 +33,7 @@ import { moveRange } from './move-range'
 import { deletePlannedRows, planSheetRowDelete } from './table-row-actions'
 import { tableAddDataRows } from './table-design'
 import { filterCrossesTable, tablesOnScreen } from './table-row-guard'
+import { HELD_PICTURE_SCHEME, heldPicture } from './ai/mind-pictures'
 import type { RedactionIndex } from './ai/redact'
 import {
   journalCellContentAt,
@@ -204,6 +205,33 @@ const SHEET_LIFECYCLE_OPS = new Set([
   'rename_sheet',
 ])
 
+/** the bytes a Mind turn's picture is held with; WebP, which no workbook takes, is redrawn as PNG */
+async function heldPictureBytes(path: string): Promise<{ dataUrl: string; mediaType: string }> {
+  let url = heldPicture(path)
+  if (!url) throw new Error(t('appCannotReadImage'))
+  if (url.startsWith('data:image/webp')) url = await redrawnAsPng(url)
+  // as a download: the bytes say what it is, not the address
+  const base64 = url.slice(url.indexOf(',') + 1)
+  const mediaType = sniffImageMime(base64)
+  if (!mediaType) throw new Error(t('appCannotReadImage'))
+  return { dataUrl: `data:${mediaType};base64,${base64}`, mediaType }
+}
+
+function redrawnAsPng(dataUrl: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      canvas.getContext('2d')?.drawImage(image, 0, 0)
+      resolve(canvas.toDataURL('image/png'))
+    }
+    image.onerror = () => reject(new Error(t('appCannotReadImage')))
+    image.src = dataUrl
+  })
+}
+
 /**
  * Image bytes load BEFORE any drift check and the (synchronous) mutation
  * loop, so a slow disk read can never interleave with edits.
@@ -218,7 +246,10 @@ export async function prefetchOpImages(
     let mediaType: string
     // file:// = a generated image in the local store (fetchImage resolves it); data: = a
     // cloud-generated image on the web (fetchImage decodes it in place)
-    if (/^(https?|file):\/\//i.test(op.path) || /^data:image\//i.test(op.path)) {
+    if (op.path.startsWith(HELD_PICTURE_SCHEME)) {
+      // a picture of a Mind turn: its bytes are here already, nothing is downloaded
+      ;({ dataUrl, mediaType } = await heldPictureBytes(op.path))
+    } else if (/^(https?|file):\/\//i.test(op.path) || /^data:image\//i.test(op.path)) {
       const fetched = await window.desktopApi.fetchImage(op.path)
       if (!fetched) throw new Error(t('appCannotReadImage'))
       // Trust the bytes, not the Content-Type header the handler echoed

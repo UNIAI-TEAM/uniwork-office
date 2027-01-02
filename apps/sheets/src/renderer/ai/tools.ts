@@ -42,6 +42,7 @@ import {
   type SummarizeResult,
 } from './summarize'
 import { guideCatalogSummary, loadGuides } from './guides'
+import { isMindCall } from './mind-pictures'
 import { modelCellValueAt, NO_REDACTIONS, type RedactionIndex } from './redact'
 import { redactGuardForOps } from './redact-guard'
 
@@ -832,9 +833,10 @@ const fail = (summary: string, output: string): ToolExecution => ({
 })
 
 /** add_image sources that never read a local file by path: remote URLs (main
- * fetches them through the SSRF guard + size cap), cloud-generated data: URLs
- * and file: URLs (main resolves only its own generated-image store). */
-const NON_LOCAL_IMAGE_SOURCE = /^(?:https?:\/\/|file:\/\/|data:image\/)/i
+ * fetches them through the SSRF guard + size cap), cloud-generated data: URLs,
+ * file: URLs (main resolves only its own generated-image store) and the names
+ * a Mind turn's pictures are held under (ai/mind-pictures.ts). */
+const NON_LOCAL_IMAGE_SOURCE = /^(?:https?:\/\/|file:\/\/|data:image\/|mind-picture:)/i
 
 /** For a UniWork-bound workbook, the add_image paths that would read a local
  * file the user did not attach (C-BOUND, §6.3); empty when nothing is refused. */
@@ -2356,7 +2358,8 @@ export function executeWorkbookTool(
             'Use an image URL from image_search / generate_image, or ask the user to attach the image to the chat and pass its attachment path.',
         )
       }
-      const refusedUrl = refusedImageUrl(operations, deps)
+      // a Mind turn's addresses are the server's to guard
+      const refusedUrl = isMindCall(call) ? null : refusedImageUrl(operations, deps)
       if (refusedUrl) {
         return fail(
           t('aiToolPropose'),
