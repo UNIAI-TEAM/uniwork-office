@@ -11,6 +11,7 @@ import {
   type MindReview,
   type MindRoutes,
   type MindSendOptions,
+  type MindUndoKeys,
 } from '@genoffice/agent-core'
 import {
   ASKUNI_V2_NOTICES,
@@ -34,8 +35,8 @@ export interface MindWork {
   undoFailed: boolean
   /** the turn changed the file, and the editor cannot take it back now */
   noUndo: boolean
-  /** with `noUndo`: the editor's own undo key still takes the turn back, in this place */
-  undoKeys?: 'document' | 'sheet' | undefined
+  /** with `noUndo`: the editor's own undo key still takes the turn back */
+  undoKeys?: MindUndoKeys | undefined
   /** what the editor said its undo could not take back */
   undoNote?: string | undefined
 }

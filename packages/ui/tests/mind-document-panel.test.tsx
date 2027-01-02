@@ -115,16 +115,25 @@ describe('mind document panel', () => {
     expect(panel.text()).toContain(vt('noUndo'))
   })
 
-  it('sends the person to the editor’s undo key where only that still takes the turn back', async () => {
+  it.each([
+    ['nothing was changed after it', false],
+    ['they changed something after it', true],
+  ])('sends the person to the editor’s undo key, when %s', async (_, laterFirst) => {
     const { host } = fakeHost({}, [
       { frames: [clientTools(1, 1, [{ id: 'a', name: 'add_column' }])] },
     ])
     host.routes.segments[1] = [answer('Đã thêm cột T12.')]
-    const port = { ...editor(true), undoable: () => false, undoKeys: () => 'document' as const }
+    const port = {
+      ...editor(true),
+      undoable: () => false,
+      undoKeys: () => ({ place: 'sheet' as const, laterFirst }),
+    }
     panel = await mountPanel({ host, editor: port })
     await panel.say('Thêm cột tháng 12')
 
-    expect(panel.text()).toContain(vt('undoKeysDocument', { keys: 'Ctrl+Z' }))
+    const undo = vt('undoKeysSheet', { keys: 'Ctrl+Z' })
+    expect(panel.text()).toContain(laterFirst ? vt('undoKeysLater', { undo }) : undo)
+    expect(panel.text().includes('Phần bạn sửa sau đó')).toBe(laterFirst)
     expect(panel.text()).not.toContain(vt('noUndo'))
     expect(panel.button(vt('undo'))).toBeNull()
   })

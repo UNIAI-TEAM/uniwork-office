@@ -55,6 +55,14 @@ export interface MindRoutes {
   stillWaiting(turnId: string, step: number): Promise<boolean>
 }
 
+/** the editor's own undo key, pressed as often as it takes, still gets back all a turn changed */
+export interface MindUndoKeys {
+  /** what the person clicks before they press it */
+  place: 'document' | 'sheet'
+  /** they changed something after the turn, which the key takes back first */
+  laterFirst: boolean
+}
+
 interface MindEditorBase<TSnapshot> {
   skill: AgentSkill
   /** captured before the first tool of a turn that changes the file */
@@ -70,11 +78,8 @@ interface MindEditorBase<TSnapshot> {
    * without it can always take a turn back.
    */
   undoable?(snapshot: TSnapshot): boolean | undefined
-  /**
-   * Asked where `undoable` says no: what the person clicks before the undo key, which pressed as
-   * often as it takes still gets back all this turn changed. Undefined when the key does not.
-   */
-  undoKeys?(snapshot: TSnapshot): 'document' | 'sheet' | undefined
+  /** asked where `undoable` says no; undefined when the editor's undo key does not get there */
+  undoKeys?(snapshot: TSnapshot): MindUndoKeys | undefined
   /**
    * Waits until the file can be read whole, as one still loading cannot. Rejecting drops the
    * question, which was not asked.

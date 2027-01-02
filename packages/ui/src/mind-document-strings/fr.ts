@@ -38,6 +38,7 @@ export const fr = {
   noUndo: 'Cette modification ne peut pas être annulée d’ici.',
   undoKeysDocument: 'Pour annuler, cliquez dans le document et appuyez sur {keys}.',
   undoKeysSheet: 'Pour annuler, cliquez dans la feuille et appuyez sur {keys}.',
+  undoKeysLater: '{undo} Ce que vous avez modifié ensuite est annulé en premier.',
   undoFailed: 'Impossible d’annuler.',
   pendingQuestion: 'Rédiger le contenu : {title}',
   answering: 'Mind répond…',
