@@ -16,6 +16,10 @@ export interface RunUndoDeps {
   runUndoState?(runId: string): RunUndoState
   /** undo exactly that run; false when it is not the latest step any more */
   undoRun?(runId: string): boolean
+  /** the undo steps, oldest first, by identity: where a run stands among them */
+  undoSteps?(): readonly unknown[]
+  /** counts the reads of the file from disk, each of which ends the history */
+  historyReloads?(): number
 }
 
 /** a bucket the run did not touch keeps its reference, so reference equality is "unchanged" */

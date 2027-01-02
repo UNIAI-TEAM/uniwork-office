@@ -12,7 +12,6 @@ import {
   aiUniworkText,
   composerNoteFor,
   isUniworkRefusalErrorKey,
-  aiPanelWidthAtPointer,
   AiPanelSideButton,
   AiSaveDraftCard,
   AiModelPicker,
@@ -22,17 +21,10 @@ import {
   UniAiMark,
   useOverlayDock,
 } from '@genoffice/ui'
-import {
-  AI_PANEL_WIDTH_DEFAULT,
-  clampAiPanelWidth,
-  loadAiPanelWidth,
-  saveAiPanelWidth,
-} from '@genoffice/ui'
 import { useEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import {
   AgentLoop,
-  createImageUrlRegistry,
   droppedCallsOfNotes,
   endsQuietly,
   getEntryResultChipView,
@@ -43,7 +35,7 @@ import {
   type PanelNote,
   type RunHistoryGroup,
 } from '@genoffice/agent-core'
-import { imageGenerationAvailable, type AiSettings } from '@genoffice/ai-provider/browser'
+import type { AiSettings } from '@genoffice/ai-provider/browser'
 import type {
   UniworkCloudStatusBridge,
   UniworkCloudStatusSnapshot,
@@ -72,36 +64,25 @@ import {
   type AiScopeQuoteData,
   type AiTokenUsageView,
 } from '@genoffice/ui'
-import { cap, platform } from '../capabilities'
+import { platform } from '../capabilities'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
 import { Markdown } from '@genoffice/ui'
 import { createPdfSkill } from './pdf-skill'
 import { createElectronTransport } from './transport'
 import { useClarify } from './use-clarify'
 import { PDF_NAV_SCHEME, parsePdfNavHref } from './pdf-nav'
-import type { FileOpConfirm, PdfAiDeps, PdfAppDeps } from './tools'
+import type { PdfAppDeps } from './tools'
 import { RunUndoAction } from './RunUndoAction'
 import { workedStepsLabel } from './worked-steps-label'
-import { pagesLabel, selectionKey, selectionPages } from './selection-scope'
+import { selectionKey } from './selection-scope'
+import { createPdfAiDeps } from './ai-deps'
+import { FileOpConfirmCard, useFileOpConfirm } from './file-op-confirm'
+import { countWords, holdsScope, ScopeChips, scopeLabel } from './scope-chips'
+import { usePanelWidth } from './use-panel-width'
 
 function readUniworkCloudStatus(): UniworkCloudStatusBridge | undefined {
   return (window as Window & { uniworkCloudStatus?: UniworkCloudStatusBridge }).uniworkCloudStatus
 }
-
-// Word-parity count (same as docs/markdown): Asian chars one by one + non-Asian words
-const ASIAN_RE =
-  /[ᄀ-ᇿ⺀-⿟、-\u303f぀-ヿ㄀-ㄯ㄰-㆏㇀-ㇿ㐀-䶿一-鿿가-힯豈-﫿！-｠￠-￦]|[\uD840-\uD87F][\uDC00-\uDFFF]/g
-const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
-
-/** the selection holds something to send: words, or a dragged region */
-const holdsScope = (sel: ReturnType<PdfAppDeps['selection']>): boolean =>
-  !!sel && (sel.text.trim().length > 0 || !!sel.region)
-
-function countWords(text: string): number {
-  return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
-}
-
-const PANEL_WIDTH_KEY = 'pdf-ai-panel-width'
 
 interface ToolActivity {
   name: string
@@ -146,11 +127,6 @@ const SCOPE_TEXT_MAX = 200
 
 type Phase = 'thinking' | 'replying' | 'working'
 
-interface PendingConfirm {
-  req: FileOpConfirm
-  settle: (ok: boolean) => void
-}
-
 /** the model chip's "Details" (one function: the picker keys an effect on its identity) */
 const openDesktopModelSettings = () =>
   (window.pdfApi?.openAiModelSettings?.() ?? Promise.resolve()).catch(() => {})
@@ -164,20 +140,7 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
   },
 }
 
-export function AiPanel({
-  api,
-  filePath,
-  onCollapse,
-  preset,
-  handed,
-  onRunDone,
-  onSaveOffer,
-  onClearSelection,
-  open = true,
-  onExpand,
-  readOnly = false,
-  restoreHistory = true,
-}: {
+export interface AiPanelProps {
   /** false after an account change: the saved transcript of the file is the first account's */
   restoreHistory?: boolean
   api: PdfAppDeps
@@ -222,7 +185,22 @@ export function AiPanel({
   onExpand?: () => void
   /** a view-only document: the assistant reads and answers, it never edits */
   readOnly?: boolean
-}): ReactElement | null {
+}
+
+export function AiPanel({
+  api,
+  filePath,
+  onCollapse,
+  preset,
+  handed,
+  onRunDone,
+  onSaveOffer,
+  onClearSelection,
+  open = true,
+  onExpand,
+  readOnly = false,
+  restoreHistory = true,
+}: AiPanelProps): ReactElement | null {
   const { lang, t } = useI18n()
   // a picked UniWork AI that is not offered (or any provider still missing a model) keeps every
   // send entry closed - presets, retry, continue and queue runs included - the hint says why
@@ -268,8 +246,6 @@ export function AiPanel({
     },
   })
   const [phase, setPhase] = useState<Phase>('thinking')
-  /** the scope chip's expandable preview of the selected text */
-  const [scopePreviewOpen, setScopePreviewOpen] = useState(false)
   const chatRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const stickToBottomRef = useRef(true)
@@ -420,13 +396,8 @@ export function AiPanel({
         /* silent */
       })
   }, [filePath])
-  // preferred = the user's chosen width (the only value persisted); panelWidth =
-  // what fits the current window. Deriving the display width from the preference
-  // means a transiently small window never permanently shrinks the panel.
-  const preferredWidthRef = useRef(loadAiPanelWidth(PANEL_WIDTH_KEY) ?? AI_PANEL_WIDTH_DEFAULT)
-  const [panelWidth, setPanelWidth] = useState(() => clampAiPanelWidth(preferredWidthRef.current))
-  const [resizing, setResizing] = useState(false)
   const asideRef = useRef<HTMLElement>(null)
+  const { resizing, startResize } = usePanelWidth(open, asideRef)
   // under 900 px the dock overlays the document: modal dialog, composer focus, Esc, focus return
   useOverlayDock({
     rootRef: asideRef,
@@ -435,13 +406,6 @@ export function AiPanel({
     label: 'Mind',
   })
 
-  // The .ai-dock wrapper owns the animated width (docs-style 180ms slide);
-  // it tracks the resizable panel width through this variable, set one level up (.app-main) so the
-  // toasts, which sit beside the dock, can centre on the document area instead of the window
-  useEffect(() => {
-    const main = asideRef.current?.closest('.app-main') as HTMLElement | null
-    main?.style.setProperty('--ai-panel-width', `${panelWidth}px`)
-  }, [panelWidth])
   const settingsRef = useRef<AiSettings | null>(null)
 
   /** UniWork cloud sign-in state (signed in + entitled, from the shell main status) for the media tool gates */
@@ -473,38 +437,19 @@ export function AiPanel({
   /** id of the run in flight (or the last one): the answer that changed the document keeps it */
   const runIdRef = useRef<string | null>(null)
 
-  /** Confirmation card for irreversible file operations; one at a time, a second request is refused */
-  const [fileOpConfirm, setFileOpConfirm] = useState<FileOpConfirm | null>(null)
-  const confirmRef = useRef<PendingConfirm | null>(null)
-  const requestFileOpConfirm = (req: FileOpConfirm, signal?: AbortSignal): Promise<boolean> =>
-    new Promise((resolve) => {
-      if (confirmRef.current || signal?.aborted) {
-        resolve(false)
-        return
-      }
-      const pending: PendingConfirm = {
-        req,
-        settle: (ok) => {
-          if (confirmRef.current !== pending) return
-          confirmRef.current = null
-          setFileOpConfirm(null)
-          resolve(ok)
-        },
-      }
-      confirmRef.current = pending
-      setFileOpConfirm(req)
-      signal?.addEventListener('abort', () => pending.settle(false), { once: true })
-    })
+  /** Confirmation card for irreversible file operations */
+  const confirm = useFileOpConfirm()
   /** ask_clarification card: the run waits on it; answered receipts stay under their user message */
   const clarify = useClarify()
   const { dismiss } = clarify
+  const { settle: settleConfirm } = confirm
   // another document or the panel going away answers a pending card with "no"
   useEffect(
     () => () => {
-      confirmRef.current?.settle(false)
+      settleConfirm(false)
       dismiss()
     },
-    [filePath, dismiss],
+    [filePath, dismiss, settleConfirm],
   )
   // answered receipts belong to the document they were given for: drop them when another
   // one opens (an untitled document getting its first path is the same document)
@@ -529,87 +474,16 @@ export function AiPanel({
   // The loop is built once; every mutable value goes through a ref getter
   const loopRef = useRef<AgentLoop | null>(null)
   if (!loopRef.current) {
-    const deps: PdfAiDeps = {
-      doc: () => apiRef.current.doc(),
-      fileName: () => apiRef.current.fileName(),
-      pageCount: () => apiRef.current.pageCount(),
-      currentPage: () => apiRef.current.currentPage(),
-      readOnly: () => apiRef.current.readOnly(),
-      // G8-15: a bound document keeps its comments on the server; the AI only drafts (invariant 7)
-      serverComments: () => apiRef.current.serverComments?.() ?? false,
-      draftServerComment: (idx, at, text) =>
-        apiRef.current.draftServerComment?.(idx, at, text) ?? false,
-      uniworkBound: () => apiRef.current.uniworkBound?.() ?? false,
-      // every turn runs on UniWork AI
-      uniworkAi: () => true,
-      // an image URL the AI inserts must come from this run's image_search / generate_image
-      imageUrls: createImageUrlRegistry({ enforce: () => true }),
-      capability: (key) => cap(key),
-      ocrText: (idx) => apiRef.current.ocrText(idx),
+    const deps = createPdfAiDeps({
+      api: () => apiRef.current,
+      settings: () => settingsRef.current,
+      signedIn: () => gskLoggedInRef.current,
       selection: () => apiRef.current.selection(),
       selectionOnly: () => scopedRunRef.current,
       regionPictureSent: () => pictureSentRef.current,
-      regionImage: () => apiRef.current.regionImage?.() ?? null,
-      pendingSummary: () => apiRef.current.pendingSummary(),
-      outline: () => apiRef.current.outline(),
-      searchIndex: () => apiRef.current.searchIndex(),
-      redactionCount: () => apiRef.current.redactionCount(),
-      addRedactions: (marks) => apiRef.current.addRedactions(marks),
-      isDeleted: (i) => apiRef.current.isDeleted(i),
-      gotoPage: (p) => apiRef.current.gotoPage(p),
-      addMarkup: (type, idx, rects, color) => apiRef.current.addMarkup(type, idx, rects, color),
-      annotationSummary: () => apiRef.current.annotationSummary(),
-      createDocument: (request) => apiRef.current.createDocument(request),
-      confirmFileOp: requestFileOpConfirm,
+      confirmFileOp: confirm.request,
       askClarification: (questions, signal) => clarify.ask(questions, signal),
-      insertBlankPage: (afterVis) => apiRef.current.insertBlankPage(afterVis),
-      setPageSize: (w, h) => apiRef.current.setPageSize(w, h),
-      cropPages: (vis, rect) => apiRef.current.cropPages(vis, rect),
-      replacePages: (vis) => apiRef.current.replacePages(vis),
-      extractPages: (vis) => apiRef.current.extractPages(vis),
-      splitPdf: (n) => apiRef.current.splitPdf(n),
-      splitPages: (n) => apiRef.current.splitPages(n),
-      mergePages: (n, direction, separator) => apiRef.current.mergePages(n, direction, separator),
-      stamps: () => apiRef.current.stamps(),
-      setStamps: (cfg) => apiRef.current.setStamps(cfg),
-      annotationsOn: (idx) => apiRef.current.annotationsOn(idx),
-      addNote: (idx, at, contents, color) => apiRef.current.addNote(idx, at, contents, color),
-      findNoteRoot: (idx, key) => apiRef.current.findNoteRoot(idx, key),
-      replyToThread: (idx, root, contents) => apiRef.current.replyToThread(idx, root, contents),
-      editNote: (idx, item, contents) => apiRef.current.editNote(idx, item, contents),
-      deleteMarkups: (idx, keys) => apiRef.current.deleteMarkups(idx, keys),
-      deleteNoteThread: (idx, root) => apiRef.current.deleteNoteThread(idx, root),
-      editText: (input) => apiRef.current.editText(input),
-      moveTextBlock: (idx, block, d) => apiRef.current.moveTextBlock(idx, block, d),
-      insertText: (input) => apiRef.current.insertText(input),
-      addFormMark: (idx, kind, rect) => apiRef.current.addFormMark(idx, kind, rect),
-      formWidgets: (idx) => apiRef.current.formWidgets(idx),
-      pageBoxes: (idx) => apiRef.current.pageBoxes(idx),
-      textInserts: () => apiRef.current.textInserts(),
-      updateTextInsert: (id, edit) => apiRef.current.updateTextInsert(id, edit),
-      moveTextInsert: (id, origin) => apiRef.current.moveTextInsert(id, origin),
-      deleteTextInsert: (id) => apiRef.current.deleteTextInsert(id),
-      editFonts: () => apiRef.current.editFonts(),
-      formEdits: () => apiRef.current.formEdits(),
-      applyOps: (ops, opts) => apiRef.current.applyOps(ops, opts),
-      metadata: () => apiRef.current.metadata(),
-      pageOrder: () => apiRef.current.pageOrder(),
-      pageGeom: (idx) => apiRef.current.pageGeom(idx),
-      listImages: () => apiRef.current.listImages(),
-      isImageClaimed: (ref) => apiRef.current.isImageClaimed(ref),
-      insertImage: (idx, png, rect, layer) => apiRef.current.insertImage(idx, png, rect, layer),
-      transformImage: (ref, rect, layer, quarterTurns) =>
-        apiRef.current.transformImage(ref, rect, layer, quarterTurns),
-      replaceImage: (ref, png) => apiRef.current.replaceImage(ref, png),
-      bakeImage: (ref, op, signal) => apiRef.current.bakeImage(ref, op, signal),
-      deleteImage: (ref) => apiRef.current.deleteImage(ref),
-      searchImages: (query, max) => apiRef.current.searchImages(query, max),
-      generateImage: (op) => apiRef.current.generateImage(op),
-      imageGenAvailable: () =>
-        cap('imageGeneration') &&
-        imageGenerationAvailable(settingsRef.current, gskLoggedInRef.current),
-      fetchImage: (url) => apiRef.current.fetchImage(url),
-    }
+    })
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current!),
       skill: createPdfSkill(deps),
@@ -766,7 +640,7 @@ export function AiPanel({
     if (stickToBottomRef.current) {
       chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
     }
-  }, [chat, busy, fileOpConfirm, clarify.active])
+  }, [chat, busy, confirm.active, clarify.active])
 
   const onChatScroll = (): void => {
     const el = chatRef.current
@@ -970,17 +844,6 @@ export function AiPanel({
     },
   })
 
-  // Re-derive the display width on window resize (max is 60% of the window);
-  // growing the window back restores the preferred width
-  useEffect(() => {
-    const onResize = (): void => setPanelWidth(clampAiPanelWidth(preferredWidthRef.current))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  const resizeCleanupRef = useRef<(() => void) | null>(null)
-  useEffect(() => () => resizeCleanupRef.current?.(), [])
-
   useEffect(() => {
     let alive = true
     const sync = () => {
@@ -1044,55 +907,12 @@ export function AiPanel({
         })
       : composerAnnouncement
 
-  /** Drag the inner panel edge to resize from the selected window side. */
-  const startResize = (e: ReactPointerEvent<HTMLDivElement>): void => {
-    e.preventDefault()
-    const resizer = e.currentTarget
-    setResizing(true)
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    const onMove = (ev: PointerEvent): void => {
-      const w = clampAiPanelWidth(aiPanelWidthAtPointer(ev.clientX))
-      preferredWidthRef.current = w
-      setPanelWidth(w)
-    }
-    let done = false
-    const cleanup = (): void => {
-      if (done) return
-      done = true
-      resizeCleanupRef.current = null
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', cleanup)
-      window.removeEventListener('pointercancel', cleanup)
-      resizer.removeEventListener('lostpointercapture', cleanup)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      setResizing(false)
-      saveAiPanelWidth(PANEL_WIDTH_KEY, preferredWidthRef.current)
-    }
-    resizeCleanupRef.current = cleanup
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', cleanup)
-    window.addEventListener('pointercancel', cleanup)
-    // lostpointercapture also fires if the resizer is unmounted mid-drag (panel collapse)
-    resizer.addEventListener('lostpointercapture', cleanup)
-    resizer.setPointerCapture(e.pointerId)
-  }
-
   const typingLabel =
     phase === 'replying' ? t('aiReplying') : phase === 'working' ? t('aiWorking') : t('aiThinking')
 
   // scope chip data, read per render (App re-renders on every selection change)
   const scopeSel = open ? api.selection() : null
   const hasScopeSelection = holdsScope(scopeSel)
-
-  /** the chip's words: a text selection's page and size, or the region's page */
-  const scopeLabel = (sel: NonNullable<ReturnType<PdfAppDeps['selection']>>): string => {
-    const page = pagesLabel(selectionPages(sel))
-    if (sel.region)
-      return t('aiRegionChip', { page }) + (sel.region.picture ? t('aiRegionPicture') : '')
-    return t('aiScopeSelection', { page, words: countWords(sel.text) })
-  }
 
   const selectionScopeQuote = (): AiScopeQuoteData | undefined => {
     const sel = api.selection()
@@ -1101,18 +921,15 @@ export function AiPanel({
     const only = selectionOnlyRef.current
     return {
       label:
-        only && !sel.region ? t('aiScopeOnlyQuote', { words: countWords(text) }) : scopeLabel(sel),
+        only && !sel.region
+          ? t('aiScopeOnlyQuote', { words: countWords(text) })
+          : scopeLabel(t, sel, true),
       ...(only ? { only, keep: selectionKey(sel) } : {}),
       ...(text
         ? { text: text.length > SCOPE_TEXT_MAX ? `${text.slice(0, SCOPE_TEXT_MAX)}…` : text }
         : {}),
     }
   }
-
-  // the selection can vanish without the × (click-away, another file): close the preview too
-  useEffect(() => {
-    if (!hasScopeSelection) setScopePreviewOpen(false)
-  }, [hasScopeSelection])
 
   /** [p.N](pdfnav://page/N) links in replies scroll the reading view to that page */
   const pdfNav = {
@@ -1412,32 +1229,7 @@ export function AiPanel({
             onLater={() => setSaveOffer(null)}
           />
         )}
-        {fileOpConfirm && (
-          <div className="ai-confirm-card" role="group" aria-label={t('aiFileOpConfirmTitle')}>
-            <div className="ai-confirm-title">{t('aiFileOpConfirmTitle')}</div>
-            <div className="ai-confirm-summary">{fileOpConfirm.summary}</div>
-            {fileOpConfirm.detail && (
-              <div className="ai-confirm-detail">{fileOpConfirm.detail}</div>
-            )}
-            <div className="ai-confirm-warning">{t('aiFileOpConfirmWarning')}</div>
-            <div className="ai-confirm-actions">
-              <button
-                type="button"
-                className="pdf-modal-btn"
-                onClick={() => confirmRef.current?.settle(false)}
-              >
-                {t('cancel')}
-              </button>
-              <button
-                type="button"
-                className="pdf-modal-btn primary"
-                onClick={() => confirmRef.current?.settle(true)}
-              >
-                {t('aiFileOpConfirm')}
-              </button>
-            </div>
-          </div>
-        )}
+        {confirm.active && <FileOpConfirmCard req={confirm.active} onSettle={confirm.settle} />}
         {/* In-progress state: a standalone three-dot row at the end of the stream, kept until done */}
         {busy && <AiTypingIndicator label={typingLabel} />}
       </div>
@@ -1495,54 +1287,13 @@ export function AiPanel({
                 </div>
               )}
               {hasScopeSelection && (
-                <div className="ai-scope-row">
-                  <span className="ai-scope-hint">
-                    <button
-                      className="ai-scope-label"
-                      onClick={() => setScopePreviewOpen((v) => !v)}
-                      aria-expanded={scopePreviewOpen}
-                      data-tip={t('aiScopeSelectionTip')}
-                    >
-                      {scopeLabel(scopeSel!)}
-                    </button>
-                    <button
-                      className="ai-scope-clear"
-                      onClick={() => {
-                        setScopePreviewOpen(false)
-                        onClearSelection?.()
-                      }}
-                      data-tip={t('aiScopeClearTitle')}
-                      aria-label={t('aiScopeClearTitle')}
-                    >
-                      <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
-                        <path
-                          d="M4 4l8 8M12 4l-8 8"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        />
-                      </svg>
-                    </button>
-                  </span>
-                  <button
-                    type="button"
-                    className={`ai-scope-only-btn${selectionOnly ? ' on' : ''}`}
-                    onClick={() => setSelectionOnly((v) => !v)}
-                    aria-pressed={selectionOnly}
-                    data-tip={`${t(selectionOnly ? 'aiScopeOnlyOnTitle' : 'aiScopeOnlyOffTitle')} · ${t('aiScopeOnlyLimit')}`}
-                  >
-                    <span className="ai-scope-only-dot" aria-hidden />
-                    <span>{t('aiScopeOnly')}</span>
-                  </button>
-                  {scopePreviewOpen && scopeSel!.text.trim() && (
-                    <div className="ai-scope-preview">
-                      {scopeSel!.text.length > 400
-                        ? `${scopeSel!.text.slice(0, 400)}…`
-                        : scopeSel!.text}
-                    </div>
-                  )}
-                </div>
+                <ScopeChips
+                  selection={scopeSel!}
+                  label={scopeLabel(t, scopeSel!, true)}
+                  only={selectionOnly}
+                  onToggleOnly={() => setSelectionOnly((v) => !v)}
+                  onClear={() => onClearSelection?.()}
+                />
               )}
             </>
           }

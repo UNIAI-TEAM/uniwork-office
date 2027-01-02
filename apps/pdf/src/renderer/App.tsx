@@ -6,7 +6,9 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
 import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import { AiPanel } from './ai/AiPanel'
+import { AiDockPanel } from './ai/AiDockPanel'
+import { MIND_RUN_PREFIX } from './ai/mind-port'
+import { useMindHost } from './ai/use-mind-host'
 import { aiRunSaveOffer, nameCandidateFromInserts, saveNameFor } from './ai-save-offer'
 import { AiAskPopover, type AskAnchorRect } from './AiAskPopover'
 import { AppOnlyNote } from './AppOnlyNote'
@@ -1416,6 +1418,10 @@ export default function App() {
     onChange: () => setHistoryTick((n) => n + 1),
   })
   const history = historyRef.current
+  /** counts the reads of the file from disk, each of which ends the history */
+  const historyReloadsRef = useRef(0)
+  const [historyReloads, setHistoryReloads] = useState(0)
+  const mindHost = useMindHost(filePath || undefined)
   // the name the ask-before-save card showed, applied by the save that follows its Save click
   const offeredNameRef = useRef<string | null>(null)
   /** A search has been running for more than a moment: a document's first search reads every page */
@@ -2119,6 +2125,7 @@ export default function App() {
       setSelected(null)
       setDeleteToast(false)
       history.clear()
+      setHistoryReloads((historyReloadsRef.current += 1))
       writtenClearsRef.current += 1
       setWritten({ undo: [], redo: [] }, stepReloadsRef.current === 0)
       outlineDocRef.current = loaded
@@ -3163,7 +3170,18 @@ export default function App() {
     setSelected(null)
   }
 
+  // A Mind turn that saves the file meanwhile, or meets a new version of it, has lost its run's
+  // base: the run starts again from the file as read, so the undo key still takes back what the
+  // turn does from here on
+  useEffect(() => {
+    const runId = history.activeRunId
+    if (runId?.startsWith(MIND_RUN_PREFIX)) history.beginRun(runId, snapshot())
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per read of the file
+  }, [historyReloads])
+
   const undo = () => {
+    // an open run has the history: a file step must not put the file back under its tools
+    if (history.runOpen) return
     // The current state is taken before applySnapshot rewrites the refs
     const restore = history.undo(snapshot())
     if (!restore) return void stepWritten('undo')
@@ -3172,6 +3190,7 @@ export default function App() {
   }
 
   const redo = () => {
+    if (history.runOpen) return
     const restore = history.redo(snapshot())
     if (!restore) return void stepWritten('redo')
     applySnapshot(restore)
@@ -3194,6 +3213,8 @@ export default function App() {
       },
     },
     runUndoState: (runId) => history.runState(runId),
+    undoSteps: () => history.undoStack,
+    historyReloads: () => historyReloadsRef.current,
     undoRun: (runId) => {
       const restore = history.undoRun(runId, snapshot())
       if (!restore) return false
@@ -6316,6 +6337,8 @@ export default function App() {
   useAutosave(
     () =>
       cap('autoSave') &&
+      // a save in the middle of an AI run would cut its one undo step in two
+      !history.runOpen &&
       savedOnceRef.current &&
       ordinaryDirty &&
       saveInFlightRef.current === null &&
@@ -11124,8 +11147,9 @@ export default function App() {
                 <UniAiMark size={22} />
               </button>
             )}
-            <AiPanel
+            <AiDockPanel
               key={accountCut}
+              mind={mindHost}
               restoreHistory={accountCut === 0}
               api={aiApi}
               filePath={filePath}

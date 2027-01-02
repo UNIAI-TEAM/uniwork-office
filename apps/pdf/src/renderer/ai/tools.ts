@@ -121,6 +121,8 @@ export interface PdfAiDeps {
   pendingSummary(): string
   outline(): OutlineNode[] | null
   searchIndex(): Promise<SearchIndex> | null
+  /** false where a hit cannot be marked for redaction: the search then only lists them */
+  marksRedactions?(): boolean
   /** Pending redaction marks; the user reviews and applies them, never the AI */
   redactionCount(): number
   addRedactions(marks: { pageIndex: number; rect: [number, number, number, number] }[]): void
@@ -1426,7 +1428,8 @@ async function findSensitiveInfo(
       `Unknown pattern(s): ${bad.join(', ')}; use ${REDACT_PATTERNS.join(', ')}`,
       t('aiToolFindSensitive', { count: 0 }),
     )
-  const mark = input.mark === true
+  const wanted = input.mark === true
+  const mark = wanted && deps.marksRedactions?.() !== false
   if (mark && deps.readOnly()) return err(READONLY_OUTPUT, t('aiToolFindSensitive', { count: 0 }))
   const indexPromise = deps.searchIndex()
   if (!indexPromise) return err('Document not ready', t('aiToolFindSensitive', { count: 0 }))
@@ -1454,6 +1457,8 @@ async function findSensitiveInfo(
         `The redaction limit (${MAX_REDACTION_REGIONS} areas) was reached; remaining hits were not marked.`,
       )
   }
+  if (wanted && !mark)
+    lines.push('Nothing was marked: redaction marks are not available here. Only list the hits.')
   // Redaction areas need the saved file's exact boxes, which unsaved text does not have yet
   const unscanned =
     pendingEdits(deps).length + deps.textInserts().length > 0
