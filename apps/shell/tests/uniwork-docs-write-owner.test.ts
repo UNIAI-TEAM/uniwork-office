@@ -197,7 +197,9 @@ function serviceWith(options: Options = {}) {
             limits: { upload_max_bytes: 1 << 26, chunked_upload_threshold_bytes: 4 },
           })
         }
-        if (request.path.endsWith('/upload-sessions')) return session(options.large)
+        if (request.path.endsWith('/upload-sessions')) {
+          return options.answer?.(request) ?? session(options.large)
+        }
         if (request.path.startsWith('/part/')) {
           const done = new Response(null, { status: 200, headers: { ETag: '"e1"' } })
           return options.answer?.(request) ?? done
@@ -767,10 +769,292 @@ describe('a write goes out for the person and organization that started it', () 
     refuse = false
     made.who.accountId = 'acc_1'
     expect(await firstSave(made.service)).toMatchObject({ ok: true, value: { id: 'doc_1' } })
-    const keys = made.writes().map((request) => request.key)
-    expect(keys).toHaveLength(2)
-    expect(keys[1]).toBe(keys[0])
+    expect(made.writes()).toHaveLength(1)
   })
+
+  describe.each([
+    ['small', undefined],
+    ['large', 1],
+  ])(
+    'a first save tried again by its owner after somebody else signed in: %s file',
+    (_s, large) => {
+      // the parts of a Word file are looked into first, and this one is not much of a document
+      const file = large ? 'b.md' : 'b.docx'
+      const save = (service: UniworkDocsService) =>
+        service.firstSave({
+          workspaceId: WS,
+          tabPath: join(dir, file),
+          title: file,
+          target: { kind: 'my_folder' },
+          ...OWNER,
+        })
+      const sum = (content: string) => createHash('sha256').update(content).digest('hex')
+      /** the server's documents, its keys and its upload sessions, over every restart of the app */
+      const cloud = () => {
+        const docs = new Map<
+          string,
+          { content: string; version: number; revision: number; trashed?: boolean }
+        >()
+        const byKey = new Map<string, string>()
+        const sessions = new Map<string, { doc?: string; gone?: boolean }>()
+        const archived: string[] = []
+        const state = { docs, sessions, archived, bytes: CONTENT, answer }
+        const make = () => {
+          const id = `doc_${docs.size + 1}`
+          docs.set(id, { content: state.bytes, version: 1, revision: 1 })
+          return id
+        }
+        const view = (id: string, status = 200) => {
+          const doc = docs.get(id)!
+          return document(status, {
+            id,
+            revision: String(doc.revision),
+            current_version: doc.version,
+            ...(doc.trashed ? { archived_at: '2026-12-01T00:00:00Z' } : {}),
+            file: {
+              filename: file,
+              mime_type: 'application/octet-stream',
+              version: doc.version,
+              size_bytes: doc.content.length,
+              checksum_sha256: sum(doc.content),
+            },
+          })
+        }
+        function answer(request: Seen): Response | undefined {
+          const parts = request.path.split('/')
+          const last = parts.at(-1)!
+          const before = parts.at(-2)!
+          if (last === 'my-folder') {
+            return document(200, { id: 'fold_my', kind: 'folder', file: undefined })
+          }
+          if (last === 'archive') {
+            archived.push(before)
+            docs.get(before)!.trashed = true
+            return view(before)
+          }
+          if (request.method === 'POST' && last === 'files') {
+            if (!byKey.has(request.key!)) byKey.set(request.key!, make())
+            return view(byKey.get(request.key!)!, 201)
+          }
+          if (last === 'upload-sessions') {
+            if (!byKey.has(request.key!)) {
+              byKey.set(request.key!, `ups_${sessions.size + 1}`)
+              sessions.set(byKey.get(request.key!)!, {})
+            }
+            return opened(byKey.get(request.key!)!)
+          }
+          // the storage knows no upload that was put together: it answers in its own words
+          if (parts[1] === 'part') {
+            return sessions.get(before)!.doc ? new Response('<Error/>', { status: 404 }) : undefined
+          }
+          const sent = sessions.get(last === 'complete' ? before : last)
+          if (sent?.gone) return envelope(410, 'upload_session_expired')
+          if (sent && last === 'complete') return view((sent.doc ??= make()))
+          if (sent && request.method === 'GET') return opened(last, sent.doc ? 'completed' : 'open')
+          if (docs.has(last) && request.method === 'GET') return view(last)
+          return undefined
+        }
+        /** an opened session and a repeated key give no status, whatever became of the session */
+        const opened = (id: string, status?: string) =>
+          json(200, {
+            session_id: id,
+            ...(status ? { status } : {}),
+            part_size: CONTENT.length,
+            total_parts: 1,
+            completed_parts: [],
+            ...(status === 'completed'
+              ? {}
+              : {
+                  parts: [
+                    {
+                      part_number: 1,
+                      method: 'PUT',
+                      url: `https://storage.example/part/${id}/1`,
+                      headers: {},
+                      expires_at: '2099-01-01T00:00:00Z',
+                    },
+                  ],
+                }),
+            expires_at: '2099-01-01T00:00:00Z',
+          })
+        return state
+      }
+      type Cloud = ReturnType<typeof cloud>
+
+      /** the document is made, then the next person signs in and may not read it */
+      const interrupted = async (server: Cloud) => {
+        const made = serviceWith({
+          large,
+          answer: (request) => {
+            if (request.method !== 'GET' || !/\/doc_\d+$/.test(request.path)) {
+              return server.answer(request)
+            }
+            made.who.accountId = 'acc_2'
+            return envelope(404, 'not_found')
+          },
+        })
+        expect(await save(made.service)).toEqual(REFUSED)
+        expect(server.archived).toEqual([])
+      }
+      const again = async (server: Cloud, answer = server.answer) => {
+        const made = serviceWith({ large, answer })
+        const saved = await save(made.service)
+        return { saved, records: await made.attempts(), service: made.service }
+      }
+      const copyOf = (service: UniworkDocsService, id: string) => {
+        try {
+          return readdirSync(service.store.dirFor('default', 'acc_1', id))
+        } catch {
+          return []
+        }
+      }
+
+      it('is bound to the same document when nobody changed it', async () => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        const { saved, service } = await again(server)
+        expect(saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+        expect(copyOf(service, 'doc_1')).toContain(file)
+      })
+
+      it('is bound to the same document when it was only renamed', async () => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        server.docs.get('doc_1')!.revision = 4
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+      })
+
+      it('leaves what was edited on the web meanwhile, however often it is tried', async () => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        server.docs.set('doc_1', { content: 'edited on the web', version: 2, revision: 2 })
+        for (let time = 0; time < 2; time += 1) {
+          const { saved, records, service } = await again(server)
+          expect(saved).toMatchObject({ ok: false, error: 'conflict' })
+          expect(copyOf(service, 'doc_1')).toEqual([])
+          expect(records).toBe(1)
+        }
+        expect([...server.docs]).toEqual([
+          ['doc_1', { content: 'edited on the web', version: 2, revision: 2 }],
+        ])
+        expect(server.archived).toEqual([])
+      })
+
+      it('makes a new document when the first one was put in the trash', async () => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        server.docs.get('doc_1')!.trashed = true
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_2' } })
+        expect(server.docs.size).toBe(2)
+      })
+
+      it.each([1, 2])('does not trash the document when read %s of it fails', async (failing) => {
+        localFile(file)
+        const server = cloud()
+        await interrupted(server)
+        let reads = 0
+        const { saved } = await again(server, (request) =>
+          request.method === 'GET' && request.path.endsWith('/doc_1') && ++reads === failing
+            ? envelope(500, 'internal')
+            : server.answer(request),
+        )
+        expect(saved).toMatchObject({ ok: false })
+        expect(server.archived).toEqual([])
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+      })
+
+      it('finds the document whose making was answered to somebody else', async () => {
+        localFile(file)
+        const server = cloud()
+        const made = serviceWith({
+          large,
+          answer: (request) => {
+            if (/\/(files|complete)$/.test(request.path)) made.who.accountId = 'acc_2'
+            return server.answer(request)
+          },
+        })
+        expect(await save(made.service)).toEqual(REFUSED)
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+      })
+
+      if (!large) return
+
+      it('trashes the document of a file that changed while it went up', async () => {
+        localFile(file)
+        const server = cloud()
+        server.bytes = 'the file as it was for a moment'
+        await interrupted(server)
+        server.bytes = CONTENT
+        expect((await again(server)).saved).toMatchObject({
+          ok: false,
+          error: 'first_save_bind_failed',
+        })
+        expect(server.archived).toEqual(['doc_1'])
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_2' } })
+      })
+
+      it('does not trash such a document once somebody did anything to it', async () => {
+        localFile(file)
+        const server = cloud()
+        server.bytes = 'the file as it was for a moment'
+        await interrupted(server)
+        server.docs.get('doc_1')!.revision = 2
+        expect((await again(server)).saved).toMatchObject({ ok: false, error: 'conflict' })
+        expect(server.archived).toEqual([])
+      })
+
+      it('makes one document of a session that a cancelled upload had left', async () => {
+        const path = localFile(file)
+        const server = cloud()
+        const { gate, release } = held()
+        const made = serviceWith({
+          large,
+          answer: server.answer,
+          onRequest: (request) => (request.method === 'PUT' ? gate : undefined),
+        })
+        const sending = made.service.uploadDocument({
+          workspaceId: WS,
+          folderId: 'fold_my',
+          path,
+          uploadId: 'up_1',
+          ...OWNER,
+        })
+        await vi.waitFor(() =>
+          expect(made.seen.some((request) => request.method === 'PUT')).toBe(true),
+        )
+        made.who.orgId = 'org_b'
+        made.service.cancelUpload('up_1')
+        release()
+        expect(await sending).toEqual(REFUSED)
+        await interrupted(server)
+        expect(server.sessions.size).toBe(1)
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+      })
+
+      it('makes one document when its key had to be replaced', async () => {
+        localFile(file)
+        const server = cloud()
+        const real = server.answer
+        server.answer = (request) => {
+          if (request.path.endsWith('/ups_1/complete')) server.sessions.get('ups_1')!.gone = true
+          return real(request)
+        }
+        await interrupted(server)
+        expect(server.sessions.size).toBe(2)
+        expect((await again(server)).saved).toMatchObject({ ok: true, value: { id: 'doc_1' } })
+        expect(server.docs.size).toBe(1)
+      })
+    },
+  )
 
   it.each(
     (

@@ -6832,22 +6832,20 @@ describe('SAVE-01 first save r4 (S01-R2-4 restart dedupe)', () => {
   })
 
   it.each(kinds)(
-    '(i) R1-12 %s: bind and compensation archive both fail: the orphan keeps its key, a restart reuses key + document',
+    '(i) R1-12 %s: bind and compensation archive both fail: the orphan keeps its record, a restart binds the same document',
     async (kind) => {
       const t = arrange(kind, { archiveFailsFor: [kind === 'chunked' ? 'new_1' : 'up_1'] })
       const first = setup(t.server, { syncStore: true })
       vi.spyOn(first.service.store, 'write').mockRejectedValueOnce(new Error('disk full'))
       const orphaned = await t.save(first.service)
       expect(orphaned.ok ? '' : orphaned.error).toBe('first_save_orphaned')
-      const keyOfFirst = t.creates()[0]!.idempotencyKey
       expect(t.rows()).toHaveLength(1)
       const id = t.rows()[0]!
 
       const restarted = await t.save(setup(t.server, { syncStore: true }).service)
 
       expect(restarted.ok).toBe(true)
-      expect(t.creates()).toHaveLength(2)
-      expect(t.creates()[1]!.idempotencyKey).toBe(keyOfFirst)
+      expect(t.creates()).toHaveLength(1)
       expect(t.rows()).toEqual([id])
       expect(JSON.parse(readFileSync(t.bindingOf(id), 'utf8')).documentId).toBe(id)
       expect(t.server.state.documents.get(id)?.archived).toBeUndefined()
