@@ -7,6 +7,7 @@ import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { createSheetsMindPort, type SheetsMindHost } from '../src/renderer/ai/mind-port'
 import { holdFrameRun, withFrameRun, withoutUndoButton } from '../src/renderer/ai/use-sheets-mind'
 import { planChanges, previewCall } from '../src/renderer/ai/mind-preview'
+import { translateFor } from '../src/renderer/i18n/locale'
 import type { SheetsSkillDeps } from '../src/renderer/ai/tools'
 
 const t = ((key: string, params?: Record<string, unknown>) =>
@@ -79,6 +80,42 @@ describe('what a plan says it would change', () => {
     expect(where({ op: 'copy_range', sourceSheetId: 's2', sheetId: 's2' })).toBe(
       'aiChangeStructure · Đích',
     )
+  })
+
+  it('writes a Vietnamese card with no English name of an action', () => {
+    const op = (fields: object) => ({ op: fields as never, label: 'Delete sheet s2' })
+    const lines = planChanges(
+      plan({
+        structuralChanges: [
+          op({ op: 'delete_sheet', sheetId: 's2' }),
+          op({ op: 'delete_rows', sheetId: 's2', row: 3, count: 2 }),
+          op({ op: 'delete_table', sheetId: 's2', tableName: 'Orders' }),
+          op({ op: 'sort_range', sheetId: 's2', range: 'A1:B4', byColumn: 'B', order: 'asc' }),
+        ],
+        formatChanges: [
+          {
+            sheetId: 's2',
+            range: 'A1',
+            format: { bold: true, horizontalAlign: 'center', border: { type: 'all' } },
+            label: 'A1: bold, align center, border all',
+          },
+        ],
+        warnings: ['Formulas reference deleted targets and will break (#REF!): C1'],
+      }),
+      () => 'Kế hoạch',
+      translateFor('vi'),
+    )
+
+    expect(lines.map((line) => line.after)).toEqual([
+      'Xóa trang tính Kế hoạch',
+      'Xóa các hàng 3–4',
+      'Xóa bảng “Orders”',
+      'Sắp xếp A1:B4 theo B, tăng dần',
+      'A1: in đậm, căn ngang giữa, đường viền mọi cạnh',
+      'Công thức trỏ tới ô đã xóa và sẽ hiện #REF!: C1',
+    ])
+    // a language without these sentences reads the English, as elsewhere in the sheet
+    expect(translateFor('ja')('cardDeleteSheet', { sheet: 'S' })).toBe('Delete sheet S')
   })
 
   it('counts the cells it does not list', () => {
