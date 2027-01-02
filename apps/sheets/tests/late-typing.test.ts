@@ -451,3 +451,69 @@ describe('cells are hidden from Mind while its change waits for the rows', () =>
     expect(kept(1999, 0)).toBe('new')
   })
 })
+
+it('the undo of a sort brings formatted text back', async () => {
+  const inFile: FileValue = (row, column) => (column === 0 ? ROWS - row : `name ${row}`)
+  const { univerAPI, worksheet, begin, answer, kept, undo } = boot(ROWS, inFile)
+  const rich = univerAPI.newRichText().insertText('formatted').setStyle(0, 4, { bl: 1 })
+  const op = { ...source, op: 'sort_range', range: 'A1:B3000', byColumn: 'A', order: 'asc' }
+  // loaded first, so that the cell is changed in the grid
+  await answer((await begin({ ...op, op: 'clear_range', range: 'C1:C3000' } as never)).done)
+  worksheet.getRange('B1').setRichTextValueForCell(rich)
+  const text = () => worksheet.getRange('B1').getCellDatas()[0]![0]?.p?.body?.dataStream
+  expect(text()).toContain('formatted')
+  const { done } = await begin(op as never, false)
+  expect(await answer(done)).toMatchObject({ ok: true })
+  expect(text()).toBeUndefined()
+  await undo()
+  expect(text()).toContain('formatted')
+  expect(kept(0, 1)).toBe('formatted')
+})
+
+describe('a sort of more rows than are loaded at once', () => {
+  const MANY = 50_001
+  const SORT = `A1:B${MANY}`
+  const all = (at: (row: number) => unknown) => Array.from({ length: MANY }, (_, row) => at(row))
+
+  it.each([1, 3, 5, 6, 7])('loses no row to what is typed at read %i', async (when) => {
+    const inFile: FileValue = (row, column) => (column === 0 ? row : `name ${row}`)
+    const { worksheet, begin, answer, kept, onRead } = boot(MANY, inFile)
+    const inCell = (row: number) => kept(row, 1) ?? inFile(row, 1)
+    let under: unknown
+    const type = () => {
+      under = inCell(0)
+      worksheet.getRange('B1').setValue('typed')
+    }
+    onRead.current = (count) => {
+      if (count === when) queueMicrotask(type)
+    }
+    const op = { ...source, op: 'sort_range', range: SORT, byColumn: 'A', order: 'desc' }
+    const { done } = await begin(op as never)
+    await answer(done)
+    if (under === undefined) type()
+    expect(inCell(0)).toBe('typed')
+    const there = new Set(all(inCell))
+    expect(all((row) => inFile(row, 1)).filter((name) => !there.has(name))).toEqual([under])
+  })
+
+  it('is taken back in one step, also where the rows are not loaded', async () => {
+    const swapped = (row: number) => (row === 0 ? MANY - 1 : row === MANY - 1 ? 0 : row)
+    const inFile: FileValue = (row, column) =>
+      column === 0 ? swapped(row) : `name ${swapped(row)}`
+    const { univerAPI, begin, answer, kept, undo } = boot(MANY, inFile)
+    const ends = () => [0, MANY - 1].map((row) => [0, 1].map((column) => kept(row, column)))
+    const op = { ...source, op: 'sort_range', range: SORT, byColumn: 'A', order: 'asc' }
+    const sorted = [
+      [0, 'name 0'],
+      [MANY - 1, `name ${MANY - 1}`],
+    ]
+    const { done } = await begin(op as never)
+    expect(await answer(done)).toMatchObject({ ok: true })
+    expect(ends()).toEqual(sorted)
+    await undo()
+    expect(ends()).toEqual([...sorted].reverse())
+    await answer(univerAPI.executeCommand('univer.command.redo'))
+    expect(ends()).toEqual(sorted)
+    expect(kept(1, 1)).toBeUndefined()
+  })
+})

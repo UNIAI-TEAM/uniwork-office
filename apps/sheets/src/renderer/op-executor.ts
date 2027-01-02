@@ -12,7 +12,8 @@ import {
   parseAddress,
   parseRange,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { IRange } from '@univerjs/core'
+import type { IRange, IUndoRedoItem } from '@univerjs/core'
+import { SetRangeValuesMutation, type ISetRangeValuesMutationParams } from '@univerjs/sheets'
 import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { computeSortedRowOrder } from '@genoffice/xlsx-gateway/domain/sort-range'
@@ -74,7 +75,11 @@ import {
   type TypedWatch,
   type UndoBatch,
 } from './undo-batch'
-import { journalSuppression, lazySheetScreenExtent } from './univer-state'
+import {
+  journalSuppression,
+  lazySheetScreenExtent,
+  loadAutoHeightSuppression,
+} from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -1652,10 +1657,10 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // every chunk and copies the raw cell payloads out (formulas reject
     // loud — moving formula text re-targets relative references); the
     // row order comes from the same comparator as the per-cell path;
-    // pass 2 reloads each chunk and rewrites the moved rows, carrying
-    // each value's own t (forced-text cells must not re-infer as
-    // numbers). Values move, formats stay, like the per-cell path — the
-    // value-only write keeps the target cell's existing style.
+    // then the moved rows are written, carrying each value's own t
+    // (forced-text cells must not re-infer as numbers). Values move,
+    // formats stay, like the per-cell path — the value-only write keeps
+    // the target cell's existing style.
     const targetSheet = sheetById(op.sheetId)
     const bounds = parseRange(op.range)
     const sortWidth = bounds.endColumn - bounds.startColumn + 1
@@ -1664,10 +1669,11 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     type SortCell = {
       v: string | number | boolean | null
       t: number | null
-      rich: boolean
+      /** the document of a rich-text cell, for the undo */
+      p: unknown
     }
     const sortCells: SortCell[][] = Array.from({ length: sortHeight }, () =>
-      Array.from({ length: sortWidth }, (): SortCell => ({ v: null, t: null, rich: false })),
+      Array.from({ length: sortWidth }, (): SortCell => ({ v: null, t: null, p: null })),
     )
     await applyRangeInLoadedChunks(
       runtime,
@@ -1705,7 +1711,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
                 (isRich ? richCellText(raw) : null) ??
                 null,
               t: isRich ? null : (raw?.t ?? null),
-              rich: isRich,
+              p: raw?.p ?? null,
             }
           }
         }
@@ -1725,74 +1731,52 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       columnIndex(op.byColumn) - bounds.startColumn,
       op.order === 'asc',
     )
-    const movedRows = order
-      .map((sourceIndex, target) => ({ sourceIndex, target }))
-      .filter((entry) => entry.sourceIndex !== entry.target)
-    if (movedRows.length > 0) {
-      await applyRangeInLoadedChunks(
-        runtime,
-        lazyWorkbookRef,
-        targetSheet,
-        bounds,
-        (chunk) => {
-          const updates: Record<
-            number,
-            Record<
-              number,
-              {
-                v: string | number | boolean | null
-                f: null
-                si: null
-                t: number | null
-                p?: null
-              }
-            >
-          > = {}
-          let touched = 0
-          for (const { sourceIndex, target } of movedRows) {
-            const row = bounds.startRow + headerRows + target
-            if (row < chunk.startRow || row > chunk.endRow) continue
-            const sourceRow = dataRows[sourceIndex]
-            const targetRow = dataRows[target]
-            if (!sourceRow || !targetRow) continue
-            const startColumn = Math.max(chunk.startColumn, bounds.startColumn)
-            const endColumn = Math.min(chunk.endColumn, bounds.endColumn)
-            for (let column = startColumn; column <= endColumn; column += 1) {
-              const offset = column - bounds.startColumn
-              const sourceCell = sourceRow[offset]
-              const targetCell = targetRow[offset]
-              if (!sourceCell || !targetCell) continue
-              ;(updates[row] ??= {})[column] = {
-                v: sourceCell.v,
-                f: null,
-                si: null,
-                // Always written: the sparse patch merges into the
-                // target, so an omitted t would leave the target's old
-                // type on the moved value (a number landing on a
-                // forced-text cell would keep t=text).
-                t: sourceCell.t,
-                // targets that held rich text must clear the document,
-                // or setValues merges and the old rich text keeps
-                // rendering
-                ...(targetCell.rich ? { p: null } : {}),
-              }
-              touched += 1
-            }
-          }
-          if (touched > 0) {
-            targetSheet
-              .getRange(
-                chunk.startRow,
-                chunk.startColumn,
-                chunk.endRow - chunk.startRow + 1,
-                chunk.endColumn - chunk.startColumn + 1,
-              )
-              .setValues(updates)
-          }
-        },
-        setMessage,
-        { ifAllowed, neighborColumns: false, left: run.left },
-      )
+    // No row may be left out of a sort, so the whole order is written in one go, without a
+    // wait that lets something be typed between two parts of it. Rows that are not loaded
+    // hold nothing in the grid: the undo gets what was read above.
+    type SortMatrix = Record<
+      number,
+      Record<number, { v: SortCell['v']; t: SortCell['t']; f: null; si: null; p?: unknown }>
+    >
+    const before: SortMatrix = {}
+    const after: SortMatrix = {}
+    order.forEach((sourceIndex, target) => {
+      if (sourceIndex === target) return
+      const row = bounds.startRow + headerRows + target
+      const rowBefore = (before[row] ??= {})
+      const rowAfter = (after[row] ??= {})
+      for (let offset = 0; offset < sortWidth; offset += 1) {
+        const was = dataRows[target]![offset]!
+        const next = dataRows[sourceIndex]![offset]!
+        const column = bounds.startColumn + offset
+        // `t` is always written: a patch merges into the cell, which would keep its old type
+        // (a number on a forced-text cell would stay text). Old rich text is cleared: it would
+        // keep rendering over the new value.
+        rowBefore[column] = { v: was.v, t: was.t, f: null, si: null }
+        rowAfter[column] = { v: next.v, t: next.t, f: null, si: null }
+        if (was.p) {
+          rowBefore[column] = { v: null, t: null, f: null, si: null, p: was.p }
+          rowAfter[column]!.p = null
+        }
+      }
+    })
+    if (Object.keys(after).length > 0) {
+      const measured = loadAutoHeightSuppression.active
+      if (!state.flags.preloadComplete) {
+        // rows that are not loaded have no style to measure; they are measured when they load
+        loadAutoHeightSuppression.active = true
+        state.measuredWrapRows.delete(op.sheetId)
+      }
+      try {
+        targetSheet
+          .getRange(bounds.startRow, bounds.startColumn, sortHeight, sortWidth)
+          .setValues(after as never)
+      } finally {
+        loadAutoHeightSuppression.active = measured
+      }
+      const entry = openUndoBatch()?.entries.at(-1) as IUndoRedoItem | undefined
+      const undo = entry?.undoMutations.find(({ id }) => id === SetRangeValuesMutation.id)
+      if (undo) (undo.params as ISetRangeValuesMutationParams).cellValue = before as never
     }
   } else if (op.op === 'set_note') {
     const target = sheetById(op.sheetId)
