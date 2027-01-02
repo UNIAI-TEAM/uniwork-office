@@ -467,7 +467,11 @@ export default function App() {
     void window.markdownApi.takeWikiFragment(path).then((fragment) => {
       if (!fragment || filePathRef.current !== path) return
       const pos = linkFragmentPosition(current.state.doc, fragment)
-      if (pos === null) return
+      if (pos === null) {
+        const href = `#${fragment}`
+        showToast(translate(LINK_UNFOLLOWED_KEY.fragment, { href }), 'error')
+        return
+      }
       revealWikiFragment(current.view, pos)
     })
   }, [])

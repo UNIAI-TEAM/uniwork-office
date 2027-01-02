@@ -49,6 +49,7 @@ async function settle(): Promise<void> {
 async function mount(
   initial: StateApi,
   saveResult: unknown = { ok: true, canceled: true },
+  extra: Record<string, Mock> = {},
 ): Promise<Harness> {
   let current = initial
   let unsubscribes = 0
@@ -68,6 +69,7 @@ async function mount(
     }),
     uniworkReadOnlySave: vi.fn(async () => undefined),
     save: vi.fn(async () => saveResult),
+    ...extra,
   }
   const api = new Proxy(stubs, {
     get(target, prop: string) {
@@ -338,5 +340,16 @@ describe('markdown App when the file refuses the write (S01)', () => {
     await settle()
     expect(modes(h)).toEqual(['save'])
     expect(request.reply).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('markdown App opened by a link to a heading it does not have', () => {
+  it('says that nothing matches, as it does for a link within one document', async () => {
+    const h = await mount({ bound: false, readOnly: false }, undefined, {
+      takeWikiFragment: vi.fn(async () => 'deleted'),
+    })
+    open.push(h)
+    expect(h.api.takeWikiFragment).toHaveBeenCalledWith(PATH)
+    expect(document.body.textContent).toContain('Nothing in this document matches #deleted')
   })
 })

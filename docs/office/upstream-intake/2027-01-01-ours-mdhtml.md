@@ -241,3 +241,4 @@ Derived from my own commits against `origin/develop`; for each, what was kept.
 - `apps/markdown/src/main/markdown-main.ts` (`servedImagePath`, `readImage`): ours on sharing and rights. A Word export reads no picture out of another document's UniWork working copy. Test: `apps/markdown/tests/uniwork-save.test.ts`.
 - `apps/html/src/renderer/App.tsx` (`canAskAi`): ours on the web frame. With AI off the element toolbar offers no Ask Mind. Test: `apps/html/tests/ask-mind-ai-off-app.test.ts`.
 - `apps/{markdown,html}/src/renderer/App.tsx` (`saveByUser`): after a Save As that was cancelled or failed, the status bar keeps the refused-write reason. Our two tests of that now answer a cancel as main does (`{ ok: true, canceled: true }`).
+- `apps/markdown/src/renderer/App.tsx` (`jumpToWikiFragment`): a followed link to a heading the opened file does not have says `linkFragmentMissing`. Test: `uniwork-view-only-app.test.ts`.
