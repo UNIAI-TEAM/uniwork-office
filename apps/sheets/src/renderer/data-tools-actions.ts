@@ -27,6 +27,7 @@ import {
 import { isSheetRemoved, journalSize, recordStructuralOp } from './edit-journal'
 import { clearOutline, toggleOutlineGroup, type OutlineAxis } from './outline-actions'
 import { groupLevelOps, outlineGroups } from './outline-model'
+import { moveRefusal } from './redact-move-gate'
 import { resolveGoToRef, type GoToNameEntry } from './goto'
 import { getLang, t } from './i18n/locale'
 import { appendSymbol } from './SymbolDialog'
@@ -446,6 +447,8 @@ export function handleCreateSubtotal(
     }
   }
   if (groups.length > 200) return t('appSubtotalTooManyGroups')
+  const refused = moveRefusal()
+  if (refused !== null) return refused
   const writeTotalRow = (row: number, label: string, from: number, to: number): void => {
     const labelCell = worksheet.getRange(row, config.groupCol, 1, 1)
     labelCell.setValue({ v: label })

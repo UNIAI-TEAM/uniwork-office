@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createAiDocument } from '../src/renderer/ai/create-document'
 import { handleExportCsv } from '../src/renderer/csv-export'
+import { handleSave, type SaveContext } from '../src/renderer/save-actions'
 import { createEditJournal } from '../src/renderer/edit-journal'
 import { FORMULA_SETTLE_TIMEOUT_MS } from '../src/renderer/formula-settle'
 import { setModuleLang } from '../src/renderer/i18n/locale'
@@ -147,6 +148,47 @@ describe('exports right after the load wait for the formula results', () => {
     await handleExportCsv(h.csvContext)
     expect(h.calculate).not.toHaveBeenCalled()
     expect(exportCsv.mock.calls[0]?.[0].content).toBe('2,3,6\r\n')
+  })
+
+  it('the .xlsx chosen instead of a CSV is saved before the export ends', async () => {
+    const h = harness(false)
+    exportCsv.mockResolvedValue({ canceled: true, saveAsXlsxInstead: true })
+    let saved = (): void => {}
+    const requestSaveAs = () => new Promise<void>((resolve) => (saved = resolve))
+    let ended = false
+    const exported = handleExportCsv({ ...h.csvContext, requestSaveAs }).then(() => (ended = true))
+    await tick()
+    expect(ended).toBe(false)
+    saved()
+    await exported
+  })
+
+  it('a save that ends as the .xlsx says so, and another workbook is not saved in its place', async () => {
+    const save = async (during: (h: ReturnType<typeof harness>) => void) => {
+      const h = harness(false)
+      const file = { ...h.csvContext.lazyWorkbookRef.current!.file, path: 'D:/book.xlsx' }
+      const saveWorkbookEdits = vi
+        .fn()
+        .mockResolvedValueOnce({ canceled: true, csvSaveAsPath: 'D:/book.csv' })
+        .mockResolvedValueOnce({ canceled: false, file })
+      exportCsv.mockImplementation(async () => {
+        during(h)
+        return { canceled: true, saveAsXlsxInstead: true }
+      })
+      vi.stubGlobal('window', { desktopApi: { exportCsv, saveWorkbookEdits } })
+      const ctx = {
+        ...h.csvContext,
+        stashViewRestore: () => {},
+        openLazyWorkbook: async () => true,
+      }
+      const outcome = await handleSave(ctx as unknown as SaveContext, 'save-as', true)
+      return { ok: outcome.ok, saves: saveWorkbookEdits.mock.calls.length }
+    }
+    expect(await save(() => {})).toEqual({ ok: true, saves: 2 })
+    const replace = (h: ReturnType<typeof harness>) => {
+      h.csvContext.lazyWorkbookRef.current = { ...h.csvContext.lazyWorkbookRef.current! }
+    }
+    expect(await save(replace)).toEqual({ ok: false, saves: 1 })
   })
 
   it('CSV export of a workbook replaced during the pass is dropped', async () => {

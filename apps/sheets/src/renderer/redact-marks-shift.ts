@@ -1,5 +1,7 @@
 import type { CellMark } from './ai/redact'
-import { fileToScreen, type Axis } from './view-transform'
+import { markPieces } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import type { MarkKey } from './redact-actions'
+import { screenRangeToFileRange, screenRangeToFileRanges } from './view-transform'
 import type { StructuralJournalOp } from './edit-journal'
 
 /**
@@ -15,30 +17,34 @@ import type { StructuralJournalOp } from './edit-journal'
  * journal already records both — it is how streamed viewports survive a shift —
  * so the marks are replayed through the same stream rather than watched for.
  *
- * A mark whose row or column was deleted is dropped: the value it withheld is
- * gone, and a rectangle clamped onto a neighbour would withhold something the
- * reader never hid.
+ * A mark whose rows or columns were all deleted is dropped: the value it
+ * withheld is gone. One that lost some of them keeps covering the rest. One
+ * with rows moved out of it, or into it, comes in pieces (see `markPieces`).
  */
 export function shiftMarksThroughOps(
   marks: readonly CellMark[],
   ops: readonly StructuralJournalOp[],
 ): CellMark[] {
-  const relevant = ops.filter((op) => 'index' in op) as Extract<
-    StructuralJournalOp,
-    { index: number }
-  >[]
-  if (relevant.length === 0) return [...marks]
-  const out: CellMark[] = []
-  for (const mark of marks) {
-    const startRow = fileToScreen(relevant, 'row' satisfies Axis, mark.startRow)
-    const endRow = fileToScreen(relevant, 'row' satisfies Axis, mark.endRow)
-    const startColumn = fileToScreen(relevant, 'column' satisfies Axis, mark.startColumn)
-    const endColumn = fileToScreen(relevant, 'column' satisfies Axis, mark.endColumn)
-    if (startRow === null || endRow === null) continue
-    if (startColumn === null || endColumn === null) continue
-    out.push({ ...mark, startRow, endRow, startColumn, endColumn })
-  }
-  return out
+  if (!ops.some((op) => 'index' in op)) return [...marks]
+  return marks.flatMap((mark) => markPieces(mark, ops).map((area) => ({ ...mark, ...area })))
+}
+
+/**
+ * The cells of the file behind a selection: one rectangle when it shows nothing
+ * but the selection, else the exact pieces. Rows and columns that are not in
+ * the file yet are left out.
+ */
+export function areaInFile(onScreen: MarkKey, ops: readonly StructuralJournalOp[]): MarkKey[] {
+  const whole = screenRangeToFileRange(ops, onScreen)
+  if (whole === null) return []
+  const fits = markPieces(whole, ops).every(
+    (piece) =>
+      piece.startRow >= onScreen.startRow &&
+      piece.endRow <= onScreen.endRow &&
+      piece.startColumn >= onScreen.startColumn &&
+      piece.endColumn <= onScreen.endColumn,
+  )
+  return fits ? [whole] : screenRangeToFileRanges(ops, onScreen)
 }
 
 /** True when any op would move a mark, so a caller can refuse instead of shifting. */

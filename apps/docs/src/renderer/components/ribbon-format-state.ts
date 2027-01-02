@@ -7,7 +7,11 @@ import type { DocDefaults, Run, StyleInfo, TextboxDisplay } from '@genoffice/doc
 import { getActiveSubEditor } from '../editor/active-editor'
 import { shapeWrapOf } from '../editor/floating-z-order'
 import { graphicSelected } from '../editor/graphics-fill'
-import { changePictureEditor, pictureEditSource } from '../editor/picture-bytes'
+import {
+  changePictureEditor,
+  pictureEditSource,
+  pictureHasVectorPart,
+} from '../editor/picture-bytes'
 import { selectedBoxIndex } from '../editor/selected-box'
 import { commandCellsSelection } from '../editor/table-ops'
 import { effectiveBidi, selectionHasBidi } from '../editor/direction'
@@ -44,6 +48,8 @@ export interface RibbonFormatState {
   pictureChangeable: boolean
   /** Crop and Remove Background can open on the selected picture */
   pictureEditable: boolean
+  /** Crop can open: it draws a new bitmap, which would take the place of a vector picture */
+  pictureCroppable: boolean
   /** the selected picture is drawn from an SVG (an icon): Graphics Fill applies */
   graphicSelected: boolean
   /** the selected picture is a photo box of a multi-drawing paragraph: Arrange only */
@@ -133,6 +139,7 @@ export const EMPTY_FORMAT_STATE: RibbonFormatState = {
   inlinePicture: false,
   pictureChangeable: false,
   pictureEditable: false,
+  pictureCroppable: false,
   graphicSelected: false,
   pictureBox: false,
   imageDataUrl: null,
@@ -348,6 +355,8 @@ export function computeFormatState(
     inlinePicture: !!inlinePic,
     pictureChangeable: imageSelected && changePictureEditor(editor) !== null,
     pictureEditable: imageSelected && pictureEditSource(editor) !== null,
+    pictureCroppable:
+      imageSelected && pictureEditSource(editor) !== null && !pictureHasVectorPart(editor),
     graphicSelected: imageSelected && graphicSelected(editor),
     pictureBox,
     imageDataUrl: inlinePic

@@ -6,6 +6,7 @@
  * faked, and the "sweep" runs the real exported `clearWorkbookRecovery` while
  * the writer is mid-flight.
  */
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -124,7 +125,7 @@ vi.mock('@genoffice/xlsx-gateway/gateway/xlsx-package-io', async (importOriginal
     hooks.duringWrite?.()
     mkdirSync(dirname(input.targetPath), { recursive: true })
     writeFileSync(input.targetPath, 'workbook plaintext')
-    return { ok: true }
+    return { sha256: createHash('sha256').update('workbook plaintext').digest('hex') }
   }),
 }))
 

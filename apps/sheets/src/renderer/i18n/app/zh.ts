@@ -20,6 +20,13 @@ export const zh = {
   redactInsert: '隐藏',
   redactEnable: '选中单元格后右键，即可对 Mind 隐藏。',
   redactNeedsSavedRow: '这一行还没存进文件。请先存盘，再隐藏其中的单元格。',
+  redactSaveBlocked:
+    '尚未保存：还没读到对 Mind 隐藏的单元格列表，而行、列或工作表已有改动。请稍后再保存。',
+  redactMoveLoading: '没有任何改动：应用还在读取哪些单元格对 Mind 隐藏。请稍后再试。',
+  redactMoveUnread:
+    '没有任何改动：无法读取对 Mind 隐藏的单元格。请再试一次，或保存后重新打开文件。你仍可继续输入。',
+  redactShowNeedsSave:
+    '没有显示任何单元格：隐藏的单元格之间新增的行或列还没存进文件，也会一起显示。请先存盘，再试一次。',
   redactRecoveredFromNames:
     '这个文件被别的软件改写过，隐藏记录的部件被丢掉了。已从工作簿里的名称把隐藏单元格找回来；存一次盘就能恢复完整记录。',
 
@@ -286,6 +293,13 @@ export const zh = {
   appSparklineNoSpace: '选区右侧没有放迷你图的空间。',
   appSparklineOutsideGrid: '迷你图的目标单元格超出工作表网格。',
   appSparklinesInserted: '已插入 {count} 个迷你图（选区右侧列），{saveKeys} 保存进文件。',
+  appSavePivotTorn:
+    '数据透视表“{name}”未写入文件：在其内部或其源数据中插入、删除或移动了行或列。请撤销该操作，然后再次保存。',
+  appSaveLateUnsaved: '文件已写入，但保存期间所做的更改尚未包含在内。请再次保存。',
+  appSaveNotReopened: '文件已保存，但无法重新打开。您的更改仍保留在这里。请再次保存。',
+  appOtherWorkbookNow: '未做任何更改：您开始操作时的工作簿或工作表已不再打开。',
+  appSaveLateStranded:
+    '保存期间行或列发生了更改，无法与新的表格或数据透视表一起写入。请撤消该更改，保存后再重新操作。',
   appSaveHeldStranded:
     '透视表/表格与新建工作表 + 行列变更没法一次保存——先保存一次结构，再添加透视表/表格。',
   appSaveSecondCanceled: '第二段保存被取消——结构已保存，透视表/表格/命名区域还未写入。',

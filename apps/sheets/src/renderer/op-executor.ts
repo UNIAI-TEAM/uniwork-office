@@ -61,6 +61,7 @@ import {
   streamedRefSheetList,
   type StreamedRefSheet,
 } from './plan-operations'
+import { moveRefusalAfterWait } from './redact-move-gate'
 import {
   beginUndoBatch,
   changeRunning,
@@ -202,6 +203,23 @@ const SHEET_LIFECYCLE_OPS = new Set([
   'duplicate_sheet',
   'move_sheet',
   'set_sheet_hidden',
+  'rename_sheet',
+])
+
+/** Ops that add, remove, move or rename rows, columns or sheets (see redact-move-gate.ts). */
+const MOVING_OPS = new Set([
+  'insert_rows',
+  'delete_rows',
+  'insert_cols',
+  'delete_cols',
+  'add_table_row',
+  'delete_table_row',
+  'add_table_column',
+  'delete_table_column',
+  'add_sheet',
+  'delete_sheet',
+  'duplicate_sheet',
+  'move_sheet',
   'rename_sheet',
 ])
 
@@ -392,6 +410,10 @@ async function applyChangePlanNow(
     }
     imageData = await prefetchOpImages(known)
     await precheck(plan)
+    if (plan.sheetRenames.length > 0 || known.some((op) => MOVING_OPS.has(op.op))) {
+      const reason = await moveRefusalAfterWait()
+      if (reason !== null) return { ok: false, reason }
+    }
     const stale = options.verifyBeforeApply?.()
     if (stale) return stale
     undoBatch = beginUndoBatch(runtime)
@@ -554,6 +576,7 @@ async function applyChangePlanNow(
     }
     await runPlan(plan)
     for (const next of options.then?.plans ?? []) {
+      ifStillHere()
       const later = next()
       await whileBatchWaits(precheck(later))
       await runPlan(later)

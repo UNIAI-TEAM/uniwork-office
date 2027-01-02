@@ -2702,6 +2702,8 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
   if (input.forceWrite !== undefined && typeof input.forceWrite !== 'boolean')
     invalid('force-write flag')
   if (input.inPlace !== undefined && typeof input.inPlace !== 'boolean') invalid('in-place flag')
+  if (![undefined, true, false, 'beside', 'more'].includes(input.keepSession as never))
+    invalid('keep-session flag')
   if (input.origin !== undefined && input.origin !== 'user' && input.origin !== 'auto')
     invalid('origin')
   if (
@@ -3773,8 +3775,18 @@ function parseSaveResult(input: unknown): WorkbookSaveResult {
   }
   const touchedEntries = input.touchedEntries as string[]
   // a background save that left the session open answers without a workbook
-  if (input.sessionKept === true) return { canceled: false, sessionKept: true, touchedEntries }
-  return { canceled: false, file: parseWorkbookFile(input.file), touchedEntries }
+  if (input.sessionKept === true && input.file === undefined) {
+    const { notReopened } = input
+    if (notReopened === undefined) return { canceled: false, sessionKept: true, touchedEntries }
+    if (typeof notReopened !== 'string') throw new Error('Invalid save response.')
+    return { canceled: false, sessionKept: true, notReopened, touchedEntries }
+  }
+  return {
+    canceled: false,
+    file: parseWorkbookFile(input.file),
+    ...(input.sessionKept === true ? { sessionKept: true } : {}),
+    touchedEntries,
+  }
 }
 
 function parseMediaRequest(input: WorkbookMediaRequest): WorkbookMediaRequest {

@@ -22,6 +22,14 @@ export const nl = {
   redactEnable: 'Rechtsklik op een selectie om die voor Mind te verbergen.',
   redactNeedsSavedRow:
     'Deze rij staat nog niet in het bestand. Sla eerst op en verberg daarna de cel.',
+  redactSaveBlocked:
+    'Er is niets opgeslagen: de lijst met cellen die voor Mind verborgen zijn is nog niet gelezen, en rijen, kolommen of bladen zijn gewijzigd. Sla zo meteen opnieuw op.',
+  redactMoveLoading:
+    'Er is niets gewijzigd: de app leest nog welke cellen voor Mind verborgen zijn. Probeer het zo meteen opnieuw.',
+  redactMoveUnread:
+    'Niets gewijzigd: de voor Mind verborgen cellen zijn niet leesbaar. Probeer opnieuw, of sla op en open het bestand weer.',
+  redactShowNeedsSave:
+    'Niets getoond: een nieuwe rij of kolom tussen de verborgen cellen zou ook zichtbaar worden. Sla eerst op, probeer dan opnieuw.',
   redactRecoveredFromNames:
     'Een andere app heeft dit bestand herschreven en het overzicht van wat verborgen is weggegooid. De verborgen cellen zijn teruggevonden in de namen van de werkmap; bij opslaan wordt het volledige overzicht teruggeschreven.',
 
@@ -332,6 +340,16 @@ export const nl = {
   appSparklineOutsideGrid: 'De doelcellen van de sparklines vallen buiten het werkbladraster.',
   appSparklinesInserted:
     '{count} sparkline(s) ingevoegd in de kolom rechts van de selectie — {saveKeys} slaat op in het bestand.',
+  appSavePivotTorn:
+    'Draaitabel "{name}" staat niet in het bestand: er zijn rijen of kolommen ingevoegd, verwijderd of verplaatst in de draaitabel of in de brongegevens. Maak dat ongedaan en sla opnieuw op.',
+  appSaveLateUnsaved:
+    'Het bestand is geschreven, maar wijzigingen tijdens het opslaan staan er nog niet in. Sla opnieuw op.',
+  appSaveNotReopened:
+    'Het bestand is opgeslagen, maar kon niet opnieuw worden geopend. Uw wijzigingen blijven hier. Sla opnieuw op.',
+  appOtherWorkbookNow:
+    'Er is niets gewijzigd: de werkmap of het blad waarin u begon, is niet meer geopend.',
+  appSaveLateStranded:
+    'Rijen of kolommen zijn tijdens het opslaan gewijzigd en kunnen niet samen met de nieuwe tabellen worden geschreven. Maak die wijziging ongedaan, sla op en voer ze opnieuw uit.',
   appSaveHeldStranded:
     'Draaitabellen/tabellen kunnen niet samen met nieuwe werkbladen plus rij-/kolomwijzigingen worden opgeslagen — sla eerst de structuur op en voeg daarna de draaitabellen/tabellen toe.',
   appSaveSecondCanceled:

@@ -1079,6 +1079,34 @@ describe('G5-09 desktop conflict dialog S5 session (main)', () => {
     )
   })
 
+  it('UNI-3062: a flush that is behind the editor keeps no draft and replaces nothing', async () => {
+    const server = fakeServer()
+    const ctx = setup(server)
+    const path = await openAndConflict(ctx, server)
+    ctx.setEditorDirty(true)
+    vi.mocked(ctx.deps.requestModuleSave).mockImplementation((targetPath: string) => {
+      setTimeout(() => {
+        writeFileSync(targetPath, 'mine, but not the last words')
+        // the editor went on: what it wrote is a version, and not all there is
+        ctx.service.onUserSave(targetPath, true)
+      }, 15)
+      return true
+    })
+    const resolvePromise = ctx.service.resolveConflict(path)
+    await vi.waitFor(() => expect(ctx.views).toHaveLength(1))
+    const reply = await ctx.service.conflictAct(ctx.views[0]!.sessionId, {
+      kind: 'reload',
+      keep: 'draft',
+      stopAi: false,
+    })
+    expect(reply).toMatchObject({ kind: 'view', view: { notice: 'reload_failed' } })
+    expect(readFileSync(path, 'utf8')).toBe('mine, but not the last words')
+    expect(ctx.deps.reloadPath).not.toHaveBeenCalled()
+    expect(await keptDrafts(ctx, path)).toHaveLength(0)
+    await ctx.service.conflictAct(ctx.views[0]!.sessionId, { kind: 'cancel' })
+    await resolvePromise
+  })
+
   it("G5-11 d5-2: an account switch between the flush and drafts.keep closes the dialog and keeps nothing in the new account's drafts", async () => {
     const server = fakeServer()
     const ctx = setup(server)

@@ -21,6 +21,14 @@ export const it = {
   redactInsert: 'Nascondi',
   redactEnable: 'Clic destro su una selezione per nasconderla a Mind.',
   redactNeedsSavedRow: 'Questa riga non è ancora nel file. Salva prima, poi nascondi la cella.',
+  redactSaveBlocked:
+    "Non è stato salvato nulla: l'elenco delle celle nascoste a Mind non è ancora stato letto e righe, colonne o fogli sono cambiati. Salva di nuovo tra un momento.",
+  redactMoveLoading:
+    "Non è stato cambiato nulla: l'app sta ancora leggendo quali celle sono nascoste a Mind. Riprova tra un momento.",
+  redactMoveUnread:
+    'Nessuna modifica: impossibile leggere le celle nascoste a Mind. Riprova, oppure salva e riapri il file.',
+  redactShowNeedsSave:
+    'Non è stato mostrato nulla: si vedrebbe anche una nuova riga o colonna tra le celle nascoste. Salva prima, poi riprova.',
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
 
@@ -341,6 +349,16 @@ export const it = {
     'Le celle di destinazione dei grafici sparkline sono fuori dalla griglia del foglio.',
   appSparklinesInserted:
     '{count} grafico/i sparkline inserito/i nella colonna a destra della selezione — {saveKeys} salva nel file.',
+  appSavePivotTorn:
+    'La tabella pivot "{name}" non è nel file: sono state inserite, eliminate o spostate righe o colonne al suo interno o nei dati di origine. Annulla l’operazione e salva di nuovo.',
+  appSaveLateUnsaved:
+    'Il file è stato scritto, ma le modifiche fatte durante il salvataggio non sono ancora incluse. Salva di nuovo.',
+  appSaveNotReopened:
+    'Il file è stato salvato, ma non è stato possibile riaprirlo. Le modifiche restano qui. Salva di nuovo.',
+  appOtherWorkbookNow:
+    'Non è stato modificato nulla: la cartella di lavoro o il foglio in cui hai iniziato non è più aperto.',
+  appSaveLateStranded:
+    'Righe o colonne sono cambiate durante il salvataggio e non possono essere scritte insieme alle nuove tabelle. Annulla la modifica, salva e ripetila.',
   appSaveHeldStranded:
     'Le tabelle pivot/tabelle non possono essere salvate insieme a nuovi fogli e a modifiche di righe/colonne — salva prima la struttura, poi aggiungi le tabelle pivot/tabelle.',
   appSaveSecondCanceled:

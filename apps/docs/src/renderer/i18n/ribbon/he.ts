@@ -1215,7 +1215,7 @@ export const he = {
   ribbonCmpDlgLabelReason: 'כל הבדל נושא את השם שבצד המסמך המתוקן',
   ribbonCmpDlgNewDoc: 'מסמך חדש',
   ribbonCmpDlgNewOnlyReason:
-    'הערות, כותרות עליונות ותחתונות והערות שוליים מושווים רק כשהשינויים מוצגים במסמך חדש.',
+    'הערות, כותרות עליונות ותחתונות, הערות שוליים, תיבות טקסט ושדות מושווים רק כשהשינויים מוצגים במסמך חדש.',
   ribbonCmpDlgNotes: 'הערות שוליים והערות סיום',
   ribbonCmpDlgOriginal: 'מסמך מקורי',
   ribbonCmpDlgOriginalLabelHint: 'שינויים במעקב במסמך המקורי שאין להם שם מחבר מקבלים שם זה',

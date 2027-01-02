@@ -20,6 +20,14 @@ export const hu = {
   redactInsert: 'Elrejtés',
   redactEnable: 'A kijelölés jobb gombos menüjében elrejtheti a tartalmat a Mind elől.',
   redactNeedsSavedRow: 'Ez a sor még nincs a fájlban. Először ments, majd rejts el benne cellát.',
+  redactSaveBlocked:
+    'Semmi sem lett mentve: a Mind elől elrejtett cellák listája még nincs beolvasva, és sorok, oszlopok vagy lapok változtak. Mentsen újra egy pillanat múlva.',
+  redactMoveLoading:
+    'Semmi sem változott: az alkalmazás még olvassa, mely cellák vannak elrejtve a Mind elől. Próbálja újra egy pillanat múlva.',
+  redactMoveUnread:
+    'Semmi sem változott: a Mind elől rejtett cellák nem olvashatók. Próbálja újra, vagy mentse és nyissa meg újra a fájlt.',
+  redactShowNeedsSave:
+    'Semmi sem jelent meg: a rejtett cellák közötti új sor vagy oszlop is láthatóvá válna. Előbb mentsen, majd próbálja újra.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',
@@ -323,6 +331,16 @@ export const hu = {
   appSparklineOutsideGrid: 'Az értékgörbe célcellái a munkalap rácsán kívül esnek.',
   appSparklinesInserted:
     'A kijelöléstől jobbra lévő oszlopba {count} értékgörbe került. Mentés a fájlba: {saveKeys}.',
+  appSavePivotTorn:
+    'A(z) „{name}” kimutatás nincs a fájlban: sorokat vagy oszlopokat szúrtak be, töröltek vagy helyeztek át benne vagy a forrásadataiban. Vonja vissza, majd mentse újra.',
+  appSaveLateUnsaved:
+    'A fájl elkészült, de a mentés közben végzett módosítások még nincsenek benne. Mentse újra.',
+  appSaveNotReopened:
+    'A fájl mentése megtörtént, de nem sikerült újra megnyitni. A módosításai itt maradnak. Mentse újra.',
+  appOtherWorkbookNow:
+    'Semmi sem változott: a munkafüzet vagy munkalap, amelyben elkezdte, már nincs megnyitva.',
+  appSaveLateStranded:
+    'A mentés közben sorok vagy oszlopok változtak, ezért nem írhatók az új táblázatokkal együtt. Vonja vissza a módosítást, mentsen, majd végezze el újra.',
   appSaveHeldStranded:
     'A kimutatások/táblázatok nem menthetők új munkalapokkal és sor-/oszlopmódosításokkal együtt — először mentsd a szerkezetet, majd add hozzá a kimutatásokat/táblázatokat.',
   appSaveSecondCanceled:

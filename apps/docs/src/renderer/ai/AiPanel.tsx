@@ -105,7 +105,7 @@ import {
 import type { AiPageSetupAccess } from './page-setup'
 import type { AiNotesAccess } from './note-ops'
 import { createDocsSkill, type AiDocProtection } from './docs-skill'
-import { aiTrackFor, aiTracksChanges, TRACK_CHANGES_KEY } from './track-policy'
+import { aiTrackFor, aiTracksChanges, aiTrackSwitchable, TRACK_CHANGES_KEY } from './track-policy'
 import type { AiDocWriter } from './doc-writer'
 import { streamDocDraft } from './doc-draft'
 import { EditQueueCard } from './EditQueueCard'
@@ -1509,9 +1509,10 @@ export function AiPanel({
   // (switching off accepts the AI's revisions, which would bypass the forced tracking)
   const trackForced = protection === 'trackedChanges'
   const trackShown = aiTracksChanges(trackChanges, protection)
+  const trackSwitchable = aiTrackSwitchable(protection)
 
   const toggleTrackChanges = () => {
-    if (trackForced) return
+    if (!trackSwitchable) return
     const next = !trackChanges
     setTrackChanges(next)
     localStorage.setItem(TRACK_CHANGES_KEY, next ? '1' : '0')
@@ -2278,7 +2279,7 @@ export function AiPanel({
           tools={
             <>
               {sessionUsage && <AiUsageChip usage={sessionUsage} session lang={lang} />}
-              {!readOnly && (
+              {!readOnly && (trackSwitchable || trackForced) && (
                 <TrackPill on={trackShown} forced={trackForced} onToggle={toggleTrackChanges} />
               )}
             </>
