@@ -2740,7 +2740,11 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
     )
   )
     invalid('protected-range states: malformed entry')
-  if (input.redactionStates !== null) cappedArray('redaction states', input.redactionStates, 1_000)
+  const redactionStates =
+    isRecord(input.redactionStates) && 'placesUnknown' in input.redactionStates
+      ? input.redactionStates.placesUnknown
+      : input.redactionStates
+  if (redactionStates !== null) cappedArray('redaction states', redactionStates, 1_000)
   // Slicer state's detailed shape is authoritatively validated by main's zod
   // schema (like pivot relayouts); the preload guards the envelope only.
   if (input.slicerState !== null && input.slicerState !== undefined) {
@@ -2754,7 +2758,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
       invalid('slicer state')
   }
   if (
-    (input.redactionStates ?? []).some(
+    (redactionStates ?? []).some(
       (state) =>
         !isRecord(state) ||
         typeof state.sheetName !== 'string' ||

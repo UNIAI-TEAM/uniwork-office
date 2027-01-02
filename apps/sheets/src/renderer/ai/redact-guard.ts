@@ -34,7 +34,9 @@ import {
   parseRange,
   type RangeBounds,
 } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { t } from '../i18n/locale'
 import { placeholderSource, type CellMark, type RedactionIndex } from './redact'
+import { UNKNOWN_REDACTION_LABEL } from './redact-load'
 
 export interface RedactionRefusal {
   /** the whole message the model sees, naming the cell and the label */
@@ -322,6 +324,9 @@ export function redactGuardForOps(
   sheetIdOf: (sheetName: string) => string | undefined = () => undefined,
 ): RedactionRefusal | null {
   if (index.isEmpty) return null
+  if (index.closed) {
+    return { reason: t('redactPlacesUnknownForMind'), label: UNKNOWN_REDACTION_LABEL, where: '' }
+  }
   for (const raw of ops) {
     if (typeof raw !== 'object' || raw === null) continue
     const op = raw as Record<string, unknown>

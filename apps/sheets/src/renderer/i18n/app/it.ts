@@ -29,6 +29,14 @@ export const it = {
     'Nessuna modifica: impossibile leggere le celle nascoste a Mind. Riprova, oppure salva e riapri il file.',
   redactShowNeedsSave:
     'Non è stato mostrato nulla: si vedrebbe anche una nuova riga o colonna tra le celle nascoste. Salva prima, poi riprova.',
+  redactShowAgain: 'Mostra di nuovo la selezione a Mind',
+  redactPlacesUnknown:
+    'Le celle nascoste potrebbero essersi spostate e qui Mind non vede nulla. Il file indica {cells}. Nascondi le celle giuste, poi mostra di nuovo queste a Mind.',
+  redactPlacesUnknownNowhere:
+    'Le celle nascoste potrebbero essersi spostate e qui Mind non vede nulla. Nascondi le celle giuste, poi mostra di nuovo una cella qualsiasi a Mind.',
+  redactPlacesKnownAgain: 'Mind vede di nuovo questo file, tranne le celle nascoste.',
+  redactPlacesUnknownForMind:
+    'Mind non può vedere né modificare alcuna cella di questo file, perché le celle nascoste a Mind potrebbero essersi spostate. Per aprirgli il file, seleziona delle celle, fai clic destro e scegli «Mostra di nuovo la selezione a Mind».',
   redactRecoveredFromNames:
     "Un'altra app ha riscritto questo file e ha perso il registro di ciò che è nascosto. Le celle nascoste sono state recuperate dai nomi del foglio di lavoro; salvando il file viene ripristinato il registro completo.",
 

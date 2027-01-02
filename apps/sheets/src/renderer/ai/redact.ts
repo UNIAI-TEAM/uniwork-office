@@ -84,6 +84,8 @@ export interface RedactionIndex {
   marksFor(sheetId: string): readonly CellMark[]
   /** every sheet id carrying marks, so callers can decide what to say about them */
   readonly sheetIds: readonly string[]
+  /** nobody knows which cells are withheld: the model gets none, and writes none */
+  readonly closed?: boolean | undefined
 }
 
 /** A sheet as the app already lists it: the pair the index is built from. */

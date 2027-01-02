@@ -30,6 +30,14 @@ export const ms = {
     'Tiada apa-apa diubah: sel yang disembunyikan daripada Mind tidak dapat dibaca. Cuba lagi, atau simpan dan buka semula fail.',
   redactShowNeedsSave:
     'Tiada apa-apa dipaparkan: baris atau lajur baharu antara sel tersembunyi akan turut kelihatan. Simpan dahulu, cuba lagi.',
+  redactShowAgain: 'Paparkan semula pilihan kepada Mind',
+  redactPlacesUnknown:
+    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak nampak apa-apa di sini. Fail menunjuk ke {cells}. Sembunyikan sel yang betul, kemudian paparkan semula sel ini kepada Mind.',
+  redactPlacesUnknownNowhere:
+    'Sel tersembunyi mungkin telah beralih, jadi Mind tidak nampak apa-apa di sini. Sembunyikan sel yang betul, kemudian paparkan semula mana-mana sel kepada Mind.',
+  redactPlacesKnownAgain: 'Mind boleh melihat fail ini semula, kecuali sel tersembunyi.',
+  redactPlacesUnknownForMind:
+    'Mind tidak dapat melihat atau mengubah mana-mana sel dalam fail ini, kerana sel yang disembunyikan daripadanya mungkin telah beralih. Untuk membuka fail kepada Mind, pilih sel, klik kanan dan pilih "Paparkan semula pilihan kepada Mind".',
   redactRecoveredFromNames:
     'Aplikasi lain menulis semula fail ini dan membuang rekod apa yang disembunyikan. Sel yang disembunyikan itu dipulihkan daripada nama yang ada dalam buku kerja; menyimpan akan memulihkan rekod penuh.',
 

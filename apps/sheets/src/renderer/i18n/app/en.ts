@@ -29,6 +29,14 @@ export const en = {
     'Nothing was changed: the cells hidden from Mind could not be read. Try again, or save and reopen the file. Typing still works.',
   redactShowNeedsSave:
     'Nothing was shown: a new row or column among the hidden cells would be shown as well. Save first, then try again.',
+  redactShowAgain: 'Show the selection to Mind again',
+  redactPlacesUnknown:
+    'Hidden cells may have moved, so Mind sees nothing here. The file points at {cells}. Hide the right cells, then show these to Mind again.',
+  redactPlacesUnknownNowhere:
+    'Hidden cells may have moved, so Mind sees nothing here. Hide the right cells, then show any cell to Mind again.',
+  redactPlacesKnownAgain: 'Mind can see this file again, except the hidden cells.',
+  redactPlacesUnknownForMind:
+    'Mind cannot see or change any cell in this file, because cells hidden from it may have moved. To open the file to Mind, select cells, right-click and choose "Show the selection to Mind again".',
   redactRecoveredFromNames:
     'Another app rewrote this file and dropped the record of what is hidden. The hidden cells were recovered from the names in the workbook; saving restores the full record.',
 

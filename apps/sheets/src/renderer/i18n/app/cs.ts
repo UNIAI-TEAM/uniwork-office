@@ -29,6 +29,14 @@ export const cs = {
     'Nic se nezměnilo: buňky skryté před Mind nelze načíst. Zkuste to znovu, nebo soubor uložte a znovu otevřete. Psát lze dál.',
   redactShowNeedsSave:
     'Nic se neodkrylo: nový řádek nebo sloupec mezi skrytými buňkami by se odkryl také. Nejprve uložte, pak to zkuste znovu.',
+  redactShowAgain: 'Znovu ukázat výběr Mind',
+  redactPlacesUnknown:
+    'Skryté buňky se možná přesunuly, proto zde Mind nic nevidí. Soubor ukazuje na {cells}. Skryjte správné buňky a tyto pak Mind znovu ukažte.',
+  redactPlacesUnknownNowhere:
+    'Skryté buňky se možná přesunuly, proto zde Mind nic nevidí. Skryjte správné buňky a pak Mind znovu ukažte libovolnou buňku.',
+  redactPlacesKnownAgain: 'Mind tento soubor znovu vidí, kromě skrytých buněk.',
+  redactPlacesUnknownForMind:
+    'Mind v tomto souboru nevidí ani nemůže změnit žádnou buňku, protože buňky před ním skryté se možná přesunuly. Chcete-li soubor Mind otevřít, vyberte buňky, klikněte pravým tlačítkem a zvolte „Znovu ukázat výběr Mind“.',
   redactRecoveredFromNames:
     'Jiná aplikace tento soubor přepsala a zahodila záznam o tom, co je skrytoé. Skryté buňky byly obnoveny z názvů v sešitě; uložením se obnoví celý záznam.',
 

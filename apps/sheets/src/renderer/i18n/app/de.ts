@@ -30,6 +30,14 @@ export const de = {
     'Nichts geändert: Die vor Mind verborgenen Zellen sind nicht lesbar. Erneut versuchen oder speichern und neu öffnen.',
   redactShowNeedsSave:
     'Nichts eingeblendet: Eine neue Zeile oder Spalte zwischen den verborgenen Zellen würde mit sichtbar. Zuerst speichern.',
+  redactShowAgain: 'Auswahl für Mind wieder einblenden',
+  redactPlacesUnknown:
+    'Verborgene Zellen sind vielleicht verschoben, daher sieht Mind hier nichts. Die Datei nennt {cells}. Richtige Zellen verbergen, dann diese für Mind wieder einblenden.',
+  redactPlacesUnknownNowhere:
+    'Verborgene Zellen sind vielleicht verschoben, daher sieht Mind hier nichts. Richtige Zellen verbergen, dann eine beliebige Zelle für Mind wieder einblenden.',
+  redactPlacesKnownAgain: 'Mind sieht diese Datei wieder, außer den verborgenen Zellen.',
+  redactPlacesUnknownForMind:
+    'Mind kann in dieser Datei keine Zelle sehen oder ändern, weil vor Mind verborgene Zellen vielleicht verschoben sind. Um die Datei für Mind zu öffnen, Zellen auswählen, rechts klicken und „Auswahl für Mind wieder einblenden“ wählen.',
   redactRecoveredFromNames:
     'Eine andere App hat diese Datei neu geschrieben und den Eintrag darüber, was ausgeblendet ist, verworfen. Die ausgeblendeten Zellen wurden aus den Namen in der Arbeitsmappe wiederhergestellt; beim Speichern wird der vollständige Eintrag zurückgeschrieben.',
 

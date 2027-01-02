@@ -36,7 +36,10 @@ import {
 } from './csv-export'
 import { lastEditsCalculated } from './formula-settle'
 import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import type {
+  RedactionSave,
+  SheetRedactionState,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import type { ExternalLinkOps } from '../shared/desktop-api'
 
 /// The slicerState member of a save request (zod: non-strict object shape).
@@ -82,7 +85,7 @@ export interface SaveContext {
    * to be written, and a save that dropped the marks would leave the file
    * claiming nothing is hidden.
    */
-  redactionStates?: () => readonly SheetRedactionState[] | null
+  redactionStates?: () => RedactionSave | null
   /** Why the file cannot be written now: its marks are not known and would land on the wrong cells. */
   marksBlockSave?: () => string | null
   /** The marks differ from the ones the file was opened with. */
@@ -639,11 +642,17 @@ export async function handleSave(
   // Withheld cells travel in a package part of their own, so they ride with
   // this save rather than in the journal. Copied into the request's own shape
   // so the renderer never hands main a readonly view of its state.
+  const redactions = ctx.redactionStates?.() ?? null
+  const copied = (states: readonly SheetRedactionState[]) =>
+    states.map((state) => ({ ...state, marks: state.marks.map((mark) => ({ ...mark })) }))
   const redactionStates =
-    (ctx.redactionStates?.() ?? null)?.map((state) => ({
-      ...state,
-      marks: state.marks.map((mark) => ({ ...mark })),
-    })) ?? null
+    redactions !== null && 'placesUnknown' in redactions
+      ? { placesUnknown: copied(redactions.placesUnknown) }
+      : redactions && copied(redactions)
+  const markedSheets = redactionStates && 'length' in redactionStates ? redactionStates.length : 0
+  // the last mark was taken off, or the file points at fewer cells: nothing in
+  // the request shows such a change, so it has to say that it is one
+  const lessHidden = ctx.redactionsPending?.() === true && markedSheets === 0
   // Slicer panels only ride the save when the session changed something
   // slicer-related (create/edit/delete); null keeps every file part raw.
   const slicerState = ctx.slicerState?.() ?? null
@@ -708,9 +717,8 @@ export async function handleSave(
     sparklineAdditions.length +
     // A save with nothing else pending but newly withheld cells or a slicer
     // change is still a save: skipping it would drop the change.
-    (redactionStates?.length ?? 0) +
-    // the last one was shown again: an empty list is the change
-    (ctx.redactionsPending?.() && !redactionStates?.length ? 1 : 0) +
+    markedSheets +
+    (lessHidden ? 1 : 0) +
     (slicerState === null ? 0 : 1) +
     // A link break/retarget is a file change on its own: the journal can be
     // clean (every referencing cell carries an error cache, so the literal
@@ -818,6 +826,7 @@ export async function handleSave(
     ...(explicitTarget
       ? { targetPath: explicitTarget.path, overwrite: explicitTarget.overwrite }
       : {}),
+    ...(lessHidden ? { forceWrite: true } : {}),
     edits: staged.edits,
     bulkConstantFills,
     ...(staged.editsTransferId === undefined ? {} : { editsTransferId: staged.editsTransferId }),
@@ -874,7 +883,7 @@ export async function handleSave(
       ...(quiet ? { quiet: true } : {}),
       // MCP saves (explicitTarget) carry no origin: they never count as a user Save
       ...(explicitTarget ? {} : { origin: saveOrigin(quiet) }),
-      ...(forceWrite ? { forceWrite: true } : {}),
+      ...(forceWrite || lessHidden ? { forceWrite: true } : {}),
       ...(inPlaceFlush ? { inPlace: true } : {}),
       ...(csvContent === undefined ? {} : { csvContent }),
       // MCP explicit-path save: main skips the Save-As dialog for these

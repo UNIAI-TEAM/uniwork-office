@@ -6,7 +6,12 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 
 import { z } from 'zod'
-import { archiveEntrySchema, assertManifestPreserved, manifestsEqual, type ArchiveEntry } from './xlsx-archive-manifest'
+import {
+  archiveEntrySchema,
+  assertManifestPreserved,
+  manifestsEqual,
+  type ArchiveEntry,
+} from './xlsx-archive-manifest'
 export { assertManifestPreserved, type ArchiveEntry } from './xlsx-archive-manifest'
 
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/edit-schemas'
@@ -14,7 +19,7 @@ import type { WorkbookChartEdit, WorkbookVisualEdit } from '../shared/edit-schem
 import type { SheetFilterState } from './xlsx-filter'
 import type { DefinedNamesState } from './xlsx-defined-names'
 import type { SheetPageSetupState } from './xlsx-page-setup'
-import type { SheetRedactionState } from './xlsx-redaction'
+import type { RedactionSave } from './xlsx-redaction'
 import type {
   CellEdit,
   BulkConstantFill,
@@ -115,7 +120,7 @@ export interface StreamingSaveRequest {
   readonly protectedRangeStates?: readonly SheetProtectedRangesState[] | undefined
   readonly tabColorStates?: readonly SheetTabColorState[] | undefined
   /** null/undefined = the caller does not know the marks; the part is left as it is */
-  readonly redactionStates?: readonly SheetRedactionState[] | null | undefined
+  readonly redactionStates?: RedactionSave | null | undefined
 }
 
 export interface StreamingSaveResult {

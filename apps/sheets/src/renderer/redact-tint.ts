@@ -25,6 +25,7 @@
  * by hand keeps the protection of the mark, and a copied, moved or sorted cell
  * keeps that of its colour.
  */
+import { REDACTION_FILL } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import { CellValueType, type ICellData } from '@univerjs/core'
 import { NO_FILL_STYLE } from './edit-journal'
 import type { UniverRuntime, UniverWorksheet } from './univer-state'
@@ -38,7 +39,7 @@ import { normalizeHexColor } from './selection-format'
  * Light enough that the cell's own black text stays readable — the value is
  * still the reader's, and they have to be able to check it.
  */
-export const MARK_FILL = '#E8E1F5'
+export const MARK_FILL = REDACTION_FILL
 
 /** Whether a fill is the one a withheld cell carries, in any form it is written in. */
 export function isMarkFill(color: unknown): boolean {

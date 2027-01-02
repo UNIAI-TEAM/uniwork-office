@@ -30,6 +30,14 @@ export const nl = {
     'Niets gewijzigd: de voor Mind verborgen cellen zijn niet leesbaar. Probeer opnieuw, of sla op en open het bestand weer.',
   redactShowNeedsSave:
     'Niets getoond: een nieuwe rij of kolom tussen de verborgen cellen zou ook zichtbaar worden. Sla eerst op, probeer dan opnieuw.',
+  redactShowAgain: 'Selectie weer tonen aan Mind',
+  redactPlacesUnknown:
+    'Verborgen cellen zijn misschien verplaatst, dus Mind ziet hier niets. Het bestand wijst naar {cells}. Verberg de juiste cellen en toon deze dan weer aan Mind.',
+  redactPlacesUnknownNowhere:
+    'Verborgen cellen zijn misschien verplaatst, dus Mind ziet hier niets. Verberg de juiste cellen en toon dan een willekeurige cel weer aan Mind.',
+  redactPlacesKnownAgain: 'Mind ziet dit bestand weer, behalve de verborgen cellen.',
+  redactPlacesUnknownForMind:
+    'Mind kan in dit bestand geen cel zien of wijzigen, omdat de voor Mind verborgen cellen misschien zijn verplaatst. Selecteer cellen, klik met de rechtermuisknop en kies "Selectie weer tonen aan Mind" om het bestand voor Mind te openen.',
   redactRecoveredFromNames:
     'Een andere app heeft dit bestand herschreven en het overzicht van wat verborgen is weggegooid. De verborgen cellen zijn teruggevonden in de namen van de werkmap; bij opslaan wordt het volledige overzicht teruggeschreven.',
 

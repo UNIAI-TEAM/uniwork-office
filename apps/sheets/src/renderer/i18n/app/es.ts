@@ -30,6 +30,14 @@ export const es = {
     'No se cambió nada: no se pudieron leer las celdas ocultas para Mind. Reinténtalo, o guarda y vuelve a abrir el archivo.',
   redactShowNeedsSave:
     'No se mostró nada: también se vería una fila o columna nueva entre las celdas ocultas. Guarda primero y reinténtalo.',
+  redactShowAgain: 'Volver a mostrar la selección a Mind',
+  redactPlacesUnknown:
+    'Las celdas ocultas pueden haberse movido y Mind no ve nada aquí. El archivo señala {cells}. Oculta las celdas correctas y vuelve a mostrar estas a Mind.',
+  redactPlacesUnknownNowhere:
+    'Las celdas ocultas pueden haberse movido y Mind no ve nada aquí. Oculta las celdas correctas y vuelve a mostrar cualquier celda a Mind.',
+  redactPlacesKnownAgain: 'Mind vuelve a ver este archivo, salvo las celdas ocultas.',
+  redactPlacesUnknownForMind:
+    'Mind no puede ver ni cambiar ninguna celda de este archivo, porque las celdas ocultas para Mind pueden haberse movido. Para abrirle el archivo, selecciona celdas, haz clic derecho y elige «Volver a mostrar la selección a Mind».',
   redactRecoveredFromNames:
     'Otra aplicación reescribió este archivo y descartó el registro de lo que está oculto. Las celdas ocultas se recuperaron de los nombres del libro; al guardar se restaura el registro completo.',
 

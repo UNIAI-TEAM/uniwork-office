@@ -20,6 +20,9 @@
  * The reason is kept out of the label on purpose: a label reaches the model, so
  * it must not report the workbook's internals back to it.
  */
+import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+
 import {
   buildRedactionIndex,
   NO_REDACTIONS,
@@ -57,19 +60,43 @@ export const WITHHELD_UNKNOWN: RedactionIndex = {
   marksFor: () => [WHOLE_SHEET_MARK],
 }
 
+/** The same, and everything that reads or writes says why (`redactPlacesUnknownForMind`). */
+export const PLACES_UNKNOWN: RedactionIndex = { ...WITHHELD_UNKNOWN, closed: true }
+
 /** What the open path installs for a session. */
 export interface RedactionSession {
   readonly index: RedactionIndex
   /** the reason to show the user, or null when the part was read or absent */
   readonly error: string | null
   /**
-   * Something the user should know but that does not withhold anything, or
-   * null when nothing happened. The one case today: the marks came from the
-   * defined-name mirror because the package part is gone, which means the file
-   * has been through a program that rebuilds the package. Saving here puts the
-   * part back, so the reader is told rather than left guessing why.
+   * Something the user should know, or null when nothing happened. Either the
+   * marks came from the defined-name mirror because the package part is gone:
+   * saving here puts the part back, so the reader is told rather than left
+   * guessing why. Or the file is not sure which cells are withheld, and the
+   * notice says which ones it points at.
    */
   readonly notice: string | null
+}
+
+/** More would not fit in the notice. */
+const PLACES_NAMED = 2
+
+/** What the person is told while the places are not known; `states` by sheet name. */
+export function placesNotice(states: readonly SheetRedactionState[], t: TFunc): string {
+  const places = states.flatMap(({ sheetName, marks }) =>
+    marks.map((mark) => `${sheetName}!${markLabel(mark)}`),
+  )
+  if (places.length === 0) return t('redactPlacesUnknownNowhere')
+  const more = places.length - PLACES_NAMED
+  return t('redactPlacesUnknown', {
+    cells: places.slice(0, PLACES_NAMED).join(', ') + (more > 0 ? ` (+${more})` : ''),
+  })
+}
+
+function markLabel(mark: SheetRedactionState['marks'][number]): string {
+  const first = formatAddress(mark.startRow, mark.startColumn)
+  const last = formatAddress(mark.endRow, mark.endColumn)
+  return first === last ? first : `${first}:${last}`
 }
 
 /**
@@ -89,6 +116,9 @@ export function redactionSessionFor(
 ): RedactionSession {
   if (result.status === 'unreadable') {
     return { index: WITHHELD_UNKNOWN, error: result.error, notice: null }
+  }
+  if (result.status === 'places-unknown') {
+    return { index: PLACES_UNKNOWN, error: null, notice: placesNotice(result.states, t) }
   }
   if (result.status === 'absent') return { index: NO_REDACTIONS, error: null, notice: null }
   return {

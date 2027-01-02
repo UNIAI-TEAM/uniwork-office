@@ -288,13 +288,17 @@ export function insertRowsBelowLocale(pack: LocalePack): LocalePack {
  * property of this function rather than of its caller.
  */
 export function hideFromAiLocale(pack: LocalePack, lang: Lang): LocalePack {
-  const label = translateFor(UNIVER_LOCALES[lang] ? lang : 'en')('redactMenuLabel')
+  const t = translateFor(UNIVER_LOCALES[lang] ? lang : 'en')
   const sheetsUi = (pack['sheets-ui'] ?? {}) as Record<string, unknown>
   const rightClick = (sheetsUi.rightClick ?? {}) as Record<string, string>
   return {
     'sheets-ui': {
       ...sheetsUi,
-      rightClick: { ...rightClick, hideSelectionFromAi: label },
+      rightClick: {
+        ...rightClick,
+        hideSelectionFromAi: t('redactMenuLabel'),
+        showSelectionToAi: t('redactShowAgain'),
+      },
     },
   }
 }

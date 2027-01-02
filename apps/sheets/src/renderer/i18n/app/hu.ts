@@ -28,6 +28,14 @@ export const hu = {
     'Semmi sem változott: a Mind elől rejtett cellák nem olvashatók. Próbálja újra, vagy mentse és nyissa meg újra a fájlt.',
   redactShowNeedsSave:
     'Semmi sem jelent meg: a rejtett cellák közötti új sor vagy oszlop is láthatóvá válna. Előbb mentsen, majd próbálja újra.',
+  redactShowAgain: 'Kijelölés megmutatása újra a Mindnak',
+  redactPlacesUnknown:
+    'A rejtett cellák elmozdulhattak, ezért a Mind itt semmit sem lát. A fájl ide mutat: {cells}. Rejtse el a megfelelő cellákat, majd ezeket mutassa meg újra a Mindnak.',
+  redactPlacesUnknownNowhere:
+    'A rejtett cellák elmozdulhattak, ezért a Mind itt semmit sem lát. Rejtse el a megfelelő cellákat, majd mutasson meg újra egy tetszőleges cellát a Mindnak.',
+  redactPlacesKnownAgain: 'A Mind újra látja ezt a fájlt, a rejtett cellák kivételével.',
+  redactPlacesUnknownForMind:
+    'A Mind ebben a fájlban egyetlen cellát sem láthat és nem módosíthat, mert az előle rejtett cellák elmozdulhattak. Ha meg szeretné nyitni a fájlt a Mindnak, jelöljön ki cellákat, kattintson a jobb gombbal, és válassza a „Kijelölés megmutatása újra a Mindnak” lehetőséget.',
   redactRecoveredFromNames:
     'Egy másik alkalmazás újraírta a fájlt, és elveszett az elrejtések nyilvántartása. A rejtett cellák a munkafüzetben lévő nevekből álltak helyre; mentéskor a teljes nyilvántartás helyreáll.',
   appMergeWorkbooks: 'Munkafüzetek egyesítése',

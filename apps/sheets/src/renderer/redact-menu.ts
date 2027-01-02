@@ -13,6 +13,9 @@
  * selection asks what it stands for, and a selection that is already withheld
  * offers to stop withholding it. The command only reports the selection —
  * deciding what to do with it belongs to the app, which owns the dialog.
+ *
+ * A second item is there only while the file is not sure which cells are hidden:
+ * then any selection can be shown again, and hiding must stay possible too.
  */
 import { CommandType, ICommandService, UniverInstanceType, toDisposable } from '@univerjs/core'
 import {
@@ -23,11 +26,13 @@ import {
   getMenuHiddenObservable,
   type IMenuButtonItem,
 } from '@univerjs/ui'
+import { defer, of } from 'rxjs'
 
 import type { UniverRuntime } from './univer-state'
 import { cap } from './capabilities'
 
 export const HIDE_SELECTION_COMMAND_ID = 'genoffice.sheets.command.hide-selection-from-ai'
+export const SHOW_SELECTION_COMMAND_ID = 'genoffice.sheets.command.show-selection-to-ai'
 
 /** The rectangle a right-click acted on, in zero-based screen coordinates. */
 export interface SelectionRequest {
@@ -42,13 +47,15 @@ export interface SelectionRequest {
 export function installRedactMenu(
   runtime: UniverRuntime,
   onRequest: (selection: SelectionRequest) => void,
+  onShow: (selection: SelectionRequest) => void = () => {},
+  placesUnknown: () => boolean = () => false,
 ) {
   if (!cap('ai')) return toDisposable(() => {})
   const injector = runtime.univer.__getInjector()
   const commandService = injector.get(ICommandService)
 
-  const commandDisposable = commandService.registerCommand({
-    id: HIDE_SELECTION_COMMAND_ID,
+  const report = (id: string, tell: (selection: SelectionRequest) => void) => ({
+    id,
     type: CommandType.COMMAND,
     handler: () => {
       if (!cap('ai')) return false
@@ -59,7 +66,7 @@ export function installRedactMenu(
       // rather than guessing a target.
       const range = worksheet?.getActiveRange()?.getRange()
       if (!worksheet || !range) return false
-      onRequest({
+      tell({
         sheetId: worksheet.getSheetId(),
         startRow: range.startRow,
         endRow: range.endRow,
@@ -70,6 +77,10 @@ export function installRedactMenu(
       return true
     },
   })
+  const commands = [
+    commandService.registerCommand(report(HIDE_SELECTION_COMMAND_ID, onRequest)),
+    commandService.registerCommand(report(SHOW_SELECTION_COMMAND_ID, onShow)),
+  ]
 
   injector.get(IMenuManagerService).mergeMenu({
     [ContextMenuPosition.MAIN_AREA]: {
@@ -83,12 +94,22 @@ export function installRedactMenu(
             hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
           }),
         },
+        [SHOW_SELECTION_COMMAND_ID]: {
+          order: 101,
+          menuItemFactory: (): IMenuButtonItem => ({
+            id: SHOW_SELECTION_COMMAND_ID,
+            type: MenuItemType.BUTTON,
+            title: 'sheets-ui.rightClick.showSelectionToAi',
+            // asked each time the menu opens
+            hidden$: defer(() => of(!placesUnknown())),
+          }),
+        },
       },
     },
   })
 
   return toDisposable(() => {
-    commandDisposable.dispose()
+    commands.forEach((command) => command.dispose())
     // mergeMenu has no inverse, so the item outlives this disposable; the
     // command it invokes is disposed, which is enough to make it inert.
   })

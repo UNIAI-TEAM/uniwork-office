@@ -103,13 +103,11 @@ import {
 } from '../../../apps/sheets/src/shared/desktop-api'
 import { SaveEditsTransferStore } from '../../../apps/sheets/src/shared/save-edits-transfer'
 import { SAVE_EDITS_CHUNK_MAX } from '../../../apps/sheets/src/shared/ipc-channels'
+import { decodeOoxmlPart } from '../../../packages/xlsx-gateway/src/gateway/xlsx-namespace'
 import {
-  REDACTION_PART_PATH,
-  parseRedactionNameMirror,
-  parseRedactionPart,
-  type SheetRedactionState,
-} from '../../../packages/xlsx-gateway/src/gateway/xlsx-redaction'
-import { parseSheetElements } from '../../../packages/xlsx-gateway/src/gateway/xlsx-sheets'
+  readRedactions,
+  type RedactionPartRead,
+} from '../../../packages/xlsx-gateway/src/gateway/xlsx-redaction-read'
 import { ask as domAsk, notifySavedReopenFailed, text, type AskFn } from './notice'
 import { frameDocVersion } from '../shared/comments/doc-version'
 import { isEngineUnavailable, type SheetsEngineTransport } from './engine/transport'
@@ -282,32 +280,6 @@ interface Session {
   redactions: Promise<RedactionPartRead>
 }
 
-const WORKBOOK_PART_PATH = 'xl/workbook.xml'
-
-type RedactionPartRead =
-  | { readonly status: 'absent' }
-  | {
-      readonly status: 'ok'
-      readonly states: readonly SheetRedactionState[]
-      readonly source: 'part' | 'mirror'
-    }
-  | { readonly status: 'unreadable'; readonly error: string }
-
-async function readRedactionNameMirrorFromZip(zip: JSZip): Promise<RedactionPartRead> {
-  const workbookFile = zip.file(WORKBOOK_PART_PATH)
-  if (!workbookFile) return { status: 'absent' }
-  try {
-    const workbookXml = await workbookFile.async('text')
-    const states = parseRedactionNameMirror(
-      workbookXml,
-      parseSheetElements(workbookXml).map((sheet) => sheet.name),
-    )
-    return states.length === 0 ? { status: 'absent' } : { status: 'ok', states, source: 'mirror' }
-  } catch (err) {
-    return { status: 'unreadable', error: describe(err) }
-  }
-}
-
 async function readWorkbookRedactionBytes(data: ArrayBuffer): Promise<RedactionPartRead> {
   if (data.byteLength === 0 || hasOleMagic(data)) return { status: 'absent' }
   let zip: JSZip
@@ -316,18 +288,15 @@ async function readWorkbookRedactionBytes(data: ArrayBuffer): Promise<RedactionP
   } catch {
     return { status: 'absent' }
   }
-  const partFile = zip.file(REDACTION_PART_PATH)
-  if (partFile) {
-    try {
-      const text = await partFile.async('text')
-      return { status: 'ok', states: parseRedactionPart(text), source: 'part' }
-    } catch (err) {
-      const fromMirror = await readRedactionNameMirrorFromZip(zip)
-      if (fromMirror.status === 'ok') return fromMirror
-      return { status: 'unreadable', error: describe(err) }
-    }
-  }
-  return readRedactionNameMirrorFromZip(zip)
+  if (!zip.file('xl/workbook.xml')) return { status: 'absent' }
+  return readRedactions({
+    has: async (path) => zip.file(path) !== null,
+    readText: async (path) => {
+      const file = zip.file(path)
+      if (!file) throw new Error(`Workbook is missing ${path}.`)
+      return decodeOoxmlPart(await file.async('uint8array'))
+    },
+  })
 }
 
 const NOT_AVAILABLE = 'Not available in the web build'

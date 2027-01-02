@@ -1,5 +1,6 @@
 import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import type { StreamingSaveRequest } from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
+import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
 import {
   renameSheetInFormula,
   SheetEditError,
@@ -193,19 +194,11 @@ export function resolveSaveRequest(
     list.push({ row: cell.row, column: cell.column, value: cell.value })
     formulaValuesBySheet.set(sheetName, list)
   }
+  const redactions = request.redactionStates ?? null
   const redactionStates =
-    (request.redactionStates ?? null)?.map((state) => ({
-      sheetName: state.sheetName,
-      ...(state.added ? { added: true } : {}),
-      marks: state.marks.map((mark) => ({
-        startRow: mark.startRow,
-        endRow: mark.endRow,
-        startColumn: mark.startColumn,
-        endColumn: mark.endColumn,
-        label: mark.label,
-        ...('previousFill' in mark ? { previousFill: mark.previousFill ?? null } : {}),
-      })),
-    })) ?? null
+    redactions !== null && 'placesUnknown' in redactions
+      ? { placesUnknown: marksOf(redactions.placesUnknown) }
+      : redactions && marksOf(redactions)
   const slicerState =
     (request.slicerState ?? null) === null
       ? null
@@ -352,4 +345,19 @@ export function resolveSaveRequest(
       externalLinkOps: request.externalLinkOps ?? null,
     } satisfies Omit<StreamingSaveRequest, 'client' | 'sourcePath' | 'targetPath' | 'edits'>,
   }
+}
+
+function marksOf(states: readonly SheetRedactionState[]): SheetRedactionState[] {
+  return states.map((state) => ({
+    sheetName: state.sheetName,
+    ...(state.added ? { added: true } : {}),
+    marks: state.marks.map((mark) => ({
+      startRow: mark.startRow,
+      endRow: mark.endRow,
+      startColumn: mark.startColumn,
+      endColumn: mark.endColumn,
+      label: mark.label,
+      ...('previousFill' in mark ? { previousFill: mark.previousFill ?? null } : {}),
+    })),
+  }))
 }

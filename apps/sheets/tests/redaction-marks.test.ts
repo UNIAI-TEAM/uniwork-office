@@ -67,6 +67,8 @@ const moveRows = (index: number, before: number, count = 1): StructuralJournalOp
   before,
 })
 
+const marksToSave = (marks: RedactionMarks) => marks.forSave() as SheetRedactionState[]
+
 const saveWorkbookEdits = vi.fn()
 beforeEach(() => {
   Object.assign(window, {
@@ -344,7 +346,7 @@ describe('what a save writes', () => {
     await a.ready()
     recordStructuralOp(a.journal(), 's1', moveRows(9, 2))
     a.marks.add('s1', rows(1, 3), PHONE)
-    expect(a.marks.forSave()![0]!.marks.map((mark) => mark.startRow)).toEqual([1, 9, 2])
+    expect(marksToSave(a.marks)[0]!.marks.map((mark) => mark.startRow)).toEqual([1, 9, 2])
     const hidden = () => Array.from({ length: 12 }, (_, row) => row).filter((row) => a.label(row))
     expect(hidden()).toEqual([1, 2, 3])
     await a.save()
@@ -493,9 +495,12 @@ describe('a cell hidden while the file is written, on a real grid', () => {
       // the written file, before the late edits are put on the grid
       runtime = gridWith(filled)
       await Promise.resolve()
-      expect(sent.map((request) => request.redactionStates?.[0]?.marks.length ?? null)).toEqual(
-        how === 'two steps' ? [2, null] : [2],
-      )
+      expect(
+        sent.map(
+          (request) =>
+            (request.redactionStates as SheetRedactionState[] | null)?.[0]?.marks.length ?? null,
+        ),
+      ).toEqual(how === 'two steps' ? [2, null] : [2])
       expect([4, 6, 7, 8].map(shown)).toEqual(['phone', 'phone', null, 'private'])
       // closed now, before the next save: what was sent makes the window ask
       expect(a.closing.unsaved).toBe(1)
@@ -534,7 +539,7 @@ describe('showing cells again', () => {
       { ...at(0, 0), label: 'label 0', previousFill: '#00FF00' },
       { ...at(0, 1), label: 'label 1', previousFill: null },
     ])
-    expect(a.marks.forSave()![0]!.marks).toEqual([
+    expect(marksToSave(a.marks)[0]!.marks).toEqual([
       { ...column(0, '#00FF00'), startRow: 1 },
       { ...column(1, null), startRow: 1 },
     ])
@@ -602,7 +607,7 @@ describe('the marks as the grid shows them', () => {
     expect(a.marks.clear('s1', at(8))).toEqual([
       expect.objectContaining({ ...at(8), previousFill: null }),
     ])
-    expect(a.marks.forSave()![0]!.marks).toMatchObject([at(1), at(3)])
+    expect(marksToSave(a.marks)[0]!.marks).toMatchObject([at(1), at(3)])
   })
 
   it('a range whose first row is deleted keeps hiding the rest', async () => {

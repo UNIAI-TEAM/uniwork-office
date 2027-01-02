@@ -30,6 +30,14 @@ export const ko = {
     '변경된 내용이 없습니다. Mind에 숨긴 셀을 읽지 못했습니다. 다시 시도하거나, 저장한 뒤 파일을 다시 열어 주세요.',
   redactShowNeedsSave:
     '표시된 셀이 없습니다. 숨긴 셀 사이의 새 행이나 열도 함께 표시됩니다. 먼저 저장한 다음 다시 시도해 주세요.',
+  redactShowAgain: '선택한 부분을 Mind에 다시 표시',
+  redactPlacesUnknown:
+    '숨긴 셀이 이동했을 수 있어 Mind는 여기서 아무것도 보지 못합니다. 파일이 가리키는 셀은 {cells}입니다. 올바른 셀을 숨긴 다음 이 셀을 Mind에 다시 표시하세요.',
+  redactPlacesUnknownNowhere:
+    '숨긴 셀이 이동했을 수 있어 Mind는 여기서 아무것도 보지 못합니다. 올바른 셀을 숨긴 다음 아무 셀이나 Mind에 다시 표시하세요.',
+  redactPlacesKnownAgain: '이제 Mind가 숨긴 셀을 제외하고 이 파일을 다시 볼 수 있습니다.',
+  redactPlacesUnknownForMind:
+    'Mind에 숨긴 셀이 이동했을 수 있어 Mind는 이 파일의 셀을 보거나 변경할 수 없습니다. 파일을 Mind에 열려면 셀을 선택하고 마우스 오른쪽 버튼을 클릭한 다음 "선택한 부분을 Mind에 다시 표시"를 선택하세요.',
   redactRecoveredFromNames:
     '다른 앱이 이 파일을 다시 저장하며 숨겨진 내용을 기록한 부품이 사라졌습니다. 숨겨진 셀은 통합 문서의 이름에서 복구되었습니다. 저장하면 전체 기록이 다시 기록됩니다.',
 
