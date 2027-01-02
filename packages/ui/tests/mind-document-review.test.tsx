@@ -199,14 +199,30 @@ describe('mind document review', () => {
   })
 
   it.each([
-    ['no mode button without a preview', BOUND, () => editor(true)],
-    ['no mode button on a file one can only view', { ...BOUND, canEdit: false }, previewing],
+    ['no mode button on a file one can only view', { ...BOUND, canEdit: false }, () => editor(true)],
     ['no mode button before the server tells the mode', { ...BOUND, mode: undefined }, previewing],
   ])('%s', async (_, view, port) => {
     const { host } = fakeHost(view)
     panel = await mountPanel({ host, editor: port() })
 
     expect(panel.el.querySelector('.askuni-mode-trigger')).toBeNull()
+  })
+
+  it('asks with the short card in an editor without a preview, and "no" changes nothing', async () => {
+    const { host, server } = fakeHost(BOUND, [editStep])
+    server.segments[1] = [answer('Chưa sửa.')]
+    const port = editor(true)
+    const ran = vi.spyOn(port.skill, 'executeTool')
+    panel = await mountPanel({ host, editor: port })
+    expect(panel.el.querySelector('.askuni-mode-trigger')).not.toBeNull()
+    await panel.say('Thêm cột tháng 12')
+
+    expect(card()?.textContent).toContain(vt('reviewTitle'))
+    expect(card()?.textContent).toContain('Thêm cột')
+    expect(card()?.querySelector('del, ins')).toBeNull()
+    await panel.press(vt('refuse'))
+    expect(ran).not.toHaveBeenCalled()
+    expect(server.sent[0]!.results[0]!.content).toMatch(/did not agree/)
   })
 
   it('says why when the organization lets Mind only read', async () => {
