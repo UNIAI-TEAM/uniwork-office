@@ -1,5 +1,10 @@
 import { getTextSerializersFromSchema } from '@tiptap/core'
-import { DOMParser as PmDOMParser, type DOMOutputSpec, type Node as PmNode } from '@tiptap/pm/model'
+import {
+  DOMParser as PmDOMParser,
+  type DOMOutputSpec,
+  type Node as PmNode,
+  type Schema,
+} from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { REDACT_MARK } from '../ai/redact'
 import { holdsHidden } from '../../shared/hidden-copy'
@@ -11,6 +16,8 @@ import { pasteLinesSlice } from './paste-text'
 const UNPARSED_HIDDEN = ['.doc-nested-table', '.doc-cell-boxes']
   .map((drawing) => `${drawing}[data-redaction-inside]`)
   .join()
+/** a whole text box too, in an editor with no block to hold it (inside a box or a header) */
+const WHOLE_BOX = '.doc-protected-textboxes[data-redaction-inside]'
 
 /** says that hidden words could not stay hidden, so nothing was pasted */
 function refusePaste(): false {
@@ -22,10 +29,11 @@ function refusePaste(): false {
  * A paste that keeps formatting would still lose the mark on some of this copy's
  * words. True when so, and the person is told: the caller pastes nothing.
  */
-export function refuseUnmarkedPaste(html: string): boolean {
+export function refuseUnmarkedPaste(html: string, schema: Schema): boolean {
   if (!holdsHidden(html)) return false
   const body = new window.DOMParser().parseFromString(html, 'text/html').body
-  if (!body.querySelector(UNPARSED_HIDDEN)) return false
+  const unparsed = schema.nodes.docProtected ? UNPARSED_HIDDEN : `${UNPARSED_HIDDEN},${WHOLE_BOX}`
+  if (!body.querySelector(unparsed)) return false
   refusePaste()
   return true
 }
@@ -112,7 +120,7 @@ export function pasteHiddenFromDom(view: EditorView, event: ClipboardEvent): boo
   const { input } = view as unknown as { input: { shiftKey: boolean; lastKeyCode: number | null } }
   const plain = input.shiftKey && input.lastKeyCode !== 45
   if (plain) pasteHiddenAsText(view, html)
-  else if (!refuseUnmarkedPaste(html)) return false
+  else if (!refuseUnmarkedPaste(html, view.state.schema)) return false
   event.preventDefault()
   return true
 }
