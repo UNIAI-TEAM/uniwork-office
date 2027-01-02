@@ -27,6 +27,7 @@ beforeEach(() => {
     markdownApi: {
       getAiSettings: async () => usableAiSettings(),
       onAiSettingsChanged: () => () => {},
+      onLanguageChanged: () => () => {},
       mindRun: () => {},
     },
   })
@@ -120,7 +121,7 @@ async function ask(text = 'Change it') {
   await settle()
 }
 
-const replace = (index: number) => ({ op: 'replaceBlocks', target: index, markdown: 'Changed' })
+const replace = (start: number) => ({ op: 'replaceBlocks', target: { start }, markdown: 'Changed' })
 const blocks = () => editor.state.doc.content.content.map((node) => node.textContent)
 /** the first paragraph, "One" */
 const selectFirst = () => act(() => void editor.commands.setTextSelection({ from: 1, to: 4 }))
