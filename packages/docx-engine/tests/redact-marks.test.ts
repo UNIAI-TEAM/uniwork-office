@@ -1,6 +1,6 @@
-// @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { XMLValidator } from 'fast-xml-parser'
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { declareRedactMarks, restoreRedactMarks } from '../src/redact-marks'
@@ -74,9 +74,8 @@ describe('the declaration on the root of a part', () => {
     const once = declareRedactMarks(xml)
     expect(once).toContain('mc:Ignorable="w14 w15 go"')
     expect(once.match(/xmlns:mc=/g)).toHaveLength(1)
-    expect(
-      new DOMParser().parseFromString(once, 'application/xml').querySelector('parsererror'),
-    ).toBe(null)
+    expect(XMLValidator.validate(once)).toBe(true)
+    expect(once).toMatch(/<w:\w+ [^>]*xmlns:go=/)
     expect(declareRedactMarks(once)).toBe(once)
   })
 })
@@ -105,9 +104,8 @@ describe('a file Word has saved', () => {
       ).toEqual(words)
       // Word opens no file with an element it does not know in a part that does not say so
       expect(/mc:Ignorable="([^"]*)"/.exec(xml)?.[1]?.split(' '), name).toContain('go')
-      expect(
-        new DOMParser().parseFromString(xml, 'application/xml').querySelector('parsererror'),
-      ).toBe(null)
+      expect(XMLValidator.validate(xml)).toBe(true)
+      expect(xml).toMatch(/<w:\w+ [^>]*xmlns:go=/)
     }
     expect(withheldRuns(await textOf(saved, 'word/document.xml'))[2]!.struck).toBe(true)
   })

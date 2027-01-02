@@ -8,7 +8,7 @@ import {
   saveDocx,
   withheldInXml,
   type HeaderFooter,
-  type ParsedDoc,
+  type ParsedDocFull,
 } from '@genoffice/docx-engine'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -31,7 +31,7 @@ afterEach(() => {
   editors.clear()
 })
 
-async function open(bytes: Uint8Array): Promise<{ parsed: ParsedDoc; editor: Editor }> {
+async function open(bytes: Uint8Array): Promise<{ parsed: ParsedDocFull; editor: Editor }> {
   const parsed = await parseDocx(bytes)
   const editor = new Editor({
     element: document.createElement('div'),
@@ -42,7 +42,7 @@ async function open(bytes: Uint8Array): Promise<{ parsed: ParsedDoc; editor: Edi
   return { parsed, editor }
 }
 
-const save = ({ parsed, editor }: { parsed: ParsedDoc; editor: Editor }) =>
+const save = ({ parsed, editor }: { parsed: ParsedDocFull; editor: Editor }) =>
   saveDocx(parsed, pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks).saveBlocks)
 
 const bodyXml = async (bytes: Uint8Array) =>
@@ -73,7 +73,7 @@ it('Mind reads no hidden word of a file Word has saved', async () => {
   expect(hiddenIn(editor)).toEqual(['SECRET-475511', 'SECRET-CELL'])
   const read = [
     buildDocContext(editor),
-    modelTextOf(editor.state.doc.firstChild!),
+    modelTextOf(editor.getJSON() as never),
     JSON.stringify(hfModelText({ text: parsed.headerText ?? '', paras: parsed.headerParas! })),
     JSON.stringify(parsed.comments.map(({ withheld }) => withheld?.map(({ label }) => label))),
   ].join('\n')
