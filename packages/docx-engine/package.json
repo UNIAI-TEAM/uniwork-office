@@ -7,9 +7,9 @@
   "description": "docx parsing (Block tree with docxIndex anchors), OOXML fragment generation, paragraph-patch save",
   "exports": {
     ".": "./src/index.ts",
-    "./doc-properties": "./src/doc-properties.ts",
     "./math": "./src/math.ts",
     "./sequence-matches": "./src/sequence-matches.ts",
+    "./doc-properties": "./src/doc-properties.ts",
     "./metafile": "./src/metafile.ts",
     "./zip-splice": "./src/zip-splice.ts",
     "./lazy-media": "./src/lazy-media.ts"

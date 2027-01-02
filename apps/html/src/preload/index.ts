@@ -41,8 +41,17 @@ const api: HtmlApi = {
   uniworkReadOnlySave: (path) => ipcRenderer.invoke(HTML_CHANNELS.uniworkReadOnlySave, path),
   setDirty: (dirty) => ipcRenderer.send(HTML_CHANNELS.dirtyChanged, dirty),
   onSaveRequest: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, mode: SaveMode, id: number) =>
-      handler(mode, { id, reply: (ok) => ipcRenderer.send(HTML_CHANNELS.saveRequestAck, ok, id) })
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      mode: SaveMode,
+      id: number,
+      unattended?: boolean,
+    ) =>
+      handler(mode, {
+        id,
+        unattended: unattended === true,
+        reply: (ok) => ipcRenderer.send(HTML_CHANNELS.saveRequestAck, ok, id),
+      })
     ipcRenderer.on(HTML_CHANNELS.saveRequest, listener)
     return () => ipcRenderer.removeListener(HTML_CHANNELS.saveRequest, listener)
   },

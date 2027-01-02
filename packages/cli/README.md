@@ -16,6 +16,7 @@ genoffice convert scan.pdf --to pptx --json
 genoffice guide slides                         # op groups; `genoffice guide slides insert` for one group, `genoffice guide slides setText` for one op
 genoffice slides read deck.pptx [--full] [--comments] --json # durable ids + geometry an agent targets ops at; --full: whole text, tables, notes; charts carry `chart` (title, categories, series values; 24 points unless --full); --comments lists every review comment (slide, slideId, authorId, idx, author, date, text; authorId + idx feed deleteComment; with --slide only that page's; texts clipped like element texts) while each page carries commentCount; text elements add `effective` (displayed style of the first run + `src` = the inheritance layer each value comes from)
 genoffice slides read deck.pptx --units in --json # box and size in inches (or cm, pt, px at 96 dpi) with `unit` named; default emu
+genoffice slides read deck.pptx --full --pictures deck-pictures --json # what the deck is made of: each shape's `shape`, `fill` and `line`, each page's `background`, each picture's source `file`, pixel size and `crop`, a table's `cells` by row and column; --pictures saves every source picture into that directory and adds its `path`
 genoffice create --type pptx --ops deck.json --out deck.pptx
 genoffice create --type pptx --spec deck/pages --outline deck/outline.json --out deck.pptx   # one page spec file per slide (`genoffice guide slides design|spec`)
 genoffice create --type pptx --spec deck.json --out deck.pptx --render deck/previews --audit   # plus one PNG per slide (detail.previews) and the geometry audit (detail.audit) in the same call
@@ -25,7 +26,7 @@ genoffice slides apply deck.pptx --ops edit.json [--dry-run] [--out copy.pptx]
 genoffice slides audit deck.pptx [--slide 0] --json            # out_of_bounds / off_slide / text_overflow / text_overflow_width / overlap / picture_distorted: typed issues with durable ids and a setTransform `suggest` where geometry fixes it
 genoffice slides render deck.pptx --out shots/ [--scale 2]     # one PNG per slide through the app's PDF export
 genoffice render report.docx|book.xlsx|page.html|file.pdf --out shots/ [--page 3] [--scale 2]   # one PNG per page of any document, to look at what was made
-genoffice render deck.pptx --out shots/ --el e_12 [--pad 16]   # plus the page cropped to that element (<stem>-NN-e_12.png)
+genoffice render deck.pptx --out shots/ --page 3 --el e_12 [--pad 16]   # plus the page cropped to that element (<stem>-NN-e_12.png); element ids start over on every slide, so --page says which one
 genoffice render deck.pptx --out shots/ --grid [--cols 4] [--tile 320]   # plus <stem>-grid.png: every page on one contact sheet
 genoffice create --type xlsx --from table.json --out book.xlsx   # 2-D array or {sheets:[{name,rows}]}; "=..." cells are formulas
 genoffice create --type xlsx --from data.csv --out data.xlsx [--header] [--decimal ,]   # ISO dates become real dates; sep= lines are honoured

@@ -75,7 +75,7 @@
       "reason": "Attribution link to the upstream project of a vendored third-party library (licence / provenance notes in a vendor README); never rendered in the UI."
     },
     {
-      "path": "apps/markdown/src/{main/image-host.ts,renderer/components/ImageHostDialog.tsx,shared/ipc.ts}",
+      "path": "apps/markdown/src/{main/image-host.ts,renderer/components/ImageHostDialog.tsx,shared/ipc.ts,shared/image-host-rules.ts}",
       "pattern": "[Gg]it[Hh]ub",
       "kind": "permanent",
       "reason": "Functional identifiers of the Markdown image host's repository adapter only: the persisted provider id 'github' (settings files, ImageHostKind, the dialog option value) and the REST API endpoint / headers it must send (api.github.com, vnd.github+json, X-GitHub-Api-Version). Never rendered: every label, placeholder and upload error says 'repository' / 'access token' (apps/markdown/tests/image-host-wording.test.ts pins the dialog strings in all 21 locales and the error text)."

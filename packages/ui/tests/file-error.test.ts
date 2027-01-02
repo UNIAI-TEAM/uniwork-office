@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isWriteRefused, shortFileError } from '../src/file-error'
 
 describe('file error shown to users', () => {
@@ -36,6 +36,24 @@ describe('isWriteRefused', () => {
   it('knows the refusals the Sheets engine words as the OS does', () => {
     expect(isWriteRefused('Permission denied (os error 13)')).toBe(true)
     expect(isWriteRefused('Read-only file system (os error 30)')).toBe(true)
+  })
+
+  const windows = [
+    'Access is denied. (os error 5)',
+    'The process cannot access the file because it is being used by another process. (os error 32)',
+    'The process cannot access the file because another process has locked a portion of it. (os error 33)',
+  ]
+  const runOn = (userAgent: string) => vi.stubGlobal('navigator', { userAgent })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(windows)('knows the Windows refusal the engine words as %s', (message) => {
+    runOn('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    expect(isWriteRefused(message)).toBe(true)
+  })
+
+  it.each(windows)('does not read that number as a refusal on another system: %s', (message) => {
+    runOn('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
+    expect(isWriteRefused(message)).toBe(false)
   })
 
   it('leaves every other failure alone', () => {

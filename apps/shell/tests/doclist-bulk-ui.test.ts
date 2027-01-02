@@ -18,6 +18,7 @@ import type {
   DocumentsHomeSubViewId,
 } from '../src/renderer/src/uniwork-home/documents-home-model'
 import { openMore } from './doclist-type-filter-fixture'
+import { nobodyOnScreen, onScreen } from './uniwork-write-owner-person'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -729,14 +730,28 @@ describe('DocumentsHome wires the bulk bar (UNI-2047 A5)', () => {
       await click(treeItem('WS2'))
       await click(confirmPick())
       expect(moveCalls()).toEqual([
-        { documentId: 'doc-a', parentId: 'WS2' },
-        { documentId: 'doc-b', parentId: 'WS2' },
+        { documentId: 'doc-a', parentId: 'WS2', accountId: '', organizationId: '' },
+        { documentId: 'doc-b', parentId: 'WS2', accountId: '', organizationId: '' },
       ])
       expect(toast()).toContain('Đã di chuyển 2/2 tài liệu')
       expect(api.uniworkListChildren!.mock.calls.length - lists).toBe(1)
       expect(api.uniworkFolderTree!.mock.calls.length - trees).toBe(1)
       expect(pickerEl()).toBeNull()
       expect(bar()).toBeNull()
+    })
+
+    it('UNI-3045: moves for who opened the picker, not who is on screen at the confirm', async () => {
+      onScreen('acc-a', 'org-1')
+      await mount()
+      await click(box('doc-a'))
+      await click(bulk('move'))
+      onScreen('acc-b', 'org-2')
+      await click(treeItem('WS2'))
+      await click(confirmPick())
+      expect(moveCalls()).toEqual([
+        { documentId: 'doc-a', parentId: 'WS2', accountId: 'acc-a', organizationId: 'org-1' },
+      ])
+      nobodyOnScreen()
     })
 
     it('the workspace root is a target: parent_id null', async () => {

@@ -29,6 +29,8 @@ export const cs = {
     'Dokument „{title}“ (ID {id}) byl vytvořen, ale nepodařilo se ho propojit s touto kartou. Byl přesunut do koše a lze ho obnovit.',
   usErrOrphaned:
     'Dokument „{title}“ (ID {id}) byl vytvořen v UniWork, ale nepodařilo se ho propojit s touto kartou ani přesunout do koše. Odstraňte nebo použijte ho v UniWork.',
+  usErrMadeEarlier:
+    'Dřívější uložení už tento dokument v UniWork vytvořilo. Otevřete ho z UniWork, nebo uložte pod jiným názvem a vytvořte nový.',
   usErrAlreadyBound: 'Tato karta je už propojena s dokumentem UniWork. Ukládejte jako obvykle.',
   usErrNotFound:
     'Soubor k uložení nebo vybranou složku nelze najít. Znovu vyberte, kam uložit, a zkuste to znovu.',

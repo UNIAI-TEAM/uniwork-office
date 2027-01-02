@@ -7,9 +7,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactElement, ReactNode } from 'react'
 import { isRtlLang } from '@genoffice/i18n'
 import { AiQueueStrip } from '../AiQueueStrip'
+import { UniworkDisclosure, UniworkDisclosureShort } from '../ai-uniwork-composer'
 import { MindPlusGlyph } from '../mind-box/MindBox'
 import { SkillAttachmentDraft, SkillAttachmentMenu } from '../skill-attachments'
 import { AI_QUEUE_LABELS } from '../strings-ai-queue'
+import { aiUniworkText } from '../strings-ai-uniwork'
 import { askUniText } from '../strings-ask-uni'
 import { mindText } from '../strings-mind-document'
 import { AskUniAdapterProvider, type AskUniAdapter } from '../ask-uni/adapter'
@@ -147,7 +149,16 @@ function Queue({
   )
 }
 
-function Composer({ session, slots }: { session: MindSession; slots: BoxSlots }): ReactElement {
+function Composer({
+  session,
+  slots,
+  onHeld,
+}: {
+  session: MindSession
+  slots: BoxSlots
+  /** Send was pressed while the notice holds it */
+  onHeld(): void
+}): ReactElement {
   const { lang, value, setValue, stream, queue, skills, missingSkills, refusal } = session
   return (
     <AskUniComposerBox
@@ -188,7 +199,8 @@ function Composer({ session, slots }: { session: MindSession; slots: BoxSlots })
       value={value}
       onValueChange={setValue}
       onSend={() => {
-        if (session.ask(value.trim())) setValue('')
+        if (session.notice.blocked) onHeld()
+        else if (session.ask(value.trim())) setValue('')
       }}
       onStop={() => {
         queue.hold()
@@ -238,6 +250,8 @@ function Chat({
   const { lang, stream, conversationId, queue, moved } = session
   const empty = conversationId === null && stream.state.status === 'idle'
   const waiting = queue.queued.length
+  const { notice } = session
+  const card = useRef<HTMLElement | null>(null)
   /** a card waits for the person: nothing runs */
   const asked = session.review !== null || !!slots.asking
   const workKey = workLineKey(session)
@@ -261,11 +275,15 @@ function Chat({
         </button>
       ) : null}
       {empty ? (
-        <MindState
-          title={mindText(lang, 'emptyTitle')}
-          body={mindText(lang, 'emptyBody')}
-          action={slots.starters}
-        />
+        <>
+          <MindState
+            title={mindText(lang, 'emptyTitle')}
+            body={mindText(lang, 'emptyBody')}
+            action={slots.starters}
+          />
+          {/* the editor's own cards and lines: a new chat has no thread to hold them */}
+          {slots.below ? <div className="mind-doc-below">{slots.below}</div> : null}
+        </>
       ) : (
         <AskUniThread
           conversationId={conversationId}
@@ -313,6 +331,11 @@ function Chat({
       {session.leftBehind && waiting > 0 ? (
         <p className="mind-doc-note">{mindText(lang, 'leftBehind')}</p>
       ) : null}
+      {notice.needsAck ? (
+        <div className="mind-doc-notice">
+          <UniworkDisclosure {...notice.disclosure} needsAck lang={lang} regionRef={card} />
+        </div>
+      ) : null}
       {moved ? (
         <div className="mind-doc-foot" tabIndex={-1} data-mind-focus>
           <MindCard text={mindText(lang, 'moved')} detail={unsent}>
@@ -325,8 +348,18 @@ function Chat({
       ) : slots.asking ? (
         <div className="mind-doc-foot">{slots.asking}</div>
       ) : (
-        <Composer session={session} slots={slots} />
+        <Composer
+          session={session}
+          slots={slots}
+          onHeld={() => {
+            // still asking whom it would be for: there is nothing to confirm yet
+            if (!notice.needsAck) return
+            onStatus(aiUniworkText(lang, 'aiUniworkSendNeedsAck'))
+            card.current?.focus()
+          }}
+        />
       )}
+      {notice.needsAck ? null : <UniworkDisclosureShort {...notice.disclosure} lang={lang} />}
     </>
   )
 }

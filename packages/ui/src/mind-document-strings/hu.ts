@@ -38,6 +38,10 @@ export const hu = {
   undoKeysDocument:
     'A visszavonáshoz kattintson a dokumentumba, majd nyomja meg a {keys} billentyűket.',
   undoKeysSheet: 'A visszavonáshoz kattintson a munkalapra, majd nyomja meg a {keys} billentyűket.',
+  undoKeysDocumentTimes:
+    'A visszavonáshoz kattintson a dokumentumba, majd nyomja meg a {keys} billentyűket {count} alkalommal.',
+  undoKeysSheetTimes:
+    'A visszavonáshoz kattintson a munkalapra, majd nyomja meg a {keys} billentyűket {count} alkalommal.',
   undoKeysLater: '{undo} Először az vonódik vissza, amit utána módosított.',
   undoFailed: 'Nem vonható vissza.',
   pendingQuestion: 'Tartalom megírása: {title}',

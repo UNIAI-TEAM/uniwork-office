@@ -107,7 +107,7 @@ describe('markdown AI Roll back and the images the run saved', () => {
   })
 
   async function mount() {
-    readyUniworkAi('/docs/a.md')
+    readyUniworkAi()
     Element.prototype.scrollTo = () => {}
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     // the fake asset store: every save is a new pending file; discard records what it was asked for
@@ -125,6 +125,8 @@ describe('markdown AI Roll back and the images the run saved', () => {
       }),
       getAiSettings: vi.fn(async () => usableAiSettings()),
     }
+    // the shell's answer: a file on this computer
+    stubs.uniworkState ??= vi.fn(async () => ({ bound: false, readOnly: false }))
     vi.stubGlobal(
       'markdownApi',
       new Proxy(stubs, {

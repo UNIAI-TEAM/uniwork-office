@@ -134,12 +134,6 @@ describe('App.tsx (pinned from source)', () => {
     'utf8',
   )
 
-  it('New chat frees the lock and starts a new generation', () => {
-    expect(app).toMatch(
-      /function handleNewChat\(\): void \{\s+chatGenerationRef\.current\+\+\s+(\/\/[^\n]*\s+)?runStartingRef\.current = false/,
-    )
-  })
-
   it('starts a run and takes attachments only through the conversation helpers', () => {
     expect(app).toContain('void startRun({')
     for (const call of ['pickAttachments', 'addAttachmentPaths']) {

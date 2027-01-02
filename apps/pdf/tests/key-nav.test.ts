@@ -5,6 +5,7 @@ import {
   navAction,
   resetDocLoadState,
   shouldHandleDocumentUndo,
+  waitsForDialog,
   type DocLoadReset,
 } from '../src/renderer/keyNav'
 
@@ -46,7 +47,7 @@ describe('navAction', () => {
 
 describe('shouldHandleDocumentUndo', () => {
   it('leaves native undo alone in text-entry controls', () => {
-    for (const type of ['email', 'password', 'search', 'tel', 'text', 'url']) {
+    for (const type of ['email', 'number', 'password', 'search', 'tel', 'text', 'url']) {
       const input = document.createElement('input')
       input.type = type
       expect(shouldHandleDocumentUndo(input, 'z', true), type).toBe(false)
@@ -58,7 +59,7 @@ describe('shouldHandleDocumentUndo', () => {
   })
 
   it('keeps document undo for choice, non-text, and read-only controls', () => {
-    for (const type of ['checkbox', 'number', 'radio', 'range']) {
+    for (const type of ['checkbox', 'radio', 'range']) {
       const input = document.createElement('input')
       input.type = type
       expect(shouldHandleDocumentUndo(input, 'z', true), type).toBe(true)
@@ -122,5 +123,13 @@ describe('document load resets (UNI-1876 redaction reload regression)', () => {
     // the working copy) is not part of the reset: nothing with 'tool' in its name
     expect(cleared.some((name) => /tool/i.test(name))).toBe(false)
     expect(DOC_LOAD_RESET_KEYS.some((key) => /tool/i.test(key))).toBe(false)
+  })
+})
+
+describe('waitsForDialog', () => {
+  it('holds back undo, redo, print, find and zoom, and lets save and the field keys through', () => {
+    for (const key of ['z', 'Z', 'p', 'f', '=', '+', '-', '0'])
+      expect(waitsForDialog(key), key).toBe(true)
+    for (const key of ['s', 'a', 'c', 'v', 'x']) expect(waitsForDialog(key), key).toBe(false)
   })
 })

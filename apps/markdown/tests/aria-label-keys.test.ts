@@ -14,7 +14,7 @@ import { strings } from '../src/renderer/i18n/strings'
 import { markdownPlainLabel } from '../src/renderer/shortcuts'
 
 const RENDERER = fileURLToPath(new URL('../src/renderer', import.meta.url))
-const sharedFiles = ['ClarifyCard', 'SelectionAskPopover'].map((name) =>
+const sharedFiles = ['ClarifyCard'].map((name) =>
   fileURLToPath(new URL(`../../../packages/ui/src/${name}.tsx`, import.meta.url)),
 )
 const translate = createI18n(strings)
@@ -26,11 +26,19 @@ const namesChord = (name: string): boolean => findDisplayChord(name) !== null
 describe('accessible-name strings carry no chord, in any locale', () => {
   it('every aria-label / button-text key is plain as it is', () => {
     const { direct } = accessibleNameKeys(RENDERER, sharedFiles)
-    // Close/delete labels come from the host instead of literal t() calls in shared JSX.
-    for (const key of ['aiCancel', 'blockDelete']) direct.set(key, ['AiAskPopover adapter'])
-    expect(direct.get('aiAskBtn')?.some((file) => file.endsWith('SelectionAskPopover.tsx'))).toBe(
-      true,
-    )
+    // The shared Ask box takes its names as props, which the source scan cannot follow.
+    for (const key of [
+      'aiCancel',
+      'blockDelete',
+      'aiAskTitle',
+      'aiAskEditTitle',
+      'aiAskPlaceholder',
+      'aiAskSendNow',
+      'aiAskQueue',
+      'aiAskUpdate',
+    ])
+      direct.set(key, ['AiAskPopover adapter'])
+    expect(direct.get('aiAskBtn')?.some((file) => file.endsWith('AiAskPopover.tsx'))).toBe(true)
     expect(direct.size).toBeGreaterThan(5)
     const offenders: string[] = []
     for (const [key, files] of direct) {

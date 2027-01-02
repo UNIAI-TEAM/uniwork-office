@@ -25,8 +25,12 @@ const restore = (
   </>
 )
 
-// `new` is the folder menus' own subfolder entry
-const ICONS: Record<RowMenuActionId | 'new', ReactNode> = {
+const folderInput = (
+  <path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1M2 13h10M9 16l3-3-3-3" />
+)
+
+// `new` is the folder menus' own subfolder entry, `save` a source row's Lưu vào thư mục
+const ICONS: Record<RowMenuActionId | 'new' | 'save', ReactNode> = {
   open: <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />,
   offline: (
     <path d="M12 13v8l-4-4M12 21l4-4M4.39 15.27A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.44 8.28" />
@@ -43,9 +47,8 @@ const ICONS: Record<RowMenuActionId | 'new', ReactNode> = {
   rename: (
     <path d="M21.17 6.81a2.82 2.82 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.36a.5.5 0 0 0 .62.62l4.36-1.32a2 2 0 0 0 .83-.5zM15 5l4 4" />
   ),
-  move: (
-    <path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1M2 13h10M9 16l3-3-3-3" />
-  ),
+  move: folderInput,
+  save: folderInput,
   duplicate: (
     <>
       <rect x="8" y="8" width="14" height="14" rx="2" />

@@ -6,10 +6,12 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { AiChatPanel, type AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import type { AiChatMessage } from '../src/renderer/ai/AiChatPanel'
+import { NoticedChatPanel } from './helpers/noticed-chat-panel'
 import { resetForTest } from '../src/renderer/capabilities'
 import { ExcelShell } from '../src/renderer/ExcelShell'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
+import { baseProps } from './helpers/shell-props'
 import { readyUniworkAi, resetUniworkAi } from '../../../packages/ui/tests/helpers/uniwork-ack'
 
 const JOB = 'Build this workbook from the job:  Plan\n- Goals'
@@ -26,123 +28,6 @@ beforeAll(() => {
   )
 })
 afterAll(() => vi.unstubAllGlobals())
-
-/** the shell's required props (as in web-capabilities.test.ts), AI hidden so no panel gate applies */
-const baseProps = {
-  openingWorkbook: false,
-  prompt: '',
-  preview: null,
-  selectionFormat: null,
-  formatPainterActive: false,
-  sheetHasContent: true,
-  aiBusy: false,
-  chat: [],
-  attachments: [],
-  attachNotice: null,
-  onPickAttachments: noop,
-  onAddAttachmentPaths: noop,
-  onAddPastedImage: noop,
-  onRemoveAttachment: noop,
-  onPromptChange: noop,
-  onSend: noop,
-  onStop: noop,
-  onNewChat: noop,
-  onUndo: noop,
-  aiScopeRange: null,
-  aiScopeColumns: null,
-  aiScopeLocked: false,
-  aiSelectionAskAnchor: null,
-  onAiSelectionAskDismiss: noop,
-  aiAskDraft: { current: '' },
-  onAiScopeDismiss: noop,
-  onAiCitation: noop,
-  onCommand: noop,
-  onIsCellEditing: () => false,
-  statusMessage: 'Ready',
-  emptyCsvNotice: false,
-  onOpenWorkbook: noop,
-  onDismissEmptyCsvNotice: noop,
-  zoomPercent: 100,
-  statusBarFuncs: [] as const,
-  onToggleStatusBarFunc: noop,
-  canSave: false,
-  onSave: noop,
-  canSaveAs: true,
-  onSaveAs: noop,
-  onRedo: noop,
-  canUndo: false,
-  canRedo: false,
-  autoSave: false,
-  onAutoSaveChange: noop,
-  aiViewOnly: false,
-  selectedChart: null,
-  selectedShape: null,
-  selectedVisualKind: null,
-  selectedTable: null,
-  outlineSummary: { below: true, right: true },
-  tableCreatedSeq: 0,
-  onGetCreateTableRange: () => 'A1:B2',
-  onGetSortColumns: () => [],
-  onGetSheetProtection: () => null,
-  onProtectSheet: async () => null,
-  onUnprotectSheet: async () => null,
-  sheetTabActions: null,
-  onGetWorkbookProtection: () => null,
-  formulaBarVisible: true,
-  crossHighlightVisible: false,
-  onGetProtectedRanges: () => ({ ranges: [], error: null }),
-  onApplyProtectedRanges: () => null,
-  onGetDefinedNames: () => ({ names: [], sheets: [], activeSheetId: 's1' }),
-  onDefinedNameAction: () => null,
-  onGetPivotFields: () => [],
-  onGetSourceRange: () => 'A1:B2',
-  onCreatePivot: () => null,
-  onGetPivotEditSeed: () => null,
-  onEditPivot: () => null,
-  onGetPivotFieldMembers: () => [],
-  pivotSelectionKey: null,
-  onRefreshPivot: () => null,
-  onIsSelectionInPivot: () => false,
-  onGetActiveCell: () => 'A1',
-  onGetAnchorValue: () => null,
-  activeCellA1: 'A1',
-  onGoToReference: () => null,
-  onListDefinedNames: () => [],
-  onReadPasteSpecialSource: async () => ({ kind: 'none' as const }),
-  onPasteSpecial: async () => null,
-  functionArguments: {
-    readTarget: async () => null,
-    write: () => null,
-    evaluate: async () => [],
-    observeRangePick: () => noop,
-    cancel: noop,
-  },
-  onListFunctions: () => [],
-  onCreateSubtotal: () => null,
-  onCreateConsolidate: () => null,
-  onGetConsolidateDefault: () => '',
-  onApplyHeaderFooter: () => null,
-  printHost: null,
-  onClosePrint: noop,
-  pageLayout: {
-    showGridlines: true,
-    showHeadings: true,
-    rightToLeft: false,
-  },
-  calcManual: false,
-  onGoalSeek: async () => ({
-    found: false,
-    reached: 0,
-    solution: 0,
-    iterations: 0,
-  }),
-  onFillSeries: () => null,
-  onGetFillSeriesContext: () => ({
-    singleCell: true,
-    direction: 'columns' as const,
-    date1904: false,
-  }),
-}
 
 describe('ExcelShell: a preset from outside', () => {
   let root: Root | null = null
@@ -289,7 +174,7 @@ describe('AiChatPanel: Retry of a bubble that shows other words than it sent', (
         createElement(
           LocaleProvider,
           { initial: 'en', children: null },
-          createElement(AiChatPanel, {
+          createElement(NoticedChatPanel, {
             isOpen: true,
             hasContent: true,
             chat,

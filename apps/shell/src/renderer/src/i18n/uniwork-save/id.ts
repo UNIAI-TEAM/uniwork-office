@@ -30,6 +30,8 @@ export const id = {
     '“{title}” (ID {id}) telah dibuat tetapi tidak dapat ditautkan ke tab ini. Dokumen dipindahkan ke tempat sampah dan dapat dipulihkan.',
   usErrOrphaned:
     '“{title}” (ID {id}) telah dibuat di UniWork tetapi tidak dapat ditautkan ke tab ini maupun dipindahkan ke tempat sampah. Hapus atau gunakan dokumen itu di UniWork.',
+  usErrMadeEarlier:
+    'Penyimpanan sebelumnya sudah membuat dokumen ini di UniWork. Buka dari UniWork, atau simpan dengan nama lain untuk membuat dokumen baru.',
   usErrAlreadyBound: 'Tab ini sudah ditautkan ke dokumen UniWork. Simpan seperti biasa.',
   usErrNotFound:
     'File yang akan disimpan atau folder yang dipilih tidak ditemukan. Pilih lokasi simpan lagi, lalu coba lagi.',

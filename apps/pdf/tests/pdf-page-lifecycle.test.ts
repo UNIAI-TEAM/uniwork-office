@@ -37,6 +37,7 @@ it('cancels stale text readers, retains the last raster until replacement, and h
       rawDims: { pageWidth: 100, pageHeight: 100, pageX: 0, pageY: 0 },
     }),
     render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+    cleanup: () => true,
     streamTextContent: () => stream,
   }
   const doc = { getPage: async () => page } as unknown as PDFDocumentProxy
@@ -84,6 +85,7 @@ it('changes bitmap and text together, and gives up the old text when the new one
           rawDims: { pageWidth: 100, pageHeight: 100, pageX: 0, pageY: 0 },
         }),
         render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+        cleanup: () => true,
         streamTextContent,
       }),
     }) as unknown as PDFDocumentProxy

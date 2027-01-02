@@ -16,28 +16,25 @@ import {
   type PageSpec,
 } from '@genoffice/pipelines/slides'
 import {
+  autofitGeneratedTextBoxes,
   deleteSlide,
   mergeSlideFromPptx,
   moveSlide,
   promoteSlideBackground,
   type OpenedPptx,
 } from '@genoffice/pptx-engine'
-import { HeuristicMetrics } from '@genoffice/pptx-render'
 import { extract } from '@genoffice/pdf2docx'
 import { assertAllowed, type PathContext } from '../fs'
 import { CliError, EXIT, type ErrorHints } from '../result'
 
 const INVALID: ErrorHints = { reason: 'invalid_argument' }
 import { imageSize } from './image-size'
+import { InstalledFontMetrics } from './installed-font-metrics'
 import { readImageSource } from './image-source'
 import { loadPdfium } from './pdf'
 
-/**
- * The app measures text with the system fonts it indexes at startup; the CLI
- * has no font index yet, so boxes grow and the audit measures with heuristic
- * glyph widths. Close for Latin and CJK body text, looser for display fonts.
- */
-const metrics = new HeuristicMetrics()
+/** Installed families are measured in their own font, as in the app; the rest by heuristic glyph widths. */
+const metrics = new InstalledFontMetrics()
 
 export interface BuiltDeck {
   bytes: Uint8Array
@@ -384,6 +381,7 @@ export async function replaceSlideFromSpec(
   })
   if (!merged) throw new CliError(EXIT.conversion, `${source}: the built page could not be merged`)
   promoteSlideBackground(merged, opened.deck.size)
+  autofitGeneratedTextBoxes(merged)
   const last = opened.deck.slides.length - 1
   if (last !== index) moveSlide(opened, last, index)
   if (!deleteSlide(opened, index + 1)) {

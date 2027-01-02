@@ -280,6 +280,9 @@ import {
   ColorPickerThemeContext,
   type ThemeColorPick,
   type ThemePaletteCell,
+  useHandedFor,
+  useHandedLine,
+  discardHanded,
 } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import {
@@ -762,7 +765,7 @@ export function App() {
   const imageGenerationOffered = useImageGenerationOffered(cap('imageGeneration'), aiSettings, () =>
     window.slidesApi?.aiGskStatus(),
   )
-  const [aiPreset, setAiPreset] = useState<{
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<{
     text: string
     nonce: number
     autoRun?: boolean
@@ -770,8 +773,13 @@ export function App() {
     attachments?: AttachmentMeta[]
     /** a web host's job (`ai.start`): it runs only while the panel is on UniWork AI */
     uniworkOnly?: boolean
-  } | null>(null)
-  const aiPresetSeen = useRef<number | null>(null)
+    /** the panel opens first: taken after this long */
+    delayMs?: number
+  }>()
+  useHandedFor(aiHanded, { path, instance: slides.length > 0 ? aiPanelKey : undefined })
+  // false while the window still loads its deck: no question is taken before that
+  const [booted, setBooted] = useState(false)
+  const startAskedRef = useRef<Promise<typeof aiPreset> | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const consumePendingRef = useRef<ReturnType<typeof window.slidesApi.consumePendingOpen> | null>(
     null,
@@ -965,6 +973,8 @@ export function App() {
   const aiDockOpen = showAi && !(dockYields && !dockExpandedByUser)
   const [showSelPane, setShowSelPane] = useState(false)
   const [objectRows, setObjectRows] = useState<SlideObjectRow[]>([])
+  /** these views have the window to themselves: the dock is hidden, its panel goes on collapsed */
+  const aiDockAway = viewMode === 'sorter' || viewMode === 'reading'
   const [commentsFocusNonce, setCommentsFocusNonce] = useState(0)
   /** Notes/comments must be re-fetched after undo/redo (they're not in RenderSlide) */
   const [annotationsNonce, setAnnotationsNonce] = useState(0)
@@ -1805,34 +1815,52 @@ export function App() {
           showToast(err instanceof Error ? err.message : String(err), 'error')
         })
       })
-    const off = window.slidesApi.onOpened((r) => applyOpen(r))
+    const dropStartQuestion = () =>
+      void startAskedRef.current?.then((asked) => asked && discardHanded(aiHanded.current, asked))
+    const off = window.slidesApi.onOpened((r) => {
+      // the question of the start was for what the window was opened for, not for this deck
+      dropStartQuestion()
+      applyOpen(r)
+    })
     consumePendingRef.current ??= window.slidesApi.consumePendingOpen(FIT_WIDTH)
+    // into the line the moment it answers, so that a deck or person that changes while the
+    // window still loads does not get it
+    if (aiEnabled)
+      startAskedRef.current ??= window.slidesApi.consumeAiPreset().then(
+        (preset) => {
+          if (!preset?.text) return null
+          setShowAi(() => {
+            localStorage.setItem('ai-slides-show-ai', '1')
+            return true
+          })
+          const asked = {
+            text: preset.text,
+            nonce: Date.now(),
+            autoRun: preset.autoRun !== false,
+            delayMs: 120,
+            ...(preset.displayText ? { displayText: preset.displayText } : {}),
+            ...(isWeb() ? { uniworkOnly: true } : {}),
+          }
+          setAiPreset(asked)
+          return asked
+        },
+        () => null,
+      )
     void consumePendingRef.current
       .then(async (r) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
         if (r) applyOpen(r)
         else if (!isWeb()) await bootBlank()
-        const preset = aiEnabled ? await window.slidesApi.consumeAiPreset() : null
-        if (preset?.text) {
-          setShowAi(() => {
-            localStorage.setItem('ai-slides-show-ai', '1')
-            return true
-          })
-          await new Promise((resolve) => setTimeout(resolve, 120))
-          setAiPreset({
-            text: preset.text,
-            nonce: Date.now(),
-            autoRun: preset.autoRun !== false,
-            ...(preset.displayText ? { displayText: preset.displayText } : {}),
-            ...(isWeb() ? { uniworkOnly: true } : {}),
-          })
-        }
+        setBooted(true)
       })
       // Open failures (corrupt file etc.) also land on a blank deck on desktop, or it stays at "Opening…" forever
       .catch(() => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
+        // the deck the window was opened for is not there: its question goes
+        dropStartQuestion()
+        setBooted(true)
         if (!isWeb()) void bootBlank()
       })
     // subscribed before the boot consume above runs: a preset in between is never lost. One that
@@ -1855,7 +1883,7 @@ export function App() {
       off()
       offAiPreset?.()
     }
-  }, [aiEnabled, applyOpen, newBlank])
+  }, [aiEnabled, aiHanded, applyOpen, newBlank, setAiPreset])
 
   // Path changed outside this renderer (shell Home list rename, or an MCP save that
   // wrote the session to disk) → sync the title-bar path and ask the session
@@ -1923,7 +1951,7 @@ export function App() {
         ...(scope ? { scope } : {}),
       })
     },
-    [],
+    [setAiPreset],
   )
 
   // experimental voice control hands a request to the panel from the main process
@@ -1954,6 +1982,8 @@ export function App() {
     setEditQueue([])
     setAiPreset(null)
     setAskState(null)
+    // the unsent note is that account's too
+    askDraftRef.current = ''
   })
   askOpenRef.current = askState !== null
   /** When the popover last dismissed itself — see the guard in openAskPopover */
@@ -5592,13 +5622,15 @@ export function App() {
       )}
 
       <div className="app-main">
-        {aiEnabled && slide && viewMode !== 'reading' && viewMode !== 'sorter' && (
+        {aiEnabled && slide && (
           <div
             className={`ai-dock${aiDockOpen && aiSettings ? '' : ' collapsed'}${
-              !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
+              aiDockAway || (!aiSidebarEnabled && !showAi) ? ' ai-dock-off' : ''
             }`}
+            style={aiDockAway ? { display: 'none' } : undefined}
           >
-            {/* always mounted once settings load: collapse must not drop state or in-flight runs */}
+            {/* always mounted once settings load: collapse and another view must not drop state or
+                in-flight runs */}
             {aiSettings ? (
               <Suspense fallback={null}>
                 <AiPanel
@@ -5613,10 +5645,12 @@ export function App() {
                   fitWidthPx={FIT_WIDTH}
                   settings={aiSettings}
                   preset={aiPreset}
-                  presetSeen={aiPresetSeen}
-                  open={aiDockOpen}
+                  handed={aiHanded}
+                  presetReady={booted && !aiDockAway}
+                  open={aiDockOpen && !aiDockAway}
+                  viewAway={aiDockAway}
                   dockHidden={!!slideShow || !!presenter}
-                  onExpand={toggleAi}
+                  onExpand={aiDockAway ? undefined : toggleAi}
                   onCollapse={toggleAi}
                   onUndo={() => void undo()}
                   onPathChange={(p) => {
@@ -6825,7 +6859,8 @@ export function App() {
       )}
       {redactDialog && (
         <RedactDialog
-          seed={redactDialog.seed}
+          selection={redactDialog.selection}
+          usedLabels={redactDialog.usedLabels}
           onSubmit={(label) => void applyRedaction(label)}
           onCancel={() => setRedactDialog(null)}
         />

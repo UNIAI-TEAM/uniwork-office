@@ -23,6 +23,8 @@ export interface DocWriteSpec {
   context?: string | undefined
   /** the user's own request, verbatim */
   instruction: string
+  /** the document Mind's turn the write belongs to */
+  mindTurn?: string | undefined
 }
 
 export interface DocWriteResult {
@@ -31,6 +33,8 @@ export interface DocWriteResult {
   html?: string
   /** the stream ended early: transport drop, stop, or output cap */
   truncated?: boolean
+  /** a Mind turn's writer could not be had: the content is to be written another way */
+  unavailable?: boolean
   error?: string
 }
 
@@ -72,6 +76,7 @@ export function buildDocWriterRequest(
     // UniWork AI: the same inputs, cut at the server's field caps
     writer: {
       kind: 'docs.write_document',
+      ...(spec.mindTurn ? { mindTurn: spec.mindTurn } : {}),
       input: writerInput({
         plan: spec.plan.slice(0, 6000),
         title: spec.title?.slice(0, 300),

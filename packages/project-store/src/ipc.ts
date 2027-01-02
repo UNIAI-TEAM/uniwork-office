@@ -3,6 +3,7 @@
  * No Electron dependency; importable from the renderer.
  */
 import type {
+  ChatAskedFor,
   ChatAttachment,
   ChatMessage,
   ChatMeta,
@@ -13,6 +14,7 @@ import type {
 } from './types.js'
 
 export type {
+  ChatAskedFor,
   ChatAttachment,
   ChatMessage,
   ChatMeta,
@@ -30,6 +32,7 @@ export interface AppendChatArgs {
   tools?: ToolActivity[]
   attachments?: ChatAttachment[]
   scope?: ChatScope
+  askedFor?: ChatAskedFor
 }
 
 export interface LoadChatArgs {

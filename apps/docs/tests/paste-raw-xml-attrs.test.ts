@@ -6,7 +6,7 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
-import { editorExtensions, textboxSubExtensions } from '../src/renderer/editor/extensions'
+import { editorExtensions, textboxEditorExtensions } from '../src/renderer/editor/extensions'
 import { hfSubExtensions } from '../src/renderer/editor/hf-editor'
 import { holdsNoMarkup } from '../src/renderer/editor/pasted-values'
 
@@ -15,7 +15,7 @@ const open = (content: string, extensions: AnyExtension[] = editorExtensions) =>
 
 const EDITORS: Array<[string, AnyExtension[]]> = [
   ['document', editorExtensions],
-  ['text box', textboxSubExtensions],
+  ['text box', textboxEditorExtensions],
   ['header and footer', hfSubExtensions],
 ]
 
@@ -243,11 +243,17 @@ describe('what a pasted element can put into the saved file', () => {
     expect(anchored.map((node) => node.attrs?.docxIndex)).toEqual([0, 1])
   })
 
-  it('writes none of the XML that rides on a horizontal rule unless it is one', async () => {
-    const payload = `<w:pict><v:rect o:hr="t"/></w:pict></w:r></w:p>${EVIL}<w:p><w:r>`
-    const { xml, wellFormed } = await pasteAndSave(
-      `<p>a<span data-inline-rule="{}" data-xml="${attr(payload)}"></span></p>`,
-    )
+  it.each([
+    [
+      'an enclosed character',
+      `<p>a<span data-doc-eq-layout="enclose" data-a="\u25cb" data-b="A" data-field="${attr(EVIL)}">A</span></p>`,
+    ],
+    [
+      'a horizontal rule',
+      `<p>a<span data-inline-rule="{}" data-xml="${attr(`<w:pict><v:rect o:hr="t"/></w:pict></w:r></w:p>${EVIL}<w:p><w:r>`)}"></span></p>`,
+    ],
+  ])('writes none of the XML that rides on %s unless it is one', async (_name, html) => {
+    const { xml, wellFormed } = await pasteAndSave(html)
     expect(xml).not.toContain('EVIL')
     expect(wellFormed).toBe(true)
   })
@@ -255,6 +261,18 @@ describe('what a pasted element can put into the saved file', () => {
   it.each([
     ['docParagraph', (payload: string) => `<p>a</p><p data-para="${payload}">b</p>`],
     ['docListItem', (payload: string) => `<ul><li data-para="${payload}">b</li></ul>`],
+    [
+      'docTable',
+      (payload: string) => `<table data-tbl-clip="${payload}"><tr><td><p>x</p></td></tr></table>`,
+    ],
+    [
+      'docTableRow',
+      (payload: string) => `<table><tr data-tbl-clip="${payload}"><td><p>x</p></td></tr></table>`,
+    ],
+    [
+      'docTableCell',
+      (payload: string) => `<table><tr><td data-tbl-clip="${payload}"><p>x</p></td></tr></table>`,
+    ],
     ['docTextStyle', (payload: string) => `<p>a<span data-doc-style="${payload}">b</span></p>`],
   ])('saves no markup a copied %s formatting value holds', async (type, html) => {
     const editor = open('')
@@ -283,8 +301,13 @@ describe('what a pasted element can put into the saved file', () => {
   it('saves the text an element may decide as text', async () => {
     const h = attr(HOSTILE)
     const cases = [
-      `<span data-xe-term="${h}">x</span>`,
-      `<span data-ref-field="${h}" data-field-instr="${h}">x</span>`,
+      `<span data-xe-term="${h}" data-xe-switches="${h}">x</span>`,
+      `<span data-xe-term="t" data-ta="${h}" data-ta-runs="${h}">x</span>`,
+      `<span data-xe-term="t" data-tc="${h}">x</span>`,
+      `<span data-xe-term="" data-link-begin="${h}">x</span>b<span data-xe-term="" data-link-end="">x</span>`,
+      `<span data-doc-eq-layout="${h}" data-a="1" data-b="2" data-fit="${h}">x</span>`,
+      `<span data-doc-eq-layout="enclose" data-a="${h}" data-b="${h}">x</span>`,
+      `<span data-doc-eq-layout="combine" data-a="${h}" data-b="${h}">x</span>`,
       `<u data-u-line="${h}" data-u-color="${h}">x</u>`,
       `<a href="${h}" title="${h}">x</a>`,
       `<span data-instr-field="${h}">x</span>`,
@@ -353,6 +376,16 @@ describe('what a pasted element can put into the saved file', () => {
     expect(wellFormed).toBe(true)
   })
 
+  it('tells a plain formatting value from one that holds markup', () => {
+    for (const plain of ['FF0000', 'Heading 1', 12, true, null, { top: { style: 'double' } }])
+      expect(holdsNoMarkup(plain), JSON.stringify(plain)).toBe(true)
+    expect(holdsNoMarkup(JSON.stringify([{ pos: 720, val: 'left' }]))).toBe(true)
+    for (const held of [HOSTILE, 'a&b', { top: { style: HOSTILE } }, [HOSTILE], { 'k"': 1 }])
+      expect(holdsNoMarkup(held), JSON.stringify(held)).toBe(false)
+    expect(holdsNoMarkup(JSON.stringify([{ pos: 720, val: HOSTILE }]))).toBe(false)
+    expect(holdsNoMarkup(`{"val":"left"}${HOSTILE}`)).toBe(false)
+  })
+
   it('keeps a style ID with an ampersand through a copy, and saves it escaped', async () => {
     const para = (attrs: Record<string, unknown>, content: unknown[]) => ({
       type: 'docParagraph',
@@ -378,13 +411,12 @@ describe('what a pasted element can put into the saved file', () => {
     expect(reopened?.runs?.[0]?.styleId).toBe('R&D')
   })
 
-  it('tells a plain formatting value from one that holds markup', () => {
-    for (const plain of ['FF0000', 'Heading 1', 12, true, null, { top: { style: 'double' } }])
-      expect(holdsNoMarkup(plain), JSON.stringify(plain)).toBe(true)
-    expect(holdsNoMarkup(JSON.stringify([{ pos: 720, val: 'left' }]))).toBe(true)
-    for (const held of [HOSTILE, 'a&b', { top: { style: HOSTILE } }, [HOSTILE], { 'k"': 1 }])
-      expect(holdsNoMarkup(held), JSON.stringify(held)).toBe(false)
-    expect(holdsNoMarkup(JSON.stringify([{ pos: 720, val: HOSTILE }]))).toBe(false)
-    expect(holdsNoMarkup(`{"val":"left"}${HOSTILE}`)).toBe(false)
+  it('writes none of the XML that rides on a horizontal rule unless it is one', async () => {
+    const payload = `<w:pict><v:rect o:hr="t"/></w:pict></w:r></w:p>${EVIL}<w:p><w:r>`
+    const { xml, wellFormed } = await pasteAndSave(
+      `<p>a<span data-inline-rule="{}" data-xml="${attr(payload)}"></span></p>`,
+    )
+    expect(xml).not.toContain('EVIL')
+    expect(wellFormed).toBe(true)
   })
 })

@@ -23,6 +23,7 @@ describe('webCapabilities (the single web capability source)', () => {
         'imageGeneration',
         'imageSearch',
         'mailMerge',
+        'mindDocument',
         'open',
         'print',
         'readOnlyProfile',

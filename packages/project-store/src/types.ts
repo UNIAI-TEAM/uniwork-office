@@ -50,6 +50,13 @@ export interface ChatMessage {
   attachments?: ChatAttachment[]
   /** Document selection a user message targeted */
   scope?: ChatScope
+  /** UniWork account and organization the message was for; older records do not say */
+  askedFor?: ChatAskedFor
+}
+
+export interface ChatAskedFor {
+  account: string
+  org: string
 }
 
 /** What a user message was scoped to: a caption plus an excerpt of the selected content */

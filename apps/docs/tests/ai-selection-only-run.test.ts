@@ -86,7 +86,7 @@ describe('a Selection only message of the Docs panel', () => {
   const pill = () => container.querySelector<HTMLButtonElement>('.ai-scope-only-btn')!
 
   async function mount() {
-    readyUniworkAi('local')
+    readyUniworkAi()
     editor = new Editor({
       element: document.createElement('div'),
       extensions: editorExtensions,

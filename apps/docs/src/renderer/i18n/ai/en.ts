@@ -36,6 +36,9 @@ export const en = {
   aiAskSendNow: 'Send now',
   aiAskQueue: 'Add to queue',
   aiAskUpdate: 'Update',
+  aiAskPolish: 'Polish',
+  aiAskShorten: 'Make shorter',
+  aiAskExpand: 'Expand',
   aiChipPolish: 'Polish this passage',
   aiChipShorten: 'Make this passage more concise',
   aiChipExpand: 'Expand this passage',
@@ -130,6 +133,7 @@ export const en = {
   aiTruncatedNote: '(The reply was cut off by the length limit and may be incomplete.)',
   aiImagesSendFailed: 'Image attachments could not be read; this message was sent without images',
   aiImageReadFail: '{name}: failed to read',
+  aiMindNoPictures: 'Mind cannot read pictures attached to a question yet.',
   aiTooManyImages: 'At most {max} images per message; extras were ignored',
   aiUnknownError: 'Unknown error',
   aiTimeoutError:

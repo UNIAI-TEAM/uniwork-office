@@ -3,6 +3,7 @@ import { act, createElement, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatRunQueue, type ChatRunEnding, type ChatRunQueue } from '../src/chat-run-queue'
+import { createUniworkSendGate, type UniworkSendGate } from '../src/ai-uniwork-composer/send-gate'
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -27,6 +28,7 @@ interface ProbeProps {
   accepted?: boolean
   bound?: string
   draft?: number
+  gate?: UniworkSendGate
 }
 
 let latest: ChatRunQueue<string | undefined>
@@ -42,6 +44,7 @@ function Probe(props: ProbeProps) {
     accepted: props.accepted,
     bound: props.bound,
     draft: props.draft,
+    gate: props.gate,
   })
   return null
 }
@@ -320,6 +323,61 @@ it('a Stop with nothing queued does not close the gate, and an emptied queue reo
   expect(latest.paused).toBe(true)
   act(() => latest.clear())
   expect(latest.paused).toBe(false)
+})
+
+it('each message is compared with its own press; send now and resume are new ones', () => {
+  const gate = createUniworkSendGate()
+  const show = (org: string) =>
+    act(() => gate.setPanelBlocked(false, { account: 'acct-1', org, path: '' }))
+  const sent: Array<[string, string | undefined, string]> = []
+  const submit = (text: string, meta: string | undefined) => {
+    sent.push([text, meta, gate.permit()()])
+    return true
+  }
+  show('org-1')
+  render({ busy: true, submit, gate })
+  act(() => latest.enqueue('one', 'its file'))
+  act(() => latest.enqueue('two', undefined))
+  show('org-2')
+  act(() => latest.enqueue('three', undefined))
+  render({ busy: false, submit, gate })
+  expect(sent).toEqual([])
+  expect(latest.held).toBe('stopped')
+  expect(latest.queued.map((m) => [m.text, m.meta])).toEqual([
+    ['one', 'its file'],
+    ['two', undefined],
+    ['three', undefined],
+  ])
+  // only the one that was sent now
+  act(() => latest.sendNow('q1'))
+  expect(sent).toEqual([['one', 'its file', 'same']])
+  render({ busy: true, submit, gate })
+  render({ busy: false, submit, gate })
+  expect(sent).toHaveLength(1)
+  act(() => latest.setPaused(false))
+  expect(sent.map(([text]) => text)).toEqual(['one', 'two'])
+  render({ busy: true, submit, gate })
+  render({ busy: false, submit, gate })
+  expect(sent.map(([text]) => text)).toEqual(['one', 'two', 'three'])
+})
+
+it('send now waits for the run it stops, and is then compared with that press', () => {
+  const gate = createUniworkSendGate()
+  const show = (org: string) =>
+    act(() => gate.setPanelBlocked(false, { account: 'acct-1', org, path: '' }))
+  const sent: string[] = []
+  const submit = (text: string) => {
+    sent.push(text)
+    return true
+  }
+  show('org-1')
+  render({ busy: true, submit, gate })
+  act(() => latest.enqueue('one', undefined))
+  act(() => latest.sendNow('q1'))
+  show('org-2')
+  render({ busy: false, submit, gate })
+  expect(sent).toEqual([])
+  expect(latest.held).toBe('stopped')
 })
 
 /** a panel with conversations, whose runs end as told; `sent` is what was submitted */

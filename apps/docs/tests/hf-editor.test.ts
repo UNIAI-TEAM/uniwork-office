@@ -423,4 +423,10 @@ describe('edited header saves with its formatting', () => {
     expect(ftr).not.toContain('#')
     expect((await parseDocx(saved)).footerHasPageNumber).toBe(true)
   })
+
+  it('has the keyboard as soon as it is open, before any frame is drawn', () => {
+    const { editor } = mount({ text: 'Plain header' })
+    // keys typed right after the double-click must reach the strip
+    expect(document.activeElement).toBe(editor.view.dom)
+  })
 })

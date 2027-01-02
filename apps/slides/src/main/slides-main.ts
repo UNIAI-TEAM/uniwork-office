@@ -12,6 +12,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
@@ -341,6 +342,14 @@ export function trackSlidesWebContents(wc: WebContents): void {
 let slidesOpenedHook: ((wc: WebContents, path: string) => void) | null = null
 export function setSlidesOpenedHook(fn: ((wc: WebContents, path: string) => void) | null): void {
   slidesOpenedHook = fn
+}
+
+/** Shell hook: the deck's file took a new name or folder; everything keyed on the path follows */
+let slidesFileMovedHook: ((oldPath: string, newPath: string) => void) | null = null
+export function setSlidesFileMovedHook(
+  fn: ((oldPath: string, newPath: string) => void) | null,
+): void {
+  slidesFileMovedHook = fn
 }
 
 let legacyOpenHook: ((path: string) => boolean) | null = null
@@ -1236,6 +1245,7 @@ export function registerSlidesIpc(): void {
     return {
       bound: uniworkIsBound(path),
       readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
       converted: path ? convertedDocumentFor(path) !== undefined : false,
     }
   })
@@ -1265,7 +1275,8 @@ export function registerSlidesIpc(): void {
     adoptEmbeddedFonts,
     fileMoved: async (session, from, to) => {
       autosaveBackoff.delete(from)
-      await replaceSlidesRecentFile(from, to)
+      if (slidesFileMovedHook) slidesFileMovedHook(from, to)
+      else await replaceSlidesRecentFile(from, to)
       syncAttachedPaths(session, to)
     },
   })
@@ -1939,6 +1950,7 @@ export function registerProjectIpc(): void {
         }>
         attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
         scope?: { label: string; text?: string }
+        askedFor?: { account: string; org: string }
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -1958,6 +1970,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.askedFor) msg.askedFor = args.askedFor
 
       getSlidesProjectStore().appendChatMessage(args.projectId, args.chatId, msg)
     },

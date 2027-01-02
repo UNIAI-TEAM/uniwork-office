@@ -1,4 +1,5 @@
 import { NEW_PICTURE_TOKEN_PREFIX, type NewImage } from '@genoffice/docx-engine'
+import { pictureVectorOf } from './picture-vectors'
 
 /** inline picture formats pmDocToSavePlan can rebuild into the docx (see imageFromProtectedAttrs) */
 export const PERSISTABLE_IMAGE_URL = /^data:image\/(?:png|jpeg|gif);base64,/
@@ -24,11 +25,13 @@ export async function imageSizeOf(dataUrl: string): Promise<{ width: number; hei
   })
 }
 
-export function newPictureBytes(
-  dataUrl: string,
-): { base64: string; mime: NewImage['mime'] } | null {
+export type NewPictureBytes = { base64: string; mime: NewImage['mime']; svgBase64?: string }
+
+export function newPictureBytes(dataUrl: string): NewPictureBytes | null {
   const m = /^data:(image\/(?:png|jpeg|gif));base64,(.+)$/s.exec(dataUrl)
-  return m ? { base64: m[2], mime: m[1] as NewImage['mime'] } : null
+  if (!m) return null
+  const svgBase64 = pictureVectorOf(m[2])
+  return { base64: m[2], mime: m[1] as NewImage['mime'], ...(svgBase64 ? { svgBase64 } : {}) }
 }
 
 const PICTURE_TOKEN_EMBED = new RegExp(`r:embed="(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`)

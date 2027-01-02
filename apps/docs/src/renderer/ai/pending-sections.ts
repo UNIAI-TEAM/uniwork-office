@@ -4,12 +4,6 @@ import type { SectionInfo } from '@genoffice/docx-engine'
 import { markDocSeen } from './tools'
 import { indexSectionEnds } from '../section-boundaries'
 
-/** Original block indices refer to the first saved boundary at or after the index. */
-function savedSection(sections: SectionInfo[], index: number): number {
-  const found = sections.findIndex((s) => index <= s.lastBlockIndex)
-  return found < 0 ? sections.length - 1 : found
-}
-
 /** An unsaved break belongs to the section it ends. Advance only after visiting its block. */
 function afterGeneratedBlock(sections: SectionInfo[], owner: number, node: PmDocNode): number {
   const xml = node.attrs.genXml
@@ -22,6 +16,35 @@ function afterGeneratedBlock(sections: SectionInfo[], owner: number, node: PmDoc
     : owner
 }
 
+/**
+ * The section of top-level block `upto` (the child count: of the last one), walked
+ * from the top. Reports every block passed.
+ */
+function walkSections(
+  pmDoc: PmDocNode,
+  sections: SectionInfo[],
+  upto: number,
+  visit?: (index: number, owner: number) => void,
+): number {
+  const ownerOf = indexSectionEnds(sections)
+  let owner = 0
+  // the halves of a split paragraph share its docxIndex: past an unsaved break they are the next section's
+  let floor = 0
+  for (let i = 0; i < pmDoc.childCount && i <= upto; i++) {
+    const node = pmDoc.child(i)
+    const index = node.attrs.docxIndex
+    if (index != null) {
+      const found = ownerOf(index)
+      owner = Math.max(found < 0 ? sections.length - 1 : found, floor)
+    }
+    visit?.(i, owner)
+    if (index != null || i === upto) continue
+    const next = afterGeneratedBlock(sections, owner, node)
+    if (next !== owner) floor = owner = next
+  }
+  return owner
+}
+
 /** Locate one block by its closest original predecessor and the unsaved breaks in between. */
 export function sectionIndexAtBlock(
   pmDoc: PmDocNode,
@@ -29,12 +52,13 @@ export function sectionIndexAtBlock(
   topIndex: number,
 ): number {
   if (sections.length <= 1) return 0
+  // where a break sits among blocks of one docxIndex only the walk from the top tells
+  if (sections.some((s) => s.pendingBreak)) return walkSections(pmDoc, sections, topIndex)
   let i = Math.min(topIndex, pmDoc.childCount - 1)
   while (i >= 0 && pmDoc.child(i).attrs.docxIndex == null) i--
-  let owner = i < 0 ? 0 : savedSection(sections, pmDoc.child(i).attrs.docxIndex)
-  const stop = Math.min(topIndex, pmDoc.childCount)
-  while (++i < stop) owner = afterGeneratedBlock(sections, owner, pmDoc.child(i))
-  return owner
+  if (i < 0) return 0
+  const found = indexSectionEnds(sections)(pmDoc.child(i).attrs.docxIndex)
+  return found < 0 ? sections.length - 1 : found
 }
 
 /** Enumerate all ranges on one forward walk. Newly typed/pasted blocks have no saved index. */
@@ -42,18 +66,10 @@ export function sectionBlockRanges(pmDoc: PmDocNode, sections: SectionInfo[]) {
   const ranges = sections.map(() => ({ first: -1, last: -1 }))
   if (!ranges.length) return ranges
   if (ranges.length === 1) return [{ first: pmDoc.childCount ? 0 : -1, last: pmDoc.childCount - 1 }]
-  const ownerOf = indexSectionEnds(sections)
-  let owner = 0
-  pmDoc.forEach((node, _pos, i) => {
-    const index = node.attrs.docxIndex
-    if (index != null) {
-      const found = ownerOf(index)
-      owner = found < 0 ? sections.length - 1 : found
-    }
-    const range = ranges[owner]
+  walkSections(pmDoc, sections, pmDoc.childCount, (i, owner) => {
+    const range = ranges[owner]!
     if (range.first < 0) range.first = i
     range.last = i
-    if (index == null) owner = afterGeneratedBlock(sections, owner, node)
   })
   return ranges
 }
@@ -154,6 +170,49 @@ export function rewritePendingSectPrs(
   return next
 }
 
+/** an unsaved break in the document: the original blocks around it and its paragraph */
+interface PageBreakPlace {
+  after: number
+  before: number
+  xml: string
+}
+
+/**
+ * The pending sections whose break is still in the document. Breaks and sections both
+ * run in document order, so each break takes one section without crossing another:
+ * as many as can be, then as many as can by their own sectPr (the model can trail a
+ * patch), then the earliest.
+ */
+function standingBreaks(sections: SectionInfo[], breaks: PageBreakPlace[]): Set<number> {
+  const pending = sections.flatMap((s, i) => (s.pendingBreak ? [i] : []))
+  // one matched break outweighs every sectPr match together
+  const one = breaks.length + 1
+  const score = Array.from({ length: breaks.length + 1 }, () =>
+    new Array<number>(pending.length + 1).fill(0),
+  )
+  const matched = (b: number, p: number): number => {
+    const { after, before, xml } = breaks[b]!
+    const { lastBlockIndex: end, sectPrXml } = sections[pending[p]!]!
+    // a break between the halves of a split paragraph has one docxIndex on both sides
+    const closes = before > after ? after <= end && before > end : after === end
+    if (!closes) return -1
+    return score[b + 1]![p + 1]! + one + (xml.includes(sectPrXml) ? 1 : 0)
+  }
+  for (let b = breaks.length - 1; b >= 0; b--)
+    for (let p = pending.length - 1; p >= 0; p--)
+      score[b]![p] = Math.max(matched(b, p), score[b + 1]![p]!, score[b]![p + 1]!)
+  const standing = new Set<number>()
+  for (let b = 0, p = 0; b < breaks.length && p < pending.length;) {
+    if (matched(b, p) === score[b]![p]) {
+      standing.add(pending[p]!)
+      b++
+      p++
+    } else if (score[b]![p + 1] === score[b]![p]) p++
+    else b++
+  }
+  return standing
+}
+
 /**
  * The model without the unsaved sections whose break paragraph left the
  * document (undo, deletion); the next section takes their blocks back. Breaks
@@ -165,7 +224,7 @@ export function dropRemovedPendingSections(
   sections: SectionInfo[],
 ): { sections: SectionInfo[]; dropped: number[] } | null {
   if (!sections.some((s) => s.pendingBreak)) return null
-  const breaks: Array<{ after: number; before: number }> = []
+  const breaks: PageBreakPlace[] = []
   let lastDocx = -1
   pmDoc.forEach((node) => {
     const di = node.attrs?.docxIndex as number | null | undefined
@@ -176,22 +235,17 @@ export function dropRemovedPendingSections(
     }
     const genXml = node.attrs?.genXml
     if (typeof genXml === 'string' && genXml.includes('<w:sectPr'))
-      breaks.push({ after: lastDocx, before: Infinity })
+      breaks.push({ after: lastDocx, before: Infinity, xml: genXml })
   })
+  const standing = standingBreaks(sections, breaks)
   const out: SectionInfo[] = []
   const dropped: number[] = []
-  const kept = new Map<number, number>()
   let carry: Pick<SectionInfo, 'firstBlockIndex' | 'startType'> | null = null
   sections.forEach((s, i) => {
-    if (s.pendingBreak) {
-      const end = s.lastBlockIndex
-      const used = kept.get(end) ?? 0
-      if (breaks.filter((b) => b.after <= end && b.before > end).length <= used) {
-        dropped.push(i)
-        carry ??= { firstBlockIndex: s.firstBlockIndex, startType: s.startType }
-        return
-      }
-      kept.set(end, used + 1)
+    if (s.pendingBreak && !standing.has(i)) {
+      dropped.push(i)
+      carry ??= { firstBlockIndex: s.firstBlockIndex, startType: s.startType }
+      return
     }
     out.push(carry ? { ...s, ...carry } : s)
     carry = null

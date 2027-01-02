@@ -115,6 +115,19 @@
   max-height: 40vh;
 }
 
+/* in a short window the description scrolls, so that the argument rows keep their room */
+@media (max-height: 640px) {
+  .function-args-dialog > .dlg-body {
+    flex-shrink: 0;
+  }
+
+  .modal.dlg.function-args-dialog > .fn-args-info {
+    flex: 0 1 auto;
+    min-height: 54px;
+    overflow-y: auto;
+  }
+}
+
 .modal.dlg .fn-args-rows {
   display: grid;
   grid-template-columns: max-content minmax(210px, 1fr) 130px;

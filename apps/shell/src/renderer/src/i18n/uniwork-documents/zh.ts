@@ -29,6 +29,7 @@ export const zh = {
   uwPickOpening: '正在打开“{title}”…',
 
   uwErrNotSignedIn: '请先登录 UniWork。',
+  uwNotSent: '有 {count} 个项目未发送，因为你已切换账号或组织。',
   uwErrSessionExpired: 'UniWork 登录已过期，请重新登录。',
   uwErrWrongDeployment: '此账号属于另一台 UniWork 服务器。',
   uwErrForbidden: '你没有权限执行此操作。',

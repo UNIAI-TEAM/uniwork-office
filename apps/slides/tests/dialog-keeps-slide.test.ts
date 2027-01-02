@@ -274,7 +274,9 @@ describe('menu commands under a modal dialog', () => {
 
 it('Hide from AI: Escape while composing leaves the dialog open, the next one closes it', async () => {
   const onCancel = vi.fn()
-  await show(() => createElement(RedactDialog, { seed: 'x', onSubmit: () => {}, onCancel }))
+  await show(() =>
+    createElement(RedactDialog, { selection: 'x', usedLabels: [], onSubmit: () => {}, onCancel }),
+  )
   await press('Escape', { isComposing: true })
   expect(onCancel).not.toHaveBeenCalled()
   await press('Escape')

@@ -61,6 +61,8 @@ export interface MindUndoKeys {
   place: 'document' | 'sheet'
   /** they changed something after the turn, which the key takes back first */
   laterFirst: boolean
+  /** how many times it is pressed, as things stand: what came after the turn included */
+  presses: number
 }
 
 interface MindEditorBase<TSnapshot> {

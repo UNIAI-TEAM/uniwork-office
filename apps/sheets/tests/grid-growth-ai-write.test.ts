@@ -34,6 +34,8 @@ import { UniverSheetsDataValidationPlugin } from '@univerjs/sheets-data-validati
 import '@univerjs/sheets-data-validation/facade'
 import { UniverSheetsFilterPlugin } from '@univerjs/sheets-filter'
 import '@univerjs/sheets-filter/facade'
+import { UniverSheetsNotePlugin } from '@univerjs/sheets-note'
+import '@univerjs/sheets-note/facade'
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula'
 import { UniverSheetsTablePlugin } from '@univerjs/sheets-table'
 import JSZip from 'jszip'
@@ -59,6 +61,7 @@ import { applyDataTable } from '../src/renderer/data-table'
 import {
   bulkConstantFillValueAt,
   createEditJournal,
+  journalCellContentAt,
   recordSetRangeValues,
   toSaveEdits,
 } from '../src/renderer/edit-journal'
@@ -70,6 +73,7 @@ import { UNPROTECTED_SHEET } from '../src/renderer/sheet-protection'
 import { proposeOperations, type PlanContext } from '../src/renderer/plan-operations'
 import {
   installJournalSuppressionUndoFilter,
+  journalSuppression,
   type LazyWorkbookState,
   type UniverRuntime,
 } from '../src/renderer/univer-state'
@@ -112,6 +116,7 @@ function bootWorkbook(
     univer.registerPlugin(UniverSheetsDataValidationPlugin)
     univer.registerPlugin(UniverSheetsConditionalFormattingPlugin)
     univer.registerPlugin(UniverSheetsTablePlugin)
+    univer.registerPlugin(UniverSheetsNotePlugin)
   }
   const univerAPI = FUniver.newAPI(univer)
   univerAPI.createWorkbook({
@@ -415,6 +420,115 @@ describe('UNI-1922: AI write past the current sheet grid grows the grid on apply
     expect(worksheet.getMaxRows()).toBeGreaterThanOrEqual(1005)
     expect(worksheet.getMaxColumns()).toBeGreaterThanOrEqual(28)
     expect(worksheet.getRange('AB1005').getValue()).toBe('from-ui')
+  })
+
+  it('a plan stops between two steps when another workbook was opened', async () => {
+    const { worksheet, proposeOnly, execCtx } = bootWorkbook(1000, 26)
+    const proposed = proposeOnly([
+      { op: 'merge_cells', sheetId: SHEET_ID, range: 'B2:C3' },
+      { op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 1 },
+    ])
+    expect(proposed.ok).toBe(true)
+    if (!proposed.ok) return
+    let steps = 0
+    const outcome = await applyChangePlan(proposed.plan, { ...execCtx, left: () => steps++ > 0 })
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('B2:C3').isMerged()).toBe(true)
+    expect(worksheet.getRange('A1').getValue()).toBeNull()
+  })
+
+  /** one op as the executor gets it */
+  const planOf = (op: object) =>
+    ({
+      cellChanges: [],
+      formatChanges: [],
+      sheetRenames: [],
+      structuralChanges: [{ op, label: 'x' }],
+      warnings: [],
+    }) as unknown as ChangePlan
+
+  it.each([
+    ['is not written when another workbook was opened while it read the cells', true],
+    ['is written once when the workbook is still there', false],
+  ])('edit_chart %s', async (_case, opened) => {
+    const { runtime, state, execCtx } = bootWorkbook(1000, 26)
+    const chartPath = 'xl/charts/chart1.xml'
+    state.file.visuals.push({ id: 'v', sheetId: SHEET_ID, chartPath } as never)
+    const edit = vi.fn()
+    let gone = false
+    const outcome = await applyChangePlan(
+      planOf({ op: 'edit_chart', chartPath, seriesData: [{ index: 0, valuesRange: 'A1:A2' }] }),
+      {
+        ...execCtx,
+        left: () => gone,
+        chartEditRef: { current: edit },
+        visualContext: () => {
+          gone = opened
+          return { ...execCtx.visualContext(), univerRef: { current: runtime } }
+        },
+      },
+    )
+    expect(outcome.ok).toBe(!opened)
+    expect(edit).toHaveBeenCalledTimes(opened ? 0 : 1)
+  })
+
+  it.each([
+    ['its source', 1],
+    ['what its formulas refer to', 2],
+  ])(
+    'copy_range writes nothing when another workbook was opened while it read %s',
+    async (_case, at) => {
+      const { worksheet, state, execCtx } = bootWorkbook(1000, 26)
+      const other = bootWorkbook(1000, 26).state
+      Object.assign(state, { formulaMode: false })
+      state.flags.preloadComplete = false
+      worksheet.getRange('A1').setValue(5)
+      let reads = 0
+      let gone = false
+      vi.stubGlobal('window', {
+        desktopApi: {
+          readWorkbookRange: async () => {
+            if (++reads === at) {
+              gone = true
+              execCtx.lazyWorkbookRef.current = other
+            }
+            return {
+              cells: [{ row: 0, column: 0, value: 7, formula: '=B1*2', styleIndex: 0 }],
+              rows: [],
+              merges: [],
+              hyperlinks: [],
+              conditionalRules: [],
+              dataValidations: [],
+              indexedThroughRow: 9,
+              indexingComplete: true,
+            }
+          },
+        },
+      })
+      try {
+        const outcome = await applyChangePlan(
+          planOf({ op: 'copy_range', sheetId: SHEET_ID, source: 'A1', target: 'D5' }),
+          { ...execCtx, left: () => gone },
+        )
+        expect(reads).toBe(at)
+        expect(outcome.ok).toBe(false)
+        expect(worksheet.getRange('D5').getValue()).toBeNull()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
+
+  it('sort_range moves nothing when another workbook was opened after it read the rows', async () => {
+    const { worksheet, execCtx } = bootWorkbook(1000, 26)
+    worksheet.getRange('A1:A2').setValues([[2], [1]])
+    let asked = 0
+    const outcome = await applyChangePlan(
+      planOf({ op: 'sort_range', sheetId: SHEET_ID, range: 'A1:A2', byColumn: 'A', order: 'asc' }),
+      { ...execCtx, left: () => asked++ > 0 },
+    )
+    expect(outcome.ok).toBe(false)
+    expect(worksheet.getRange('A1').getValue()).toBe(2)
   })
 
   it('case 5: a rejected batch (valid AA op + invalid op) leaves getMaxColumns() at 26', () => {
@@ -847,6 +961,42 @@ describe('UNI-3062: undo of a Mind turn', () => {
     expect([m.cell('A1'), m.cell('B1')]).toEqual([null, null])
   })
 
+  it('names the workbook’s Ctrl+Z only as far as it takes a turn back whole', async () => {
+    const m = mind()
+    const on = { sheetId: SHEET_ID }
+    const look = () => ({
+      value: m.cell('A1'),
+      formula: m.worksheet.getRange('B1').getFormula(),
+      bold: m.worksheet.getRange('A1').getCellStyleData()?.bl ?? 0,
+      second: m.cell('C1'),
+    })
+    const before = look()
+    const point = m.port.captureSnapshot!()
+    await m.run(
+      { op: 'set_cell', ...on, address: 'A1', value: 1 },
+      { op: 'set_formula', ...on, address: 'B1', formula: '=A1+1' },
+      { op: 'format_range', ...on, range: 'A1', format: { bold: true } },
+    )
+    await m.write('C1', 2)
+    const after = look()
+    expect(after).not.toEqual(before)
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false, presses: 2 })
+
+    m.worksheet.getRange('D1').setValue('typed since')
+    await vi.waitFor(() =>
+      expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: true, presses: 3 }),
+    )
+    await m.univerAPI.undo()
+    expect(look()).toEqual(after)
+    expect(m.port.undoKeys!(point)).toEqual({ place: 'sheet', laterFirst: false, presses: 2 })
+
+    // one press for each of the two writes
+    await m.univerAPI.undo()
+    await m.univerAPI.undo()
+    expect(look()).toEqual(before)
+    expect(m.port.undoKeys!(point)).toBeUndefined()
+  })
+
   it('a readback that throws leaves the turn changed, with no undo and its first point', async () => {
     const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
     const point = m.port.captureSnapshot!()
@@ -1181,13 +1331,91 @@ describe('UNI-3062: undo of a Mind turn', () => {
       expect(m.cell('Z1')).toBe('typed')
     })
 
+    it('keeps a note written meanwhile when a picture asks for a note to sit in', async () => {
+      const m = mind(1000, 26, { rowCount: 10, columnCount: 7 }, true)
+      const note = (text: string) =>
+        m.apply(
+          planFromOps(
+            [{ op: 'set_note', sheetId: SHEET_ID, address: 'B2', text }],
+            m.workbook,
+            'test',
+          ),
+        )
+      await note('written')
+      await note('')
+
+      expect(m.worksheet.getNotes().map((n) => n.note)).toEqual(['written'])
+    })
+
+    it('leaves the cells the person typed into while a large clear waited for its rows', async () => {
+      const m = mind()
+      // as the app journals every write that is no load, which a later load of the rows keeps
+      m.runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .onCommandExecuted(({ id, params }) => {
+          if (id !== 'sheet.mutation.set-range-values' || journalSuppression.active) return
+          const { cellValue } = params as { cellValue: unknown }
+          recordSetRangeValues(m.state.editJournal, SHEET_ID, cellValue)
+        })
+      m.worksheet.getRange('A60').setValue('old')
+      const apply = await pendingClear(m)
+      m.worksheet.getRange('A200').setValue('typed')
+      m.worksheet.getRange('C200').setValue('also')
+      // typed over, and only that taken back: the cell still holds their first words
+      m.worksheet.getRange('C200').setValue('more')
+      await m.univerAPI.undo()
+      // outside the range: nothing is said of it
+      m.worksheet.getRange('Z1').setValue('aside')
+      const done = await apply.finish()
+
+      // the journal is what a save writes, and what a row loaded again shows
+      const saved = (address: string) => {
+        const { row, column } = parseAddress(address)
+        const entry = journalCellContentAt(m.state.editJournal, SHEET_ID, row, column)
+        return entry.found ? entry.value : undefined
+      }
+      expect(['A200', 'C200', 'A60', 'B200', 'A199', 'A201'].map(saved)).toEqual([
+        'typed',
+        'also',
+        null,
+        null,
+        null,
+        null,
+      ])
+      expect(done.output).toContain('typed there while this ran: A200, C200')
+      expect(done.output).not.toContain('Z1')
+    })
+
+    it('adds no chart once another workbook took the place of the one its values came from', async () => {
+      const m = mind()
+      for (const [address, value] of Object.entries({ A1: 'x', B1: 'n', A2: 'a', B2: 1 })) {
+        m.worksheet.getRange(address).setValue(value)
+      }
+      const before = m.undoDepth()
+      // the workbook is the same as the chart is started, and another once its values are read
+      let asked = 0
+      m.execCtx.left = () => ++asked > 1
+      const execution = await m.run({
+        op: 'add_chart',
+        sheetId: SHEET_ID,
+        chartType: 'column',
+        dataRange: 'A1:B2',
+        title: 'T',
+      })
+
+      expect(execution.isError).toBe(true)
+      expect(m.state.editJournal.visualAdds).toHaveLength(0)
+      expect(m.undoDepth()).toBe(before)
+    })
+
     it('writes nothing more once another workbook took the place of the one a change waits on', async () => {
       const m = mind()
       // the cell is written after the clear, which waits for its rows
       const apply = await pendingClear(m, [
         { op: 'set_cell', sheetId: SHEET_ID, address: 'A1', value: 7 },
       ])
-      m.execCtx.lazyWorkbookRef.current = { ...m.state }
+      m.execCtx.left = () => true
       const execution = await apply.release()
 
       expect(execution.isError).toBe(true)

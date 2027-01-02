@@ -119,7 +119,8 @@ interface Token {
 
 /** below this share of common words two paragraphs are unrelated, not an edit */
 const PAIR_THRESHOLD = 0.6
-const WORD_TOKENS = /\S+|\s+/g
+/** a picture is a word of its own (pictureToken), never part of the text around it */
+const WORD_TOKENS = /[\uE000-\uEFFF\uFFFC]|[^\s\uE000-\uEFFF\uFFFC]+|\s+/g
 
 /** the author recorded when the caller names none */
 export const DEFAULT_COMPARE_AUTHOR = 'UniWork Office'
@@ -154,6 +155,7 @@ export function compareBlocks(
   const granularity = options.granularity === 'char' ? 'char' : 'word'
   const ids = new RevisionIds(revised.internal.documentXml)
 
+  pictureTokens = new Map()
   const left = unitsOf(original)
   const right = unitsOf(revised)
   const aligned = alignUnits(left, right, rules)
@@ -1312,6 +1314,20 @@ function insertedBlock(block: Block, author: string, date: string, ids: Revision
 
 /** stands in for a picture in the compared text, so a picture is a token the diff keeps or moves */
 const PICTURE_TOKEN = '\uFFFC'
+const HOLDS_PICTURE = /^[\uE000-\uEFFF\uFFFC]$/
+
+/** the pictures of one comparison: each distinct one (by its bytes) is its own character */
+let pictureTokens = new Map<string, string>()
+
+function pictureToken(dataUrl: string): string {
+  let token = pictureTokens.get(dataUrl)
+  if (!token) {
+    const code = 0xe000 + pictureTokens.size
+    token = code > 0xefff ? PICTURE_TOKEN : String.fromCharCode(code)
+    pictureTokens.set(dataUrl, token)
+  }
+  return token
+}
 
 /**
  * The runs as a reader sees them with every pending change accepted: deleted
@@ -1323,14 +1339,14 @@ function comparableRuns(runs: Run[]): Run[] {
   for (const run of runs) {
     if (run.del) continue
     const { ins: _ins, ...rest } = run
-    out.push(rest.image && !rest.text ? { ...rest, text: PICTURE_TOKEN } : rest)
+    out.push(rest.image && !rest.text ? { ...rest, text: pictureToken(rest.image.dataUrl) } : rest)
   }
   return out
 }
 
 /** a run of the revised document, the picture token folded back into the picture run */
 function emittedRun(run: Run): Run {
-  return run.image && run.text === PICTURE_TOKEN ? { ...run, text: '' } : run
+  return run.image && HOLDS_PICTURE.test(run.text) ? { ...run, text: '' } : run
 }
 
 /**

@@ -173,8 +173,10 @@ export interface RedactDialogState {
   sourceId: string | null
   /** Run-level mark on the saved text-edit selection */
   run: boolean
-  /** Starting label; never the hidden text or name, which the label stands in for */
-  seed: string
+  /** what is about to be hidden, shown to the reader and to nobody else */
+  selection: string
+  /** every name hidden content already has in the deck, so the default name is a new one */
+  usedLabels: string[]
 }
 
 /**

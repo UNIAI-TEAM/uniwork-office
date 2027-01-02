@@ -13,6 +13,10 @@ import {
   UniAiMark,
   useAiSidebarEnabled,
   useAccountCut,
+  isWriteRefused,
+  SAVE_REFUSED_LABELS,
+  useHandedFor,
+  useHandedLine,
 } from '@genoffice/ui'
 import {
   pollUntilReady,
@@ -65,6 +69,7 @@ import {
 import { CropDialog, CutoutDialog, type ImageDialogLabels } from '@genoffice/ui'
 import { FloatToolbar } from './components/FloatToolbar'
 import { RedactDialog } from './components/RedactDialog'
+import { isModalOpen, keepInputInModal, modalHoldsShortcut } from './modal-open'
 import { redactClearPlan, redactMarkPlan, type RedactPlan } from './document/redact-edit'
 import {
   insertOp,
@@ -166,6 +171,8 @@ export default function App() {
   const [text, setText] = useState('')
   const [savedText, setSavedText] = useState('')
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [saveRefused, setSaveRefused] = useState(false)
+  const saveRefusedRef = useRef(false)
   const [view, setView] = useState<ViewMode>(readViewMode)
   const [canvasMode, setCanvasModeState] = useState<CanvasMode>('edit')
   /** Present → Fullscreen: the presenting view also takes the whole screen */
@@ -191,15 +198,19 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('htmlapp.showAi'))
   // the sidebar switch is a soft hide; it closes the panel when it turns off
   const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
-  const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
+  const [aiPreset, setAiPreset, aiHanded] = useHandedLine<AiPreset>()
+  useHandedFor(aiHanded, { path })
   const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
   const [askMode, setAskMode] = useState<AskMode | null>(null)
+  /** a request typed and not sent, given back to the next Ask AI box */
+  const askDraftRef = useRef('')
   // another account signed in over this tab: the panel starts over, and what this window holds
   // for the first one goes with it
   const accountCut = useAccountCut(() => {
     setEditQueue([])
     setAiPreset(null)
     setAskMode(null)
+    askDraftRef.current = ''
   })
   const [selectedSid, setSelectedSid] = useState<number | null>(null)
   const [selectedState, setSelectedState] = useState<NodeState>('static')
@@ -208,6 +219,9 @@ export default function App() {
   const openLinkRef = useRef<() => void>(() => {})
   const [linkSel, setLinkSel] = useState<TextSel | null>(null)
   const moveSelectedRef = useRef<(dir: -1 | 1, sid?: number) => void>(() => {})
+  const openFindRef = useRef<(replace: boolean) => void>(() => {})
+  // ⌘/Ctrl+F pressed inside the preview, which holds the keyboard then: the Find of the app's own key
+  const findFromPreview = useCallback(() => openFindRef.current(false), [])
   // selected element as the preview sees it: drives the floating toolbar and the style panel
   const [selRect, setSelRect] = useState<ElementRect | null>(null)
   const [selComputed, setSelComputed] = useState<ComputedSnapshot | null>(null)
@@ -357,7 +371,7 @@ export default function App() {
     }
     void window.htmlApi.consumeAiPreset?.().then(take)
     return window.htmlApi.onAiPreset?.(take)
-  }, [aiEnabled])
+  }, [aiEnabled, setAiPreset])
   // both previews (the web bundle's preview.html and the desktop html-preview:// document) block
   // fetch/XHR and nested frames, so a page using them gets one note
   const previewLimited = useMemo(() => usesBlockedPreviewFeatures(text), [text])
@@ -1011,6 +1025,8 @@ export default function App() {
           return
         }
         case 'gx:keyCommand': {
+          // a dialog takes the keys: nothing the frame asks for acts behind it
+          if (isModalOpen()) return
           if (msg.command === 'print') {
             void runPrintRef.current()
             return
@@ -1099,7 +1115,10 @@ export default function App() {
           prev.line === c.line && prev.col === c.col && prev.pos === c.pos ? prev : c,
         )
       }
-      if (viewRef.current === 'source' && textRef.current.length >= LARGE_HTML_CHARS) {
+      if (
+        viewRef.current === 'source' &&
+        (c.contentLength ?? textRef.current.length) >= LARGE_HTML_CHARS
+      ) {
         // the frame must drop its handles too, or a later resize there would be lost
         if (selectedSidRef.current !== null) selectSid(null)
         return
@@ -1439,6 +1458,28 @@ export default function App() {
     if (active instanceof HTMLIFrameElement) active.blur()
   }, [])
 
+  // Source view hides the preview without unmounting it, and a hidden frame keeps the keyboard:
+  // typing went nowhere and Save did not save. A click just after the switch can still land in
+  // the frame, before the new layout is on screen, so a later move of the focus counts too.
+  useEffect(() => {
+    if (view !== 'source' || canvasMode === 'present') return
+    const takeBack = () => {
+      if (document.activeElement instanceof HTMLIFrameElement) editorRef.current?.focusCaret()
+    }
+    // the focus is still on its way into the frame while blur is dispatched
+    let timer = 0
+    const onBlur = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(takeBack, 0)
+    }
+    takeBack()
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [view, canvasMode])
+
   // Same shape as the slides show: the main process snaps the window (tab-strip bleed,
   // macOS simpleFullScreen without the Space animation), HTML fullscreen only elsewhere.
   // Entry is read from fullscreenchange, not the request promise, and only a loss that
@@ -1538,10 +1579,14 @@ export default function App() {
           return true
         }
         if (!result.ok && result.conflict) diskChanges.conflict()
+        saveRefusedRef.current = !result.ok && isWriteRefused(result.error)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
         console.error('[html] save failed:', err)
+        saveRefusedRef.current = isWriteRefused(err)
+        setSaveRefused(saveRefusedRef.current)
         setSaveState('failed')
         return false
       } finally {
@@ -1549,6 +1594,26 @@ export default function App() {
       }
     },
     [commitText, flushPending, pushPreview, diskChanges],
+  )
+
+  /**
+   * A Save the user asked for: a write the file or its folder refuses goes on
+   * to Save As. Autosave, close and tool saves stay on `doSave` and only report.
+   */
+  const saveByUser = useCallback(
+    async (mode: SaveMode, nativeSaveId?: number): Promise<boolean> => {
+      saveRefusedRef.current = false
+      const saved = await doSave(mode, undefined, undefined, nativeSaveId)
+      if (saved || mode !== 'save' || !saveRefusedRef.current) return saved
+      setNotice(SAVE_REFUSED_LABELS[lang])
+      while (savingRef.current) await new Promise((resolve) => setTimeout(resolve, 50))
+      // the native request is used up by the refused write: Save As asks on its own
+      const moved = await doSave('saveAs')
+      // the words are in a file again: the notice about the locked one is stale
+      if (moved) setNotice(null)
+      return moved
+    },
+    [doSave, lang],
   )
 
   reloadFromDiskRef.current = (raw) => {
@@ -1582,6 +1647,7 @@ export default function App() {
 
   const openFind = useCallback((replace: boolean) => {
     if (statusRef.current !== 'ready' || canvasModeRef.current === 'present') return
+    if (isModalOpen()) return
     const target = editorRef.current?.findTarget()
     if (!target) return
     setFindTarget(target)
@@ -1589,6 +1655,7 @@ export default function App() {
     // hits live in the source pane, so it must be on screen
     setView((v) => (v === 'preview' ? 'split' : v))
   }, [])
+  openFindRef.current = openFind
   const closeFind = useCallback(() => setFindTarget(null), [])
   useEffect(() => {
     if (canvasMode === 'present') closeFind()
@@ -1694,7 +1761,9 @@ export default function App() {
         reply(false)
         return
       }
-      const saving = doSave(mode, undefined, undefined, request?.id)
+      const saving = request?.unattended
+        ? doSave(mode, undefined, undefined, request.id)
+        : saveByUser(mode, request?.id)
       if (request) void saving.then(reply, () => reply(false))
     })
     // MCP read of this open document: hand back the same serialization a save
@@ -1734,10 +1803,14 @@ export default function App() {
       pathRef.current = next
       setPath(next)
     })
-    const offExport = window.htmlApi.onExportRequest((format) => void runExport(format))
+    const offExport = window.htmlApi.onExportRequest((format) => {
+      if (!isModalOpen()) void runExport(format)
+    })
     // Shell menu Print / ⌘P. The menu owns the accelerator, so this subscription
     // is the only route the keystroke takes; without it ⌘P did nothing at all.
-    const offPrint = window.htmlApi.onPrintRequest(() => void runPrint())
+    const offPrint = window.htmlApi.onPrintRequest(() => {
+      if (!isModalOpen()) void runPrint()
+    })
     const offTheme = window.htmlApi.onThemeChanged(() => {
       // let main.tsx flip data-theme first
       window.setTimeout(
@@ -1746,13 +1819,15 @@ export default function App() {
       )
     })
     const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && modalHoldsShortcut(event)) return
       const command = htmlWindowCommand(event, inTextField(event.target))
       if (!command) return
       event.preventDefault()
+      if (isModalOpen() && command !== 'save' && command !== 'saveAs') return
       switch (command) {
         case 'save':
         case 'saveAs':
-          void doSave(command)
+          void saveByUser(command)
           return
         case 'cycleView':
           cycleView()
@@ -1789,6 +1864,7 @@ export default function App() {
       }
     }
     window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('beforeinput', keepInputInModal, true)
     return () => {
       offSave()
       offReadText()
@@ -1798,8 +1874,20 @@ export default function App() {
       offPrint()
       offTheme()
       window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('beforeinput', keepInputInModal, true)
     }
-  }, [doSave, runExport, runPrint, cycleView, zoomIn, zoomOut, flushPending, openFind, diskChanges])
+  }, [
+    doSave,
+    saveByUser,
+    runExport,
+    runPrint,
+    cycleView,
+    zoomIn,
+    zoomOut,
+    flushPending,
+    openFind,
+    diskChanges,
+  ])
 
   // pinch / ctrl+wheel over the stage chrome around the frame; wheel inside the frame arrives as gx:zoom
   useEffect(() => {
@@ -1926,11 +2014,13 @@ export default function App() {
 
   const statusText = useMemo(() => {
     if (saveState === 'saving') return t('saving')
-    if (saveState === 'failed') return t('saveFailedStatus')
+    if (saveState === 'failed') {
+      return saveRefused ? SAVE_REFUSED_LABELS[lang] : t('saveFailedStatus')
+    }
     if (dirty) return t('unsaved')
     if (saveState === 'saved') return t('savedOk')
     return ''
-  }, [saveState, dirty, t])
+  }, [saveState, saveRefused, dirty, lang, t])
 
   const findStrings = useMemo<FindPanelStrings>(
     () => ({
@@ -1991,7 +2081,7 @@ export default function App() {
       <Ribbon
         disabled={status !== 'ready'}
         dirty={dirty}
-        onSave={() => void doSave('save')}
+        onSave={() => void saveByUser('save')}
         onSaveAs={() => void doSave('saveAs')}
         onExport={
           platform() === 'web' && cap('exportHtml') ? () => void runExport('html') : undefined
@@ -2057,6 +2147,7 @@ export default function App() {
               deps={aiDeps}
               filePath={path}
               preset={aiPreset}
+              handed={aiHanded}
               editQueue={editQueue}
               onQueueEditInstruction={queueUpdate}
               onQueueRemove={queueRemove}
@@ -2134,6 +2225,7 @@ export default function App() {
                   onMessage={onInspectorMessage}
                   onLoad={onPreviewLoad}
                   draft={draftHtml}
+                  onDraftFindKey={findFromPreview}
                 />
                 {canvasMode === 'present' && (
                   <button
@@ -2314,14 +2406,17 @@ export default function App() {
           mode={askMode}
           initialText={
             askMode.kind === 'edit'
-              ? editQueue.find((q) => q.qid === askMode.qid)?.instruction
-              : undefined
+              ? (editQueue.find((q) => q.qid === askMode.qid)?.instruction ?? '')
+              : askDraftRef.current
           }
+          onDraft={(draft) => {
+            askDraftRef.current = draft
+          }}
           getAnchorRect={getAskAnchorRect}
           onSubmit={(instruction) =>
             askMode.kind === 'edit' ? queueUpdate(askMode.qid, instruction) : queueAdd(instruction)
           }
-          onCancel={() => setAskMode(null)}
+          onClose={() => setAskMode(null)}
           onSendNow={askSendNow}
           onRemove={() => askMode.kind === 'edit' && queueRemove(askMode.qid)}
           queueFull={editQueue.length >= EDIT_QUEUE_MAX}

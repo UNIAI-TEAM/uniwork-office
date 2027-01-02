@@ -3,6 +3,7 @@ import {
   notifyUniworkUserSave,
   setUniworkUserSaveHook,
   uniworkIsBound,
+  uniworkDocOrg,
   uniworkIsLocked,
   uniworkIsReadOnly,
   uniworkRefusesOpen,
@@ -1596,6 +1597,10 @@ export function sheetsFileRenamed(wc: WebContents, oldPath: string, newPath: str
       renamed = withoutUnsavedNew(renamed)
       adoptedByUniwork = true
     }
+    // a saved local workbook moved into UniWork while open: its renderer has to hear it too
+    if (session.path === oldPath && uniworkIsBound(newPath) && !uniworkIsBound(oldPath)) {
+      adoptedByUniwork = true
+    }
     entry.sessions.set(id, renamed)
     matched = true
   }
@@ -2453,7 +2458,11 @@ export function registerSheetsIpc(): void {
     const entry = sheetsTabs.get(event.sender.id)
     const session = entry ? displayedSession(entry) : undefined
     const path = session ? sessionDocumentPath(session) : null
-    return { bound: uniworkIsBound(path), readOnly: uniworkIsReadOnly(path) }
+    return {
+      bound: uniworkIsBound(path),
+      readOnly: uniworkIsReadOnly(path),
+      ...uniworkDocOrg(path),
+    }
   })
 
   // EL-1(b) fix6 (VEL-1): explicit Save on a read-only bound workbook asks the
@@ -2624,6 +2633,11 @@ export function registerSheetsIpc(): void {
       const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
       throw new Error(`Unsupported workbook: ${ext}`)
     }
+    // Password first, recovery prompt second: the prompt's Restore/Discard
+    // choice is consumed by prepareWorkbookForOpen, so asking for the
+    // password (or rejecting a wrong one) must happen before it runs.
+    // G5-04g: a locked working copy is refused before any byte of it is read.
+    if (uniworkRefusesOpen(path)) return null
     // The workbook replaces the open one, so ask about unsaved edits first. A
     // call with a password is the second one for the same file.
     // Don't Save gives the open workbook up only once the picked one has
@@ -2635,16 +2649,6 @@ export function registerSheetsIpc(): void {
         recoveryToDropOnOpen.set(owner, { picked: path, copies: newWorkbooksWithWork(owner) })
       }
       if (!(await requestSheetsClose(event.sender, dialogParent(event), dontSave))) return null
-    }
-    // Password first, recovery prompt second: the prompt's Restore/Discard
-    // choice is consumed by prepareWorkbookForOpen, so asking for the
-    // password (or rejecting a wrong one) must happen before it runs.
-    // G5-04g: a locked working copy is refused before any byte of it is read.
-    if (uniworkRefusesOpen(path)) return null
-    // The workbook replaces the open one, so ask about unsaved edits first. A
-    // call with a password is the second one for the same file.
-    if (!reopening && password === undefined) {
-      if (!(await requestSheetsClose(event.sender, dialogParent(event)))) return null
     }
     // Retry on a stalled open restarts this pick, not an earlier shell open
     if (picked) rememberOpenedWorkbook(event.sender, path)
@@ -4450,6 +4454,7 @@ export function registerProjectIpc(): void {
         }>
         attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
         scope?: { label: string; text?: string }
+        askedFor?: { account: string; org: string }
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -4469,6 +4474,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.askedFor) msg.askedFor = args.askedFor
 
       getSheetsProjectStore().appendChatMessage(args.projectId, args.chatId, msg)
     },

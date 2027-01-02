@@ -1,3 +1,5 @@
+import type { PictureFileMime } from './picture-files'
+
 export interface OpenFileResult {
   /** A template creates a pathless document; the source must never become its save target. */
   template?: boolean
@@ -49,7 +51,8 @@ export type DecryptOpenResult =
 export interface PickImageResult {
   /** raw image bytes, base64 encoded */
   base64: string
-  mime: 'image/png' | 'image/jpeg' | 'image/gif'
+  /** null: the picked file is no picture (its bytes are not read) */
+  mime: PictureFileMime | null
   name: string
 }
 
@@ -241,6 +244,7 @@ export type MenuCommand =
   | 'insert-equation'
   | 'insert-comment'
   | 'font-dialog'
+  | 'text-effects-dialog'
   | 'paragraph-dialog'
   | 'bold'
   | 'italic'
@@ -436,6 +440,8 @@ export interface DesktopCapabilities {
   autoSaveToDisk?: boolean
   /** every AI entry: panel, ribbon actions, ask popover, context-menu actions */
   ai?: boolean
+  /** web only: the AI dock is the document's Mind; granted by the host beside `ai` */
+  mindDocument?: boolean
   /** AI tool web_search */
   webSearch?: boolean
   /** AI tool image_search */
@@ -542,6 +548,9 @@ export interface PrinterInfo {
   name: string
   displayName: string
 }
+
+/** the longest display payload a copied picture hands the clipboard bridge (a drawing's XML rides in it) */
+export const MAX_COPY_IMAGE_META_CHARS = 256 * 1024
 
 export interface DesktopApi {
   /** platform capability flags; absent on desktop (see DesktopCapabilities) */
@@ -854,6 +863,10 @@ export interface DesktopApi {
     pageHeightTwips: number,
     scale?: number,
   ): Promise<{ ok: boolean; base64?: string; error?: string }>
+  /** Collect the style and layout garbage print jobs leave in this renderer; desktop only */
+  collectPrintGarbage?(): Promise<void>
+  /** What the window shows now, as a JPEG data URL; null when it cannot be taken. Desktop only */
+  captureWindow?(): Promise<string | null>
   /** Merge grouped PDF fragments in order and write to disk (missing outPath opens
    *  the save dialog; a given outPath must come from a previous export dialog) */
   saveMergedPdf(
@@ -877,6 +890,13 @@ export interface DesktopApi {
   saveImageAs(src: string): Promise<{ ok: boolean; path?: string; error?: string }>
   /** Native context menu "View Image" on a chrome surface such as the AI panel */
   onViewImage(handler: (src: string) => void): () => void
+  /** web only: the document's Mind for the file at `path`; resolves null where this frame keeps
+   *  the earlier panel for it */
+  mindHost?(path: string | null): Promise<unknown>
+  /** web only: which file `path` is, whatever it is named now */
+  mindKey?(path: string): string | null
+  /** web only: a Mind turn is at the document; `stop` ends it (the new-version bar asks) */
+  mindRun?(running: boolean, stop?: () => void): void
   /** start a streaming AI call; deltas arrive via onAiStream with the same requestId */
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>
@@ -979,6 +999,8 @@ export interface DesktopApi {
   /** Close guard chose "Save": main process asks the renderer to run the full save flow */
   onCloseSaveRequest(handler: () => void): () => void
   reportCloseSaveResult(ok: boolean): void
+  /** name the steps the native Edit menu's Undo and Redo would take */
+  reportHistoryNames?(names: { undo: string | null; redo: string | null }): void
   /** keep the native View menu's checkbox items in sync with renderer state */
   reportViewMenuState(state: { aiSidebar: boolean; darkCanvas: boolean }): void
   /** web frame only (SIZE-F1): notify the host that the document was refused on open */

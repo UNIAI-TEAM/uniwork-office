@@ -152,6 +152,14 @@ export const de = {
   uhSourceDownloaded: '{name} heruntergeladen',
   uhSourceShowInFolder: 'Im Ordner anzeigen',
   uhSourceDownloadFailed: 'Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es erneut.',
+  uhSourceSave: 'In Ordner speichern',
+  uhSourceSaveDescription:
+    'Erstellt eine Kopie von {name} in Dokumente. Das Original bleibt, wo es ist.',
+  uhSourceSaved: 'Kopie in Dokumente gespeichert.',
+  uhSourcePickerLabel: 'Ordner auswählen',
+  uhSourceSaveFailed:
+    'Die Datei konnte nicht im Ordner gespeichert werden. Versuchen Sie es erneut.',
+  uhSourceNotSaveable: 'Diese Datei kann nicht in Dokumente kopiert werden.',
   uhSourceOpen: 'Öffnen (nur Ansicht)',
   uhSourceOpening: '{name} wird geöffnet…',
   uhSourceOpenFailed: 'Die Datei konnte nicht geöffnet werden. Versuchen Sie es erneut.',

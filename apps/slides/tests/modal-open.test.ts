@@ -45,7 +45,8 @@ const find = createElement(FindReplaceDialog, {
 describe('isModalOpen', () => {
   it('sees a dialog of the editor and the shared one, and not once they are closed', async () => {
     const redact = createElement(RedactDialog, {
-      seed: 'x',
+      selection: 'x',
+      usedLabels: [],
       onSubmit: nothing,
       onCancel: nothing,
     })

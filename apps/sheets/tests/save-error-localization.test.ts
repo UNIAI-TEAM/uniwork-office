@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { localizeSaveError, stripIpcErrorWrapper } from '../src/renderer/save-actions'
 
@@ -40,6 +40,14 @@ describe('localizeSaveError', () => {
       expect(mapped, message).not.toContain('book.xlsx')
       expect(mapped, message).not.toContain('os error')
     }
+  })
+
+  it.each([5, 32, 33])('words the Windows refusal %i without its number', (code) => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
+    const mapped = localizeSaveError(`Access is denied. (os error ${code})`)
+    vi.unstubAllGlobals()
+    expect(mapped).not.toBeNull()
+    expect(mapped).not.toContain('os error')
   })
 
   it('passes unknown messages through as null', () => {

@@ -1,7 +1,15 @@
 import { opaqueMarkupEnd, xmlTagEnd } from './xml-boundaries'
 import { scanBody } from './scan'
 import { pictureLinkToken, resolvePictureLinkTokens, withPictureLink } from './link-fields'
+import {
+  hasPictureHyperlinkToken,
+  pictureLinkScope,
+  resolvePictureHyperlinkTokens,
+  setPictureHyperlink,
+  type PictureHyperlink,
+} from './picture-hyperlink'
 import { bindUnboundPrefixes, rootNamespaces } from './xml-namespaces'
+import { maxDrawingId, regroupDrawings, type DrawingGroup } from './group-drawings'
 import JSZip from 'jszip'
 import {
   applyRevisionResolutions,
@@ -16,15 +24,26 @@ import {
   applyImageWrap,
   buildAnchoredTextboxParagraphXml,
   type AnchoredTextboxOptions,
+  setAnchorWrapDistances,
   generateParagraphXml,
   inlineRunsXml,
   mergePPrFormat,
   splitXmlChildren,
   inlinePictureDrawingXml,
+  NEW_PICTURE_SVG_SUFFIX,
   NEW_PICTURE_TOKEN_PREFIX,
   patchTableCellTexts,
+  svgBlipExt,
   type CellParaPatch,
 } from './generate'
+import { hfHeldParagraphs, hfWithHeld, type HfHeldContent } from './hf-held-content'
+import {
+  hfMarkedPlaces,
+  hfPlaceBytes,
+  hfPlacedContent,
+  hfReadMarks,
+  isHfProtectedPara,
+} from './hf-source'
 import {
   NOTE_CONTENT_TYPE,
   NOTE_PART_PATH,
@@ -43,15 +62,7 @@ import { resolveRelationshipTargetPath } from './parse-package'
 import { installThemeResources } from './theme-resources'
 import { applyThemeFormat } from './theme'
 import { hfFieldsEditable } from './parse-props'
-import { hfHeldParagraphs, hfWithHeld, type HfHeldContent } from './hf-held-content'
-import {
-  HF_BLOCK_NAMES,
-  hfMarkedPlaces,
-  hfPlaceBytes,
-  hfPlacedContent,
-  hfReadMarks,
-  isHfProtectedPara,
-} from './hf-source'
+import { HF_BLOCK_NAMES } from './hf-source'
 import {
   applyRemoveParts,
   planRemoveParts,
@@ -61,6 +72,7 @@ import {
 import {
   assertZipWithinLimits,
   HF_DRAWING_RE,
+  hfHyperlinkPictureFrag,
   hfPartPlaces,
   hfSinglePictureFrag,
   resolveMainDocumentPath,
@@ -129,19 +141,21 @@ import type {
   StyleInfo,
   ThemeColors,
   ThemeFonts,
+  DrawingGrid,
 } from './types'
 import { PAGE_MARK, SECTION_PAGES_MARK, TOTAL_PAGES_MARK } from './types'
 import { patchParagraphTexts } from './text-patch'
 import { balanceFieldChars } from './field-balance'
 import {
-  builtInHeadingStyleUpsert,
   builtInHfStyleUpsert,
+  NEW_STYLES_XML,
   mergeDefaultFontsXml,
   dropStyleRefsXml,
   applyStyleUpserts,
   type DefaultFonts,
   type StyleUpsert,
 } from './style-upsert'
+import { builtInHeadingStyleUpsert } from './builtin-quick-styles'
 import {
   WATERMARK_NS,
   isPictureWatermark,
@@ -491,7 +505,10 @@ export type SaveBlock = (
       kind: 'xml'
       xml: string
       docxIndex?: number
-      replaceImage?: { base64: string; mime: NewImage['mime'] }
+      /** svgBase64: the new bytes as an SVG, written beside the bitmap */
+      replaceImage?: { base64: string; mime: NewImage['mime']; svgBase64?: string }
+      /** the block's own bytes with text edited: its inline content controls are still in it */
+      keptBytes?: true
     }
   /** a new inline image; bytes become word/media/... + relationship */
   | { kind: 'image'; image: NewImage }
@@ -532,7 +549,7 @@ export interface SaveOptions {
   pageCount?: number
   /** bytes of pictures the editor placed inside existing paragraphs (table cells),
    *  keyed by the placeholder token their drawing XML carries (NEW_PICTURE_TOKEN_PREFIX) */
-  newPictures?: Record<string, { base64: string; mime: NewImage['mime'] }>
+  newPictures?: Record<string, { base64: string; mime: NewImage['mime']; svgBase64?: string }>
   /** Zotero document preferences; written as Word-compatible 255-character custom-property chunks */
   zoteroDocumentData?: string
   /** replace the trailing w:sectPr with this XML before the field-level options below apply (headless editors that keep the sectPr itself) */
@@ -589,6 +606,8 @@ export interface SaveOptions {
   evenAndOddHeaders?: boolean
   /** mirrored facing pages: set/remove settings.xml w:mirrorMargins */
   mirrorMargins?: boolean
+  /** settings.xml w:drawingGrid* / w:display*DrawingGridEvery; absent fields lose their element */
+  drawingGrid?: DrawingGrid
   /** Track Changes left on at save time: set/remove settings.xml w:trackRevisions */
   trackRevisions?: boolean
   /**
@@ -667,6 +686,14 @@ export interface SaveOptions {
    * passing [] removes all our ink. undefined = keep whatever is in the file.
    */
   inks?: NewInkImage[]
+  /**
+   * Drawings to save as one group each. A member's `block` indexes the body
+   * blocks passed in; a group whose members cannot be merged is left as
+   * separate drawings.
+   */
+  groups?: DrawingGroup[]
+  /** blocks that stand for drawings of the paragraph before them: saved inside that paragraph */
+  carried?: number[]
   /** full bibliography source list; regenerates the b:Sources customXml part */
   sources?: SourceInfo[]
   /** theme font pair; patches (or creates) word/theme/theme1.xml */
@@ -757,6 +784,12 @@ function replaceAbstractNumLevel(
     body = body.slice(0, insertAt) + lvlXml + body.slice(insertAt)
   }
   return xml.replace(abs[0], () => body)
+}
+
+const MEDIA_CONTENT_TYPE: Record<string, string> = {
+  png: 'image/png',
+  gif: 'image/gif',
+  svg: 'image/svg+xml',
 }
 
 const IMAGE_EXT: Record<NewImage['mime'], string> = {
@@ -938,11 +971,14 @@ export async function saveDocx(
     options.titlePg === undefined &&
     (options.sectionHf === undefined || options.sectionHf.length === 0) &&
     (options.sectionHfUnlink === undefined || options.sectionHfUnlink.length === 0) &&
+    (options.groups === undefined || options.groups.length === 0) &&
+    (options.carried === undefined || options.carried.length === 0) &&
     options.numbering === undefined &&
     options.defaultFonts === undefined &&
     (options.styleUpserts === undefined || options.styleUpserts.length === 0) &&
     options.evenAndOddHeaders === undefined &&
     options.mirrorMargins === undefined &&
+    options.drawingGrid === undefined &&
     options.trackRevisions === undefined &&
     options.comments === undefined &&
     options.protection === undefined &&
@@ -1027,6 +1063,23 @@ export async function saveDocx(
     newRels.push({ rId, type: HYPERLINK_REL_TYPE, target: href, external: true })
     return rId
   }
+  /** a picture linked to a file names it through an external relationship */
+  const linkImageFile = (target: string): string => {
+    const rId = `rId${nextRelNum++}`
+    newRels.push({ rId, type: IMAGE_REL_TYPE, target, external: true })
+    return rId
+  }
+  /** a picture's hyperlink: an address is an external target, `#name` a place in this document */
+  const relatePictureHyperlink = (href: string): string => {
+    if (!href.startsWith('#')) return allocateHyperlinkRel(href)
+    const existing = newRels.find(
+      (r) => !r.external && r.type === HYPERLINK_REL_TYPE && r.target === href,
+    )
+    if (existing) return existing.rId
+    const rId = `rId${nextRelNum++}`
+    newRels.push({ rId, type: HYPERLINK_REL_TYPE, target: href, external: false })
+    return rId
+  }
 
   // A heading the editor made in a document whose styles.xml has no heading
   // style for that level (converter output, lean generators) would otherwise
@@ -1035,9 +1088,18 @@ export async function saveDocx(
   // empty for a level the document does not define. Create Word's built-in
   // definition for each such level so the paragraph carries it.
   const headingStyleIds = new Map(parsed.headingStyleIds)
+  // one defined in this session is the document's own, not a missing one
+  for (const { styleId, remove } of options.styleUpserts ?? []) {
+    const level = Number(/^Heading([1-9])$/.exec(styleId)?.[1])
+    if (level && !remove && !headingStyleIds.has(level)) headingStyleIds.set(level, styleId)
+  }
   const headingUpserts: StyleUpsert[] = []
   for (const level of missingHeadingLevels(finalBlocks, headingStyleIds)) {
-    const up = builtInHeadingStyleUpsert(level, defaultParagraphStyleId(parsed.styles))
+    const up = builtInHeadingStyleUpsert(
+      level,
+      defaultParagraphStyleId(parsed.styles),
+      !!(parsed.themeFonts ?? options.themeFonts),
+    )
     headingUpserts.push(up)
     headingStyleIds.set(level, up.styleId)
   }
@@ -1119,8 +1181,36 @@ export async function saveDocx(
     }
     return rId
   }
+  const svgPathByContent = new Map<string, string>()
+  const landSvg = (svgBase64: string): string => {
+    let mediaPath = svgPathByContent.get(svgBase64)
+    if (mediaPath === undefined) {
+      mediaPath = `word/media/aidocs${imageSeq++}.svg`
+      newMedia.push({ path: mediaPath, base64: svgBase64 })
+      usedExtensions.add('svg')
+      svgPathByContent.set(svgBase64, mediaPath)
+    }
+    return mediaPath
+  }
+  const svgRelByContent = new Map<string, string>()
+  const embedSvg = (svgBase64: string): string => {
+    let rId = svgRelByContent.get(svgBase64)
+    if (rId === undefined) {
+      const mediaPath = landSvg(svgBase64)
+      rId = `rId${nextRelNum++}`
+      newRels.push({
+        rId,
+        type: IMAGE_REL_TYPE,
+        target: mediaPath.replace(/^word\//, ''),
+        external: false,
+      })
+      svgRelByContent.set(svgBase64, rId)
+    }
+    return rId
+  }
   const embedImage = (image: NewImage): string => {
     const rId = embedImageMedia(image)
+    const svgRId = image.svgBase64 ? embedSvg(image.svgBase64) : undefined
     // dedup means imageSeq does not advance for repeated bytes — docPr ids need their own counter
     const docPrId = DOCPR_ID_BASE + ++docPrSeq
     const ps = image.paraSpacing
@@ -1135,7 +1225,7 @@ export async function saveDocx(
     const spacing = spacingAttrs.length > 0 ? `<w:spacing ${spacingAttrs.join(' ')}/>` : ''
     const jc = image.align && image.align !== 'left' ? `<w:jc w:val="${image.align}"/>` : ''
     const pPr = spacing || jc ? `<w:pPr>${spacing}${jc}</w:pPr>` : ''
-    const drawing = inlinePictureDrawingXml({ ...image, rId, docPrId })
+    const drawing = inlinePictureDrawingXml({ ...image, rId, svgRId, docPrId })
     const xml = `<w:p>${pPr}<w:r>${drawing}</w:r></w:p>`
     // posH/posV are the margin-relative align pair (Word position presets);
     // applyImageWrap itself prefers posOffset when both are set, mirroring the
@@ -1144,9 +1234,9 @@ export async function saveDocx(
       image.posOffsetEmu === undefined && image.posH && image.posV
         ? { h: image.posH, v: image.posV }
         : undefined
-    return image.wrap
-      ? applyImageWrap(xml, image.wrap, image.posOffsetEmu, marginAlign, image.zOrder)
-      : xml
+    if (!image.wrap) return xml
+    const anchored = applyImageWrap(xml, image.wrap, image.posOffsetEmu, marginAlign, image.zOrder)
+    return image.wrapDistEmu ? setAnchorWrapDistances(anchored, image.wrapDistEmu) : anchored
   }
   /** Pictures the editor inserted into existing paragraphs (table cells) carry
    *  a placeholder token for r:embed and the docPr id; land their bytes and
@@ -1163,20 +1253,30 @@ export async function saveDocx(
       }
       return id
     }
-    return xml.replace(
-      new RegExp(`(r:embed|id|name)="(Picture )?(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`, 'g'),
-      (whole, attr: string, prefix: string | undefined, token: string) => {
-        const picture = pictures[token]
-        if (!picture) return whole
-        if (attr === 'r:embed') return `r:embed="${embedImageMedia(picture)}"`
-        return `${attr}="${prefix ?? ''}${docPrIdOf(token)}"`
-      },
-    )
+    return xml
+      .replace(
+        new RegExp(`r:embed="(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)${NEW_PICTURE_SVG_SUFFIX}"`, 'g'),
+        (whole, token: string) => {
+          const svg = pictures[token]?.svgBase64
+          return svg ? `r:embed="${embedSvg(svg)}"` : whole
+        },
+      )
+      .replace(
+        new RegExp(`(r:embed|id|name)="(Picture )?(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`, 'g'),
+        (whole, attr: string, prefix: string | undefined, token: string) => {
+          const picture = pictures[token]
+          if (!picture) return whole
+          if (attr === 'r:embed') return `r:embed="${embedImageMedia(picture)}"`
+          return `${attr}="${prefix ?? ''}${docPrIdOf(token)}"`
+        },
+      )
   }
   const newPictureDocPrIds = new Map<string, number>()
   /** the pictures' runs collected into the first picture's holder paragraph */
   const embedImages = (images: NewImage[]): string => {
-    const paras = images.map(embedImage)
+    const paras = images.map((image) =>
+      image.hyperlink ? setPictureHyperlink(embedImage(image), image.hyperlink) : embedImage(image),
+    )
     if (paras.length <= 1) return paras[0] ?? ''
     const runOf = (para: string) => para.slice(para.indexOf('<w:r>'), para.lastIndexOf('</w:p>'))
     const first = paras[0]
@@ -1472,7 +1572,8 @@ export async function saveDocx(
       ...hfPictureLinkBytes(hf),
     }
     const linked = xml.includes('r:link="aidocs-link:')
-    if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX)) return xml
+    if (!linked && !xml.includes(NEW_PICTURE_TOKEN_PREFIX) && !hasPictureHyperlinkToken(xml))
+      return xml
     const relsPath = partPath.replace(/([^/]+)$/, '_rels/$1.rels')
     let relsXml =
       hfRelsOut.get(relsPath) ??
@@ -1506,7 +1607,27 @@ export async function saveDocx(
       }
       return rId
     })
-    const out = withLinks.replace(
+    // a picture that leads somewhere names the place through a relationship of this part too
+    const withClicks = resolvePictureHyperlinkTokens(withLinks, (href) => {
+      const key = `hlink:${href}`
+      let rId = rIds.get(key)
+      if (rId === undefined) {
+        rId = nextFreeRelId(relsXml)
+        const mode = href.startsWith('#') ? '' : ' TargetMode="External"'
+        const rel = `<Relationship Id="${rId}" Type="${HYPERLINK_REL_TYPE}" Target="${escapeXmlAttr(href)}"${mode}/></Relationships>`
+        relsXml = relsXml.replace('</Relationships>', () => rel)
+        rIds.set(key, rId)
+      }
+      return rId
+    })
+    const withSvg = withClicks.replace(
+      new RegExp(`r:embed="(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)${NEW_PICTURE_SVG_SUFFIX}"`, 'g'),
+      (whole, token: string) => {
+        const svg = pictures[token]?.svgBase64
+        return svg ? `r:embed="${relate(token + NEW_PICTURE_SVG_SUFFIX, landSvg(svg))}"` : whole
+      },
+    )
+    const out = withSvg.replace(
       new RegExp(`(r:embed|id|name)="(Picture )?(${NEW_PICTURE_TOKEN_PREFIX}[0-9]+)"`, 'g'),
       (whole, attr: string, prefix: string | undefined, token: string) => {
         const picture = pictures[token]
@@ -1535,8 +1656,14 @@ export async function saveDocx(
       originalXml && hf.pictureEdits
         ? patchHfPicturesXml(originalXml, hf.pictureEdits)
         : originalXml
-    const base = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
+    const linked = moved && hf.pictureLinks ? patchHfPictureLinksXml(moved, hf.pictureLinks) : moved
+    const led =
+      linked && hf.pictureHyperlinks
+        ? patchHfPictureHyperlinksXml(linked, hf.pictureHyperlinks)
+        : linked
+    const base = led
     if (base && (hf.pictureOnly || hf.keepContent)) return base
+    if (base && hf.replaces) return replacedHfPartXml(kind, hf, base, options.pageCount)
     return headerFooterPartXml(kind, hf, undefined, base, options.pageCount, basis)
   }
   const planHeaderFooter = async (
@@ -1779,8 +1906,7 @@ export async function saveDocx(
     const file = zip.file(stylesPath)
     let xml = file
       ? await file.async('string')
-      : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
-        '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:styles>'
+      : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + NEW_STYLES_XML
     xml = applyStyleUpserts(xml, styleUpserts, removedStyleIds)
     stylesXmlOut = options.defaultFonts ? mergeDefaultFontsXml(xml, options.defaultFonts) : xml
   }
@@ -2182,7 +2308,14 @@ export async function saveDocx(
     } else if (fb.kind === 'xml') {
       xml = unwrapSlicesByIndex.size > 0 ? stripUnwrappedShell(fb.xml, fb.docxIndex) : fb.xml
       fbDocxIndex = fb.docxIndex
-      if (fb.replaceImage) xml = retargetImageBlip(xml, embedImageMedia(fb.replaceImage))
+      if (fb.replaceImage) {
+        const { svgBase64, ...bitmap } = fb.replaceImage
+        xml = retargetImageBlip(
+          xml,
+          embedImageMedia(bitmap),
+          svgBase64 ? embedSvg(svgBase64) : undefined,
+        )
+      }
     } else if (fb.kind === 'anchoredTextbox') {
       xml = buildAnchoredTextboxParagraphXml({ ...fb.textbox, id: DOCPR_ID_BASE + ++docPrSeq })
     } else if (fb.kind === 'chart') {
@@ -2191,8 +2324,11 @@ export async function saveDocx(
       xml = embedImages(fb.images)
     } else {
       xml = embedImage(fb.image)
+      if (fb.image.linkTarget) xml = withPictureLink(xml, linkImageFile(fb.image.linkTarget))
+      if (fb.image.hyperlink) xml = setPictureHyperlink(xml, fb.image.hyperlink)
     }
-    xml = resolveNewPictures(xml)
+    xml = resolvePictureLinkTokens(resolveNewPictures(xml), linkImageFile)
+    xml = resolvePictureHyperlinkTokens(xml, relatePictureHyperlink)
     // Inject newly created per-section header/footer references into the section's sectPr
     // (the reference must be the first sectPr child)
     const refTags = fbDocxIndex !== undefined ? sectionRefTags.get(fbDocxIndex) : undefined
@@ -2271,7 +2407,9 @@ export async function saveDocx(
         part: parts.length,
         docxIndex: fbDocxIndex,
         // a paragraph patched in place still has its controls
-        keptBytes: fb.kind === 'generated' && !!fb.block.rawParagraph,
+        keptBytes:
+          (fb.kind === 'generated' && !!fb.block.rawParagraph) ||
+          (fb.kind === 'xml' && !!fb.keptBytes),
       })
     parts.push(xml)
   }
@@ -2280,6 +2418,17 @@ export async function saveDocx(
   if (hasContentControls) {
     const rebuilt = placed.filter((p) => !p.keptBytes)
     restoreLostInlineControls(parts, rebuilt, elements, documentXml)
+  }
+  if (options.groups?.length || options.carried?.length) {
+    const lead = detachedOpaque.length
+    const at = <T extends { block: number }>(item: T): T => ({ ...item, block: item.block + lead })
+    const regrouped = regroupDrawings(
+      parts,
+      (options.groups ?? []).map((group) => ({ members: group.members.map(at) })),
+      (options.carried ?? []).map((block) => block + lead),
+      Math.max(maxDrawingId(documentXml), maxDrawingId(parts.join(''))) + 1,
+    )
+    parts.splice(0, parts.length, ...regrouped)
   }
   const withSectionEdits = (sectPr: string, docxIndex: number): string => {
     let xml = sectPr
@@ -2426,6 +2575,13 @@ export async function saveDocx(
 
   // editor-generated formulas need the math namespace on the document root;
   // docx produced by non-Word generators may not declare it
+  // text effects set in the editor are Word 2010 markup: the root has to declare it
+  if (newDocumentXml.includes('<w14:') && !/<w:document[^>]*xmlns:w14=/.test(newDocumentXml)) {
+    newDocumentXml = newDocumentXml.replace(
+      /<w:document /,
+      '<w:document xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" ',
+    )
+  }
   if (newDocumentXml.includes('<m:') && !/<w:document[^>]*xmlns:m=/.test(newDocumentXml)) {
     newDocumentXml = newDocumentXml.replace(
       /<w:document /,
@@ -2523,6 +2679,7 @@ export async function saveDocx(
     options.removePersonalInfo !== undefined ||
     options.evenAndOddHeaders !== undefined ||
     options.mirrorMargins !== undefined ||
+    options.drawingGrid !== undefined ||
     options.trackRevisions !== undefined
   ) {
     const file = zip.file(settingsPath)
@@ -2569,6 +2726,20 @@ export async function saveDocx(
     }
     if (options.mirrorMargins !== undefined) {
       xml = applySettingsFlag(xml, 'w:mirrorMargins', options.mirrorMargins)
+      touched = true
+    }
+    if (options.drawingGrid !== undefined) {
+      const grid = options.drawingGrid
+      for (const [name, val] of [
+        ['drawingGridHorizontalSpacing', grid.horizontalSpacing],
+        ['drawingGridVerticalSpacing', grid.verticalSpacing],
+        ['displayHorizontalDrawingGridEvery', grid.displayHorizontalEvery],
+        ['displayVerticalDrawingGridEvery', grid.displayVerticalEvery],
+        ['drawingGridHorizontalOrigin', grid.horizontalOrigin],
+        ['drawingGridVerticalOrigin', grid.verticalOrigin],
+      ] as const)
+        xml = applySettingsVal(xml, name, val === undefined ? null : Math.round(val))
+      xml = applySettingsFlag(xml, 'w:doNotUseMarginsForDrawingGridOrigin', grid.ownOrigin === true)
       touched = true
     }
     if (options.trackRevisions !== undefined) {
@@ -2619,7 +2790,7 @@ export async function saveDocx(
       }
       for (const ext of usedExtensions) {
         if (!new RegExp(`Extension="${ext}"`).test(contentTypesXml)) {
-          const mime = ext === 'png' ? 'image/png' : ext === 'gif' ? 'image/gif' : 'image/jpeg'
+          const mime = MEDIA_CONTENT_TYPE[ext] ?? 'image/jpeg'
           contentTypesXml = contentTypesXml.replace(
             '</Types>',
             `<Default Extension="${ext}" ContentType="${mime}"/></Types>`,
@@ -2987,6 +3158,31 @@ function patchHfPictureLinksXml(partXml: string, links: Record<number, HfPicture
     const out = link.bytes ? retargetImageBlip(frag, hfLinkBytesToken(ordinal)) : frag
     return withPictureLink(out, link.target === null ? null : pictureLinkToken(link.target))
   })
+}
+
+/**
+ * Where pictures of a header/footer part lead from now on, written into the
+ * part: each <w:drawing> (by its ordinal, HfImage.hlinkDrawing) takes the link
+ * on its wp:docPr, as a placeholder the save turns into a relationship of the
+ * part, or loses it; a <w:hyperlink> around a picture alone in its paragraph
+ * follows. Every other byte of the part is kept.
+ */
+export function patchHfPictureHyperlinksXml(
+  partXml: string,
+  links: Record<number, PictureHyperlink | null>,
+): string {
+  const edits: Array<{ from: number; to: number; xml: string }> = []
+  let ordinal = -1
+  for (const m of partXml.matchAll(HF_DRAWING_RE)) {
+    ordinal++
+    const link = links[ordinal]
+    if (link === undefined || !hfHyperlinkPictureFrag(m[0])) continue
+    const { from, to } = pictureLinkScope(partXml, m.index, m[0])
+    edits.push({ from, to, xml: setPictureHyperlink(partXml.slice(from, to), link) })
+  }
+  let out = partXml
+  for (const edit of edits.reverse()) out = out.slice(0, edit.from) + edit.xml + out.slice(edit.to)
+  return out
 }
 
 interface HfBasis {
@@ -3440,6 +3636,24 @@ function headerFooterPartXml(
     }
   }
   return hfNewPartXml(root, body)
+}
+
+/** the part written anew, with the watermark it carried: a gallery pick leaves that alone */
+function replacedHfPartXml(
+  kind: 'header' | 'footer',
+  hf: HeaderFooter,
+  originalXml: string,
+  pageCount: number | undefined,
+): string {
+  const fresh = headerFooterPartXml(kind, hf, undefined, null, pageCount)
+  const was = hfInnerSpan(originalXml)
+  const now = hfInnerSpan(fresh)
+  if (!was || !now) return fresh
+  const marks = splitXmlChildren(originalXml.slice(was[0], was[1])).filter(isWatermarkChild)
+  if (marks.length === 0) return fresh
+  // the watermark's bytes need the namespaces of the root they were read under
+  const kept = marks.map((child) => child.xml).join('')
+  return `${originalXml.slice(0, was[0])}${kept}${fresh.slice(now[0], now[1])}${originalXml.slice(was[1])}`
 }
 
 function hfNewPartXml(root: string, body: string): string {
@@ -3906,6 +4120,13 @@ function applySettingsFlag(xml: string, tag: string, on: boolean): string {
   return insertSettingsChild(out, tag.slice(tag.indexOf(':') + 1), `<${tag}/>`)
 }
 
+/** set (or with null remove) a w:val settings element at its CT_Settings position */
+function applySettingsVal(xml: string, localName: string, val: number | null): string {
+  const tag = `w:${localName}`
+  const out = xml.replace(new RegExp(`<${tag}(?=[\\s/>])[^>]*>(?:<\\/${tag}>)?`), '')
+  return val === null ? out : insertSettingsChild(out, localName, `<${tag} w:val="${val}"/>`)
+}
+
 /** set or remove <w:evenAndOddHeaders/> at its CT_Settings position */
 function applyEvenAndOddHeaders(xml: string, on: boolean): string {
   const out = xml.replace(/<w:evenAndOddHeaders(?=[\s/>])[^>]*>(?:<\/w:evenAndOddHeaders>)?/, '')
@@ -4102,13 +4323,15 @@ function nextDocPrSeq(zip: JSZip, documentXml: string): number {
   return Math.max(nextImageSeq(zip), maxDocPrId(documentXml) - DOCPR_ID_BASE)
 }
 
+const SVG_BLIP_EMBED = /(<\w+:svgBlip\b[^>]*r:embed=")[^"]*(")/
+
 /**
  * Re-point a drawing paragraph's first <a:blip> at a new image relationship
  * (external r:link becomes embedded) and drop a stale <a:srcRect> crop — the
  * editor shows the full image, so a Word-authored crop window applied to the
  * swapped bytes would show an arbitrary region.
  */
-export function retargetImageBlip(xml: string, rId: string): string {
+export function retargetImageBlip(xml: string, rId: string, svgRId?: string): string {
   const blip = /<a:blip\b[^>]*\/?>/.exec(xml)
   if (!blip) return xml
   let tag = blip[0]
@@ -4118,14 +4341,30 @@ export function retargetImageBlip(xml: string, rId: string): string {
     tag = tag.replace(/r:embed="[^"]*"/, `r:embed="${rId}"`).replace(/\s+r:link="[^"]*"/, '')
   else if (/r:link="/.test(tag)) tag = tag.replace(/r:link="[^"]*"/, `r:embed="${rId}"`)
   else tag = tag.replace(/<a:blip\b/, `<a:blip r:embed="${rId}"`)
+  const out = (xml.slice(0, blip.index) + tag + xml.slice(blip.index + blip[0].length))
+    .replace(/<a:srcRect\b[^>]*?(?:\/>|>\s*<\/a:srcRect>)/, '')
+    // A non-default fill window would clip the swapped bytes the same way a
+    // crop would — reset it (the editor clears its imageFillRect in step)
+    .replace(/<a:fillRect\b[^>]+\/>/, '<a:fillRect/>')
+  if (svgRId) {
+    if (SVG_BLIP_EMBED.test(out)) return out.replace(SVG_BLIP_EMBED, `$1${svgRId}$2`)
+    // a bitmap picture that now is drawn from a vector: the blip gains the extension
+    const at = out.indexOf(tag, blip.index)
+    const after = at + tag.length
+    if (tag.endsWith('/>'))
+      return `${out.slice(0, after - 2)}><a:extLst>${svgBlipExt(svgRId)}</a:extLst></a:blip>${out.slice(after)}`
+    const close = out.indexOf('</a:blip>', after)
+    if (close < 0) return out
+    const inner = out.slice(after, close)
+    const list = inner.lastIndexOf('</a:extLst>')
+    return list >= 0
+      ? out.slice(0, after + list) + svgBlipExt(svgRId) + out.slice(after + list)
+      : `${out.slice(0, close)}<a:extLst>${svgBlipExt(svgRId)}</a:extLst>${out.slice(close)}`
+  }
   return (
-    (xml.slice(0, blip.index) + tag + xml.slice(blip.index + blip[0].length))
-      .replace(/<a:srcRect\b[^>]*\/>/, '')
-      // A non-default fill window would clip the swapped bytes the same way a
-      // crop would — reset it (the editor clears its imageFillRect in step)
-      .replace(/<a:fillRect\b[^>]+\/>/, '<a:fillRect/>')
-      // The replacement is always raster and Word prefers a leftover Office-2016
-      // <asvg:svgBlip> extension over the retargeted r:embed — drop the extension
+    out
+      // A raster replacement: Word prefers a leftover Office-2016 <asvg:svgBlip>
+      // extension over the retargeted r:embed — drop the extension
       .replace(/<a:ext\b[^>]*>\s*<\w+:svgBlip\b[\s\S]*?<\/a:ext>/, '')
       .replace(/<a:extLst>\s*<\/a:extLst>/, '')
   )

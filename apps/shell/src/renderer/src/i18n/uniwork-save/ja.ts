@@ -30,6 +30,8 @@ export const ja = {
     '「{title}」（ID {id}）を作成しましたが、このタブに関連付けられませんでした。ドキュメントはごみ箱に移動したため、復元できます。',
   usErrOrphaned:
     'UniWork に「{title}」（ID {id}）を作成しましたが、このタブに関連付けられず、ごみ箱にも移動できませんでした。UniWork でそのドキュメントを削除するか使用してください。',
+  usErrMadeEarlier:
+    '以前の保存で、このドキュメントは UniWork に作成済みです。UniWork から開くか、別の名前で保存して新しく作成してください。',
   usErrAlreadyBound:
     'このタブはすでに UniWork のドキュメントに関連付けられています。通常どおり保存してください。',
   usErrNotFound:

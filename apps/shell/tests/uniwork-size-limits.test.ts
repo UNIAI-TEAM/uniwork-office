@@ -77,6 +77,7 @@ import { en as enDocs } from '../src/renderer/src/i18n/uniwork-documents/en'
 import { zh as zhDocs } from '../src/renderer/src/i18n/uniwork-documents/zh'
 import { vi as syncVi } from '../src/renderer/src/i18n/sync/vi'
 import { en as syncEn } from '../src/renderer/src/i18n/sync/en'
+import { asPressed } from './uniwork-docs-owner-fixture'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -389,6 +390,7 @@ describe('SIZE-F1 desktop document size limits', () => {
           pushLaunch: () => undefined,
           reveal: () => undefined,
         })
+        asPressed(service)
 
         // 1. Session boot via noteSessionIdentity triggers a refresh
         service.noteSessionIdentity()
@@ -495,36 +497,42 @@ describe('SIZE-F1 desktop document size limits', () => {
     const MAX = MB_BYTES
 
     function uploadService(requests: string[]) {
-      return new UniworkDocsService({
-        userDataDir: dir,
-        profile: () => ({
-          deploymentId: 'default',
-          apiOrigin: 'https://uniwork.example',
-          clientId: 'uniwork-office',
-          channel: 'stable',
+      return asPressed(
+        new UniworkDocsService({
+          userDataDir: dir,
+          profile: () => ({
+            deploymentId: 'default',
+            apiOrigin: 'https://uniwork.example',
+            clientId: 'uniwork-office',
+            channel: 'stable',
+          }),
+          channel: () => 'stable',
+          applyProfile: async () => 'unchanged',
+          identity: () => ({
+            accountId: 'acc_1',
+            deviceSessionId: 'dev_1',
+            deploymentId: 'default',
+          }),
+          selectedOrg: () => ({ id: ORG_ID, slug: 'acme' }),
+          authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),
+          limits: () => parseDocumentLimits({ upload_max_bytes: MAX, save_warn_ratio: 0.9 }),
+          // the server refuses every request: what the two cases below pin is
+          // whether the bytes were read and the POST was attempted at all
+          fetch: (async (url: string) => {
+            requests.push(url)
+            return new Response('{}', { status: 404 })
+          }) as unknown as FetchLike,
+          openPath: () => true,
+          isPathOpen: () => false,
+          requestModuleSave: () => false,
+          reloadPath: () => undefined,
+          activePath: () => undefined,
+          ui: { chooseUnsavedClose: async () => 'cancel' },
+          pushStatus: () => undefined,
+          pushLaunch: () => undefined,
+          reveal: () => undefined,
         }),
-        channel: () => 'stable',
-        applyProfile: async () => 'unchanged',
-        identity: () => ({ accountId: 'acc_1', deviceSessionId: 'dev_1', deploymentId: 'default' }),
-        selectedOrg: () => ({ id: ORG_ID, slug: 'acme' }),
-        authorized: <T>(call: (token: string) => Promise<T>) => call('tok'),
-        limits: () => parseDocumentLimits({ upload_max_bytes: MAX, save_warn_ratio: 0.9 }),
-        // the server refuses every request: what the two cases below pin is
-        // whether the bytes were read and the POST was attempted at all
-        fetch: (async (url: string) => {
-          requests.push(url)
-          return new Response('{}', { status: 404 })
-        }) as unknown as FetchLike,
-        openPath: () => true,
-        isPathOpen: () => false,
-        requestModuleSave: () => false,
-        reloadPath: () => undefined,
-        activePath: () => undefined,
-        ui: { chooseUnsavedClose: async () => 'cancel' },
-        pushStatus: () => undefined,
-        pushLaunch: () => undefined,
-        reveal: () => undefined,
-      })
+      )
     }
 
     it('refuses a pick of max_bytes + 1 before reading it, and sends exactly max_bytes', async () => {
@@ -608,6 +616,7 @@ describe('SIZE-F1 desktop document size limits', () => {
         pushLaunch: () => undefined,
         reveal: () => undefined,
       })
+      asPressed(service)
 
       // (a) an unbound readable file path: refused before reading or calling the picker
       const plainPath = join(dir, 'secret-plain.docx')
@@ -705,6 +714,7 @@ describe('SIZE-F1 desktop document size limits', () => {
         pushLaunch: () => undefined,
         reveal: () => undefined,
       })
+      asPressed(service)
 
       const docDir = service.store.dirFor('default', 'acc_1', DOC_ID)
       const initialBytes = enc('before-picker')

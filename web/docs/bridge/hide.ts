@@ -23,7 +23,7 @@
  * | Recovery / autosave | writeRecoveryCopy, getAutoSaveDefault, onAutoSaveDefaultChanged                              | {ok:false}, {on:false}, disposer    |
  * | Tabs / chrome       | openNewTab, listDocsTabs, focusDocsTab, onTeardown, onChromePressed, respellKick             | void, [], void, disposer, disposer  |
  * | Menu / close guard  | onMenuCommand, onCloseCheck, onCloseSaveRequest, reportCloseCheck, reportCloseSaveResult,    | disposer / void                     |
- * |                     | reportViewMenuState                                                                          |                                     |
+ * |                     | reportViewMenuState, reportHistoryNames                                                      |                                     |
  * | Launch / headless   | consumeNewBlankDoc, consumeAiDocContent, consumeAiPreset, onAiPreset, consumeHeadlessExport, | false / null / disposer / void      |
  * |                     | headlessExportDone, createDocument, convertAltChunkHtml                                      |                                     |
  * | Shell drag-drop     | getPathForFile                                                                               | '' (no OS path in a browser)        |
@@ -80,6 +80,7 @@ export const webCapabilities: WebCapabilities = Object.freeze({
   tabs: false,
   autoSaveToDisk: false,
   ai: false,
+  mindDocument: false,
   webSearch: false,
   imageSearch: false,
   imageGeneration: false,
@@ -179,6 +180,7 @@ export default {
   reportCloseCheck: () => {},
   reportCloseSaveResult: () => {},
   reportViewMenuState: () => {},
+  reportHistoryNames: () => {},
 
   // ---- launch handshakes, headless export, AI create_document --------------
   consumeNewBlankDoc: async () => false,

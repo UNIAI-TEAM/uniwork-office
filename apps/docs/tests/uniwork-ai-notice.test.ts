@@ -80,7 +80,7 @@ describe('UniWork AI notices (docs panel)', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     // every turn runs on UniWork AI: its disclosure is acknowledged for the document first
-    ackUniworkDisclosureInFile('/docs/a.docx')
+    ackUniworkDisclosureInFile()
     act(() =>
       root!.render(
         createElement(LocaleProvider, {

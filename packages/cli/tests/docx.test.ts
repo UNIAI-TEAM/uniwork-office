@@ -1534,7 +1534,8 @@ describe('genoffice docs: comments, revisions, header/footer, images, charts', (
 
     const read = await run(['docs', 'read', path, '--json'])
     const items = read.json().detail.items
-    expect(items[1]).toMatchObject({ type: 'protected', kind: 'image' })
+    // the picture is a character of a paragraph of its own
+    expect(items[1]).toMatchObject({ type: 'paragraph', kind: 'image' })
     expect(items[2]).toMatchObject({
       type: 'protected',
       kind: 'chart',

@@ -135,6 +135,8 @@ export interface MindStreamOptions<S> {
   editor: MindEditorPort<S>
   lang: Lang
   model?: (() => { model: string; effort: string }) | undefined
+  /** taken as a question is asked; answers, right before it is sent, whether it still may go */
+  permit?: (() => () => boolean) | undefined
 }
 
 /**
@@ -478,10 +480,13 @@ export function useMindStream<S>(options: MindStreamOptions<S>): MindStream<S> {
             }
           )
         })
+      const permitted = latest.current.permit?.()
+      const may = permitted ? { permitted } : {}
       begin(question, () =>
         pending
-          ? turn.runPending('', { requestKey: key })
+          ? turn.runPending('', { requestKey: key, ...may })
           : turn.send(question, {
+              ...may,
               requestKey: key,
               fresh: live.current.fresh,
               ...(named ? { prepare: named } : {}),

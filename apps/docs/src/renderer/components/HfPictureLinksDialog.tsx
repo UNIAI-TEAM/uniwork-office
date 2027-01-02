@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HfPictureLink } from '@genoffice/docx-engine'
+import { pickStorablePicture } from '../editor/pick-picture'
 import type { HfPictureLinkRow } from '../hf-sections'
 import { useI18n } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
@@ -40,7 +41,7 @@ export function HfPictureLinksDialog({
     setBusy(true)
     setFailed(false)
     try {
-      const picture = await window.desktop.pickImage()
+      const picture = await pickStorablePicture(() => setFailed(true))
       if (picture && active.current)
         onChange(row, {
           target: source.trim(),

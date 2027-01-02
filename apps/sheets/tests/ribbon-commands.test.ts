@@ -7,6 +7,8 @@ import {
   parseStyleCommand,
   type RibbonCommandContext,
 } from '../src/renderer/ribbon-actions'
+import { inBatchTurn } from '../src/renderer/undo-batch'
+import { t } from '../src/renderer/i18n/locale'
 
 describe('redo-or-repeat', () => {
   it('redoes before considering repeat and keeps plain redo independent of the repeat stack', () => {
@@ -396,5 +398,28 @@ describe('handleRibbonCommand row height and column width (genoffice#3300)', () 
     const { ctx, calls } = harness()
     handleRibbonCommand(ctx, 'col-width:0')
     expect(calls).toEqual(['hide cols 1+2'])
+  })
+
+  it('refuses a size, AutoFit and a table while a change is being made', async () => {
+    const { ctx, calls } = harness()
+    const said: string[] = []
+    ctx.setMessage = (message) => void said.push(message)
+    let over = (): void => {}
+    const change = inBatchTurn(() => new Promise<void>((resolve) => (over = resolve)))
+    const commands = [
+      'row-height:15',
+      'col-width:0',
+      'autofit-row-height',
+      'autofit-col-width',
+      'format-as-table',
+      'format-as-table:TableStyleMedium2',
+    ]
+    for (const command of commands) handleRibbonCommand(ctx, command)
+    await Promise.resolve()
+    over()
+    await change
+
+    expect(calls).toEqual([])
+    expect(said).toEqual(commands.map(() => t('appChangeRunning')))
   })
 })
