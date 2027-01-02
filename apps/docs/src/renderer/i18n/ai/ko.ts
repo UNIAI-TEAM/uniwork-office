@@ -106,6 +106,7 @@ export const ko = {
   aiSidePartHeaderFooter: '머리글과 바닥글',
   aiSidePartStyles: '스타일',
   aiSidePartPageSetup: '페이지 설정',
+  aiSidePartNotes: '각주 및 미주',
   aiSidePartWatermark: '워터마크',
   aiSidePartSep: ', ',
   aiScopeSelected: '{count}개 단락 선택됨',

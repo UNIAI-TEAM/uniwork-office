@@ -142,6 +142,7 @@ import type {
   UiTheme,
   SetEffectsOp,
   SetTextEffectsOp,
+  DeckHistoryState,
 } from '../shared/ipc'
 
 const api: SlidesApi = {
@@ -530,7 +531,7 @@ const api: SlidesApi = {
   deleteComment: (op) => ipcRenderer.invoke('slides:delete-comment', op),
   nativeClipboard: (op) => ipcRenderer.invoke('slides:native-clipboard', op),
   showCharacterViewer: () => ipcRenderer.invoke('slides:show-character-viewer'),
-  beginHistoryBatch: () => ipcRenderer.invoke('slides:history-batch-begin'),
+  beginHistoryBatch: (held?: boolean) => ipcRenderer.invoke('slides:history-batch-begin', held),
   endHistoryBatch: () => ipcRenderer.invoke('slides:history-batch-end'),
   applyEditScript: (op: ApplyEditScriptOp) => ipcRenderer.invoke('slides:apply-edit-script', op),
   applyTxn: (op: ApplyTxnOp) => ipcRenderer.invoke('slides:apply-txn', op),
@@ -615,9 +616,8 @@ const api: SlidesApi = {
     ipcRenderer.on('slides:close-save-request', listener)
     return () => ipcRenderer.removeListener('slides:close-save-request', listener)
   },
-  onHistoryChanged: (handler: (state: { canUndo: boolean; canRedo: boolean }) => void) => {
-    const listener = (_e: IpcRendererEvent, state: { canUndo: boolean; canRedo: boolean }) =>
-      handler(state)
+  onHistoryChanged: (handler: (state: DeckHistoryState) => void) => {
+    const listener = (_e: IpcRendererEvent, state: DeckHistoryState) => handler(state)
     ipcRenderer.on('slides:history-changed', listener)
     return () => ipcRenderer.removeListener('slides:history-changed', listener)
   },

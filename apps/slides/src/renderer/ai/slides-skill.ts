@@ -159,6 +159,11 @@ export interface DeckAccess {
    */
   pictureTools?(): boolean
   /**
+   * live predicate: the host puts a picture given as bytes into the deck, though it fetches none:
+   * insert_web_image and replace_image are then offered for the pictures Mind made
+   */
+  bytePictures?(): boolean
+  /**
    * Cloud single-page generation (gsk slide_generate), used by generate_deck's self-driven
    * pipeline: given the unified style + this page's brief/layout/images, the cloud service
    * writes the HTML and converts it to a one-slide pptx. Returns a marker string that goes
@@ -287,6 +292,18 @@ export interface DeckAccess {
     name: string,
   ): Promise<{ ok: true; base64: string; ext: string } | { ok: false; error: string }>
 }
+
+/** a `data:` picture as the host takes bytes, or null for any other address */
+function dataPicture(url: string): { base64: string; ext: string } | null {
+  const found = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(url)
+  return found ? { ext: found[1] === 'jpeg' ? 'jpg' : found[1]!, base64: found[2]! } : null
+}
+
+/** the page writer takes web addresses alone: a picture given as bytes was left out of the pages */
+const madePictureNote = (input: unknown): string =>
+  JSON.stringify(input).includes('"data:image/')
+    ? ' The pictures you made were not placed by this tool: put each on its page with insert_web_image.'
+    : ''
 
 /** `attachment://<file name>` → decoded file name, or null when not an attachment reference. */
 export function attachmentRefName(url: string): string | null {
@@ -815,7 +832,7 @@ const TOOLS: AgentToolDef[] = [
 
 /** Collect readable text of nodes (including nested group children); returns a list of [sourceId, type, text] */
 /** Find one node by id in the node tree (including groups). */
-function findNodeById(nodes: RenderNode[], id: string): RenderNode | undefined {
+export function findNodeById(nodes: RenderNode[], id: string): RenderNode | undefined {
   for (const n of nodes) {
     if (n.sourceId === id || n.durableId === id) return n
     if (n.type === 'group') {
@@ -1111,8 +1128,14 @@ function picturesOff(access: DeckAccess): boolean {
 /** every tool withheld this request: media tools, plus the UniWork AI set */
 function hiddenTools(access: DeckAccess): Set<string> {
   const hidden = hiddenMediaTools(access)
-  if (picturesOff(access)) for (const n of UNIWORK_AI_HIDDEN_TOOLS) hidden.add(n)
+  for (const n of pictureToolsOff(access)) hidden.add(n)
   return hidden
+}
+
+function pictureToolsOff(access: DeckAccess): readonly string[] {
+  if (!picturesOff(access)) return []
+  if (access.bytePictures?.() !== true) return UNIWORK_AI_HIDDEN_TOOLS
+  return UNIWORK_AI_HIDDEN_TOOLS.filter((n) => n !== 'insert_web_image' && n !== 'replace_image')
 }
 
 /**
@@ -1128,7 +1151,11 @@ const UNIWORK_AI_HIDDEN_TOOLS: readonly string[] = [
   'save_style_template',
 ]
 
-const UNIWORK_TOOLS_OFF_NOTE = `\n\nNote: ${UNIWORK_AI_HIDDEN_TOOLS.join(', ')} are not available here. Do not call or promise those tools.`
+function toolsOffNote(off: readonly string[]): string {
+  if (off.length === 0) return ''
+  const plural = off.length > 1
+  return `\n\nNote: ${off.join(', ')} ${plural ? 'are' : 'is'} not available here. Do not call or promise ${plural ? 'those tools' : 'it'}.`
+}
 
 function mediaToolsOffNote(hidden: Set<string>, noPictures: boolean): string {
   if (hidden.size === 0) return ''
@@ -1188,7 +1215,7 @@ export function createSlidesSkill(access: DeckAccess, conversation?: () => Skill
       return (
         systemPrompt +
         mediaToolsOffNote(hiddenMediaTools(access), picturesOff(access)) +
-        (picturesOff(access) ? UNIWORK_TOOLS_OFF_NOTE : '') +
+        toolsOffNote(pictureToolsOff(access)) +
         (access.readOnly?.() ? VIEW_ONLY_NOTE : '') +
         redact
       )
@@ -1366,16 +1393,18 @@ const OP_LABEL_KEYS: Record<string, string> = {
   addTable: 'aiOpInsertTable',
 }
 
+/** one op in the person's words; undefined for an op without a label of its own */
+export function opLabel(op: unknown): string | undefined {
+  const { op: name, kind } = (op ?? {}) as { op?: unknown; kind?: unknown }
+  if (typeof name !== 'string') return undefined
+  const key = name === 'addElement' && kind === 'textbox' ? 'aiOpNewTextbox' : OP_LABEL_KEYS[name]
+  return key && t(key as Parameters<typeof t>[0])
+}
+
 /** Localized summary for an apply_ops run: the op's label when exactly one op ran, else the count. */
 function applyOpsSummary(ops: unknown[], count: number): string {
-  if (count === 1 && ops.length === 1) {
-    const op = ops[0] as { op?: unknown; kind?: unknown } | null
-    const name = typeof op?.op === 'string' ? op.op : ''
-    const key =
-      name === 'addElement' && op?.kind === 'textbox' ? 'aiOpNewTextbox' : OP_LABEL_KEYS[name]
-    if (key) return t(key as Parameters<typeof t>[0])
-  }
-  return t('aiSumApplyOps', { count })
+  const label = count === 1 && ops.length === 1 ? opLabel(ops[0]) : undefined
+  return label ?? t('aiSumApplyOps', { count })
 }
 
 interface OpPreflight {
@@ -1684,11 +1713,14 @@ async function executeTool(
         if (!resolved.ok) return fail(t('aiFailInsertImage'), resolved.error)
         payload = { base64: resolved.base64, ext: resolved.ext }
       } else {
-        // file:// = a generated image in the local store (the main process only resolves its own files)
-        if (!/^(https?|file):\/\//.test(url)) return fail(t('aiFailInsertImage'), 'Invalid url')
+        // data: = a picture Mind made, its bytes in the address; file:// = a generated image in the
+        // local store (the main process only resolves its own files)
+        const made = access.bytePictures?.() ? dataPicture(url) : null
+        if (!made && !/^(https?|file):\/\//.test(url))
+          return fail(t('aiFailInsertImage'), 'Invalid url')
         const refusal = access.imageUrls?.check(url)
         if (refusal) return fail(t('aiFailInsertImage'), refusal)
-        payload = { url }
+        payload = made ?? { url }
       }
       const r = await window.slidesApi.insertImageUrl({
         slideIndex: idx,
@@ -1739,10 +1771,11 @@ async function executeTool(
         if (!resolved.ok) return fail(t(failKey), resolved.error)
         payload = { base64: resolved.base64, ext: resolved.ext }
       } else {
-        if (!/^(https?|file):\/\//.test(url)) return fail(t(failKey), 'Invalid url')
+        const made = access.bytePictures?.() ? dataPicture(url) : null
+        if (!made && !/^(https?|file):\/\//.test(url)) return fail(t(failKey), 'Invalid url')
         const refusal = access.imageUrls?.check(url)
         if (refusal) return fail(t(failKey), refusal)
-        payload = { url }
+        payload = made ?? { url }
       }
       const updated = await window.slidesApi.replacePictureUrl({
         slideIndex: idx,
@@ -1915,7 +1948,8 @@ async function executeTool(
       return {
         output:
           `Redid page ${idx + 1} in place from the brief (other pages untouched; the user can undo). Fine-tune afterwards with execute_slide_script / set_element_* tools.` +
-          imageFailNote(allImageFails.length ? allImageFails : undefined),
+          imageFailNote(allImageFails.length ? allImageFails : undefined) +
+          madePictureNote(call.input),
         mutated: true,
         summary: t('aiSumRegen', { n: idx + 1 }),
       }
@@ -2158,7 +2192,7 @@ async function executeTool(
           if (!Array.isArray(p.image_queries)) continue
           for (const q of p.image_queries as unknown[]) {
             const s = String(q).trim()
-            if (!s || isUrl(s)) continue
+            if (!s || isUrl(s) || s.startsWith('data:')) continue
             const k = normKw(s)
             if (!seenKw.has(k)) {
               seenKw.add(k)
@@ -2316,7 +2350,7 @@ async function executeTool(
           }
           lastErr = res.error ?? t('aiErrUnknown')
           if (writerRefusalIsFinal(res.code)) {
-            if (res.code === 'run_limit_reached') runLimited = true
+            if (res.code === 'run_limit_reached' || res.code === 'mind_turn_over') runLimited = true
             refusedPages.add(pageIndex)
             break
           }
@@ -2611,7 +2645,13 @@ async function executeTool(
         : ''
       return {
         output:
-          okMsg + failMsg + degradedMsg + cloudNote + imageFailNote(deckImageFails) + progressTail,
+          okMsg +
+          failMsg +
+          degradedMsg +
+          cloudNote +
+          imageFailNote(deckImageFails) +
+          madePictureNote(call.input) +
+          progressTail,
         mutated: true,
         summary: t('aiSumDeckGenerated', { done: landedPages, total }),
       }

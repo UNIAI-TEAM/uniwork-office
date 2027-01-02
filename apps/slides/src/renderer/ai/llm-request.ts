@@ -96,6 +96,9 @@ const FINAL_WRITER_REFUSALS: ReadonlySet<string> = new Set([
   'invalid_request',
   'payload_too_large',
   'unsupported',
+  // a document Mind's turn has no writer call left (or is over); its sign-in is gone
+  'mind_turn_over',
+  'session_revoked',
 ])
 
 export function writerRefusalIsFinal(uniworkCode: string | undefined): boolean {
