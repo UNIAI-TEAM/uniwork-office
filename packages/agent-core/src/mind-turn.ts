@@ -348,13 +348,15 @@ export class MindTurn<TSnapshot = unknown> {
     // A start on its way is never cut short: its answer names the turn to stop. One that got no
     // answer is not sent again once left, as no route finds its turn without opening one.
     let lost = false
-    prepared?.asked?.()
+    let told = false
     const start = this.ledger.asking(request.request_key)
     run.start = start
     const started = await this.persist(
       () => {
         // before every try: what it waited for, and the wait between tries, may take long
         if (options.permitted && !options.permitted()) throw new MindRouteError(MIND_NOT_PERMITTED)
+        if (!told) prepared?.asked?.()
+        told = true
         return routes.start(request)
       },
       signal,

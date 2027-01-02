@@ -20,7 +20,7 @@ function cloud(now = true) {
   let give = (): void => {}
   const held = new Promise<typeof STATUS>((resolve) => (give = () => resolve(STATUS)))
   if (now) give()
-  let push: (status: typeof STATUS) => void = () => {}
+  let push: (status: typeof STATUS & { identityUnavailable?: boolean }) => void = () => {}
   ;(window as unknown as { uniworkCloudStatus: unknown }).uniworkCloudStatus = {
     get: () => held,
     onChange: (heard: typeof push) => void (push = heard),
@@ -29,6 +29,8 @@ function cloud(now = true) {
     answer: () => act(async () => give()),
     /** another organization is the selected one from now on */
     moveTo: (orgId: string) => act(async () => push({ ...STATUS, orgId })),
+    /** the host cannot name the account for a while */
+    unnamed: (is: boolean) => act(async () => push({ ...STATUS, identityUnavailable: is })),
   }
 }
 
@@ -139,6 +141,30 @@ describe('the Mind notice', () => {
     expect(server.starts).toEqual([])
 
     await panel.press(ackButton())
+    expect(server.starts).toHaveLength(1)
+  })
+
+  it('holds a job, without trying over and over, while nobody can be named', async () => {
+    const status = cloud()
+    ack({ account: 'a1', org: 'o1' })
+    const { host, server } = fakeHost({ pending: { title: 'Bảng lương' } })
+    server.segments[0] = [answer('Xong.')]
+    const file = loading()
+    const ready = vi.fn(file.port.ready)
+    panel = await mountPanel({ host, editor: { ...file.port, ready }, useNotice })
+    await panel.settle()
+
+    await status.unnamed(true)
+    await panel.press(ackButton())
+    await act(async () => file.open())
+    await panel.settle(5_000)
+    expect(server.starts).toEqual([])
+    const tries = ready.mock.calls.length
+    await panel.settle(5_000)
+    expect(ready.mock.calls.length).toBe(tries)
+
+    await status.unnamed(false)
+    await panel.settle()
     expect(server.starts).toHaveLength(1)
   })
 

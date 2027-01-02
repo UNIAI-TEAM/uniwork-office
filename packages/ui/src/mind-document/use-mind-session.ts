@@ -523,14 +523,17 @@ export function useMindSession<S>(options: MindSessionOptions<S>): MindSession {
     [release, turnAway],
   )
 
+  // signed out for a moment, say, the notice may hold nothing and the gate still not know whom a
+  // question would be for: the job stays until it does
+  const jobMayGo = !notice.blocked && gate.permit()() === 'same'
   useEffect(() => {
-    if (!job || notice.blocked) return
+    if (!job || !jobMayGo) return
     setJob(null)
     // the panel may have turned to another chat while it waited
     if (job.at !== switches.current) return
     send(() => mindRef.current.runPending(job.text), false, job.id)
     sentJob.current = { key: mindRef.current.lastKey()!, job }
-  }, [job, notice.blocked, send])
+  }, [job, jobMayGo, send])
 
   const loadMessages = useCallback(
     async (conversationId: string): Promise<AskUniMessagesResult | AskUniMessage[]> => {
