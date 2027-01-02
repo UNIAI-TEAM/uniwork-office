@@ -2848,7 +2848,7 @@ function RibbonInner({
                 </button>
                 <button
                   className="rb-big"
-                  disabled={!canEdit || !fs.pictureEditable}
+                  disabled={!canEdit || !fs.pictureCroppable}
                   data-tip={t('ribbonCropTip')}
                   onClick={() => setPictureDialog('crop')}
                 >
@@ -5024,7 +5024,7 @@ function RibbonInner({
           onCancel={() => setPictureDialog(null)}
         />
       )}
-      {pictureDialog === 'crop' && imageDataUrl && (
+      {pictureDialog === 'crop' && imageDataUrl && fs.pictureCroppable && (
         <CropDialog
           dataUrl={imageDataUrl}
           shown={editor && pictureEditSource(editor)?.shown}
