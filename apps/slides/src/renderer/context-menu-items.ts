@@ -33,7 +33,7 @@ import {
   shapeStyleOf,
   textBoxStyleOf,
 } from './default-shape'
-import { t } from './i18n/locale'
+import { t, type StringKey } from './i18n/locale'
 import { fillSmartArtPicture, smartArtPictureTarget } from './smartart-picture'
 import { GUIDE_SWATCHES } from './guide-colors'
 import { groupSections, setAllCollapsed } from './section-groups'
@@ -592,6 +592,56 @@ export function buildCtxItems(
       ? [{ label: t('appCtxTranslate'), onClick: () => run('translate') } as CtxItem, null]
       : []),
   ]
+  // Align and Rotate, as this menu has always had them, on the commands the ribbon calls
+  const align = (payload: string, label: StringKey): CtxItem => ({
+    label: t(label),
+    onClick: () => run('align-objects', payload),
+  })
+  const turn = (cmd: CommandId, label: StringKey): CtxItem => ({
+    label: t(label),
+    onClick: () => run(cmd),
+  })
+  const turnable =
+    (node?.type === 'shape' || node?.type === 'picture' || node?.type === 'group') && !isLine
+  const positionRows: Array<CtxItem | null> = [
+    ...(turnable
+      ? [
+          {
+            label: t('appCtxRotate'),
+            sub: [
+              turn('rotate-left', 'appCtxRotateLeft90'),
+              turn('rotate-right', 'appCtxRotateRight90'),
+              null,
+              turn('flip-horizontal', 'appCtxFlipH'),
+              turn('flip-vertical', 'appCtxFlipV'),
+            ],
+          } as CtxItem,
+        ]
+      : []),
+    ...(selectedIds.length >= 1
+      ? [
+          {
+            label: t('ribbonAlignMenu'),
+            sub: [
+              align('left', 'appCtxAlignLeft'),
+              align('center-h', 'appCtxAlignCenterH'),
+              align('right', 'appCtxAlignRight'),
+              align('top', 'appCtxAlignTop'),
+              align('center-v', 'appCtxAlignCenterV'),
+              align('bottom', 'appCtxAlignBottom'),
+              ...(selectedIds.length >= 3
+                ? [
+                    null,
+                    align('distribute-h', 'appCtxDistributeH'),
+                    align('distribute-v', 'appCtxDistributeV'),
+                  ]
+                : []),
+            ],
+          } as CtxItem,
+        ]
+      : []),
+    null,
+  ]
   // PowerPoint for Mac's object menu, for the entries this app has
   return [
     { label: t('appCtxCut'), hint: '⌘X', onClick: () => void clipboardActions.cutSelected(ctx) },
@@ -763,6 +813,7 @@ export function buildCtxItems(
       onClick: () => ctx.openFormat(),
     },
     null,
+    ...positionRows,
     // PowerPoint offers it on shapes and text boxes; `node` is a top-level object
     ...(single && node && (node.type === 'shape' || node.type === 'text')
       ? [

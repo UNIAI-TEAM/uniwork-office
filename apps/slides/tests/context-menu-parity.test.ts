@@ -333,6 +333,9 @@ describe('shape context menu (PowerPoint order)', () => {
       t('appCtxSizePosition'),
       t('appCtxFormatTyped', { type: t('paneFormatShape') }),
       '|',
+      t('appCtxRotate'),
+      t('ribbonAlignMenu'),
+      '|',
       t('ribbonActionSettingsDots'),
       '|',
       t('ribbonNewComment'),
@@ -359,15 +362,44 @@ describe('shape context menu (PowerPoint order)', () => {
     expect(l).not.toContain(t('appCtxSetDefaultShape'))
   })
 
-  it('leaves out what PowerPoint keeps on the ribbon: delete, change shape, rotate, align', () => {
+  it('leaves out what PowerPoint keeps on the ribbon: delete, change shape', () => {
     const items = buildCtxItems(shapeCtx())
-    for (const key of [
-      'appCtxDelete',
-      'appCtxChangeShape',
-      'appCtxRotate',
-      'ribbonAlignMenu',
-    ] as const)
+    for (const key of ['appCtxDelete', 'appCtxChangeShape'] as const)
       expect(find(items, t(key))).toBeUndefined()
+  })
+
+  it('Rotate and Align run the commands the ribbon runs', () => {
+    const run = vi.fn()
+    const items = buildCtxItems(shapeCtx(), run)
+    const sub = (key: 'appCtxRotate' | 'ribbonAlignMenu') => find(items, t(key))!.sub!
+    for (const key of ['appCtxRotate', 'ribbonAlignMenu'] as const)
+      for (const row of sub(key)) row?.onClick?.()
+    expect(run.mock.calls).toEqual([
+      ['rotate-left'],
+      ['rotate-right'],
+      ['flip-horizontal'],
+      ['flip-vertical'],
+      ['align-objects', 'left'],
+      ['align-objects', 'center-h'],
+      ['align-objects', 'right'],
+      ['align-objects', 'top'],
+      ['align-objects', 'center-v'],
+      ['align-objects', 'bottom'],
+    ])
+  })
+
+  it('three objects can be distributed; a line is not rotated from here', () => {
+    const many = buildCtxItems(shapeCtx({ selectedIds: ['s1', 'p1', 'c1'] }))
+    expect(labels(find(many, t('ribbonAlignMenu'))!.sub!).slice(-3)).toEqual([
+      '|',
+      t('appCtxDistributeH'),
+      t('appCtxDistributeV'),
+    ])
+    const line = buildCtxItems(
+      shapeCtx({ ctxMenu: { kind: 'element', x: 0, y: 0, targetId: 'c1' }, selectedIds: ['c1'] }),
+    )
+    expect(find(line, t('appCtxRotate'))).toBeUndefined()
+    expect(find(line, t('ribbonAlignMenu'))).toBeDefined()
   })
 
   it('a multi-selection leaves no doubled separator where the single-only rows were', () => {
@@ -702,6 +734,8 @@ describe('shape context menu (PowerPoint order)', () => {
       t('appCtxViewAltText'),
       expect.any(String),
       '|',
+      t('ribbonAlignMenu'),
+      '|',
       t('ribbonNewComment'),
     ])
     for (const absent of ['appCtxSizePosition', 'appCtxHyperlink', 'appCtxGroup'] as const)
@@ -783,6 +817,9 @@ describe('picture context menu', () => {
       t('appCtxViewAltText'),
       t('appCtxSizePosition'),
       t('appCtxFormatTyped', { type: t('paneFormatPicture') }),
+      '|',
+      t('appCtxRotate'),
+      t('ribbonAlignMenu'),
       '|',
       t('ribbonNewComment'),
     ])
@@ -936,6 +973,8 @@ describe('chart context menu (PowerPoint order)', () => {
       '|',
       t('appCtxViewAltText'),
       t('appCtxFormatChartArea'),
+      '|',
+      t('ribbonAlignMenu'),
       '|',
       t('ribbonNewComment'),
     ])
