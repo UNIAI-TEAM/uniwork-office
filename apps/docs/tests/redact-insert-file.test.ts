@@ -79,7 +79,7 @@ it.each(['body', 'inline', 'linked', 'plain'] as const)(
     }
     if (how === 'linked') insertLinkedFileBody(editor, source, notes, 'INCLUDETEXT "other.docx"')
     else insertFileBody(editor, source, notes)
-    expect(editor.getText()).toContain('SECRET-1')
+    expect(editor.getText().match(/SECRET-1/g)).toHaveLength(how === 'inline' ? 1 : 2)
 
     expect(JSON.stringify(buildDocContext(editor))).not.toContain('SECRET')
     const saved = await saveDocx(

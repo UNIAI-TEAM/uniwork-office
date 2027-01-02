@@ -41,6 +41,8 @@ export interface InsertFileSource {
 interface Payload {
   html: string
   text: string
+  /** some of it is hidden from Mind */
+  hidden: boolean
   leftOut: number
   carried: CarriedNodes
   notes: Record<NoteKind, NoteInfo[]>
@@ -128,6 +130,7 @@ export function fileBodyPayload(
   const out: Payload = {
     html: '',
     text: '',
+    hidden: false,
     leftOut: 0,
     carried: { blocks: new Map(), notes: new Map() },
     notes: { footnote: [], endnote: [] },
@@ -142,6 +145,8 @@ export function fileBodyPayload(
     type: 'doc',
     content: carryNotes(kept, source, host, out),
   })
+  const redaction = editor.schema.marks.redaction
+  out.hidden = !!redaction && doc.rangeHasMark(0, doc.content.size, redaction)
   const open = source.inline && doc.childCount === 1 && doc.firstChild!.isTextblock ? 1 : 0
   out.html = editor.view.serializeForClipboard(new Slice(doc.content, open, open)).dom.innerHTML
   out.text = doc.textBetween(0, doc.content.size, '\n\n')
@@ -158,13 +163,13 @@ export function insertFileBody(
   source: InsertFileSource,
   host?: InsertFileNotes,
 ): number | null {
-  const { html, text, leftOut, carried, notes } = fileBodyPayload(editor, source, host)
+  const { html, text, hidden, leftOut, carried, notes } = fileBodyPayload(editor, source, host)
   if (!html) return null
   // the notes first: a reference must never be in the body without its note
   for (const kind of ['footnote', 'endnote'] as const)
     if (notes[kind].length > 0) host?.add(kind, notes[kind])
   // text alone would bring words hidden from Mind in without what hides them
-  const plain = source.plain && !html.includes('data-redaction')
+  const plain = source.plain && !hidden
   const pasted = whileCarrying(carried, () =>
     pastePayload(editor, { html, text, image: null }, plain ? 'text' : 'source'),
   )
