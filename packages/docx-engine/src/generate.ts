@@ -3744,7 +3744,6 @@ const SVG_BLIP_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
 export const svgBlipExt = (svgRId: string): string =>
   `<a:ext uri="${SVG_BLIP_EXT_URI}"><asvg:svgBlip xmlns:asvg="${SVG_BLIP_NS}" r:embed="${svgRId}"/></a:ext>`
 
-
 export interface InlinePictureXmlOptions {
   rId: string
   /** relationship of the picture's SVG part, when the bitmap at rId is its fallback */
