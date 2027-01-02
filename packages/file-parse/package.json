@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./hidden-in-package": "./src/hidden-in-package.ts",
     "./hidden-markup": "./src/hidden-markup.ts",
+    "./text-bytes": "./src/text-bytes.ts",
     "./xlsx-hidden": "./src/xlsx-hidden.ts"
   },
   "scripts": {

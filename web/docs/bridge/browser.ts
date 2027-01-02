@@ -30,7 +30,7 @@
  * addAttachmentPaths   | validates registered ids (ext/size rules       | unknown / non-web-file paths are rejected;
  *                      | copied from docs-main.ts)                      | messages are English, not tm() translated.
  * addPastedImage       | wraps bytes in a File and registers it         | no temp file on disk.
- * readAttachment       | File.text() for plain-text extensions          | doc/docx/pdf/pptx/xlsx text extraction
+ * readAttachment       | plain-text extensions, decoded by their BOM    | doc/docx/pdf/pptx/xlsx text extraction
  *                      |                                                | (@genoffice/file-parse, Node-only) is not
  *                      |                                                | available → { ok: false, error }.
  * readAttachmentImage  | FileReader → base64 (5 MB cap)                 | none.
@@ -565,7 +565,11 @@ const browser = {
     }
     try {
       const { withholdInText } = await import('@genoffice/file-parse/hidden-markup')
-      const text = withholdInText(ext, await file.text())
+      const { decodeTextBytes, UTF32_UNSUPPORTED } =
+        await import('@genoffice/file-parse/text-bytes')
+      const source = decodeTextBytes(new Uint8Array(await file.arrayBuffer()))
+      if (source === null) return { ok: false, error: `${name}: ${UTF32_UNSUPPORTED}` }
+      const text = withholdInText(ext, source)
       const start = Math.max(0, Math.floor(offset) || 0)
       const size = Math.min(Math.max(1, Math.floor(maxChars) || 1), READ_MAX_CHARS)
       return {

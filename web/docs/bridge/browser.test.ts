@@ -68,6 +68,38 @@ describe('attachments', () => {
     expect(await browser.readAttachment(path, 0, 100)).toMatchObject({ text: 'To {{client}}' })
   })
 
+  it.each([
+    ['UTF-16 little endian', [0xff, 0xfe], true],
+    ['UTF-16 big endian', [0xfe, 0xff], false],
+  ])('finds the hidden words of a file saved as %s', async (_name, bom, little) => {
+    const bytes = (text: string) => {
+      const view = new DataView(new ArrayBuffer(2 + text.length * 2))
+      bom.forEach((byte, i) => view.setUint8(i, byte))
+      for (let i = 0; i < text.length; i++) view.setUint16(2 + i * 2, text.charCodeAt(i), little)
+      return view.buffer
+    }
+    const md = 'Tới <span data-redaction="" data-label="client">SECRET</span>'
+    const html = '<p data-gx-redact="client">SECRET</p>'
+    const read = async (text: string, name: string) =>
+      browser.readAttachment(browser.getPathForFile(new File([bytes(text)], name)), 0, 200)
+    expect(await read(md, 'notes.md')).toMatchObject({ ok: true, text: 'Tới {{client}}' })
+    expect(await read(html, 'page.html')).toMatchObject({
+      text: '<p data-gx-redact="client">{{client}}</p>',
+    })
+  })
+
+  it('reads a file that is not UTF-8 as the desktop does', async () => {
+    const read = (bytes: number[]) =>
+      browser.readAttachment(
+        browser.getPathForFile(new File([new Uint8Array(bytes)], 'a.txt')),
+        0,
+        20,
+      )
+    expect(await read([0xef, 0xbb, 0xbf, 0x61])).toMatchObject({ text: 'a' })
+    expect(await read([0x63, 0xe9])).toMatchObject({ text: 'cé' })
+    expect(await read([0xff, 0xfe, 0, 0, 0x61, 0, 0, 0])).toMatchObject({ ok: false })
+  })
+
   it('rejects non-text extraction and non-image pastes', async () => {
     const pdf = browser.getPathForFile(new File(['%PDF'], 'a.pdf'))
     expect((await browser.readAttachment(pdf, 0, 10)).ok).toBe(false)
